@@ -757,9 +757,12 @@ class ReviewBrowserTest(unittest.TestCase):
           const resumed = makeReviewContext({...currentReview, stored_analysis: savedPreview}, analysisOwner());
           await analyzeReviewTurn(context, 0, 'review');
           const complete = await analyzeReviewTurn(context, 0, 'preview');
-          return {early, earlyLabel, full: context.quality.points[0], calls, complete,
+          return {early, earlyLabel, full: context.quality.points[0],
+            calls: calls.filter(call=>call.type!=='simulatePerfectInfo'),
+            perfectCalls: calls.filter(call=>call.type==='simulatePerfectInfo'), complete,
             resumed: Boolean(resumed.cache.get(currentReview.turns[0], 'preview')),
-            keys: Object.keys(context.cache.results).map(key => JSON.parse(key)[1])};
+            keys: Object.keys(context.cache.results).filter(key=>JSON.parse(key)[0]!=='perfect-info-move-v1')
+              .map(key => JSON.parse(key)[1])};
         }""")
         self.assertTrue(result['early']['provisional'])
         self.assertEqual(result['early']['samples'], 64)
@@ -771,6 +774,8 @@ class ReviewBrowserTest(unittest.TestCase):
         self.assertEqual([(call['iterations'], call['type']) for call in result['calls']],
                          [(64, 'simulateReview'), (64, 'simulateDraw'),
                           (277, 'simulateReview'), (277, 'simulateDraw')])
+        self.assertEqual([call['iterations'] for call in result['perfectCalls']], [64,277])
+        self.assertEqual(result['perfectCalls'][0]['seed'],result['perfectCalls'][1]['seed'])
         self.assertEqual(result['early']['draw']['samples'], 64)
         self.assertEqual(result['full']['draw']['samples'], 277)
         self.assertAlmostEqual(result['full']['draw']['luck'], 5)
@@ -811,7 +816,8 @@ class ReviewBrowserTest(unittest.TestCase):
         self.page.get_by_role('button', name='Review game against Demo Cedar').click()
         self.start_review()
         expect(self.page.locator('.quality-panel .trend-status')).to_contain_text('Your review is ready')
-        self.assertEqual(self.page.evaluate("resumeCalls.filter(call => !['simulateOpening','evaluateKnownState'].includes(call.type)).map(call => call.iterations)"), [277] * 10)
+        self.assertEqual(self.page.evaluate("resumeCalls.filter(call => !['simulateOpening','evaluateKnownState','simulatePerfectInfo'].includes(call.type)).map(call => call.iterations)"), [277] * 10)
+        self.assertEqual(self.page.evaluate("resumeCalls.filter(call => call.type==='simulatePerfectInfo').map(call=>call.iterations)"), [277])
         self.assertEqual(self.page.evaluate("resumeCalls.filter(call => call.type === 'simulateOpening').map(call => call.iterations)"), [64, 277])
         self.assertTrue(self.page.evaluate('moveQualityResults.points.every(point => !point.provisional && point.samples === 277)'))
 
@@ -1496,8 +1502,8 @@ class ReviewBrowserTest(unittest.TestCase):
         self.page.get_by_role('button', name='Review game against Demo Cedar').click()
         self.start_review()
         expect(self.page.locator('.quality-panel .trend-status')).to_contain_text('Your review is ready')
-        self.assertEqual(self.page.evaluate("resumeCalls.filter(call => call.key.includes(':mockgame01:') && call.type !== 'evaluateKnownState').map(call => call.type)"), ['simulateReview'])
-        self.assertEqual(self.page.evaluate("Object.keys(positionCache.results).filter(key => JSON.parse(key)[0] !== 'hindsight-state-v1').length"), 22)
+        self.assertEqual(self.page.evaluate("resumeCalls.filter(call => call.key.includes(':mockgame01:') && !['evaluateKnownState','simulatePerfectInfo'].includes(call.type)).map(call => call.type)"), ['simulateReview'])
+        self.assertEqual(self.page.evaluate("Object.keys(positionCache.results).filter(key => !['hindsight-state-v1','perfect-info-move-v1'].includes(JSON.parse(key)[0])).length"), 22)
         self.page.wait_for_function("!contextFor(currentReview).hindsightRunning")
         self.assertGreater(self.page.evaluate("resumeCalls.filter(call => call.type === 'evaluateKnownState').length"), 0)
 
