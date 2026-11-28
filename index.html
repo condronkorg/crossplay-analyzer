@@ -430,7 +430,8 @@
   .turn-wp-draw { color: #286e4d; font-weight: 650; }
   .analysis-panel { margin-top: 17px; padding: 16px 0 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
   .analysis-panel h3 { margin-bottom: 10px; font-size: 13px; }
-  .moves-table { width: 100%; margin-top: 10px; border-collapse: collapse; font-size: 10px; }
+  .position-output { max-width: 100%; overflow-x: auto; }
+  .moves-table { min-width: 430px; width: 100%; margin-top: 10px; border-collapse: collapse; font-size: 10px; }
   .moves-table th, .moves-table td { padding: 7px 3px; border-bottom: 1px solid var(--line); text-align: left; overflow-wrap: anywhere; }
   .moves-table th { color: var(--muted); font-weight: 500; }
   .moves-table .played-move td { background: #fff4d4; color: var(--green); font-weight: 700; }
@@ -570,10 +571,11 @@
 <script src="move-continuation.js"></script>
 <script src="analysis-cache.js"></script>
 <script src="bag-emptying-analysis.js"></script>
+<script src="hindsight-timeline.js"></script>
+<script src="perfect-info-analysis.js"></script>
 <script src="quackle-pool.js?v=bounded-terminal-v1"></script>
 <script src="review-analysis.js?v=bounded-terminal-v1"></script>
 <script src="opening-draw.js"></script>
-<script src="hindsight-timeline.js"></script>
 <script>
 const PREMIUM_COORDS = {
   '3L': 'A1 O1 G2 I2 F5 J5 E6 K6 B7 N7 B9 N9 E10 K10 F11 J11 G14 I14 A15 O15',
@@ -630,6 +632,7 @@ let moveQualityController = null;
 let wordFrequencyPromise = null;
 let quacklePool = null;
 let viewedTurnRequest = null;
+let perfectInfoRequest = null;
 let viewRequestSequence = 0;
 let activeNytCookie = '';
 let persistenceEnabled = false;
@@ -1052,6 +1055,7 @@ function analysisOwner() {
 }
 function resetBackgroundAnalysis() {
   analysisResetState = null;
+  stopPerfectInfo();
   historyResizeObserver?.disconnect();
   observedHistoryVisual = null;
   analysisEpoch++;
@@ -1248,6 +1252,11 @@ function makeReviewContext(review, owner, shared = false) {
       const identity = JSON.parse(key);
       if (identity[0] === CrossplayHindsight.MODEL && key === CrossplayHindsight.key(identity[1], identity[2]) &&
           CrossplayHindsight.validResult(result, identity[1], identity[2])) cache.results[key] = result;
+      if (identity[0] === CrossplayPerfectInfo.MODEL && Array.isArray(identity[2])) {
+        const moves=identity[2].map(([action,position,tiles,score])=>({action,position,tiles,score}));
+        if (key===CrossplayPerfectInfo.key(identity[1],moves,identity[3]) &&
+            CrossplayPerfectInfo.validResult(result,identity[1],moves,identity[3])) cache.results[key]=result;
+      }
     } catch (_) { /* Old or malformed state entries are never chart values. */ }
   }
   const trend = deriveWinTrend({review, cache});
@@ -2025,6 +2034,8 @@ function refreshGameOverview() {
 }
 
 function renderReview() {
+  if (perfectInfoRequest && (perfectInfoRequest.review !== currentReview ||
+      perfectInfoRequest.index !== currentTurnIndex || reviewView === 'summary')) stopPerfectInfo();
   rememberReviewDetails();
   if (customMoveController) customMoveController.dispose();
   customMoveController = null;
@@ -2206,6 +2217,19 @@ function renderReview() {
     try {
       const context = contextFor(review);
       if (!context) return;
+      const perfect = perfectInfoInput(turn);
+      if (perfect && context.cache.errors.has(perfect.key)) {
+        context.cache.errors.delete(perfect.key);
+        refreshPositionPanel();
+        // A known-hand retry must preserve completed private analysis.
+        if (!qualityPointForTurn(currentTurnIndex)?.retryable &&
+            !qualityPointForTurn(currentTurnIndex)?.draw?.retryable &&
+            !['review', 'preview', 'draw', 'draw-preview', 'candidates'].some(kind =>
+              context.cache.errors.has(context.cache.key(turn, kind)))) {
+          await flushAnalysisSave(review, context.cache);
+          return;
+        }
+      }
       if (context.quality) context.quality.state = 'running';
       await analyzeReviewTurn(context, review.turns.indexOf(turn), 'preview',
         { priority: ANALYSIS_PRIORITY.view + ++viewRequestSequence, retry: true });
@@ -3507,6 +3531,7 @@ function pauseReviewAnalysis(review) {
   const context = contextFor(review);
   if (!context) return;
   context.paused = true;
+  if (perfectInfoRequest?.context === context) stopPerfectInfo();
   context.hindsightController?.abort();
   for (const result of [context.quality, context.trend]) if (result) {
     result.state = 'stopped';
@@ -3821,6 +3846,7 @@ function workerRequest(type, payload = {}, options = {}) {
 }
 
 function stopWorker(reason) {
+  stopPerfectInfo();
   if (quacklePool) quacklePool.stop(reason);
   viewedTurnRequest = null;
 }
@@ -3969,6 +3995,59 @@ function prepareViewedTurn() {
     });
 }
 
+// Known-hand results use the exact displayed candidates and private sample profile.
+function stopPerfectInfo() {
+  perfectInfoRequest?.controller.abort();
+  perfectInfoRequest = null;
+}
+function perfectInfoInput(turn, result = positionCache.get(turn, 'review') || positionCache.get(turn, 'preview')) {
+  if (!result?.simulated || !Number.isInteger(result.iterationsCompleted) || result.iterationsCompleted < 1 ||
+      !Array.isArray(result.moves) || !result.moves.length) return null;
+  const index = currentReview?.turns.indexOf(turn);
+  if (index < 0 || index === undefined) return null;
+  const state = CrossplayHindsight.turnStates(currentReview, index).before;
+  if (!state) return null;
+  try {
+    const moves = CrossplayPerfectInfo.normalizeMoves(result.moves), iterations = result.iterationsCompleted;
+    return {state, moves, iterations, key: CrossplayPerfectInfo.key(state, moves, iterations)};
+  } catch (_) { return null; }
+}
+function preparePerfectInfo(turn, result) {
+  const input = perfectInfoInput(turn, result), context = currentReview && contextFor(currentReview);
+  if (perfectInfoRequest && (perfectInfoRequest.context !== context || perfectInfoRequest.key !== input?.key)) stopPerfectInfo();
+  if (!input || !context || context.cancelled || context.owner !== analysisOwner()) return null;
+  const {cache, review, owner} = context, {state, moves, iterations, key} = input;
+  const saved = cache.results[key];
+  if (saved && !CrossplayPerfectInfo.validResult(saved, state, moves, iterations)) delete cache.results[key];
+  if (cache.results[key] || cache.errors.has(key) || context.paused || reviewView !== 'walkthrough' || perfectInfoRequest) return input;
+  const controller = new AbortController(), ownerSignal = reviewQueue?.controller.signal;
+  const abort = () => controller.abort();
+  if (ownerSignal?.aborted) return input;
+  ownerSignal?.addEventListener('abort', abort, {once: true});
+  const request = {controller, context, review, index: currentTurnIndex, key};
+  perfectInfoRequest = request;
+  const active = () => !controller.signal.aborted && !context.cancelled && !context.paused && owner === analysisOwner();
+  const taskKey = owner + ':' + review.id + ':' + key;
+  // Fair visible work has priority 100; this stays above the background timeline.
+  const priority = 3;
+  cache.requestKey(key, async onStart => {
+    if (!active()) throw accountChanged();
+    const value = await workerRequest('simulatePerfectInfo', {state, moves, iterations, seed: CrossplayPerfectInfo.seed(state)},
+      {priority, signal: controller.signal, taskKey, onStart});
+    if (!active()) throw accountChanged();
+    if (!CrossplayPerfectInfo.validResult(value, state, moves, iterations)) throw Error('Quackle returned incomplete Perfect Info results.');
+    recordEngineResult(review, cache, key, value);
+    return value;
+  }, controller.signal, {priority, onPromote: value => quacklePool?.promote(taskKey, value)})
+    .catch(() => {}).finally(() => {
+      ownerSignal?.removeEventListener('abort', abort);
+      if (perfectInfoRequest !== request) return;
+      perfectInfoRequest = null;
+      if (active() && currentReview === review && currentTurnIndex === request.index && reviewView === 'walkthrough') refreshPositionPanel();
+    });
+  return input;
+}
+
 function renderPositionAnalysis(turn, button, status, output) {
   const full = positionCache.get(turn, 'review');
   const simulation = full || positionCache.get(turn, 'preview');
@@ -3984,8 +4063,12 @@ function renderPositionAnalysis(turn, button, status, output) {
     (point?.draw?.retryable ? point.draw.reason || 'The rack draw could not be analyzed.' : null) ||
     positionCache.errors.get(positionCache.key(turn, 'draw')) ||
     positionCache.errors.get(positionCache.key(turn, 'draw-preview'));
+  const perfect = preparePerfectInfo(turn, simulation);
+  const perfectResult = perfect && positionCache.results[perfect.key];
+  const perfectError = perfect && positionCache.errors.get(perfect.key);
   output.replaceChildren();
-  if (simulation || candidates) renderMoves((simulation || candidates).moves, simulation || candidates, output, turn);
+  if (simulation || candidates) renderMoves((simulation || candidates).moves, simulation || candidates, output, turn,
+    perfectResult, Boolean(perfect && !perfectResult && !perfectError && !contextFor(currentReview)?.paused));
   status.textContent = simulation ? (full ? 'Full estimate' : 'Early estimate') + ' · ' + simulation.iterationsCompleted + ' simulations per move.' +
     (!full ? (moveError ? ' Full estimate failed: ' + moveError : drawError ? '' : moveQualityResults?.state === 'stopped'
       ? ' Full analysis is paused.' : ' Full analysis continues in the background.') : '')
@@ -3997,8 +4080,9 @@ function renderPositionAnalysis(turn, button, status, output) {
     : candidates ? 'Move candidates ready · win estimates are queued in the background.'
     : 'Analysis is queued in the background. You can keep reviewing the game.';
   if (drawError) status.textContent += ' ' + drawError;
+  if (perfectError) status.textContent += ' Perfect Info failed: ' + perfectError;
   if (positionCache.saveError) status.textContent += ' Save failed: ' + positionCache.saveError;
-  button.classList.toggle('hidden', !moveError && !drawError && !positionCache.saveError);
+  button.classList.toggle('hidden', !moveError && !drawError && !perfectError && !positionCache.saveError);
   button.disabled = false;
 }
 
@@ -4012,11 +4096,12 @@ function refreshPositionPanel() {
     .find(button => button.dataset.moveKey === focusedKey)?.focus({ preventScroll: true });
 }
 
-function renderMoves(moves, result, output, turn) {
+function renderMoves(moves, result, output, turn, perfectResult = null, perfectPending = false) {
+  const perfectWins = new Map((perfectResult?.moves || []).map(entry => [CrossplayPerfectInfo.moveKey(entry.move), entry.win]));
   const table = makeElement('table', 'moves-table');
   const head = document.createElement('thead');
   const header = document.createElement('tr');
-  for (const label of ['Move', 'Score', 'Leave', 'Win%', 'Equity']) header.append(makeElement('th', '', label));
+  for (const label of ['Move', 'Score', 'Leave', 'Win%', 'Perfect Info Win%', 'Equity']) header.append(makeElement('th', '', label));
   head.append(header);
   table.append(head);
   const body = document.createElement('tbody');
@@ -4027,7 +4112,9 @@ function renderMoves(moves, result, output, turn) {
     const play = move.action === 'pass' ? 'Pass' : move.action === 'exchange' ? 'Exchange ' + tiles
       : (move.position ? move.position + ' ' : '') + tiles;
     const win = Number.isFinite(move.win) ? (move.win * 100).toFixed(1) + '%' : '—';
-    for (const value of [play, move.score ?? '—', move.leave || '', win,
+    const perfectWin = perfectResult ? perfectWins.get(CrossplayPerfectInfo.moveKey(move)) : undefined;
+    const perfectText = Number.isFinite(perfectWin) ? (perfectWin * 100).toFixed(1) + '%' : perfectPending ? '…' : '—';
+    for (const value of [play, move.score ?? '—', move.leave || '', win, perfectText,
       Number.isFinite(move.equity) ? move.equity.toFixed(1) : '—']) {
       row.append(makeElement('td', '', value));
     }

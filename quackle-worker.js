@@ -1,6 +1,7 @@
 importScripts('quackle.js');
 importScripts('bag-emptying-analysis.js', 'luck-analysis.js', 'review-analysis.js', 'opening-draw.js');
 importScripts('hindsight-timeline.js');
+importScripts('perfect-info-analysis.js');
 
 const integerBetween = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
 const DEFAULT_REVIEW_SEED = 123456789;
@@ -326,7 +327,17 @@ self.addEventListener('message', async event => {
     const module = await getModule();
     let result;
 
-    if (type === 'evaluateKnownStateBatch') {
+    if (type === 'simulateKnownCandidateBatch') {
+      const PI=CrossplayPerfectInfo, state=PI.beforeState(payload.state), moves=PI.normalizeMoves(payload.moves);
+      if (moves.length>8 || !integerBetween(payload.iterations,1,277) ||
+          !integerBetween(payload.offset,0,276) || !integerBetween(payload.count,1,16) ||
+          payload.offset+payload.count>payload.iterations || payload.seed!==PI.seed(state))
+        throw Error('Invalid Perfect Info sample request or seed.');
+      result=module.simulateKnownCandidateBatch(JSON.stringify(state),moves,payload.iterations,
+        payload.seed,payload.offset,payload.count);
+      if (!PI.validResult(result,state,moves,payload.iterations,payload.offset,payload.count))
+        throw Error(result?.error || 'Quackle returned incomplete Perfect Info results.');
+    } else if (type === 'evaluateKnownStateBatch') {
       const state = CrossplayHindsight.canonical(payload.state);
       if (!Number.isInteger(payload.iterations) || payload.iterations < 1 || payload.iterations > 277 ||
           !Number.isInteger(payload.offset) || payload.offset < 0 || !Number.isInteger(payload.count) ||

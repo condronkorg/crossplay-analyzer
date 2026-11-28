@@ -114,13 +114,15 @@ class HindsightBrowserTest(unittest.TestCase):
                 if summary:
                     self.page.get_by_role('button',name='Game summary',exact=True).click()
                 self.page.locator('[data-chart-control="turn"]').select_option('0')
-                dropdown=self.page.locator('[data-chart-control="turn"]').evaluate("""node=>{
+                dropdown=self.page.wait_for_function("""()=>{
+                  const node=document.querySelector('[data-chart-control="turn"]');
+                  if(!node?.isConnected || !node.clientWidth)return false;
                   node.options[node.selectedIndex].textContent='Turn 24';
                   const style=getComputedStyle(node),ctx=document.createElement('canvas').getContext('2d');
                   ctx.font=style.font;
                   return {width:node.clientWidth,needed:ctx.measureText('Turn 24').width+
                     parseFloat(style.paddingLeft)+parseFloat(style.paddingRight)+24};
-                }""")
+                }""").json_value()
                 self.assertGreaterEqual(dropdown['width'],dropdown['needed'])
                 for phase in ('move','draw'):
                     self.page.locator('[data-chart-control="'+phase+'"]').click()

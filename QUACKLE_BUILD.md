@@ -16,8 +16,8 @@ repository (SHA-256
 Artifact SHA-256 values:
 
 ```text
-quackle.js   ee8077ff20ab6b37ca22918ab74db8b39d69267d5c81825aff21c16cbbc9d9bd
-quackle.wasm ebe1e2e52d825ddc8f06d06da04478e96092e1d9b4098a28fedbc9d3a3f9b132
+quackle.js   226a11e876824ff5d52995979e0a9fb644976ac479a3706d215a728f1018362a
+quackle.wasm 0693c813f25a619877d7e72987daf3a3139f6c1d72111b6b5c6e9455200ce5fd
 quackle.data 0f7b4e8cdcf4cb743c5423d6befe23ea77691c588f7c7dfb603bf475c1fbf8f3
 ```
 
@@ -302,3 +302,42 @@ The existing private-information review/draw APIs retain their behavior.
 Run `python3 -m pytest -q test_hindsight_simulation.py` for root-policy,
 owner-orientation, empty/short-rack, pending-refill, exchange, split-offset,
 physical-inventory, malformed-JSON and same-module private-analysis checks.
+
+
+## Perfect Info move values
+
+`simulateKnownCandidateBatch(beforeStateJson, candidates, iterations, seed,
+offset, count)` evaluates each supplied legal action with both current racks
+fixed. It uses the same physical-state parser as `evaluateKnownStateBatch`.
+The input must be a settled owner-oriented state with no `pendingDraw` field.
+The mover is `toMove`; an empty bag requires one or two final turns remaining.
+Each candidate contains `action`, `position`, `tiles`, and its integer `score`.
+The engine validates the action and score. It does not generate candidates.
+Returned move identities preserve the supplied fields, including assigned blanks.
+
+The information model is `perfect-info-move-v1` and the policy version is
+`crossplay-endgame-v3`. Wins use the mover's view for either owner orientation.
+Each trial forces the supplied root action, then uses the existing actor-visible
+continuation policy. Only the remaining known bag is shuffled. The trial seed
+depends on the supplied seed and sample offset, independently of candidate order
+or sample profile. Exchanges retain draw-before-return behavior. Complete known
+hands bypass history-based rack repair.
+
+The starting bag selects the horizon, as it does for private review: at most21
+tiles plays to the official finish; more than21 plays the candidate and two
+future actions, then uses Bogowin. It does not evaluate a post-move H position,
+which would add an action and can change the bag cutoff.
+
+The API accepts1–8 candidates,1–277 requested samples, and1–16 samples per
+batch. The offset plus count must fit the requested total. Every candidate
+returns the exact batch count, raw `winSum`, mean `win`, and `terminalSamples`.
+Terminal batches must finish every trial. Errors return no partial move list.
+The result also returns actor, seed, starting bag/countdown, requested and
+completed counts, sample offset, candidate count, total playaheads, and horizon
+metadata. The existing private review/draw and H APIs retain their behavior.
+
+Run `python3 -m unittest -v test_perfect_info_simulation` for forced winning and
+losing actions, both actor views, blank/pass/exchange identities, fixed current
+hands, future-input independence, bag0/1/7/8/21/22 horizons, paired offsets and
+candidate order, sample-profile prefixes, invalid inputs, and same-module legacy
+result checks.

@@ -41,11 +41,79 @@
     // Aborting a signal only cancels work that has not reached a worker yet.
     run(type, payload = {}, options = {}) {
       if (type === 'evaluateKnownState') return this.runKnownState(payload, options);
+      if (type === 'simulatePerfectInfo') return this.runPerfectInfo(payload, options);
       const terminal = Number.isInteger(payload.bagCount) &&
         payload.bagCount >= 0 && payload.bagCount <= 21;
       if (terminal && ['simulateReview', 'simulateKibitz', 'simulateMove', 'simulateDraw'].includes(type))
         return this.runBatched(type, payload, options);
       return this.runSingle(type, payload, options);
+    }
+
+    runPerfectInfo(payload, options = {}) {
+      const PI = typeof module !== 'undefined' && module.exports
+        ? require('./perfect-info-analysis.js') : root.CrossplayPerfectInfo;
+      let state, moves, key;
+      try {
+        state = PI.beforeState(payload.state); moves = PI.normalizeMoves(payload.moves);
+        key = 'perfect:' + PI.key(state,moves,payload.iterations);
+        if (payload.seed !== undefined && payload.seed !== PI.seed(state)) throw Error('Invalid Perfect Info seed.');
+      } catch (error) { return Promise.reject(error); }
+      if (options.signal?.aborted) return Promise.reject(abortError());
+      const generation = this.generation, existing = this.batchJobs.get(key);
+      if (existing) {
+        if (options.priority !== undefined && existing.options.taskKey)
+          this.promote(existing.options.taskKey,options.priority);
+        return existing.promise.catch(error => {
+          if (error.name === 'AbortError' && !options.signal?.aborted && generation === this.generation)
+            return this.runPerfectInfo(payload,options);
+          throw error;
+        });
+      }
+      const onStart = options.onStart; let started = false;
+      options = {...options,onStart:() => { if (!started) { started=true; onStart?.(); } }};
+      if (options.taskKey) this.batchOptions.set(options.taskKey,options);
+      const active = () => { if (options.signal?.aborted || generation !== this.generation) throw abortError(); };
+      const compute = async () => {
+        active();
+        const checkpoint = this.partial.get(key) || {chunks:new Map()};
+        if (checkpoint.result) return checkpoint.result;
+        const tasks = [];
+        for (let start=0;start<moves.length;start+=4) {
+          const group=moves.slice(start,start+4);
+          for (let offset=0;offset<payload.iterations;offset+=16) {
+            const id=start+':'+offset;
+            if (!checkpoint.chunks.has(id)) tasks.push({id,moves:group,offset,count:Math.min(16,payload.iterations-offset)});
+          }
+        }
+        let next=0,failure=null;
+        const lane = async () => {
+          while (!failure) {
+            try {
+              active(); const task=tasks[next++]; if (!task) return;
+              const result=await this.runSingle('simulateKnownCandidateBatch',
+                {state,moves:task.moves,iterations:payload.iterations,seed:PI.seed(state),offset:task.offset,count:task.count},options);
+              if (generation !== this.generation) throw abortError();
+              if (!PI.validResult(result,state,task.moves,payload.iterations,task.offset,task.count))
+                throw Error(result?.error || 'Incomplete Perfect Info batch.');
+              // A completed running batch remains useful after navigation cancels queued work.
+              checkpoint.chunks.set(task.id,result); this.saveCheckpoint(key,checkpoint);
+            } catch (error) { failure ||= error; }
+          }
+        };
+        await Promise.all(Array.from({length:Math.min(this.size,tasks.length)},lane));
+        if (generation !== this.generation) throw abortError();
+        if (failure) throw failure;
+        active();
+        const result=PI.combine(state,moves,payload.iterations,[...checkpoint.chunks.values()]);
+        checkpoint.result=result; this.saveCheckpoint(key,checkpoint);
+        return result;
+      };
+      const promise=compute().finally(() => {
+        if (this.batchOptions.get(options.taskKey) === options) this.batchOptions.delete(options.taskKey);
+        if (this.batchJobs.get(key)?.promise === promise) this.batchJobs.delete(key);
+      });
+      this.batchJobs.set(key,{promise,options});
+      return promise;
     }
 
     runKnownState(payload, options = {}) {

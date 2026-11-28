@@ -661,6 +661,18 @@ class ReviewBrowserTest(unittest.TestCase):
         worker = r"""
           self.onmessage = ({data: {id, type, payload: p}}) => {
             if (type === 'init') return self.postMessage({id, result: {}});
+            if (type === 'simulateKnownCandidateBatch') {
+              const state=p.state,end=state.bagCount<=21;
+              const result={informationModel:'perfect-info-move-v1',policyVersion:'crossplay-endgame-v3',
+                actor:state.toMove,bagCount:state.bagCount,finalTurnsRemaining:state.finalTurnsRemaining,
+                seed:p.seed,iterationsRequested:p.iterations,iterationsCompleted:p.count,
+                offset:p.offset,samples:p.count,completed:p.count,simulated:true,error:'',
+                candidateCount:p.moves.length,totalPlayaheads:p.moves.length*p.count,
+                plies:end?-1:2,playToEnd:end,simulationMode:end?'play-to-end':'2-ply',
+                winModel:end?'terminal':'bogowin',moves:p.moves.map(move=>({move,
+                  winSum:p.count*.75,win:.75,samples:p.count,terminalSamples:end?p.count:0}))};
+              return setTimeout(()=>self.postMessage({id,result}),DELAY);
+            }
             if (type === 'evaluateKnownStateBatch') {
               const s=p.state, pending=s.pendingDraw;
               const settled=s.bagCount-(pending?.count||0)+(pending?.returnedTiles.length||0), end=settled<=21;
@@ -1565,10 +1577,21 @@ class ReviewBrowserTest(unittest.TestCase):
         self.page.get_by_role('combobox', name='Select game turn').select_option('0')
         expect(self.page.locator('#engineStatus')).to_contain_text('277 simulations per move', timeout=120_000)
         expect(self.page.locator('.moves-table tbody tr').first).to_be_visible()
+        # This on-demand column finishes after the independent fair/chart work.
+        self.page.wait_for_function('''() => {
+          const input=perfectInfoInput(currentReview.turns[currentTurnIndex]);
+          return input && CrossplayPerfectInfo.validResult(positionCache.results[input.key],input.state,input.moves,input.iterations);
+        }''')
         expect(self.page.get_by_role('button', name='Retry this turn', exact=True)).to_be_hidden()
+        perfect_keys = self.page.evaluate('Object.keys(positionCache.results).filter(k=>JSON.parse(k)[0]===CrossplayPerfectInfo.MODEL)')
+        self.assertTrue(perfect_keys)
+        self.assertTrue(self.page.evaluate('''() => Object.entries(positionCache.results)
+          .filter(([key])=>JSON.parse(key)[0]===CrossplayPerfectInfo.MODEL)
+          .every(([key,result])=>{const [,state,tuples,n]=JSON.parse(key);
+            return CrossplayPerfectInfo.validResult(result,state,tuples.map(([action,position,tiles,score])=>({action,position,tiles,score})),n);})'''))
         identities = self.page.evaluate('Object.keys(positionCache.results).map(key => JSON.parse(key))')
         profiles = [(identity[0], identity[3] if identity[0] == 'quackle-opening-draw-v1' else identity[1])
-                    for identity in identities if identity[0] != 'hindsight-state-v1']
+                    for identity in identities if identity[0] not in ('hindsight-state-v1','perfect-info-move-v1')]
         expected_position_keys = self.page.evaluate('''() => {
           const H=CrossplayHindsight, states=new Map();
           for(let i=0;i<currentReview.turns.length;i++){
@@ -1590,6 +1613,7 @@ class ReviewBrowserTest(unittest.TestCase):
         results = self.page.evaluate('positionCache.results')
         saved_keys = [key for snapshot in saved for key in snapshot['turn_analyses']]
         self.assertEqual(sorted(saved_keys), sorted(results), 'Each engine result is saved exactly once')
+        self.assertTrue(all(saved_keys.count(key)==1 for key in perfect_keys))
         self.assertLess(len(saved), len(saved_keys), 'Engine results are batched into fewer saves')
         self.assertEqual(sum('move_quality' in snapshot for snapshot in saved), 1)
         self.assertEqual(sum('win_trend' in snapshot for snapshot in saved), 1)

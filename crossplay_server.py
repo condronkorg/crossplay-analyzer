@@ -804,6 +804,11 @@ class Handler(SimpleHTTPRequestHandler):
                 identity = json.loads(key)
             except ValueError:
                 identity = None
+            is_perfect_info = (isinstance(identity, list) and bool(identity)
+                               and identity[0] == 'perfect-info-move-v1')
+            if is_perfect_info or result.get('informationModel') == 'perfect-info-move-v1':
+                Handler.validate_perfect_info_result(identity, result)
+                continue
             is_hindsight = isinstance(identity, list) and bool(identity) and identity[0] == 'hindsight-state-v1'
             if is_hindsight or result.get('informationModel') == 'hindsight-state-v1':
                 Handler.validate_hindsight_result(identity, result)
@@ -840,8 +845,152 @@ class Handler(SimpleHTTPRequestHandler):
                 or type(identity[2]) is not int or not isinstance(identity[1], dict)):
             invalid()
         state, iterations = identity[1:3]
+        settled = Handler.validate_known_state(state, invalid)
+        bag = state['bagCount']
+        allowed = (64, 277) if settled == 0 or settled > 21 else (64, 192) if settled <= 7 else (64, 128, 192)
+        if iterations not in allowed:
+            invalid()
+        seed = 2166136261
+        for char in json.dumps([identity[0], state, policy], separators=(',', ':')):
+            seed = ((seed ^ ord(char)) * 16777619) & 0xffffffff
+        terminal = settled <= 21
+        if (not isinstance(result, dict) or result.get('error') != ''
+                or result.get('simulated') is not True
+                or type(result.get('finalTurnsRemaining')) is not int
+                or result.get('finalTurnsRemaining') != state['finalTurnsRemaining']
+                or result.get('informationModel') != identity[0] or result.get('policyVersion') != policy
+                or result.get('seed') != seed or type(result.get('seed')) is not int
+                or result.get('plies') != (-1 if terminal else 2)
+                or type(result.get('plies')) is not int
+                or result.get('playToEnd') is not terminal
+                or result.get('simulationMode') != ('play-to-end' if terminal else '2-ply')
+                or result.get('bagCount') != bag or type(result.get('bagCount')) is not int
+                or result.get('settledBagCount') != settled or type(result.get('settledBagCount')) is not int
+                or any(type(result.get(field)) is not int or result[field] != iterations
+                       for field in ('samples', 'completed', 'iterationsRequested', 'iterationsCompleted'))
+                or type(result.get('offset')) is not int or result['offset'] != 0
+                or type(result.get('terminalSamples')) is not int
+                or not 0 <= result['terminalSamples'] <= iterations
+                or (terminal and result['terminalSamples'] != iterations)
+                or not Handler.finite_number(result.get('winSum'))
+                or not 0 <= result['winSum'] <= iterations
+                or not Handler.finite_number(result.get('win'))
+                or result['win'] != result['winSum'] / iterations):
+            invalid()
+
+    @staticmethod
+    def validate_perfect_info_result(identity, result):
+        def invalid():
+            raise CrossplayError('Invalid Perfect Info candidate result.', 400)
+
+        model, policy = 'perfect-info-move-v1', 'crossplay-endgame-v3'
+        if (not isinstance(identity, list) or len(identity) != 5
+                or identity[0] != model or identity[4] != policy
+                or type(identity[3]) is not int):
+            invalid()
+        state, moves, iterations = identity[1:4]
+        bag = Handler.validate_known_state(state, invalid, allow_pending=False)
+        allowed = (64, 277) if bag == 0 or bag > 21 else (64, 192) if bag <= 7 else (64, 128, 192)
+        if (iterations not in allowed or not isinstance(moves, list) or not 1 <= len(moves) <= 32):
+            invalid()
+        encoded_moves = []
+        for move in moves:
+            Handler.validate_perfect_info_move(state, move, invalid)
+            encoded_moves.append(json.dumps(move, separators=(',', ':')))
+        if encoded_moves != sorted(set(encoded_moves)):
+            invalid()
+        seed = 2166136261
+        for char in json.dumps([model, state, policy], separators=(',', ':')):
+            seed = ((seed ^ ord(char)) * 16777619) & 0xffffffff
+        terminal = bag <= 21
+        expected_ints = {'actor': state['toMove'], 'bagCount': bag,
+                         'finalTurnsRemaining': state['finalTurnsRemaining'], 'seed': seed,
+                         'iterationsRequested': iterations, 'iterationsCompleted': iterations,
+                         'samples': iterations, 'completed': iterations, 'offset': 0,
+                         'plies': -1 if terminal else 2, 'candidateCount': len(moves),
+                         'totalPlayaheads': iterations * len(moves)}
+        if (not isinstance(result, dict) or result.get('informationModel') != model
+                or result.get('policyVersion') != policy or result.get('error') != ''
+                or result.get('simulated') is not True or result.get('playToEnd') is not terminal
+                or result.get('simulationMode') != ('play-to-end' if terminal else '2-ply')
+                or result.get('winModel') != ('terminal' if terminal else 'bogowin')
+                or any(type(result.get(field)) is not int or result[field] != value
+                       for field, value in expected_ints.items())
+                or not isinstance(result.get('moves'), list) or len(result['moves']) != len(moves)):
+            invalid()
+        unmatched = set(encoded_moves)
+        for candidate in result['moves']:
+            if not isinstance(candidate, dict) or not isinstance(candidate.get('move'), dict):
+                invalid()
+            move = candidate['move']
+            if set(move) != {'action', 'position', 'tiles', 'score'}:
+                invalid()
+            values = [move[field] for field in ('action', 'position', 'tiles', 'score')]
+            Handler.validate_perfect_info_move(state, values, invalid)
+            encoded = json.dumps(values, separators=(',', ':'))
+            if (encoded not in unmatched or type(candidate.get('samples')) is not int
+                    or candidate['samples'] != iterations
+                    or type(candidate.get('terminalSamples')) is not int
+                    or not 0 <= candidate['terminalSamples'] <= iterations
+                    or (terminal and candidate['terminalSamples'] != iterations)
+                    or not Handler.finite_number(candidate.get('winSum'))
+                    or not 0 <= candidate['winSum'] <= iterations
+                    or not Handler.finite_number(candidate.get('win'))
+                    or candidate['win'] != candidate['winSum'] / iterations):
+                invalid()
+            unmatched.remove(encoded)
+
+    @staticmethod
+    def validate_perfect_info_move(state, move, invalid):
+        if (not isinstance(move, list) or len(move) != 4
+                or not all(isinstance(value, str) for value in move[:3])
+                or type(move[3]) is not int or not 0 <= move[3] <= 100000):
+            invalid()
+        action, position, tiles, score = move
+        used = ''
+        if action == 'pass':
+            if position or tiles or score:
+                invalid()
+        elif action == 'exchange':
+            if (position or score or not re.fullmatch(r'[A-Z?]{1,7}', tiles)
+                    or tiles != ''.join(sorted(tiles)) or len(tiles) > state['bagCount']):
+                invalid()
+            used = tiles
+        elif action == 'place':
+            across, down = ACROSS_RE.fullmatch(position), DOWN_RE.fullmatch(position)
+            if (not across and not down) or not re.fullmatch(r'[A-Za-z.]{1,15}', tiles):
+                invalid()
+            number = across[1] if across else down[2]
+            if str(int(number)) != number:
+                invalid()
+            row, col = int(number) - 1, COLS.index(across[2] if across else down[1])
+            for letter in tiles:
+                if not (0 <= row < 15 and 0 <= col < 15):
+                    invalid()
+                existing = state['grid'][row][col]
+                if existing == '.':
+                    if letter == '.':
+                        invalid()
+                    used += '?' if letter.islower() else letter
+                elif letter != '.' and letter != existing:
+                    invalid()
+                row += 0 if across else 1
+                col += 1 if across else 0
+            if not used:
+                invalid()
+        else:
+            invalid()
+        remaining = Counter(state['racks'][state['toMove']])
+        remaining.subtract(used)
+        if any(count < 0 for count in remaining.values()):
+            invalid()
+
+    @staticmethod
+    def validate_known_state(state, invalid, allow_pending=True):
+        """Check the canonical physical state shared by known-rack estimates."""
         fields = ['grid', 'racks', 'scores', 'toMove', 'bagCount', 'finalTurnsRemaining']
-        if list(state) not in (fields, fields + ['pendingDraw']):
+        if (not isinstance(state, dict)
+                or list(state) not in ((fields, fields + ['pendingDraw']) if allow_pending else (fields,))):
             invalid()
         grid, racks, scores = state['grid'], state['racks'], state['scores']
         if (not isinstance(grid, list) or len(grid) != 15
@@ -887,36 +1036,7 @@ class Handler(SimpleHTTPRequestHandler):
         remaining.subtract(''.join(racks) + returned)
         if any(value < 0 for value in remaining.values()) or sum(remaining.values()) != bag:
             invalid()
-        allowed = (64, 277) if settled == 0 or settled > 21 else (64, 192) if settled <= 7 else (64, 128, 192)
-        if iterations not in allowed:
-            invalid()
-        seed = 2166136261
-        for char in json.dumps([identity[0], state, policy], separators=(',', ':')):
-            seed = ((seed ^ ord(char)) * 16777619) & 0xffffffff
-        terminal = settled <= 21
-        if (not isinstance(result, dict) or result.get('error') != ''
-                or result.get('simulated') is not True
-                or type(result.get('finalTurnsRemaining')) is not int
-                or result.get('finalTurnsRemaining') != state['finalTurnsRemaining']
-                or result.get('informationModel') != identity[0] or result.get('policyVersion') != policy
-                or result.get('seed') != seed or type(result.get('seed')) is not int
-                or result.get('plies') != (-1 if terminal else 2)
-                or type(result.get('plies')) is not int
-                or result.get('playToEnd') is not terminal
-                or result.get('simulationMode') != ('play-to-end' if terminal else '2-ply')
-                or result.get('bagCount') != bag or type(result.get('bagCount')) is not int
-                or result.get('settledBagCount') != settled or type(result.get('settledBagCount')) is not int
-                or any(type(result.get(field)) is not int or result[field] != iterations
-                       for field in ('samples', 'completed', 'iterationsRequested', 'iterationsCompleted'))
-                or type(result.get('offset')) is not int or result['offset'] != 0
-                or type(result.get('terminalSamples')) is not int
-                or not 0 <= result['terminalSamples'] <= iterations
-                or (terminal and result['terminalSamples'] != iterations)
-                or not Handler.finite_number(result.get('winSum'))
-                or not 0 <= result['winSum'] <= iterations
-                or not Handler.finite_number(result.get('win'))
-                or result['win'] != result['winSum'] / iterations):
-            invalid()
+        return settled
 
     @staticmethod
     def finite_number(value):
