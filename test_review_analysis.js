@@ -594,3 +594,66 @@ test('late full result defaults to192 while explicit diagnostic277 remains suppo
   const incomplete=resultFor(192);incomplete.moves[0].terminalSamples=191;
   assert.equal(validResult(incomplete,turn,42),false);
 });
+
+const { wpaBreakdown } = require('./review-analysis.js');
+const wpaReview = mine => ({turns: [{mine, action:'CAT 8G 10', grid:Array(15).fill('.'.repeat(15)), rack:'CATERS?', rack_after:'ERS?ING', bag_count:86}]});
+test('WPA components use actual states, both perspectives and no double count', () => {
+  for (const mine of [true,false]) {
+    const owner = n => mine?n:100-n;
+    const r=wpaBreakdown(wpaReview(mine), {points:[{turnIndex:0,category:'inaccuracy',loss:5}]},
+      {turns:[{before:{mine:owner(60)},move:{mine:owner(38)},draw:{mine:owner(42)}}]});
+    assert.equal(r.turns[0].decision.wpa,-5);
+    assert.equal(r.turns[0].hidden.wpa,-17);
+    assert.equal(r.turns[0].draw.wpa,4);
+    assert.equal(r.turns[0].decision.wpa+r.turns[0].hidden.wpa+r.turns[0].draw.wpa,-18);
+  }
+});
+test('WPA components preserve missing and early input and nonzero hidden impact with best play', () => {
+  const review=wpaReview(true), quality={points:[{turnIndex:0,category:'best',loss:0,provisional:true}]};
+  const trend={turns:[{before:{mine:60},move:{mine:40},draw:{mine:45,provisional:true}}]};
+  let r=wpaBreakdown(review,quality,trend);
+  assert.equal(r.turns[0].hidden.wpa,-20); assert.equal(r.turns[0].hidden.provisional,true);
+  assert.equal(r.turns[0].draw.provisional,true);
+  trend.turns[0].before={mine:null}; r=wpaBreakdown(review,quality,trend);
+  assert.equal(r.turns[0].hidden,null); assert.equal(r.turns[0].draw.wpa,5);
+  trend.turns[0].move={mine:null}; r=wpaBreakdown(review,quality,trend);
+  assert.equal(r.turns[0].draw,null); assert.equal(r.players[0].drawWpa,null);
+});
+test('opening credits count once and their independent estimator difference stays separate', () => {
+  const review=wpaReview(false); review.turns.push({...review.turns[0],mine:true,action:'PASS 0'});
+  const opening={firstMine:false,afterWin:.6,beforeWin:.5,firstWpa:12,secondWpa:2};
+  const r=wpaBreakdown(review,{opening,points:[]},{opening:{mine:38},turns:[]});
+  assert.equal(r.players[0].drawWpa.total,2); assert.equal(r.players[1].drawWpa.total,12);
+  assert.equal(r.players[0].drawTotal,1); assert.equal(r.players[1].drawTotal,2);
+  assert.equal(r.openingDifference.wpa,-2);
+});
+
+test('known-state draw values do not use private draws and exclude no-refill actions', () => {
+  const review=wpaReview(true);
+  const quality={points:[{turnIndex:0, category:'best',loss:0,draw:{drawCount:3,beforeWin:.1,afterWin:.9}}]};
+  assert.equal(wpaBreakdown(review,quality,{turns:[]}).turns[0].draw,null);
+  for (const action of ['PASS 0','pass -- 0']) {
+    const pass={turns:[{...review.turns[0],action}]};
+    const r=wpaBreakdown(pass,quality,{turns:[{move:{mine:40},draw:{mine:50}}]});
+    assert.equal(r.turns[0].hasDraw,false); assert.equal(r.players[0].drawTotal,1);
+  }
+  const empty={turns:[{...review.turns[0],bag_count:0}]};
+  assert.equal(wpaBreakdown(empty,quality,{}).turns[0].draw,null);
+  review.turns[0].rack_after=null;
+  const unavailable=wpaBreakdown(review,quality,{turns:[{move:{mine:40},draw:{mine:50}}]});
+  assert.equal(unavailable.turns[0].draw,null); assert.equal(unavailable.players[0].drawUnavailable,1);
+});
+test('complete WPA accounting retains the opening estimate difference outside luck', () => {
+  const review=wpaReview(true);
+  review.turns.push({...wpaReview(false).turns[0]});
+  const opening={firstMine:true,beforeWin:.55,afterWin:.6,firstWpa:8,secondWpa:3};
+  const quality={opening,points:[{turnIndex:0,category:'inaccuracy',loss:5},{turnIndex:1,category:'best',loss:0}]};
+  const trend={opening:{mine:58},turns:[
+    {before:{mine:58},move:{mine:36},draw:{mine:40}},
+    {before:{mine:40},move:{mine:50},draw:{mine:45}}]};
+  const r=wpaBreakdown(review,quality,trend);
+  let net=0;
+  for (const turn of r.turns) net+=(turn.mine?1:-1)*(turn.decision.wpa+turn.hidden.wpa);
+  net+=r.players[0].drawWpa.total-r.players[1].drawWpa.total;
+  assert.ok(Math.abs(55+net+r.openingDifference.wpa-45)<1e-10);
+});

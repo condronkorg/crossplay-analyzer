@@ -87,6 +87,55 @@
     return { rackAfter, drawCount, drawn: drawn.join(''), retained: retained.join('') };
   }
 
+  const knownWpa = p => Number.isFinite(p?.mine) && p.mine >= 0 && p.mine <= 100 && !p.unavailable;
+  const wpaEvent = (wpa, inputs) => ({wpa, provisional: inputs.some(p => p?.provisional), retryable: inputs.some(p => p?.retryable)});
+  function turnWpa(turn, point, position) {
+    const sign = turn.mine ? 1 : -1;
+    const rated = point && Number.isFinite(point.loss) && ['best','inaccuracy','mistake','blunder'].includes(point.category);
+    const decision = rated ? wpaEvent(-point.loss, [point]) : null;
+    const hidden = decision && knownWpa(position?.before) && knownWpa(position?.move)
+      ? wpaEvent(sign * (position.move.mine - position.before.mine) - decision.wpa, [point, position.before, position.move]) : null;
+    let hasDraw = false, drawUnavailable = false;
+    // Passes and an empty bag have no refill, even with incomplete metadata.
+    if (Number(turn.bag_count) !== 0 && !/^PASS(?:\s+(?:--\s+)?-?\d+)?$/i.test(String(turn.action || '').trim())) {
+      try { hasDraw = rackDraw(turn).drawCount > 0; }
+      catch (_) { hasDraw = true; drawUnavailable = true; }
+    }
+    const draw = hasDraw && !drawUnavailable && position?.hasDraw !== false && knownWpa(position?.move) && knownWpa(position?.draw)
+      ? wpaEvent(sign * (position.draw.mine - position.move.mine), [position.move, position.draw]) : null;
+    return {mine: Boolean(turn.mine), decision, hidden, draw, hasDraw, drawUnavailable,
+      hiddenUnavailable: Boolean(position?.before?.unavailable || position?.move?.unavailable),
+      drawStateUnavailable: Boolean(position?.move?.unavailable || position?.draw?.unavailable)};
+
+  }
+
+  // Signed pp in the mover's view. The hidden-rack residual also includes
+  // policy and sampling differences between the two evaluation models.
+  function wpaBreakdown(review, quality, trend, opening = quality?.opening) {
+    const points = new Map((quality?.points || []).map(p => [p.turnIndex, p]));
+    const turns = (review?.turns || []).map((turn, index) => turnWpa(turn, points.get(index), trend?.turns?.[index]));
+    const sum = events => events.length ? {total: events.reduce((n,e) => n + e.wpa, 0),
+      average: events.reduce((n,e) => n + e.wpa, 0) / events.length} : null;
+    const players = [true,false].map(mine => {
+      const own = turns.filter(t => t.mine === mine), draws = own.map(t => t.draw).filter(Boolean);
+      const hidden = own.map(t => t.hidden).filter(Boolean);
+      const openingWpa = (opening?.firstMine ?? review?.turns?.[0]?.mine) === mine ? opening?.firstWpa : opening?.secondWpa;
+      const openingKnown = opening && !opening.unavailable && !opening.retryable &&
+        Number.isFinite(opening.afterWin) && opening.afterWin >= 0 && opening.afterWin <= 1 && Number.isFinite(openingWpa);
+      if (openingKnown) draws.unshift(wpaEvent(openingWpa, [opening]));
+      const drawUnavailable = own.filter(t => t.hasDraw && !t.draw && (t.drawUnavailable || t.drawStateUnavailable)).length + (opening?.unavailable ? 1 : 0);
+      const drawTotal = 1 + own.filter(t => t.hasDraw).length;
+      return {mine, draws, drawTotal, drawUnavailable, drawPending: drawTotal - draws.length - drawUnavailable,
+        drawEarly: draws.filter(e => e.provisional).length, drawWpa: sum(draws),
+        hidden, hiddenTotal: own.length, hiddenWpa: sum(hidden), hiddenEarly: hidden.filter(e => e.provisional).length,
+        hiddenUnavailable: own.filter(t => !t.hidden && t.hiddenUnavailable).length};
+    });
+    const firstMine = opening?.firstMine ?? review?.turns?.[0]?.mine;
+    const openingDifference = Number.isFinite(opening?.afterWin) && !opening.unavailable && !opening.retryable && knownWpa(trend?.opening)
+      ? wpaEvent(trend.opening.mine - 100 * (firstMine ? opening.afterWin : 1 - opening.afterWin), [opening, trend.opening]) : null;
+    return {turns, players, openingDifference};
+  }
+
   function validDrawResult(result, turn, seed, iterations = Bag.fullIterations(Number(turn.bag_count))) {
     let draw, move;
     try { draw = rackDraw(turn); move = playedMove(turn); } catch (_) { return false; }
@@ -351,7 +400,7 @@
     }
     close() { this.closed = true; this.controller.abort(); }
   }
-  const api = { playedMove, playedCandidateIndex, sweepEvent, qualityBand, rackDraw, validDrawResult, validResult, ReviewQueue };
+  const api = { playedMove, playedCandidateIndex, sweepEvent, qualityBand, rackDraw, validDrawResult, validResult, turnWpa, wpaBreakdown, ReviewQueue };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CrossplayReview = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -88,7 +88,13 @@ class GameOverviewTest(unittest.TestCase):
         expect(self.page.locator('.overview-status')).to_contain_text('1 early draw estimate')
         self.page.evaluate("""() => {
           delete moveQualityResults.points[1].draw;
+          // Private draw removal does not remove a known-state measurement.
           refreshMoveQualityPanel();
+        }""")
+        expect(self.page.locator('[data-summary-row="draw-luck"] td')).to_have_text(['+12.0 (+12.0)', '−7.0 (−7.0)'])
+        self.page.evaluate("""() => {
+          trendResults.turns[1].draw = {mine:null};
+          refreshTrendPanel();
         }""")
         expect(self.page.locator('[data-summary-row="draw-luck"] td')).to_have_text(['+12.0 (+12.0)', '—'])
         expect(self.page.locator('[data-summary-row="draw-coverage"] td')).to_have_text(['1 / 2', '0 / 2'])
@@ -106,6 +112,7 @@ class GameOverviewTest(unittest.TestCase):
           currentReview.turns[2] = {...currentReview.turns[0]};
           moveQualityResults.points.push({turnIndex: 2, category: 'blunder', loss: 13.4,
             draw: {...moveQualityResults.points[0].draw, beforeWin: .5, afterWin: .44}});
+          trendResults.turns[2] = {before:{mine:50},move:{mine:50},draw:{mine:44}};
           refreshMoveQualityPanel();
         }""")
         expect(self.page.locator('[data-summary-row="average"] td')).to_have_text(['−9.7 (−19.4)', '0.0 (0.0)'])
@@ -117,6 +124,30 @@ class GameOverviewTest(unittest.TestCase):
           refreshMoveQualityPanel();
         }""")
         expect(self.page.locator('[data-summary-row="average"] td')).to_have_text(['0.0 (0.0)', '0.0 (0.0)'])
+
+    def test_three_wpa_components_use_known_states_and_keep_missing_inputs_explicit(self):
+        self.open_summary()
+        self.set_draw_points()
+        self.page.evaluate("""() => {
+          moveQualityResults.points[0].loss=5;
+          trendResults.turns[0]={before:{mine:60},move:{mine:38},draw:{mine:42}};
+          trendResults.turns[1]={before:{mine:42},move:{mine:52},draw:{mine:49}};
+          refreshTrendPanel();
+        }""")
+        expect(self.page.locator('[data-summary-row="hidden-rack"] th')).to_contain_text('Hidden-Rack Impact')
+        expect(self.page.locator('[data-summary-row="hidden-rack"] td')).to_have_text(['−17.0 (−17.0)', '−10.0 (−10.0)'])
+        expect(self.page.locator('[data-summary-row="draw-luck"] td')).to_have_text(['+4.0 (+4.0)', '+3.0 (+3.0)'])
+        expect(self.page.locator('[data-summary-row="hidden-coverage"] td')).to_have_text(['1 / 3', '1 / 3'])
+        expect(self.page.locator('[data-summary-row="hidden-rack"] th')).to_have_attribute('aria-description', re.compile('policy and sampling'))
+        self.page.evaluate("""() => {
+          moveQualityResults.opening={firstMine:true,afterWin:.6,firstWpa:7,secondWpa:3};
+          trendResults.opening={mine:58};
+          trendResults.turns[0].before={mine:null};
+          refreshTrendPanel();
+        }""")
+        expect(self.page.locator('[data-summary-row="hidden-rack"] td')).to_have_text(['—', '−10.0 (−10.0)'])
+        expect(self.page.locator('[data-summary-row="draw-luck"] td')).to_have_text(['+5.5 (+11.0)', '+3.0 (+6.0)'])
+        expect(self.page.locator('.overview-opening-difference')).to_contain_text('−2.0 pp')
 
     def test_draw_letters_show_repeats_blanks_and_unavailable_records(self):
         self.open_summary()
@@ -501,7 +532,7 @@ class GameOverviewTest(unittest.TestCase):
         self.set_points()
         expect(self.page.locator('[data-summary-row="average"] td')).to_have_text(['−0.5 (−0.5)', '−9.5 (−19.0)'])
         expect(self.page.locator('[data-summary-row="coverage"] td')).to_have_text(['1 / 3', '2 / 3'])
-        expect(self.page.locator('[data-summary-row="average"] th')).to_contain_text('Gameplay')
+        expect(self.page.locator('[data-summary-row="average"] th')).to_contain_text('Decision Quality')
         expect(self.page.locator('[data-summary-row="best"] .overview-grade-mark')).to_have_text('!')
         sizes = self.page.locator('[data-summary-row="average"] td').first.evaluate('''node => ({
           average: parseFloat(getComputedStyle(node.querySelector('.overview-wpa-average')).fontSize),
