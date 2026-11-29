@@ -6,7 +6,7 @@
   const reviewApi = () => node ? require('./review-analysis.js') : root.CrossplayReview;
   const bagApi = () => node ? require('./bag-emptying-analysis.js') : root.CrossplayBagEmptying;
   const MODEL = 'hindsight-state-v1';
-  const POLICY = MODEL + '/crossplay-endgame-v3';
+  const POLICY = MODEL + '/crossplay-endgame-v3/known-drain-v1';
   const sort = tiles => [...tiles].sort().join('');
   function remove(pool, tiles) {
     for (const tile of tiles) {

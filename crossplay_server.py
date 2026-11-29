@@ -60,6 +60,7 @@ SESSION_TTL_SECONDS = 14 * 24 * 60 * 60
 MAX_SESSIONS = 256
 LIST_CACHE_SECONDS = 15
 ANALYSIS_VERSION = 'quackle-crossplay-v2'
+HINDSIGHT_POLICY = 'hindsight-state-v1/crossplay-endgame-v3/known-drain-v1'
 DAILY_REFRESH_SECONDS = 24 * 60 * 60
 TOTAL_TILES = 100
 # The bundled Quackle Crossplay alphabet, including three physical blanks.
@@ -778,10 +779,10 @@ class Handler(SimpleHTTPRequestHandler):
         quality_failed = bool(quality and quality.get('state') == 'error')
         trend_failed = bool(trend and trend.get('state') == 'error')
         hindsight_trend = bool(trend and trend.get('informationModel') == 'hindsight-state-v1')
-        if trend and ('informationModel' in trend
-                      or trend.get('evaluation') == 'hindsight-state-v1/crossplay-endgame-v3'):
-            if (not hindsight_trend
-                    or trend.get('evaluation') != 'hindsight-state-v1/crossplay-endgame-v3'):
+        trend_policy = trend.get('evaluation') if trend else None
+        if trend and ('informationModel' in trend or
+                      (isinstance(trend_policy, str) and trend_policy.startswith('hindsight-state-v1/'))):
+            if not hindsight_trend or trend_policy != HINDSIGHT_POLICY:
                 raise CrossplayError('Unsupported position timeline model.', 400)
         # Legacy trend summaries share move-quality completion. Hindsight has
         # its own work and retry state; either summary may also save alone.
@@ -839,7 +840,7 @@ class Handler(SimpleHTTPRequestHandler):
         def invalid():
             raise CrossplayError('Invalid hindsight position result.', 400)
 
-        policy = 'hindsight-state-v1/crossplay-endgame-v3'
+        policy = HINDSIGHT_POLICY
         if (not isinstance(identity, list) or len(identity) != 4
                 or identity[0] != 'hindsight-state-v1' or identity[3] != policy
                 or type(identity[2]) is not int or not isinstance(identity[1], dict)):

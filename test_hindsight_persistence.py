@@ -8,7 +8,8 @@ from pathlib import Path
 from crossplay_server import (ANALYSIS_VERSION, TILE_COUNTS, CrossplayError, Handler,
                              backfill_review_racks, game_review)
 
-POLICY = 'hindsight-state-v1/crossplay-endgame-v3'
+LEGACY_POLICY = 'hindsight-state-v1/crossplay-endgame-v3'
+POLICY = LEGACY_POLICY + '/known-drain-v1'
 
 
 def state_for(bag=21, racks=('?ACERST', 'DGILNOU'), pending=None):
@@ -26,11 +27,11 @@ def state_for(bag=21, racks=('?ACERST', 'DGILNOU'), pending=None):
     return state
 
 
-def entry(state=None, samples=192):
+def entry(state=None, samples=192, policy=POLICY):
     state = state or state_for()
-    identity = ['hindsight-state-v1', state, samples, POLICY]
+    identity = ['hindsight-state-v1', state, samples, policy]
     seed = 2166136261
-    for char in json.dumps([identity[0], state, POLICY], separators=(',', ':')):
+    for char in json.dumps([identity[0], state, policy], separators=(',', ':')):
         seed = ((seed ^ ord(char)) * 16777619) & 0xffffffff
     pending = state.get('pendingDraw') or {}
     settled = state['bagCount'] - pending.get('count', 0) + len(pending.get('returnedTiles', ''))
@@ -38,7 +39,7 @@ def entry(state=None, samples=192):
     result = {'error': '', 'winSum': samples / 2, 'win': .5, 'samples': samples,
               'completed': samples, 'iterationsRequested': samples, 'iterationsCompleted': samples,
               'terminalSamples': samples if terminal else 0, 'offset': 0, 'seed': seed,
-              'informationModel': 'hindsight-state-v1', 'policyVersion': POLICY,
+              'informationModel': 'hindsight-state-v1', 'policyVersion': policy,
               'plies': -1 if terminal else 2, 'playToEnd': terminal,
               'simulationMode': 'play-to-end' if terminal else '2-ply',
               'bagCount': state['bagCount'], 'settledBagCount': settled,
@@ -47,6 +48,34 @@ def entry(state=None, samples=192):
 
 
 class HindsightPersistenceTest(unittest.TestCase):
+    def test_known_drain_policy_accepts_new_results_and_rejects_old_values(self):
+        from test_background_analysis import review_analysis_entry
+        from test_perfect_info_persistence import entry as perfect_entry
+        old_key, old_result = entry(policy=LEGACY_POLICY)
+        new_key, new_result = entry(policy=POLICY)
+        private_key, private_result = review_analysis_entry()
+        perfect_identity, perfect_result = perfect_entry()
+        perfect_key = json.dumps(perfect_identity, separators=(',', ':'))
+        current = {new_key: new_result, private_key: private_result, perfect_key: perfect_result}
+        body = {'analysis_version': ANALYSIS_VERSION, 'turn_analyses': current}
+        self.assertEqual(Handler.validate_game_analysis(body)['turn_analyses'], current)
+        self.assertNotEqual(new_result['seed'], old_result['seed'])
+        for key, result in ((old_key, old_result), (old_key, new_result), (new_key, old_result)):
+            with self.subTest(key=key), self.assertRaises(CrossplayError):
+                Handler.validate_game_analysis({**body, 'turn_analyses': {key: result}})
+
+    def test_known_drain_policy_rejects_old_summary_with_or_without_model(self):
+        summary = {'state': 'done', 'informationModel': 'hindsight-state-v1',
+                   'evaluation': POLICY, 'points': []}
+        self.assertEqual(Handler.validate_game_analysis({'analysis_version': ANALYSIS_VERSION,
+                                                        'win_trend': summary})['win_trend'], summary)
+        for model in (True, False):
+            stale = {**summary, 'evaluation': LEGACY_POLICY}
+            if not model:
+                stale.pop('informationModel')
+            with self.subTest(model=model), self.assertRaises(CrossplayError):
+                Handler.validate_game_analysis({'analysis_version': ANALYSIS_VERSION, 'win_trend': stale})
+
     def test_private_and_hindsight_summaries_persist_independent_failures(self):
         failed_quality = {'state': 'error', 'evaluation': 'win-probability-v1', 'points': [
             {'turnIndex': 0, 'category': 'unrated', 'loss': None,

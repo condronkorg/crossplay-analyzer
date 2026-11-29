@@ -426,7 +426,7 @@ index 31f144e..b1115e3 100644
  
  inline const GamePosition &Generator::position() const
 diff --git c/sim.cpp w/sim.cpp
-index 6271bcd..54e2931 100644
+index 6271bcd..d8a9af8 100644
 --- c/sim.cpp
 +++ w/sim.cpp
 @@ -18,11 +18,18 @@
@@ -448,7 +448,7 @@ index 6271bcd..54e2931 100644
  #include "move.h"
  #include "sim.h"
  #include "strategyparameters.h"
-@@ -43,6 +50,232 @@ using namespace std;
+@@ -43,6 +50,280 @@ using namespace std;
  
  std::atomic_long SimmedMove::objectIdCounter { 0 };
  
@@ -461,6 +461,7 @@ index 6271bcd..54e2931 100644
 +thread_local CrossplayLruCache<Move> crossplayFinalCache(crossplayPolicyCacheLimit);
 +thread_local CrossplayLruCache<Move> crossplayScoreCache(crossplayPolicyCacheLimit);
 +thread_local CrossplayLruCache<Move> crossplayPreemptyCache(crossplayPolicyCacheLimit);
++thread_local CrossplayLruCache<Move> crossplayKnownPreemptyCache(crossplayPolicyCacheLimit);
 +
 +void appendLetters(string &key, const LetterString &letters)
 +{
@@ -665,6 +666,53 @@ index 6271bcd..54e2931 100644
 +    }
 +    return position.bag().empty() ? crossplayFinalMove(position) : crossplayPreemptyMove(position);
 +}
++
++Move crossplayKnownRootMove(GamePosition &position, bool terminalRollout)
++{
++	if (!QUACKLE_PARAMETERS->equalTurnsEndgame() || position.players().size() != 2
++		|| position.bag().empty() || position.bag().size() > 7)
++		return crossplayFutureMove(position, terminalRollout);
++
++	string key = crossplayInformationKey(position);
++	for (const auto &player : position.players())
++		if (player.id() != position.currentPlayer().id())
++			appendLetters(key, player.rack().alphaTiles());
++	const auto cached = crossplayKnownPreemptyCache.find(key);
++	if (cached)
++		return *cached;
++
++	const int actor = position.currentPlayer().id();
++	const Move fallback = crossplayPreemptyMove(position);
++	auto winsAfterDraining = [&](const Move &move) {
++		if (move.action != Move::Place || move.usedTiles().length() < position.bag().size())
++			return false;
++		// This move takes every remaining bag tile. Its resulting rack is a
++		// known multiset, so this proof does not depend on the shuffled order.
++		GamePosition next(position);
++		LetterString drawingOrder;
++		for (const auto tile : position.bag().tiles()) drawingOrder.push_back(tile);
++		next.setDrawingOrder(drawingOrder);
++		next.setMoveMade(move);
++		next.incrementTurn(nullptr); // Refills the rack before clearing drawingOrder.
++		next.makeMove(move, true);
++		if (!next.bag().empty() || next.finalTurnsRemaining() != 2)
++			throw invalid_argument("Known draining move did not start the final two turns");
++		const Move reply = crossplayFinalMove(next);
++		GamePosition final = crossplayAfterMove(next, reply);
++		return final.spread(actor) + crossplayMaximumScoreMove(final).score > 0;
++	};
++
++	Move chosen = fallback;
++	if (!winsAfterDraining(fallback))
++		for (const auto &move : crossplayAllMoves(position))
++			if (!(move == fallback) && winsAfterDraining(move))
++			{
++				chosen = move;
++				break;
++			}
++	crossplayKnownPreemptyCache.emplace(std::move(key), chosen);
++	return chosen;
++}
 +}
 +
 +
@@ -681,7 +729,7 @@ index 6271bcd..54e2931 100644
  Simulator::Simulator()
  	: m_logfileIsOpen(false)
  	, m_hasHeader(false)
-@@ -415,6 +648,7 @@ void Simulator::simulate(int plies, int iterations)
+@@ -415,6 +696,7 @@ void Simulator::simulate(int plies, int iterations)
  	UVcout << "let's simulate for " << plies << " plies" << endl;
  #endif
  
@@ -689,7 +737,7 @@ index 6271bcd..54e2931 100644
  	if (plies < 0)
  		plies = 1000;
  
-@@ -425,7 +659,9 @@ void Simulator::simulate(int plies, int iterations)
+@@ -425,7 +707,9 @@ void Simulator::simulate(int plies, int iterations)
  	// change while we block, so the workers can read it for the whole batch.
  	SimmedMoveConstants constants;
  	constants.game = m_originalGame;
@@ -699,7 +747,7 @@ index 6271bcd..54e2931 100644
  	constants.startPlayerId = m_originalGame.currentPosition().currentPlayer().id();
  	constants.playerCount = int(m_originalGame.currentPosition().players().size());
  	// level one's first move is the zeroth ply (the candidate)
-@@ -434,6 +670,8 @@ void Simulator::simulate(int plies, int iterations)
+@@ -434,6 +718,8 @@ void Simulator::simulate(int plies, int iterations)
  	constants.levelCount = (int)((plies - constants.decimalTurns) / constants.playerCount);
  	constants.ignoreOppos = m_ignoreOppos;
  	constants.isLogging = isLogging();
@@ -708,7 +756,7 @@ index 6271bcd..54e2931 100644
  
  	if (isLogging() && !m_hasHeader)
  		writeLogHeader();
-@@ -668,10 +906,90 @@ void Simulator::simulateOnePosition(SimmedMoveMessage &message, const SimmedMove
+@@ -668,10 +954,90 @@ void Simulator::simulateOnePosition(SimmedMoveMessage &message, const SimmedMove
  {
  	Game game = constants.game;
  
@@ -803,7 +851,7 @@ index 6271bcd..54e2931 100644
  
  	double residual = 0;
  
-@@ -703,12 +1021,22 @@ void Simulator::simulateOnePosition(SimmedMoveMessage &message, const SimmedMove
+@@ -703,12 +1069,25 @@ void Simulator::simulateOnePosition(SimmedMoveMessage &message, const SimmedMove
  
  			Move move = Move::createNonmove();
  
@@ -822,13 +870,16 @@ index 6271bcd..54e2931 100644
  				move = message.move;
  			else if (constants.ignoreOppos && playerId != constants.startPlayerId)
  				move = Move::createPassMove();
++			else if (constants.knownState && !constants.forceKnownCandidate
++				&& playerId == constants.startPlayerId && levelNumber == 1)
++				move = crossplayKnownRootMove(game.currentPosition(), constants.terminalRollout);
  			else
 -				move = game.currentPosition().staticBestMove();
 +				move = crossplayFutureMove(game.currentPosition(), constants.terminalRollout);
  
  			int deadwoodScore = 0;
  			if (!QUACKLE_PARAMETERS->noEndgamePenalty() && game.currentPosition().doesMoveEndGame(move))
-@@ -770,7 +1098,16 @@ void Simulator::simulateOnePosition(SimmedMoveMessage &message, const SimmedMove
+@@ -770,7 +1149,16 @@ void Simulator::simulateOnePosition(SimmedMoveMessage &message, const SimmedMove
  			move.score -= deadwoodScore;
  			game.setCandidate(move);
  
@@ -923,7 +974,7 @@ index c87b8ad..075eeee 100755
      --bind \
      --preload-file "$DATA_DIR/alphabets/crossplay.quackle_alphabet@/data/alphabets/crossplay.quackle_alphabet" \
 diff --git c/wasm/quackle_wasm.cpp w/wasm/quackle_wasm.cpp
-index 6de2970..aa8a97d 100644
+index 6de2970..6fb91ec 100644
 --- c/wasm/quackle_wasm.cpp
 +++ w/wasm/quackle_wasm.cpp
 @@ -5,6 +5,7 @@
@@ -1823,7 +1874,7 @@ index 6de2970..aa8a97d 100644
 +	return { game, toMove, bagCount, finals, pendingPlayer, pendingCount, returned };
 +}
 +
-+// State value under the normal continuation policy, with both hands fixed.
++// Known root can prove a winning final draw; later moves use the normal policy.
 +emscripten::val evaluateKnownStateBatch(
 +	std::string stateJson, double iterationsValue, double seedValue, double offsetValue, double countValue)
 +{
@@ -1879,7 +1930,7 @@ index 6de2970..aa8a97d 100644
 +        result.set("finalTurnsRemaining", finals); result.set("plies", terminal ? -1 : 2);
 +        result.set("playToEnd", terminal); result.set("simulationMode", std::string(terminal ? "play-to-end" : "2-ply"));
 +        result.set("informationModel", std::string("hindsight-state-v1"));
-+        result.set("policyVersion", std::string("hindsight-state-v1/crossplay-endgame-v3"));
++        result.set("policyVersion", std::string("hindsight-state-v1/crossplay-endgame-v3/known-drain-v1"));
 +        result.set("simulated", true);
 +	}
 +	catch (const std::exception &error) { result.set("error", std::string(error.what())); }

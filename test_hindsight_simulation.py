@@ -65,7 +65,7 @@ class HindsightSimulationTests(unittest.TestCase):
         self.assertFalse(r.get('error'), r)
         self.assertEqual(r['settledBagCount'], 4)
         self.assertEqual(r['terminalSamples'], 8)
-        self.assertEqual(r['policyVersion'], 'hindsight-state-v1/crossplay-endgame-v3')
+        self.assertEqual(r['policyVersion'], 'hindsight-state-v1/crossplay-endgame-v3/known-drain-v1')
 
     def test_pending_last_refill_matches_settled_short_rack_state(self):
         for placed_count in (4, 7):
@@ -123,3 +123,63 @@ class HindsightSimulationTests(unittest.TestCase):
         result = self.page.evaluate("() => testEngine.evaluateKnownStateBatch('{invalid',8,123,0,8)")
         self.assertTrue(result.get('error'), result)
         self.assertEqual(self.evaluate(self.state())['win'], 1)
+
+    def test_known_root_finds_winning_drainer_below_static_leader(self):
+        grid = list(endgame_tests.EndgameSimulationTests.GRID)
+        grid[0] = '..........G....'
+        state = dict(grid=grid, racks=['WEAFTUO', 'CDEIIKQ'], scores=[60, 100],
+                     toMove=0, bagCount=2, finalTurnsRemaining=0)
+        result = self.page.evaluate('''state => {
+          const candidates = [{action:'place',position:'D1',tiles:'OUTWEAR',score:51},
+            {action:'place',position:'1N',tiles:'OW',score:36}];
+          return {known:testEngine.evaluateKnownStateBatch(JSON.stringify(state),8,123456789,0,8),
+            forced:testEngine.simulateKnownCandidateBatch(JSON.stringify(state),candidates,8,123456789,0,8)};
+        }''', state)
+        self.assertFalse(result['known'].get('error'), result)
+        self.assertFalse(result['forced'].get('error'), result)
+        self.assertEqual([move['win'] for move in result['forced']['moves']], [0, 1])
+        self.assertEqual(result['known']['win'], 1)
+        self.assertEqual(result['known']['terminalSamples'], 8)
+
+    def test_known_drainer_proof_cache_uses_both_racks_scores_and_owner(self):
+        grid = list(endgame_tests.EndgameSimulationTests.GRID)
+        grid[0] = '..........G....'
+        state = dict(grid=grid, racks=['WEAFTUO', 'CDEIIKQ'], scores=[60, 100],
+                     toMove=0, bagCount=2, finalTurnsRemaining=0)
+        result = self.page.evaluate('''state => {
+          const evaluate = s => {
+            const result=testEngine.evaluateKnownStateBatch(JSON.stringify(s),8,123456789,0,8);
+            if(result.error)throw Error(result.error);
+            return result.win;
+          };
+          const values = ['CDEIIKQ','DEIKQXZ','CDEIIKQ'].map(other => evaluate({...state,racks:[state.racks[0],other]}));
+          const lost=evaluate({...state,scores:[0,1000]});
+          const flipped=evaluate({...state,racks:[...state.racks].reverse(),scores:[...state.scores].reverse(),toMove:1});
+          return {values,lost,flipped};
+        }''', state)
+        self.assertEqual(result, dict(values=[1, 0, 1], lost=0, flipped=0))
+
+    def test_known_drainer_probe_preserves_cold_warm_offset_sample_identity(self):
+        # This synthetic rack has a high-scoring short play (EX 15C) and
+        # lower-ranked drainers. None is a proved win; future draws matter.
+        grid = list(endgame_tests.EndgameSimulationTests.GRID)
+        grid[0], grid[1] = '...............', '..........OUN.Y'
+        state = dict(grid=grid, racks=['EFGIOQX', 'CEIKNTW'], scores=[70, 100],
+                     toMove=0, bagCount=5, finalTurnsRemaining=0)
+        result = self.page.evaluate('''state => {
+          const evaluate=(s,offset,count)=>{
+            const result=testEngine.evaluateKnownStateBatch(JSON.stringify(s),16,1234,offset,count);
+            if(result.error)throw Error(result.error);
+            return result.winSum;
+          };
+          const cold=evaluate(state,0,16),warm=evaluate(state,0,16);
+          const split=evaluate(state,0,5)+evaluate(state,5,11);
+          // Scores are shifted equally so the first offset has a fresh
+          // policy cache key without changing any move's utility.
+          const shifted={...state,scores:[1070,1100]};
+          const reordered=evaluate(shifted,8,8)+evaluate(shifted,0,8);
+          return {cold,warm,split,reordered};
+        }''', state)
+        self.assertGreater(result['cold'], 0)
+        self.assertLess(result['cold'], 16)
+        self.assertEqual(len(set(result.values())), 1, result)

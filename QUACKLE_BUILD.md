@@ -17,7 +17,7 @@ Artifact SHA-256 values:
 
 ```text
 quackle.js   226a11e876824ff5d52995979e0a9fb644976ac479a3706d215a728f1018362a
-quackle.wasm 0693c813f25a619877d7e72987daf3a3139f6c1d72111b6b5c6e9455200ce5fd
+quackle.wasm 10807f7fcc8ebc48f9e4205d064bc0fd74b203692d191bbe1c0661440fa3c1fd
 quackle.data 0f7b4e8cdcf4cb743c5423d6befe23ea77691c588f7c7dfb603bf475c1fbf8f3
 ```
 
@@ -273,7 +273,7 @@ their bag range. The server does not infer the user's device budget.
 `evaluateKnownStateBatch(stateJson, iterations, seed, offset, count)` evaluates
 one canonical position under the existing continuation policy. Its
 `informationModel` is `hindsight-state-v1`; its `policyVersion` is
-`hindsight-state-v1/crossplay-endgame-v3`. It is separate from player-information
+`hindsight-state-v1/crossplay-endgame-v3/known-drain-v1`. It is separate from player-information
 move grades and draw-luck estimates.
 
 The JSON state contains `grid`, two owner-oriented `racks` and `scores`,
@@ -285,8 +285,13 @@ tiles, including board blanks and short final racks, must conserve the known
 Crossplay distribution. Missing hands are errors, not sampled substitutes.
 
 Each seeded trial keeps both current racks fixed and samples only future bag
-order. The root uses the same actor-visible policy as future turns, without a
-forced recorded move or a fake pass. Pending draws resolve before the horizon
+order. The root first checks for a guaranteed winning placement that empties a bag
+of1–7 tiles. That move draws all remaining tiles, so the resulting racks
+are known without future-order information. The existing exact two-final-turn
+solver proves the win. A separate cache includes both racks. If no such win
+is proved, the root uses the existing actor-visible policy. Future turns keep
+that policy; no recorded move is forced. This is a bounded improvement to the
+policy, not a complete optimal-play solver. Pending draws resolve before the horizon
 starts. Settled bags of21 or fewer play to the official finish; larger bags use
 the existing three-action horizon (policy root plus two future actions) and
 Bogowin estimate. Reaching a final empty bag by refill sets two final turns.

@@ -50,3 +50,53 @@ test('explicit unknown rack and conflicting adjacent evidence stay unavailable',
   assert.equal(H.opponentRack({turns:[legacy,next]},0),'DEFINOU');
   assert.equal(H.opponentRack({turns:[{...next,rack_after:'AAAAAAA'},legacy,next]},1),null);
 });
+
+test('known-drain policy replaces only hindsight keys, seeds and restored values',()=>{
+  const fs=require('node:fs'),vm=require('node:vm'),crypto=require('node:crypto');
+  const PI=require('./perfect-info-analysis.js'),AnalysisCache=require('./analysis-cache.js');
+  const legacy='hindsight-state-v1/crossplay-endgame-v3',policy=legacy+'/known-drain-v1';
+  const state=H.turnStates({turns:[first]},0).before;
+  const key=JSON.stringify([H.MODEL,state,64,legacy]);
+  const result={error:'',informationModel:H.MODEL,policyVersion:legacy,seed:2612938553,
+    iterationsRequested:64,iterationsCompleted:64,offset:0,samples:64,completed:64,
+    terminalSamples:0,winSum:32,win:.5,bagCount:86,settledBagCount:86,
+    finalTurnsRemaining:0,plies:2,playToEnd:false,simulationMode:'2-ply',simulated:true};
+  assert.equal(H.MODEL,'hindsight-state-v1');assert.equal(H.POLICY,policy);
+  assert.equal(H.stateId(state),JSON.stringify(state));
+  assert.notEqual(H.key(state,64),key);assert.notEqual(H.seed(state),result.seed);
+  assert.equal(H.validResult(result,state,64),false);
+  const hash=x=>crypto.createHash('sha256').update(x).digest('hex');
+  const moves=[{action:'pass',position:'',tiles:'',score:0}];
+  assert.equal(PI.seed(state),2676041882);
+  assert.equal(hash(PI.key(state,moves,64)),'b44a6252c6e7a71fd1e098172cd4ab93bd8d08f13021086e41c2c736a0dbcc50');
+  assert.equal(hash(new AnalysisCache().key(first,'review')),'b99634a1f1b7c3646eda9c3788cc4dd4e715f6408726d22ef597ec4d10d51c29');
+  const current={...result,policyVersion:policy,seed:H.seed(state)};
+  assert.equal(H.validResult(current,state,64),true);
+  const perfect={error:'',informationModel:PI.MODEL,policyVersion:PI.POLICY,actor:0,
+    seed:PI.seed(state),iterationsRequested:64,iterationsCompleted:64,offset:0,samples:64,
+    completed:64,bagCount:86,finalTurnsRemaining:0,plies:2,playToEnd:false,
+    simulationMode:'2-ply',winModel:'bogowin',simulated:true,candidateCount:1,totalPlayaheads:64,
+    moves:[{move:moves[0],winSum:16,win:.25,samples:64,terminalSamples:0}]};
+  const source=fs.readFileSync(require.resolve('./index.html'),'utf8');
+  const read=name=>{
+    const start=source.indexOf('function '+name+'('),end=source.indexOf('\nfunction ',start+1);
+    assert.ok(start>=0&&end>start);return source.slice(start,end);
+  };
+  const scope={CrossplayHindsight:H,CrossplayPerfectInfo:PI,AnalysisCache,
+    CrossplayOpening:{describe:()=>({unavailable:true})},POSITION_PARAMETERS:{},
+    ANALYSIS_VERSION:'quackle-crossplay-v2',MOVE_QUALITY_EVALUATION:'win-probability-v1'};
+  vm.runInNewContext(['cachedOpeningPoint','makeReviewContext','hindsightSummarySignature',
+    'hindsightTimeline','deriveWinTrend'].map(read).join('\n'),scope);
+  const oldSummary={informationModel:H.MODEL,evaluation:legacy,state:'done',points:[{mine:100}]};
+  const stored={version:scope.ANALYSIS_VERSION,win_trend:oldSummary,
+    turn_analyses:{[key]:result,[H.key(state,64)]:current,[PI.key(state,moves,64)]:perfect}};
+  const restored=scope.makeReviewContext({turns:[],stored_analysis:stored},'owner',true);
+  assert.equal(restored.cache.results[key],undefined);
+  assert.equal(restored.cache.results[H.key(state,64)],current);
+  assert.equal(restored.cache.results[PI.key(state,moves,64)],perfect);
+  assert.equal(restored.cache.savedHindsightSignature,null);
+  assert.equal(scope.hindsightSummarySignature(oldSummary),null);
+  assert.ok(scope.hindsightSummarySignature({...oldSummary,evaluation:policy}));
+  assert.equal(restored.trend.evaluation,policy);
+  assert.equal(restored.trend.points.length,0);
+});
