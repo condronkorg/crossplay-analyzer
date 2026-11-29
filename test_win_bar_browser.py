@@ -719,20 +719,21 @@ class WinBarBrowserTest(unittest.TestCase):
         # Previous owner after-draw .62 is .38 for the opponent; .58-.38=.20.
         expect(rows.nth(1).locator('.turn-wp-change')).to_have_text('Change +20.0 pp · Early')
         expect(rows.nth(1).locator('.turn-wp-loss')).to_have_text('Loss vs best 0.0 pp')
-        expect(rows.nth(1).locator('.turn-wp-draw')).to_have_text('Draw analysis −5.0 pp · Early')
+        expect(rows.nth(1).locator('.turn-wp-draw')).to_have_text('Draw Luck −5.0 pp · Early')
         # Previous opponent after-draw .53 is .47 for the owner; .55-.47=.08.
         expect(rows.nth(2).locator('.turn-wp-change')).to_have_text('Change +8.0 pp · Early')
         rows.nth(1).click()
         selected = self.page.locator('.turn-meta .turn-wp-metrics')
-        expect(selected.locator('.turn-wp-draw')).to_have_text('Draw analysis −5.0 pp · Early')
+        expect(selected.locator('.turn-wp-draw')).to_have_text('Draw Luck −5.0 pp · Early')
         expect(selected.locator('.turn-wp-played')).to_have_text('Analysis WP 60.0%')
         # Async draw updates must update the list and selected move without reselection.
         self.page.evaluate("""() => {
-          Object.assign(moveQualityResults.points[1].draw, {afterWin: .65, provisional: false});
-          refreshMoveQualityPanel();
+          Object.assign(trendResults.turns[1].draw, {mine:35, provisional:false});
+          trendResults.turns[1].move.provisional=false;
+          refreshTrendPanel();
         }""")
-        expect(selected.locator('.turn-wp-draw')).to_have_text('Draw analysis +7.0 pp')
-        expect(rows.nth(1).locator('.turn-wp-draw')).to_have_text('Draw analysis +7.0 pp')
+        expect(selected.locator('.turn-wp-draw')).to_have_text('Draw Luck +7.0 pp')
+        expect(rows.nth(1).locator('.turn-wp-draw')).to_have_text('Draw Luck +7.0 pp')
         expect(self.page.locator('.turn-row.selected')).to_have_attribute('data-turn-index', '1')
 
     def test_turn_wp_change_does_not_bridge_missing_draws_or_moves(self):

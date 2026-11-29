@@ -99,8 +99,11 @@
   .overview-wpa-value { white-space: nowrap; }
   @container (max-width: 500px) { .overview-table thead th:first-child { width: 30%; } }
   .overview-table .overview-wpa-total { display: inline; font-size: clamp(9px, 2.5cqw, 11px); color: #c4c2b9; font-weight: 400; white-space: nowrap; }
+  .overview-opening-difference { color: #c4c2b9; font-size: 11px; margin: 6px 0; }
   .overview-table th small { display: block; color: #bbb9b0; font-weight: 400; font-size: 11px; margin-top: 3px; }
+  .overview-table [data-summary-row="hidden-rack"] td,
   .overview-table [data-summary-row="draw-luck"] td { font-size: clamp(14px, 4vw, 20px); }
+  .overview-table [data-summary-row="hidden-coverage"] th, .overview-table [data-summary-row="hidden-coverage"] td,
   .overview-table [data-summary-row="draw-coverage"] th, .overview-table [data-summary-row="draw-coverage"] td { font-size: 11px; color: #c4c2b9; font-weight: 400; }
   .overview-table [data-summary-row="coverage"] { border-bottom: 1px solid #49473f; }
   .overview-table [data-summary-row="coverage"] th, .overview-table [data-summary-row="coverage"] td { padding: 3px 4px 14px; font-size: 11px; color: #c4c2b9; font-weight: 400; }
@@ -140,6 +143,9 @@
   .game-overview .overview-table td { font-size: 18px; }
   .game-overview .overview-table [data-summary-row="average"] td,
   .game-overview .overview-table [data-summary-row="draw-luck"] td { font-size: clamp(14px, 4cqw, 20px); }
+  .game-overview .overview-table { line-height: 1.2; }
+  .game-overview .overview-table th small { margin-top: 2px; font-size: 10px; }
+  .game-overview .overview-table [data-summary-row$="coverage"] td { font-size: 11px; }
   .game-overview .overview-avatar { width: 32px; height: 32px; font-size: 14px; margin-bottom: 4px; border-width: 2px; }
   .game-overview .overview-status { margin: 8px 0; font-size: 11px; }
   .game-overview .start-review { min-height: 44px; padding: 6px 12px; font-size: 17px; border-bottom-width: 3px; }
@@ -1876,46 +1882,17 @@ function makeGameOverview(review) {
 
   const points = new Map((moveQualityResults?.points || []).map(point => [point.turnIndex, point]));
   const categories = ['best', 'inaccuracy', 'mistake', 'blunder'];
-  const players = [true, false].map(mine => {
+  const breakdown = CrossplayReview.wpaBreakdown(review, moveQualityResults, trendResults, openingDrawForReview(review));
+  const players = [true, false].map((mine, playerIndex) => {
     const turns = review.turns.map((turn, index) => ({turn, point: points.get(index)}))
       .filter(item => Boolean(item.turn.mine) === mine);
     const checked = turns.map(item => item.point).filter(point => point && !(point.provisional && point.category === 'unrated'));
     const rated = checked.filter(point => Number.isFinite(point.loss) && categories.includes(point.category));
-    const draws = [];
-    // The initial seven tiles are one draw event per player. Refills remain separate.
-    const opening = openingDrawForReview(review);
-    const openingWpa = (opening.firstMine ?? Boolean(review.turns[0]?.mine)) === mine ? opening.firstWpa : opening.secondWpa;
-    const openingMeasured = openingDrawKnown(opening) && Number.isFinite(openingWpa);
-    let drawTotal = 1, drawPending = 0, drawUnavailable = 0;
-    if (openingMeasured) draws.push({wpa: openingWpa, provisional: opening.provisional});
-    else if (opening.unavailable) drawUnavailable++;
-    else drawPending++;
-    for (const {turn, point} of turns) {
-      if (point?.draw && Number.isFinite(point.draw.beforeWin) && Number.isFinite(point.draw.afterWin) && point.draw.drawCount > 0) {
-        draws.push(point.draw);
-        drawTotal++;
-        continue;
-      }
-      try {
-        const info = CrossplayReview.rackDraw(turn);
-        if (info.drawCount > 0) {
-          drawTotal++;
-          if (point?.draw?.unavailable) drawUnavailable++;
-          else if (!retryableTurn(point) || point.provisional || point.draw?.provisional) drawPending++;
-        }
-      } catch (_) {
-        // A pass or an empty bag has no refill to measure.
-        if (Number(turn.bag_count) !== 0 && !/^PASS(?:\s+-?\d+)?$/i.test(String(turn.action || '').trim())) {
-          drawTotal++;
-          drawUnavailable++;
-        }
-      }
-    }
-    const drawSum = draws.reduce((sum, draw) => sum + (Number.isFinite(draw.wpa) ? draw.wpa : (draw.afterWin - draw.beforeWin) * 100), 0);
+    const {draws, drawTotal, drawPending, drawUnavailable, drawEarly, drawWpa,
+      hidden, hiddenTotal, hiddenWpa, hiddenEarly, hiddenUnavailable} = breakdown.players[playerIndex];
     const gameplaySum = -rated.reduce((sum, point) => sum + point.loss, 0);
     return { mine, total: turns.length, checked, rated, draws, drawTotal, drawPending, drawUnavailable,
-      drawEarly: draws.filter(draw => draw.provisional).length,
-      drawWpa: draws.length ? {average: drawSum / draws.length, total: drawSum} : null,
+      drawEarly, drawWpa, hidden, hiddenTotal, hiddenWpa, hiddenEarly, hiddenUnavailable,
       gameplayWpa: rated.length ? {average: gameplaySum / rated.length, total: gameplaySum} : null,
       name: mine ? review.my_name || 'You' : review.opponent || 'Opponent',
       score: mine ? review.my_score : review.opponent_score,
@@ -1971,10 +1948,15 @@ function makeGameOverview(review) {
       document.createTextNode(' '), makeElement('small', 'overview-wpa-total', '(' + signed(value.total) + ')'));
     return span;
   };
-  row('average', 'Gameplay', players.map(player => wpaValue(player.gameplayWpa)))
+  row('average', 'Decision Quality', players.map(player => wpaValue(player.gameplayWpa)))
     .append(makeElement('small', '', 'WPA per move (total)'));
-  row('draw-luck', 'Rack Draws', players.map(player => wpaValue(player.drawWpa)))
+  const hiddenLabel = row('hidden-rack', 'Hidden-Rack Impact', players.map(player => wpaValue(player.hiddenWpa)));
+  hiddenLabel.append(makeElement('small', '', 'WPA per move (total)'));
+  hiddenLabel.title = 'Extra position change after Decision Quality. Includes the actual opponent rack and differences in evaluation policy and sampling; this is not pure luck.';
+  hiddenLabel.setAttribute('aria-description', hiddenLabel.title);
+  row('draw-luck', 'Draw Luck', players.map(player => wpaValue(player.drawWpa)))
     .append(makeElement('small', '', 'WPA per draw (total)'));
+  row('hidden-coverage', 'Rack impact measured', players.map(player => player.hidden.length + ' / ' + player.hiddenTotal));
   row('draw-coverage', 'Draws measured', players.map(player => player.draws.length + ' / ' + player.drawTotal));
   row('coverage', 'Moves rated', players.map(player => player.rated.length + ' / ' + player.total));
   const symbols = {best: '!', inaccuracy: '●', mistake: '?', blunder: '??'};
@@ -1984,6 +1966,12 @@ function makeGameOverview(review) {
   if (players.some(player => player.pending)) row('pending', 'Pending', players.map(player => player.pending), '·');
   table.append(head, body);
   metrics.append(table);
+  if (breakdown.openingDifference && Math.abs(breakdown.openingDifference.wpa) >= .05) {
+    const difference = breakdown.openingDifference;
+    const note = makeElement('p', 'overview-opening-difference', 'Opening estimate difference: ' + signedWpa(difference.wpa) + ' pp for ' + (review.my_name || 'You') + (difference.provisional ? ' · Early' : '') + '.');
+    note.title = 'The opening deal and the timeline use separate estimates. This difference is not added to the three WPA components.';
+    metrics.append(note);
+  }
   const pending = players.reduce((sum, player) => sum + player.pending, 0);
   const early = players.reduce((sum, player) => sum + player.early, 0);
   const unrated = players.reduce((sum, player) => sum + player.unrated, 0);
@@ -1996,6 +1984,10 @@ function makeGameOverview(review) {
   const drawPending = players.reduce((sum, player) => sum + player.drawPending, 0);
   const drawUnavailable = players.reduce((sum, player) => sum + player.drawUnavailable, 0);
   const drawEarly = players.reduce((sum, player) => sum + player.drawEarly, 0);
+  const hiddenMissing = players.reduce((sum, player) => sum + player.hiddenTotal - player.hidden.length, 0);
+  const hiddenEarly = players.reduce((sum, player) => sum + player.hiddenEarly, 0);
+  if (hiddenMissing) status.push(hiddenMissing + ' moves without a rack impact estimate.');
+  if (hiddenEarly) status.push(hiddenEarly + ' early rack impact estimates.');
   if (drawPending) status.push(drawPending + (drawPending === 1 ? ' draw waiting' : ' draws waiting') + ' for estimates.');
   if (drawUnavailable) status.push(drawUnavailable + (drawUnavailable === 1 ? ' draw record unavailable.' : ' draw records unavailable.'));
   if (drawEarly) status.push(drawEarly + (drawEarly === 1 ? ' early draw estimate; totals can change.' : ' early draw estimates; totals can change.'));
@@ -2314,13 +2306,6 @@ function makeTurnWinMetrics(review, index) {
   const turn = review.turns[index];
   const probability = value => Number.isFinite(value) && value >= 0 && value <= 1;
   const signed = value => Math.abs(value) < .05 ? '0.0' : (value > 0 ? '+' : '−') + Math.abs(value).toFixed(1);
-  const measuredDraw = value => value?.draw?.drawCount > 0 &&
-    probability(value.draw.beforeWin) && probability(value.draw.afterWin);
-  const noDraw = (record, value) => {
-    if (value?.draw?.drawCount === 0) return true;
-    if (/^PASS(?:\s+-?\d+)?$/i.test(String(record?.action || '').trim())) return true;
-    try { return CrossplayReview.rackDraw(record).drawCount === 0; } catch (_) { return false; }
-  };
   const append = (kind, label, title) => {
     const field = makeElement('span', 'turn-wp-' + kind, label);
     field.title = title;
@@ -2337,11 +2322,11 @@ function makeTurnWinMetrics(review, index) {
     'Position WP change (pp)');
   append('loss', 'Loss vs best ' + (Number.isFinite(point?.loss) ? Math.max(0, point.loss).toFixed(1) + ' pp' + early : '—'),
     'Loss vs best analyzed (pp)');
-  const knownDraw = measuredDraw(point);
-  append('draw', knownDraw ? 'Draw analysis ' + signed((point.draw.afterWin - point.draw.beforeWin) * 100) + ' pp' + (point.draw.provisional ? ' · Early' : '')
-    : noDraw(turn, point) ? 'Draw: no tiles' : 'Draw —',
-    knownDraw ? 'Draw change (pp)'
-      : point?.draw?.reason || 'Draw estimate unavailable');
+  const breakdown = CrossplayReview.turnWpa(turn, point, position);
+  const draw = breakdown?.draw;
+  append('draw', draw ? 'Draw Luck ' + signed(draw.wpa) + ' pp' + (draw.provisional ? ' · Early' : '')
+    : !breakdown?.hasDraw ? 'Draw: no tiles' : 'Draw —',
+    draw ? 'Draw change with both actual racks (pp)' : 'Draw estimate unavailable');
   return metrics;
 }
 
@@ -2890,6 +2875,13 @@ function refreshTrendPanel() {
     existing.replaceWith(makeTrendPanel(currentReview));
     restoreReviewChartScroll();
     if (focusedTurn !== undefined) restoreWinHistoryFocus(byId('reviewPanel').querySelector('.win-history-point[data-turn-index="' + focusedTurn + '"][data-phase="' + focusedPhase + '"]'));
+  }
+  if (currentReview) {
+    for (const row of byId('reviewPanel').querySelectorAll('.turn-row')) {
+      const index = Number(row.dataset.turnIndex);
+      row.querySelector('.turn-wp-metrics')?.replaceWith(makeTurnWinMetrics(currentReview, index));
+    }
+    byId('reviewPanel').querySelector('.turn-meta .turn-wp-metrics')?.replaceWith(makeTurnWinMetrics(currentReview, currentTurnIndex));
   }
   restoreFocus();
 }
