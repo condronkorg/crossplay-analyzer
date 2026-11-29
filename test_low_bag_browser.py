@@ -281,9 +281,26 @@ class LowBagBrowserTest(unittest.TestCase):
         self.assertEqual(result['restored'], result['full'])
         self.assertEqual(result['states'], ['done'])
         expect(self.page.locator('.turn-meta .turn-wp-played')).not_to_have_text('WP —')
-        expect(self.page.locator('.turn-meta .turn-wp-draw')).to_contain_text('pp')
+        # The saved private draw remains valid, but is not a both-rack draw estimate.
+        expect(self.page.locator('.turn-meta .turn-wp-draw')).to_have_text('Draw —')
+        expect(self.page.locator('.turn-row .turn-wp-draw').first).to_have_text('Draw —')
         expect(self.page.locator('.turn-row .turn-wp-loss').first).to_contain_text('pp')
         self.assertNotIn('not legal', self.page.locator('.turn-meta').inner_text())
+        # Supply explicit synthetic known-state endpoints. They must update the
+        # selected turn and list without changing the saved private draw result.
+        from test_hindsight_helpers import install_hindsight_fixtures
+        install_hindsight_fixtures(self.page)
+        self.page.evaluate("""() => {
+          const mine = value => currentReview.turns[0].mine ? value : 100-value;
+          trendResults = syntheticTrendFromPoints(currentReview, {state:'done', points:[
+            {x:0, phase:'before-draw', mine:mine(40)},
+            {x:0, phase:'after-draw', mine:mine(47)}
+          ]});
+          refreshTrendPanel();
+        }""")
+        expect(self.page.locator('.turn-meta .turn-wp-draw')).to_have_text('Draw Luck +7.0 pp')
+        expect(self.page.locator('.turn-row .turn-wp-draw').first).to_have_text('Draw Luck +7.0 pp')
+        self.assertEqual(self.page.evaluate('qualityPointForTurn(0).draw'), result['full']['draw'])
 
 
 if __name__ == '__main__':
