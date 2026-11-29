@@ -3705,6 +3705,27 @@ function deriveWinTrend(context, done = false) {
   const timeline=context.timeline?.informationModel===CrossplayHindsight.MODEL ? context.timeline : hindsightTimeline(context);
   return {...timeline,state:context.paused?'stopped':timeline.state,evaluation:CrossplayHindsight.POLICY,message:context.paused?'Analysis paused.':timeline.state==='done'?'Position WP complete.':timeline.state==='error'?'Position WP failed. Retry analysis.':'Calculating position WP…'};
 }
+function ensureHindsightState(context, state, iterations, priority) {
+  const controller = context.hindsightController, {cache, review, owner} = context;
+  const active = () => !controller?.signal.aborted && !context.cancelled && !context.paused && owner === analysisOwner();
+  if (!active()) return Promise.resolve();
+  const key = CrossplayHindsight.key(state, iterations), taskKey = owner + ':' + review.id + ':' + key;
+  if (cache.results[key] || cache.errors.has(key)) return Promise.resolve(cache.results[key]);
+  const pending = cache.pending.has(key);
+  const request = cache.requestKey(key, async onStart => {
+    if (!active()) throw accountChanged();
+    const result = await workerRequest('evaluateKnownState', {state, iterations, seed: CrossplayHindsight.seed(state)},
+      {priority, signal: controller?.signal, taskKey, onStart});
+    if (!active()) throw accountChanged();
+    if (!CrossplayHindsight.validResult(result, state, iterations)) throw Error('Position WP is incomplete.');
+    recordEngineResult(review, cache, key, result);
+    return result;
+  }, controller?.signal, {priority, onPromote: value => quacklePool?.promote(taskKey, value)});
+  return pending ? request : request.finally(() => {
+    if (active()) { context.trend = deriveWinTrend(context); syncVisibleContext(context); }
+  });
+}
+
 async function runHindsightTimeline(context) {
   if (!context || context.cancelled || context.paused || context.hindsightRunning || context.owner !== analysisOwner()) return;
   context.hindsightRunning=true;
@@ -3729,16 +3750,9 @@ async function runHindsightTimeline(context) {
         const state=remaining.get(id);remaining.delete(id);
         const full=CrossplayHindsight.fullIterations(state), iterations=preview?64:full;
         if(context.cache.results[CrossplayHindsight.key(state,full)]) continue;
-        const key=CrossplayHindsight.key(state,iterations), taskKey=context.owner+':'+context.review.id+':'+key;
-        if(context.cache.errors.has(key)) continue;
+        const priority = currentReview === context.review ? (preview ? 6 : 2) : -5;
         try {
-          await context.cache.requestKey(key,async onStart=>{
-            const result=await workerRequest('evaluateKnownState',{state,iterations,seed:CrossplayHindsight.seed(state)},
-              {priority:-5,signal:controller.signal,taskKey,onStart});
-            if(!active())throw accountChanged();
-            if(!CrossplayHindsight.validResult(result,state,iterations))throw Error('Position WP is incomplete.');
-            recordEngineResult(context.review,context.cache,key,result);return result;
-          },controller.signal);
+          await ensureHindsightState(context, state, iterations, priority);
         } catch(error){if(error.name==='AbortError')return;}
         context.trend=deriveWinTrend(context);syncVisibleContext(context);
       }};
@@ -3974,9 +3988,15 @@ function prepareViewedTurn() {
   const context = review && contextFor(review);
   if (context && !context.paused) {
     const viewed=CrossplayHindsight.turnStates(review,index);
-    for(const state of [viewed.before,viewed.move,viewed.draw].filter(Boolean))for(const n of [64,CrossplayHindsight.fullIterations(state)])
-      quacklePool?.promote(context.owner+':'+review.id+':'+CrossplayHindsight.key(state,n),2);
     void runHindsightTimeline(context);
+    // A newly selected state may not have reached a timeline lane yet.
+    const priority = ANALYSIS_PRIORITY.view - 1;
+    for (const state of [viewed.before, viewed.move, viewed.draw].filter(Boolean)) {
+      if (state.bagCount === 0 && state.finalTurnsRemaining === 0) continue;
+      const full = CrossplayHindsight.fullIterations(state);
+      if (!context.cache.results[CrossplayHindsight.key(state, full)])
+        void ensureHindsightState(context, state, 64, priority).catch(() => {});
+    }
   }
   const key = turn && validAnalysisTurn(turn) ? positionCache.key(turn, 'preview') : null;
   if (viewedTurnRequest?.key === key && viewedTurnRequest.review === review) return;
@@ -4028,8 +4048,8 @@ function preparePerfectInfo(turn, result) {
   perfectInfoRequest = request;
   const active = () => !controller.signal.aborted && !context.cancelled && !context.paused && owner === analysisOwner();
   const taskKey = owner + ':' + review.id + ':' + key;
-  // Fair visible work has priority 100; this stays above the background timeline.
-  const priority = 3;
+  // Visible private work stays first; this precedes the game and account backlog.
+  const priority = 10;
   cache.requestKey(key, async onStart => {
     if (!active()) throw accountChanged();
     const value = await workerRequest('simulatePerfectInfo', {state, moves, iterations, seed: CrossplayPerfectInfo.seed(state)},

@@ -676,7 +676,7 @@ class ReviewBrowserTest(unittest.TestCase):
             if (type === 'evaluateKnownStateBatch') {
               const s=p.state, pending=s.pendingDraw;
               const settled=s.bagCount-(pending?.count||0)+(pending?.returnedTiles.length||0), end=settled<=21;
-              const result={informationModel:'hindsight-state-v1',policyVersion:'hindsight-state-v1/crossplay-endgame-v3',
+              const result={informationModel:'hindsight-state-v1',policyVersion:'hindsight-state-v1/crossplay-endgame-v3/known-drain-v1',
                 simulated:true,error:'',seed:p.seed,iterationsRequested:p.iterations,iterationsCompleted:p.count,
                 offset:p.offset,samples:p.count,completed:p.count,winSum:p.count*.5,win:.5,
                 terminalSamples:end?p.count:0,bagCount:s.bagCount,settledBagCount:settled,

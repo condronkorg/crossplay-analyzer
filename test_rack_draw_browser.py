@@ -47,7 +47,9 @@ class RackDrawBrowserTest(unittest.TestCase):
           const restored = makeReviewContext({...currentReview,stored_analysis:saved},context.owner);
           return {early,full,calls:drawCalls,phases:context.trend.points.filter(p=>p.x===0).map(p=>p.phase),
             restored:restored.quality.points[0].draw,
-            keys:Object.keys(context.cache.results).map(key=>JSON.parse(key)[1])};
+            keys:Object.keys(context.cache.results).map(key=>JSON.parse(key))
+              .filter(([model])=>![CrossplayHindsight.MODEL,CrossplayPerfectInfo.MODEL].includes(model))
+              .map(identity=>identity[1])};
         }''')
         self.assertTrue(result['early']['draw']['provisional'])
         self.assertFalse(result['full']['draw']['provisional'])

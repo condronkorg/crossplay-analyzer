@@ -5,6 +5,7 @@ from crossplay_server import Handler
 from playwright.sync_api import expect
 import test_review_browser as review_browser
 import test_hindsight_simulation as hindsight_simulation
+from test_hindsight_browser import SCHEDULED_WORKER_JS
 
 
 class PerfectInfoBrowserTest(unittest.TestCase):
@@ -67,6 +68,42 @@ class PerfectInfoBrowserTest(unittest.TestCase):
 
     def wait_complete(self):
         expect(self.page.locator('.moves-table tbody tr').first.locator('td').nth(4)).to_have_text('12.5%')
+
+    def test_newly_selected_turn_and_perfect_info_fill_before_private_backlog(self):
+        self.install_review()
+        self.wait_complete()
+        for workers in (1,3):
+            self.page.evaluate("""()=>{
+              const first=currentReview.turns[0],saved=positionCache.get(first,'review');
+              currentReview.turns=Array.from({length:8},(_,i)=>({...first,mover_score:i*10}));
+              positionCache.results={};piContext.paused=false;piContext.states=Array(8).fill('done');
+              for(const turn of currentReview.turns)positionCache.results[positionCache.key(turn,'review')]=saved;
+              currentTurnIndex=0;reviewView='summary';renderReview();
+            }""")
+            self.page.evaluate(SCHEDULED_WORKER_JS,workers)
+            self.page.evaluate("""()=>{
+              void runHindsightTimeline(piContext);
+              prepareViewedTurn=automaticViewedTurn;
+              selectTurn(7);
+            }""")
+            self.assertTrue(self.page.evaluate('''()=>{
+              const selected=CrossplayHindsight.turnStates(currentReview,7).before;
+              const first=CrossplayHindsight.turnStates(currentReview,0).before;
+              return positionCache.pending.has(CrossplayHindsight.key(selected,64)) &&
+                !positionCache.results[CrossplayHindsight.key(first,64)] &&
+                completedMessages.length===0;
+            }'''))
+            self.page.evaluate('completeScheduled(55)')
+            expect(self.page.locator('.moves-table tbody tr').first.locator('td').nth(4)).to_have_text('12.5%')
+            self.assertTrue(self.page.evaluate('["before","move","draw"].every(phase=>Number.isFinite(trendResults.turns[7][phase].mine))'))
+            expect(self.page.locator('.moves-table tbody tr').first.locator('td').nth(3)).to_have_text('40.0%')
+            self.assertTrue(self.page.evaluate('''()=>{
+              const batches=completedMessages.filter(m=>m.type==='evaluateKnownStateBatch');
+              return new Set(batches.map(m=>JSON.stringify([m.payload.state,m.payload.iterations,m.payload.offset]))).size===batches.length;
+            }'''))
+            self.assertLess(self.page.evaluate('completedMessages.filter(m=>m.type==="unrelated-private").length'),75)
+            self.page.evaluate('backlogController.abort();pauseReviewAnalysis(currentReview);quacklePool.stop();prepareViewedTurn=()=>{}')
+            self.page.wait_for_function('!piContext.hindsightRunning')
 
     def test_column_identity_actor_and_private_results(self):
         self.install_review()
