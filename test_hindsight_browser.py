@@ -4,6 +4,46 @@ from playwright.sync_api import expect
 import test_review_browser as review_browser
 
 
+SCHEDULED_WORKER_JS = r"""size => {
+  quacklePool?.stop();
+  window.scheduledMessages=[];window.completedMessages=[];window.pendingMessages=[];
+  quacklePool=new QuackleWorkerPool({size,createWorker:()=>{
+    const worker={listener:null,addEventListener(type,fn){if(type==='message')this.listener=fn;},terminate(){},
+      postMessage(message){
+        if(message.type==='init'){queueMicrotask(()=>this.listener({data:{id:message.id,result:{}}}));return;}
+        scheduledMessages.push(message);pendingMessages.push({worker:this,message});
+      }};return worker;
+  }});
+  window.completeScheduled=async count=>{
+    for(let step=0;step<count;step++){
+      await new Promise(resolve=>setTimeout(resolve,0));
+      const next=pendingMessages.shift();if(!next)continue;
+      const {worker,message}=next,{type,payload:p}=message;
+      let result={};
+      if(type==='evaluateKnownStateBatch')result={error:'',informationModel:CrossplayHindsight.MODEL,
+        policyVersion:CrossplayHindsight.POLICY,seed:p.seed,iterationsRequested:p.iterations,
+        iterationsCompleted:p.count,offset:p.offset,samples:p.count,completed:p.count,
+        terminalSamples:0,winSum:p.count*.75,win:.75,bagCount:p.state.bagCount,
+        settledBagCount:CrossplayHindsight.settledBag(p.state),finalTurnsRemaining:p.state.finalTurnsRemaining,
+        plies:2,playToEnd:false,simulationMode:'2-ply',simulated:true};
+      if(type==='simulateKnownCandidateBatch')result={error:'',informationModel:CrossplayPerfectInfo.MODEL,
+        policyVersion:CrossplayPerfectInfo.POLICY,actor:p.state.toMove,seed:p.seed,
+        iterationsRequested:p.iterations,iterationsCompleted:p.count,offset:p.offset,samples:p.count,
+        completed:p.count,bagCount:p.state.bagCount,finalTurnsRemaining:p.state.finalTurnsRemaining,
+        plies:2,playToEnd:false,simulationMode:'2-ply',winModel:'bogowin',simulated:true,
+        candidateCount:p.moves.length,totalPlayaheads:p.count*p.moves.length,
+        moves:p.moves.map(move=>({move,win:.125,winSum:p.count*.125,samples:p.count,terminalSamples:0}))};
+      completedMessages.push(message);worker.listener({data:{id:message.id,result}});
+    }
+    await new Promise(resolve=>setTimeout(resolve,0));
+  };
+  workerRequest=(type,p,options)=>quacklePool.run(type,p,options);
+  window.backlogController=new AbortController();
+  for(let i=0;i<150;i++)void quacklePool.run('unrelated-private',{index:i},
+    {priority:i<75?5:1,signal:backlogController.signal}).catch(()=>{});
+}"""
+
+
 class HindsightBrowserTest(unittest.TestCase):
     setUpClass = classmethod(review_browser.ReviewBrowserTest.setUpClass.__func__)
     setUp = review_browser.ReviewBrowserTest.setUp
@@ -43,6 +83,21 @@ class HindsightBrowserTest(unittest.TestCase):
           };
           renderReview();
         }""")
+
+    def test_summary_chart_fills_before_private_catalog_backlog_drains(self):
+        self.install_review()
+        for workers in (1,3):
+            self.page.evaluate(SCHEDULED_WORKER_JS,workers)
+            self.page.evaluate("""()=>{
+              testHindsightContext.paused=false;testHindsightContext.cache.results={};
+              reviewView='summary';renderReview();void runHindsightTimeline(testHindsightContext);
+            }""")
+            self.page.evaluate('completeScheduled(24)')
+            self.assertTrue(self.page.evaluate('trendResults.points.some(point=>Number.isFinite(point.mine))'))
+            self.assertGreater(self.page.locator('.win-history-point[data-estimate=early]').count(),0)
+            self.assertLess(self.page.evaluate('completedMessages.filter(m=>m.type==="unrelated-private").length'),75)
+            self.page.evaluate('backlogController.abort();pauseReviewAnalysis(currentReview);quacklePool.stop()')
+            self.page.wait_for_function('!testHindsightContext.hindsightRunning')
 
     def test_known_racks_chart_is_independent_of_grades_and_deduplicates_states(self):
         self.install_review()
