@@ -22,6 +22,53 @@ from tools.mock_nyt import EMPTY_COOKIE, EXPIRED_COOKIE, MOCK_COOKIE, OUTAGE_COO
 from tools.test_support import mock_server, trace_quackle_workers
 
 
+def open_more_stats(page):
+    """Games open on the board with the player summary and win chart under it. Open More stats."""
+    expect(page.locator('.cp-board')).to_be_visible()
+    expect(page.locator('.game-overview .win-history')).to_be_visible()
+    statistics = page.locator('.review-statistics')
+    if not statistics.evaluate('node => node.open'):
+        statistics.locator('> summary').click()
+
+
+def choose_game(page, opponent):
+    """Open a game from the list, or switch to it while another game is open.
+
+    Reopening the game that is already open goes back to the list and loads it again."""
+    switcher = page.locator('.game-switcher')
+    if switcher.count() and switcher.is_visible():
+        value = switcher.locator('option', has_text='vs ' + opponent + ' ·').first.get_attribute('value')
+        if value != switcher.input_value():
+            switcher.select_option(value)
+            return
+        show_games(page)
+    page.get_by_role('button', name='Review game against ' + opponent).click()
+
+
+def settle_scroll(page):
+    """Wait for scroll snapping to finish before reading positions for raw mouse clicks."""
+    page.wait_for_function('''() => new Promise(resolve => {
+      let last = scrollY, still = 0;
+      const check = () => {
+        still = scrollY === last ? still + 1 : 0;
+        last = scrollY;
+        if (still > 5) resolve(true); else requestAnimationFrame(check);
+      };
+      requestAnimationFrame(check);
+    })''')
+
+
+def pin_review_layout(context, layout):
+    context.add_init_script('try { localStorage.setItem("crossplay.reviewLayout", %s) } catch (_) {}' % json.dumps(layout))
+
+
+def show_games(page):
+    """Leave the open game for the connection settings and game list."""
+    back = page.get_by_role('button', name='← All games')
+    if back.count() and back.is_visible():
+        back.click()
+
+
 class ReviewBrowserTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -51,9 +98,14 @@ class ReviewBrowserTest(unittest.TestCase):
         finally:
             request.dispose()
 
+    # The phone tabs and desktop layout have their own suite (test_layouts_browser.py); the suites
+    # that share this setUp keep exercising the classic single-page layout.
+    review_layout = 'classic'
+
     def setUp(self):
         self.context = self.browser.new_context(service_workers='block')
         self.addCleanup(self.context.close)
+        pin_review_layout(self.context, getattr(self, 'review_layout', 'classic'))
         self.external_requests = []
         self.page_errors = []
         self.context.route('**/*', self.route_request)
@@ -84,12 +136,12 @@ class ReviewBrowserTest(unittest.TestCase):
 
     def start_review(self, page=None):
         page = page or self.page
-        expect(page.locator('.game-overview')).to_be_visible()
+        open_more_stats(page)
         page.get_by_role('button', name='Start Review', exact=True).click()
 
     def open_game(self):
         self.connect()
-        self.page.get_by_role('button', name='Review game against Demo Cedar').click()
+        choose_game(self.page, 'Demo Cedar')
         self.start_review()
         expect(self.page.get_by_role('heading', name='vs Demo Cedar', exact=True)).to_be_visible()
 
@@ -116,11 +168,16 @@ class ReviewBrowserTest(unittest.TestCase):
         turns.select_option('2')
         expect(self.page.locator('.board .blank-tile')).to_have_count(1)
         expect(self.page.locator('.board .blank-tile')).to_have_text('S')
+        self.page.get_by_role('button', name='← All games').click()
+        expect(self.page.locator('.board')).to_have_count(0)
+        self.assertNotIn('?review=', self.page.url)
         self.page.get_by_role('button', name='Refresh', exact=True).click()
         expect(self.page.locator('.game-card')).to_have_count(2)
+        choose_game(self.page, 'Demo Cedar')
+        expect(self.page.locator('.board')).to_be_visible()
         self.page.reload()
-        expect(self.page.locator('.game-overview')).to_be_visible()
-        expect(self.page.locator('.board')).to_have_count(0)
+        expect(self.page.locator('.board')).to_be_visible()
+        expect(self.page.get_by_role('combobox', name='Select game turn')).to_have_value('5')
         expect(self.page.locator('#sharedBanner')).to_be_hidden()
         self.assertIn('?review=mockgame01', self.page.url)
         expect(self.page.locator('#connectionState')).to_have_text('NYT connected as Demo Player')
@@ -131,6 +188,7 @@ class ReviewBrowserTest(unittest.TestCase):
         storage = self.page.evaluate('JSON.stringify({local: {...localStorage}, session: {...sessionStorage}})')
         self.assertNotIn(MOCK_COOKIE, storage)
         self.assertNotIn(MOCK_COOKIE, json.dumps(cookies))
+        self.page.get_by_role('button', name='← All games').click()
         self.page.get_by_role('button', name='Forget cookie').click()
         expect(self.page.locator('#connectionState')).to_contain_text('Cookie forgotten')
         expect(self.page.locator('.game-card')).to_have_count(0)
@@ -143,6 +201,7 @@ class ReviewBrowserTest(unittest.TestCase):
         share_url = self.page.get_by_role('textbox', name='Shareable game link').input_value()
         guest_context = self.browser.new_context(service_workers='block')
         self.addCleanup(guest_context.close)
+        pin_review_layout(guest_context, 'classic')
         guest_context.route('**/*', self.route_request)
         guest = guest_context.new_page()
         guest.on('pageerror', lambda error: self.page_errors.append(str(error)))
@@ -159,6 +218,7 @@ class ReviewBrowserTest(unittest.TestCase):
         self.assertEqual(len(shared_requests), 1)
         for header in ('authorization', 'x-nyt-s', 'cookie'):
             self.assertNotIn(header, shared_requests[0].all_headers())
+        show_games(self.page)
         self.page.get_by_role('button', name='Forget cookie', exact=True).click()
         expect(self.page.locator('#connectionState')).to_contain_text('Cookie forgotten')
         guest.reload()
@@ -166,7 +226,7 @@ class ReviewBrowserTest(unittest.TestCase):
 
     def test_review_detail_fallback(self):
         self.connect()
-        self.page.get_by_role('button', name='Review game against Demo River').click()
+        choose_game(self.page, 'Demo River')
         self.start_review()
         expect(self.page.get_by_role('heading', name='vs Demo River', exact=True)).to_be_visible()
         self.page.get_by_role('combobox', name='Select game turn').select_option('0')
@@ -227,7 +287,7 @@ class ReviewBrowserTest(unittest.TestCase):
         self.open_game()
         self.open_statistics()
         expect(self.page.locator('.review-heading')).to_contain_text('Won by 6 points')
-        expect(self.page.locator('.score-person').first).to_have_text('You')
+        expect(self.page.locator('.player-mine .player-name-text')).to_have_text('You')
         expect(self.stat('Points per turn')).to_contain_text('3.3')
         expect(self.stat('Highest-scoring play')).to_contain_text('5 pts')
         expect(self.stat('Highest-scoring play')).to_contain_text('CAT')
@@ -241,6 +301,7 @@ class ReviewBrowserTest(unittest.TestCase):
         expect(self.page.locator('.score-point').first).to_be_focused()
         expect(self.page.locator('.board .tile')).to_have_count(3)
         expect(self.page.locator('#cookieForm')).to_be_hidden()
+        show_games(self.page)
         self.page.get_by_role('button', name='Manage connection', exact=True).click()
         expect(self.page.locator('#cookieForm')).to_be_visible()
         expect(self.page.get_by_role('button', name='Manage connection')).to_have_attribute('aria-expanded', 'true')
@@ -271,7 +332,7 @@ class ReviewBrowserTest(unittest.TestCase):
         self.page.keyboard.press('Space')
         expect(self.page.get_by_role('combobox', name='Select game turn')).to_have_value('0')
         expect(self.page.locator('.quality-point').first).to_be_focused()
-        self.page.get_by_role('button', name='Review game against Demo River').click()
+        choose_game(self.page, 'Demo River')
         self.start_review()
         expect(self.stat('Avg. win chance lost').locator('.dashboard-stat-value')).to_have_text('—')
         expect(self.page.locator('.insight')).to_have_count(0)
@@ -293,7 +354,7 @@ class ReviewBrowserTest(unittest.TestCase):
         expect(panel.locator('tbody tr')).to_have_count(3)
         panel.get_by_role('button', name='Replay turn 3 from luck breakdown').click()
         expect(self.page.get_by_role('combobox', name='Select game turn')).to_have_value('2')
-        self.page.get_by_role('button', name='Review game against Demo River').click()
+        choose_game(self.page, 'Demo River')
         self.start_review()
         expect(self.page.locator('.luck-panel')).to_contain_text('Performance unavailable')
         expect(self.page.locator('.luck-stat').nth(1).locator('strong')).to_have_text('—')
@@ -341,11 +402,11 @@ class ReviewBrowserTest(unittest.TestCase):
         expect(self.page.locator('.score-point').last).to_have_attribute('aria-label', 'Final score: 14 to 14. Replay turn 6')
         self.page.unroute('**/api/crossplay/games/mockgame01/review')
         self.use_saved_analysis(my_score=None, opponent_score=None)
-        self.page.get_by_role('button', name='Review game against Demo Cedar').click()
+        choose_game(self.page, 'Demo Cedar')
         self.start_review()
         expect(self.page.locator('.review-heading')).to_contain_text('Final scores unavailable')
         expect(self.page.locator('.review-heading')).not_to_contain_text('Draw')
-        expect(self.page.locator('.score-value').first).to_have_text('—')
+        expect(self.page.locator('.overview-player-score').first).to_have_text('— points')
 
     def test_mobile_layout_and_board_fit(self):
         self.use_saved_analysis()
@@ -365,6 +426,25 @@ class ReviewBrowserTest(unittest.TestCase):
         self.page.set_viewport_size({'width': 390, 'height': 844})
         self.page.locator('.insight').click()
         expect(self.page.get_by_role('combobox', name='Select game turn')).to_have_value('2')
+
+    def test_scroll_snaps_only_on_sections_that_fill_most_of_the_screen(self):
+        self.use_saved_analysis()
+        self.open_game()
+        self.page.locator('.review-statistics > summary').click()  # a closed More stats is one short row
+        stops = '''() => [...document.querySelectorAll('#reviewPanel *')]
+          .filter(node => getComputedStyle(node).scrollSnapAlign.includes('center'))
+          .map(node => [node.className, node.getBoundingClientRect().height / innerHeight])'''
+        for size in ({'width': 1280, 'height': 900}, {'width': 390, 'height': 844}):
+            with self.subTest(**size):
+                self.page.set_viewport_size(size)
+                expect(self.page.locator('.turn-panel')).to_have_class(re.compile(r'\bsnap-stop\b'))
+                expect(self.page.locator('.turn-meta')).not_to_have_class(re.compile(r'\bsnap-stop\b'))
+                expect(self.page.locator('.review-statistics')).not_to_have_class(re.compile(r'\bsnap-stop\b'))
+                for name, share in self.page.evaluate(stops):
+                    self.assertGreaterEqual(share, 0.6, name + ' is a scroll stop but fills little of the screen')
+                if size['width'] >= 1024:
+                    self.assertEqual(self.page.locator('.walkthrough-sidebar > .snap-stop').count(), 0,
+                                     'Move panels beside the board are not scroll stops')
 
     def test_walkthrough_navigation_and_personal_flag_filter(self):
         self.use_saved_analysis()
@@ -436,7 +516,7 @@ class ReviewBrowserTest(unittest.TestCase):
         self.page.get_by_role('button', name='Next →', exact=True).click()
         expect(self.page.locator('.board-preview-note')).to_have_count(0)
         expect(self.page.locator('.board .tile')).to_have_count(6)
-        self.page.get_by_role('button', name='Review game against Demo River').click()
+        choose_game(self.page, 'Demo River')
         self.start_review()
         expect(self.page.locator('.move-comparison')).to_have_count(0)
         expect(self.page.get_by_role('checkbox', name='Only your flagged moves')).not_to_be_checked()
@@ -457,7 +537,7 @@ class ReviewBrowserTest(unittest.TestCase):
             'state': 'stopped', 'points': [
                 {'turnIndex': 2, 'category': 'blunder', 'loss': 10.5},
                 {'turnIndex': 0, 'category': 'inaccuracy', 'loss': 2.0}]}})
-        self.page.get_by_role('button', name='Review game against Demo Cedar').click()
+        choose_game(self.page, 'Demo Cedar')
         self.start_review()
         self.open_statistics()
         self.page.get_by_role('button', name='Start walkthrough', exact=True).click()
@@ -497,7 +577,7 @@ class ReviewBrowserTest(unittest.TestCase):
         self.use_saved_analysis()
         self.open_game()
         self.page.get_by_role('combobox', name='Select game turn').select_option('2')
-        original = self.page.locator('.turn-panel > .board-scroll .board').inner_text()
+        original = self.page.locator('.turn-panel .board-stage > .board-scroll .board').inner_text()
         self.page.evaluate('''() => {
           const turn = currentReview.turns[currentTurnIndex];
           positionCache.results[positionCache.key(turn, 'preview')] = {
@@ -813,7 +893,7 @@ class ReviewBrowserTest(unittest.TestCase):
             if (options.taskKey.includes(':mockgame01:')) resumeCalls.push({type, iterations: payload.iterations});
             return request(type, payload, options);
           }; startBackgroundAnalysis = window.automaticAnalysis; undefined""")
-        self.page.get_by_role('button', name='Review game against Demo Cedar').click()
+        choose_game(self.page, 'Demo Cedar')
         self.start_review()
         expect(self.page.locator('.quality-panel .trend-status')).to_contain_text('Your review is ready')
         self.assertEqual(self.page.evaluate("resumeCalls.filter(call => !['simulateOpening','evaluateKnownState','simulatePerfectInfo'].includes(call.type)).map(call => call.iterations)"), [277] * 10)
@@ -941,7 +1021,7 @@ class ReviewBrowserTest(unittest.TestCase):
         # Reloading the saved API representation must restore its comparison.
         self.use_saved_analysis({'version': completed[-1]['analysis_version'],
                                  'move_quality': completed[-1]['move_quality']})
-        self.page.get_by_role('button', name='Review game against Demo Cedar').click()
+        choose_game(self.page, 'Demo Cedar')
         self.start_review()
         self.page.get_by_role('combobox', name='Select game turn').select_option('2')
         expect(self.page.locator('.turn-coach')).to_contain_text('Mistake · 7.0 percentage points lost')
@@ -1327,9 +1407,9 @@ class ReviewBrowserTest(unittest.TestCase):
         self.assertEqual({state['id'] for state in states}, {'mockgame01', 'mockgame02'})
         self.assertTrue(all(state['keys'] == 22 and state['points'] == 6 for state in states), states)
         self.page.evaluate('Promise.all(Array.from(reviewQueue.contexts.values(), c => flushAnalysisSave(c.review, c.cache)))')
-        self.page.get_by_role('button', name='Review game against Demo Cedar').click()
+        choose_game(self.page, 'Demo Cedar')
         self.start_review()
-        self.page.get_by_role('button', name='Review game against Demo River').click()
+        choose_game(self.page, 'Demo River')
         self.start_review()
         expect(self.page.locator('#engineStatus')).to_contain_text('277 simulations per move')
         self.page.wait_for_function("reviewQueue.running === 0 && Array.from(reviewQueue.contexts.values()).every(c => !c.hindsightRunning && c.cache.pending.size === 0)", timeout=120_000)
@@ -1475,7 +1555,7 @@ class ReviewBrowserTest(unittest.TestCase):
         self.page.get_by_role('combobox', name='Select game turn').select_option('0')
         self.page.evaluate('failRetry = false')
         self.page.get_by_role('button', name='Retry this turn', exact=True).click()
-        self.page.get_by_role('button', name='Review game against Demo River').click()
+        choose_game(self.page, 'Demo River')
         self.start_review()
         expect(self.page.get_by_role('heading', name='vs Demo River', exact=True)).to_be_visible()
         self.page.evaluate("positionCache.unsaved = {navigationSentinel: {moves: []}}; releaseTurnRetry(); undefined")
@@ -1499,7 +1579,7 @@ class ReviewBrowserTest(unittest.TestCase):
                                          if json.loads(key)[:2] == ['quackle-review-v1', 'review']))
         self.use_saved_analysis(stored)
         self.page.evaluate("window.resumeCalls=[]; const request=workerRequest; workerRequest=(type,payload,options)=>{resumeCalls.push({type,key:options.taskKey}); return request(type,payload,options);}; startBackgroundAnalysis=window.automaticAnalysis; undefined")
-        self.page.get_by_role('button', name='Review game against Demo Cedar').click()
+        choose_game(self.page, 'Demo Cedar')
         self.start_review()
         expect(self.page.locator('.quality-panel .trend-status')).to_contain_text('Your review is ready')
         self.assertEqual(self.page.evaluate("resumeCalls.filter(call => call.key.includes(':mockgame01:') && !['evaluateKnownState','simulatePerfectInfo'].includes(call.type)).map(call => call.type)"), ['simulateReview'])
@@ -1551,6 +1631,7 @@ class ReviewBrowserTest(unittest.TestCase):
         self.install_review_worker(delay=100)
         self.open_game()
         owner = self.page.evaluate('analysisOwner()')
+        show_games(self.page)
         self.page.get_by_role('button', name='Manage connection', exact=True).click()
         self.page.get_by_role('textbox', name='NYT-S cookie').fill(EMPTY_COOKIE)
         self.page.get_by_role('button', name='Replace cookie', exact=True).click()
@@ -1626,7 +1707,7 @@ class ReviewBrowserTest(unittest.TestCase):
         # Owners and shared guests load results without starting the engine or saving again.
         save_count = len(saved)
         self.page.evaluate('workerRequest = () => { throw new Error("Repeated engine work"); }; undefined')
-        self.page.get_by_role('button', name='Review game against Demo Cedar').click()
+        choose_game(self.page, 'Demo Cedar')
         self.start_review()
         expect(self.page.locator('#engineStatus')).to_contain_text('277 simulations per move')
         self.assertEqual(self.page.evaluate('positionCache.results'), results)

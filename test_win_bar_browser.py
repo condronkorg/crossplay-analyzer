@@ -39,17 +39,16 @@ class WinBarBrowserTest(unittest.TestCase):
         self.page.get_by_role('combobox', name='Select game turn').select_option('0')
         statistics = self.page.locator('.review-statistics')
         expect(statistics).to_be_visible()
-        expect(statistics).not_to_have_attribute('open', '')
-        expect(self.page.locator('.dashboard-stats')).to_be_hidden()
+        expect(self.page.locator('.stats-strip .dashboard-stats')).to_be_visible()
         expect(self.page.locator('.trend-settings .trend-controls')).to_be_hidden()
         for width, max_board_offset in [(1440, 400), (390, 500)]:
             with self.subTest(width=width):
                 self.page.set_viewport_size({'width': width, 'height': 900})
                 geometry = self.page.locator('#reviewPanel').evaluate('''root => {
                   const rect = selector => root.querySelector(selector).getBoundingClientRect();
-                  const board = rect('.turn-panel'), statistics = rect('.review-statistics');
+                  const board = rect('.turn-panel'), statistics = rect('.stats-strip');
                   const chart = rect('.trend-panel');
-                  return {boardOffset: board.top - rect('.replay-heading').top,
+                  return {boardOffset: rect('.board-stage').top - root.getBoundingClientRect().top,
                     boardBottom: board.bottom, statisticsTop: statistics.top,
                     chartBottom: chart.bottom, chartHeight: chart.height,
                     fits: document.documentElement.scrollWidth <= innerWidth};
@@ -62,14 +61,15 @@ class WinBarBrowserTest(unittest.TestCase):
                 expect(self.page.locator('.review-body .turn-controls')).to_be_visible()
                 expect(self.page.locator('.review-body .turn-coach')).to_be_visible()
                 expect(self.page.locator('.review-body .move-comparison')).to_be_visible()
-                expect(self.page.locator('.game-overview .win-history')).to_be_visible()
+                expect(self.page.locator('.review-body .board-winbar')).to_be_visible()
                 expect(self.page.locator('.review-body .win-bar')).to_be_visible()
+                expect(self.page.locator('.game-overview .win-history')).to_be_visible()
 
     def test_disclosure_state_survives_turn_selection_and_background_refresh(self):
         self.open_game()
         statistics = self.page.locator('.review-statistics')
         settings = self.page.locator('.trend-settings')
-        statistics.locator('> summary').click()
+        expect(statistics).to_have_attribute('open', '')
         self.page.locator('.luck-breakdown > summary').click()
         settings.locator('> summary').click()
         expect(settings.locator('.analysis-button')).to_be_visible()
@@ -89,8 +89,8 @@ class WinBarBrowserTest(unittest.TestCase):
         self.page.get_by_role('button', name='Next →', exact=True).click()
         for disclosure in [statistics, settings]:
             expect(disclosure).not_to_have_attribute('open', '')
-        expect(self.page.locator('.dashboard-stats')).to_be_hidden()
-        expect(self.page.locator('.win-history')).to_be_visible()
+        expect(self.page.locator('.review-statistics .dashboard-charts')).to_be_hidden()
+        expect(self.page.locator('.board-winbar')).to_be_visible()
 
     def test_background_refresh_preserves_review_control_focus(self):
         self.use_saved_analysis()
@@ -354,7 +354,7 @@ class WinBarBrowserTest(unittest.TestCase):
         badge_bounds = chart.locator('[data-turn-index="4"] .win-history-grade').bounding_box()
         tick_bounds = chart.locator('svg > text').filter(has_text='5').last.bounding_box()
         self.assertLess(badge_bounds['y'] + badge_bounds['height'], tick_bounds['y'])
-        self.page.get_by_role('button', name='Game summary', exact=True).click()
+        # The summary stays open under More stats while turns change.
         expect(self.page.locator('.overview-chart .win-history-grade')).to_have_text(['?', '??', '?'])
         self.page.evaluate('moveQualityResults.points[1].category = "best"; refreshMoveQualityPanel(); refreshTrendPanel()')
         expect(self.page.locator('.overview-chart .win-history-grade')).to_have_text(['?', '?'])
@@ -398,7 +398,7 @@ class WinBarBrowserTest(unittest.TestCase):
         expect(inspector.locator('.win-history-inspector-loss-block')).to_contain_text('Move analysis · You')
         expect(inspector.locator('.position-wp-table tr').nth(1).locator('td')).to_have_text(['—', '70.0%', '70.0%'])
         expect(inspector.locator('.win-history-inspector-loss')).to_have_text('7.0 pp')
-        board = self.page.locator('.turn-panel table.board').inner_text()
+        board = self.page.locator('.turn-panel .cp-board').inner_text()
         self.page.locator('.win-history-point[data-turn-index="1"] .win-history-marker').hover()
         expect(inspector).to_have_attribute('data-inspected-turn', '1')
         expect(inspector.locator('.win-history-inspector-loss-block')).to_contain_text('Move analysis · Demo Cedar')
@@ -407,7 +407,7 @@ class WinBarBrowserTest(unittest.TestCase):
         expect(inspector.locator('.win-history-inspector-loss')).to_have_text('12.0 pp')
         expect(inspector.locator('.win-history-inspector-early')).to_have_text('Early estimate')
         expect(turns).to_have_value('0')
-        expect(self.page.locator('.turn-panel table.board')).to_have_text(board, use_inner_text=True)
+        expect(self.page.locator('.turn-panel .cp-board')).to_have_text(board, use_inner_text=True)
         expect(self.page.locator('.win-history-point[data-turn-index="1"]')).to_have_attribute('aria-pressed', 'false')
         self.page.locator('.win-history-point[data-turn-index="1"]').focus()
         self.page.evaluate('refreshTrendPanel()')
@@ -522,7 +522,7 @@ class WinBarBrowserTest(unittest.TestCase):
         expect(self.page.get_by_role('combobox', name='Select game turn')).to_have_value('1')
         expect(missed).to_be_focused()
         expect(chart.locator('.win-history-detail')).to_contain_text('Missed sweep')
-        self.page.get_by_role('button', name='Game summary', exact=True).click()
+        # The summary stays open under More stats while turns change.
         expect(self.page.locator('.overview-chart [data-turn-index="0"][data-phase="before-draw"]')).to_have_attribute('data-sweep', 'played')
         expect(self.page.locator('.overview-chart [data-turn-index="1"][data-phase="before-draw"]')).to_have_attribute('data-sweep', 'missed')
         expect(self.page.locator('.overview-chart .win-history-players')).to_contain_text('Demo Cedar')
@@ -551,10 +551,10 @@ class WinBarBrowserTest(unittest.TestCase):
         chart.locator('[data-turn-index="4"][data-phase="before-draw"]').click()
         expect(self.page.locator('.turn-subtitle')).to_contain_text('PASS')
         expect(self.page.locator('.turn-action')).to_contain_text('+0')
-        board_before = self.page.locator('.turn-panel table.board').inner_text()
+        board_before = self.page.locator('.turn-panel .cp-board').inner_text()
         score_before = self.page.locator('.turn-subtitle').inner_text()
         self.page.get_by_role('button', name='Show after move').click()
-        expect(self.page.locator('.turn-panel table.board')).to_have_text(board_before, use_inner_text=True)
+        expect(self.page.locator('.turn-panel .cp-board')).to_have_text(board_before, use_inner_text=True)
         expect(self.page.locator('.turn-subtitle')).to_have_text(score_before)
         expect(self.page.locator('.win-you strong')).to_have_text('40.0%')
         expect(chart.locator('[data-turn-index="4"][data-phase="before-draw"]')).to_have_attribute('aria-pressed', 'true')
@@ -644,8 +644,10 @@ class WinBarBrowserTest(unittest.TestCase):
                 with self.subTest(width=width, label=label['text']):
                     self.assertGreaterEqual(label['fontSize'], 11)
                     self.assertTrue(label['contained'], 'Chart label is clipped')
-        self.assertLess(panel.locator('.win-history').bounding_box()['y'],
-                        self.page.locator('.win-evaluation').bounding_box()['y'])
+        # The summary card sits under the board.
+        self.assertGreaterEqual(panel.bounding_box()['y'],
+                                self.page.locator('.turn-panel .board-stage').bounding_box()['y'] +
+                                self.page.locator('.turn-panel .board-stage').bounding_box()['height'])
         expect(self.page.locator('.win-history-point')).to_have_count(43)
         badges = panel.locator('.win-history-grade:visible').evaluate_all('''nodes => nodes.map(node => {
           const r = node.getBoundingClientRect(); return {left: r.left, right: r.right, top: r.top, bottom: r.bottom};

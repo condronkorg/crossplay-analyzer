@@ -1,0 +1,577 @@
+/* Game review layouts (see review-layouts.js). Phones: Game and Move tabs, each a stack of full-screen
+   pages. Wider screens: move log | board | this move, on the same stacked pages. The classic layout
+   (?layout=classic) uses none of this. */
+
+:root { --sweep: #6f47c2; --reel-radius: 18px; }
+
+/* ---------- Sections only the phone and desktop layouts show ---------- */
+.game-hero, .key-moments, .game-chart, .move-table-panel, .move-timeline, .move-stats { display: none; }
+body.review-unified :is(.game-hero, .key-moments, .game-chart, .move-table-panel, .move-timeline, .move-stats) { display: block; }
+
+/* ---------- Game list: the same cards, avatars and labels as the review ---------- */
+.game-card-avatar { display: none; }
+body.review-unified .panel.account { border-radius: var(--reel-radius); }
+body.review-unified:not(.game-open) .games-panel { padding: 18px 20px; border: 1px solid var(--line); border-radius: var(--reel-radius); background: var(--surface); }
+body.review-unified .games-panel .section-heading h2 { font-size: 20px; }
+body.review-unified .game-count { color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+body.review-unified:not(.game-open) .game-list {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; max-height: none; overflow: visible; margin-top: 8px;
+}
+body.review-unified .game-card {
+  display: grid; grid-template-columns: 42px minmax(0, 1fr); grid-template-areas: "avatar top" "avatar score" "avatar bottom";
+  column-gap: 12px; min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface);
+}
+body.review-unified .game-card:hover:not(:disabled) { border-color: var(--line-strong); background: var(--hover); }
+body.review-unified .game-card-avatar {
+  display: grid; grid-area: avatar; align-self: start; width: 42px; height: 42px; border-color: var(--opp-border); background: var(--opp-fill); color: var(--opp-ink); font-size: 16px;
+}
+body.review-unified .game-card-top { grid-area: top; font-size: 14px; }
+body.review-unified .game-card-score { grid-area: score; margin-top: 4px; font-size: 24px; font-weight: 750; white-space: nowrap; }
+body.review-unified .game-card-score small { white-space: normal; text-align: right; line-height: 1.2; }
+body.review-unified .game-card-bottom { grid-area: bottom; margin-top: 6px; font-size: 11px; }
+body.review-unified .game-result { padding: 2px 8px; border-radius: 999px; font-size: 10.5px; letter-spacing: .06em; }
+@media (max-width: 820px) {
+  body.review-unified:not(.game-open) .games-panel { padding: 14px; }
+  body.review-unified:not(.game-open) .game-list { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---------- Shell: a full-screen app view while a game is open ---------- */
+html:has(body.game-open #reviewPanel.reel-shell), html:has(body.game-open #reviewPanel.reel-shell) body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+html:has(body.game-open #reviewPanel.reel-shell) { scroll-snap-type: none; }
+body.game-open #reviewPanel.reel-shell {
+  position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; margin: 0; padding: 0;
+  border: 0; border-radius: 0; background: var(--paper); color: var(--ink);
+}
+.reel-holder { display: none !important; }
+
+/* Top bar: back, game switcher, share. On phones the title moves to the Game summary. */
+.reel-shell > .review-topbar {
+  flex: none; display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; margin: 0;
+  padding: max(8px, env(safe-area-inset-top)) 10px 6px;
+}
+.reel-shell > .review-topbar .back-to-games {
+  flex: none; display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border-radius: 11px; font-size: 0;
+}
+.reel-shell > .review-topbar .back-to-games::before { content: '←'; font-size: 18px; line-height: 1; }
+.reel-shell > .review-topbar .game-switcher { flex: 1 1 auto; height: 38px; max-width: 420px; border-radius: 11px; font-size: 13px; }
+.reel-shell > .review-topbar .review-heading { display: none; }
+.reel-shell > .review-topbar .share-details { flex: none; position: relative; margin: 0 0 0 auto; }
+.reel-shell > .review-topbar .share-details > summary {
+  display: grid; place-items: center; height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 11px;
+  background: var(--surface); color: var(--ink); font-size: 12px; font-weight: 650; list-style: none; cursor: pointer;
+}
+.reel-shell > .review-topbar .share-details > summary::-webkit-details-marker { display: none; }
+.reel-shell > .review-topbar .share-details[open] > :not(summary) {
+  position: absolute; right: 0; top: 44px; z-index: 5; width: min(320px, calc(100vw - 20px));
+}
+.reel-shell > .review-topbar .share-details[open] .share-tools {
+  display: flex; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--shadow) 16%, transparent);
+}
+.reel-shell > .review-topbar .share-details[open] .share-note { top: 100px; padding: 0 10px; }
+
+/* The ◐ menu: skins and light or dark (review-skins.js). */
+.skin-menu { position: relative; flex: none; }
+.skin-menu > summary {
+  display: grid; place-items: center; width: 38px; height: 38px; border: 1px solid var(--line); border-radius: 11px;
+  background: var(--surface); color: var(--ink); list-style: none; cursor: pointer;
+}
+.skin-menu > summary::before { content: ''; width: 16px; height: 16px; border: 2px solid currentColor; border-radius: 50%; background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+.skin-menu > summary::-webkit-details-marker { display: none; }
+.reel-shell > .review-topbar .share-details { margin-left: 0; }
+.reel-shell > .review-topbar .skin-menu { margin-left: auto; }
+.masthead .skin-menu { margin-left: auto; }
+.skin-panel {
+  position: absolute; right: 0; top: 44px; z-index: 40; display: grid; gap: 10px; width: min(320px, calc(100vw - 20px)); padding: 12px;
+  border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink);
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--shadow) 22%, transparent);
+}
+.skin-heading { margin: 0; color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.skin-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.skin-choice, .skin-choice:hover:not(:disabled) {
+  display: grid; gap: 2px; justify-items: start; padding: 8px; border: 1px solid var(--line); border-radius: 11px;
+  background: var(--surface-2); color: var(--ink); text-align: left;
+}
+.skin-choice[aria-pressed="true"], .skin-choice[aria-pressed="true"]:hover:not(:disabled) { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.skin-choice b { font-size: 13px; }
+.skin-choice small { color: var(--muted); font-size: 10.5px; font-weight: 500; line-height: 1.25; }
+.skin-swatch { display: flex; gap: 3px; margin-bottom: 4px; padding: 4px; border-radius: 6px; }
+.skin-swatch i { width: 15px; height: 15px; border-radius: 3px; box-shadow: inset 0 -1.5px rgba(0, 0, 0, .22); }
+.skin-modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 3px; border: 1px solid var(--line); border-radius: 11px; }
+.skin-modes button, .skin-modes button:hover:not(:disabled) { height: 32px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 700; }
+.skin-modes button[aria-pressed="true"], .skin-modes button[aria-pressed="true"]:hover:not(:disabled) { background: var(--ink); color: var(--on-ink); }
+
+/* Tabs: a segmented control whose highlight follows the sideways swipe. No hover or focus fill, so
+   both tabs look the same when not selected (touch screens keep :hover after a tap). */
+.reel-tabs {
+  position: relative; flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 0 10px 4px; padding: 4px;
+  border: 1px solid var(--line); border-radius: 13px; background: var(--surface);
+}
+.reel-tab-indicator {
+  position: absolute; z-index: 1; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 12px) / 2); overflow: hidden; border-radius: 9px; background: var(--ink);
+  transform: translateX(calc(var(--tab-progress, 0) * (100% + 4px))); pointer-events: none;
+}
+/* White labels inside the highlight, shifted back so they sit exactly over the tabs beneath. */
+.reel-tab-lit {
+  position: absolute; top: 0; bottom: 0; left: calc(var(--tab-progress, 0) * -1 * (100% + 4px)); width: calc(200% + 4px);
+  display: grid; grid-template-columns: 1fr 1fr; gap: 4px; color: var(--on-ink); font-size: 14px; font-weight: 700;
+}
+.reel-tab-lit > span { display: grid; place-items: center; }
+.reel-tabs [role="tab"], .reel-tabs [role="tab"]:hover:not(:disabled), .reel-tabs [role="tab"]:active {
+  position: relative; height: 34px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--muted);
+  font-size: 14px; font-weight: 700; -webkit-tap-highlight-color: transparent;
+}
+.reel-tabs [role="tab"]:focus { outline: none; }
+.reel-tabs [role="tab"]:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+
+/* ---------- Tabs side by side (swipe sideways); each tab scrolls through its pages ---------- */
+.reel-viewport { position: relative; flex: 1 1 auto; min-height: 0; }
+.reel-track {
+  position: absolute; inset: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory;
+  overscroll-behavior: contain; scrollbar-width: none;
+}
+.reel-track::-webkit-scrollbar, .reel-pane::-webkit-scrollbar { display: none; }
+.reel-pane {
+  position: relative; flex: 0 0 100%; width: 100%; height: 100%; min-width: 0; overflow-x: hidden; overflow-y: auto;
+  scroll-snap-align: start; scroll-snap-stop: always; scroll-snap-type: y mandatory;
+  /* Contain vertical overscroll only: sideways swipes must chain out to the tab track. */
+  overscroll-behavior-y: contain; overscroll-behavior-x: auto; scrollbar-width: none;
+}
+/* Pages stick as the next one slides over them; anchors in the pages' places do the snapping. */
+.reel-page { position: sticky; top: var(--stick-top, 0px); }
+/* The page sliding up casts a shadow on the one it covers. The shadow is on the page, not its card,
+   so a page at rest has the same plain strip under the tabs as the first one. */
+.reel-page + .reel-page { box-shadow: 0 -10px 24px color-mix(in srgb, var(--shadow) 14%, transparent); }
+.reel-anchor { position: absolute; left: 0; width: 1px; pointer-events: none; scroll-snap-align: start; scroll-snap-stop: always; }
+.reel-moving { scroll-snap-type: none !important; }
+
+/* ---------- Pages ---------- */
+.reel-page { box-sizing: border-box; display: flex; flex-direction: column; min-height: 100%; padding: 6px 10px 10px; background: var(--paper); }
+.reel-card {
+  flex: 1 1 auto; display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 16px 16px 8px;
+  border: 1px solid var(--line); border-radius: var(--reel-radius); background: var(--surface); box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow) 6%, transparent);
+}
+.reel-page-head { display: flex; flex-direction: column; gap: 2px; }
+.reel-eyebrow { color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.reel-page-head h2 { margin: 0; color: var(--ink); font-size: 20px; line-height: 1.2; }
+.reel-body { flex: 1 1 auto; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.reel-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.reel-next {
+  align-self: center; margin-top: auto; padding: 6px 12px; border: 0; border-radius: 999px; background: none;
+  color: var(--muted); font-size: 12px; font-weight: 600;
+}
+.reel-next::before { content: '↓  '; }
+.reel-page-bare .reel-card { padding: 10px 10px 6px; gap: 8px; }
+
+/* Sections lose their own card chrome on a page: the page is the card. */
+.reel-body :is(.panel, .turn-meta, .overview-chart, .overview-metrics, .game-hero, .move-table-panel) {
+  margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none;
+}
+.reel-body :is(.panel, .turn-meta) > h3:first-child { margin: 0 0 8px; font-size: 15px; }
+
+/* Page dots */
+.reel-dots { position: absolute; right: 0; top: 50%; z-index: 4; display: flex; flex-direction: column; transform: translateY(-50%); }
+.reel-dot { display: grid; place-items: center; width: 14px; height: 14px; padding: 0; border: 0; background: none; }
+.reel-dot::before { content: ''; width: 5px; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--shadow) 28%, transparent); transition: height .2s; }
+.reel-dot[aria-current="true"]::before { height: 13px; background: var(--ink); }
+.reel-dot:hover:not(:disabled) { background: none; border: 0; }
+
+/* ---------- Things the new layouts leave out (shown elsewhere) ---------- */
+.reel-shell .turn-scrubber, .reel-shell .board-key, .reel-shell .turn-meta .turn-wp-metrics,
+.reel-shell .walkthrough-start, .reel-shell .start-review,
+.reel-shell .overview-table [data-summary-row$="coverage"],
+.reel-shell .turn-panel .board-legend:not(.board-preview-note) { display: none; }
+
+/* ---------- Board page ---------- */
+.reel-shell .player-header { margin: 0; gap: 8px; }
+.reel-shell .play-line { margin: 0; padding-bottom: 8px; font-size: 15px; }
+.reel-shell .turn-panel { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.reel-shell .board-stage { grid-template-columns: 16px minmax(0, 1fr); gap: 7px; }
+/* The board always fits its column here, so it never needs its own scroll bar. */
+.reel-shell .board-scroll { overflow: visible; }
+/* Holding ‹ jumps to the first turn; a long press must not open a menu or select text. */
+.reel-shell .turn-controls button { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+.reel-shell .turn-controls { flex-wrap: nowrap; gap: 6px; margin: 8px 0 0; }
+.reel-shell .turn-controls > button { flex: 1 1 0; min-width: 0; height: 36px; padding: 0 6px; font-size: 12px; }
+.reel-shell .turn-controls select { flex: 2 1 0; min-width: 0; height: 36px; font-size: 12px; }
+.reel-shell .turn-controls .board-view-button { flex: 1.6 1 0; }
+.reel-shell .turn-controls .speed-button { flex: .8 1 0; font-variant-numeric: tabular-nums; }
+
+/* ---------- Win chance before / after / with the best move ---------- */
+.win-change.win-levels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 7px; color: var(--ink); font-size: 13px; text-align: left; }
+.win-levels-caption { grid-column: 1 / -1; color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; }
+.win-level {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "label label" "value note";
+  align-items: baseline; column-gap: 5px; min-width: 0; padding: 5px 9px; border-radius: 10px; background: var(--surface-2);
+}
+.win-level small { grid-area: label; color: var(--muted); font-size: 10.5px; font-weight: 600; line-height: 1.2; }
+.win-level strong { grid-area: value; font-size: 15px; line-height: 1.25; font-variant-numeric: tabular-nums; letter-spacing: 0; white-space: nowrap; }
+.win-level em { grid-area: note; min-width: 0; overflow: hidden; color: var(--muted); font-size: 10.5px; font-style: normal; font-weight: 700; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+.win-level em.change-up { color: var(--up-ink); } .win-level em.change-down { color: var(--down-ink); }
+.level-best.grade-best { --grade: var(--g-best-ink); } .level-best.grade-inaccuracy { --grade: var(--g-inaccuracy-ink); }
+.level-best.grade-mistake { --grade: var(--g-mistake-ink); } .level-best.grade-blunder { --grade: var(--g-blunder-ink); }
+.level-best :is(strong, em) { color: var(--grade, inherit); }
+.win-levels.levels-early strong { font-style: italic; }
+/* Board before the move: the same three cards, with Before lit and the after-the-move cards faded. */
+.win-levels.levels-board-before .level-before { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.win-levels.levels-board-before :is(.level-after, .level-best) { opacity: .4; }
+
+/* ---------- Win chance timeline: small under the board, large on the Game tab ---------- */
+.sweep-icon { display: block; width: 12px; height: 12px; overflow: visible; }
+.sweep-icon path { fill: var(--sweep); stroke: var(--sweep); stroke-width: 1.6; stroke-linejoin: round; }
+.sweep-icon.sweep-missed path { fill: var(--surface); }
+.sweep-icon line { stroke: var(--sweep); stroke-width: 2.2; stroke-linecap: round; }
+
+/* One mark for a player everywhere: a circle with a light ring is you, a square with a dark ring is your
+   opponent. On a move the fill is the move's grade; on its own it takes the avatar's colors. */
+.player-mark {
+  --g: var(--mark-empty); box-sizing: border-box; display: inline-block; flex: none; width: 12px; height: 12px; margin-right: 6px;
+  border: 2px solid var(--you-ring); border-radius: 50%; background: var(--g); box-shadow: 0 0 0 1px var(--you-outline); font-style: normal; vertical-align: -1px;
+}
+.player-mark.theirs { border-color: var(--opp-ring); border-radius: 2px; box-shadow: none; }
+.player-mark.plain.mine { --g: var(--you-fill); }
+.player-mark.plain.theirs { --g: var(--opp-fill); }
+.player-mark.grade-best { --g: var(--cp-best); } .player-mark.grade-inaccuracy { --g: var(--cp-inaccuracy); }
+.player-mark.grade-mistake { --g: var(--cp-mistake); } .player-mark.grade-blunder { --g: var(--cp-blunder); }
+.player-mark.grade-early { background: linear-gradient(to top, var(--g) 0 50%, var(--surface) 50%); }
+.player-mark.grade-unrated, .player-mark.grade-none { --g: var(--surface); }
+
+.move-timeline { margin: 10px 0 0; }
+/* Both charts are scrubbers: sideways drags pick turns instead of flipping tabs. */
+:is(.move-timeline, .game-chart) .mt-body { touch-action: pan-y; cursor: pointer; -webkit-user-select: none; user-select: none; }
+.mt-body { position: relative; }
+/* A sweep's star sits on the top-right corner of its own marker, haloed so it reads over the line. */
+.mt-sweep {
+  position: absolute; z-index: 3; top: -8px; right: -5px; pointer-events: none;
+  filter: drop-shadow(0 0 .8px var(--surface)) drop-shadow(0 0 .8px var(--surface)) drop-shadow(0 0 .8px var(--surface));
+}
+.mt-sweep .sweep-icon { width: 9px; height: 9px; }
+.mt-plot {
+  position: relative; height: 66px; border-radius: 8px;
+  background: linear-gradient(var(--band-up) 0 50%, var(--band-down) 50% 100%);
+}
+.mt-area { position: absolute; inset: 7px 0; }
+.mt-lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.mt-mid { stroke: var(--chart-mid); stroke-dasharray: 3 3; stroke-width: 1; }
+.mt-line { fill: none; stroke: var(--ink); stroke-opacity: .5; stroke-width: 1.5; stroke-linejoin: round; }
+.mt-current { position: absolute; top: 0; bottom: 0; border-radius: 5px; background: color-mix(in srgb, var(--shadow) 10%, transparent); pointer-events: none; }
+.mt-point {
+  --g: var(--mark-empty); position: absolute; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; padding: 0;
+  border: 1.5px solid var(--you-ring); border-radius: 50%; background: var(--g); box-shadow: 0 0 0 1px color-mix(in srgb, var(--shadow) 45%, transparent);
+}
+/* Hover (sticky after a tap on phones) keeps the grade fill and the player's ring. */
+.mt-point:hover:not(:disabled) { border-color: var(--you-ring); background: var(--g); }
+.mt-point::before { content: ''; position: absolute; inset: -9px -4px; }
+.mt-point.mt-theirs, .mt-point.mt-theirs:hover:not(:disabled) { border-color: var(--opp-ring); }
+.mt-point.mt-theirs { border-radius: 2px; box-shadow: 0 0 0 1px var(--opp-halo); }
+.mt-point.grade-best { --g: var(--cp-best); } .mt-point.grade-inaccuracy { --g: var(--cp-inaccuracy); }
+.mt-point.grade-mistake { --g: var(--cp-mistake); } .mt-point.grade-blunder { --g: var(--cp-blunder); }
+.mt-point.grade-early, .mt-point.grade-early:hover:not(:disabled) { background: linear-gradient(to top, var(--g) 0 50%, var(--surface) 50%); }
+.mt-point.grade-unrated { --g: var(--surface); border-style: dashed; box-shadow: 0 0 0 1px var(--cp-gray); }
+.mt-point.mt-unknown { opacity: .55; }
+/* The selected move grows and gets a separate ring with a gap; its own edge keeps the player's color. */
+.mt-point.current { z-index: 2; width: 15px; height: 15px; margin: -7.5px 0 0 -7.5px; outline: 2px solid var(--ink); outline-offset: 2px; }
+.mt-axis { position: relative; display: flex; justify-content: space-between; margin: 3px 0 0; color: var(--muted); font-size: 9.5px; }
+.mt-legend { display: grid; gap: 3px; margin-top: 6px; color: var(--muted); font-size: 10.5px; }
+/* Two fixed rows: grades and early estimates, then players and sweeps. A row may wrap on a very
+   narrow screen, but never inside a group (the two players, or Sweep and Missed sweep). */
+.mt-legend-row, .mt-legend-group { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; }
+.mt-legend-group { flex-wrap: nowrap; white-space: nowrap; }
+.mt-key { display: inline-flex; align-items: center; gap: 4px; }
+.mt-key i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--g, var(--mark-empty)); }
+.mt-key .sweep-icon { width: 11px; height: 11px; }
+.mt-key .player-mark { width: 11px; height: 11px; margin: 0; }
+.mt-key.mt-key-theirs { margin-right: 4px; }
+.mt-key.grade-best i { --g: var(--cp-best); } .mt-key.grade-inaccuracy i { --g: var(--cp-inaccuracy); }
+.mt-key.grade-mistake i { --g: var(--cp-mistake); } .mt-key.grade-blunder i { --g: var(--cp-blunder); }
+.mt-key.grade-early-key i { background: linear-gradient(to top, var(--cp-best) 0 50%, var(--surface) 50%); box-shadow: 0 0 0 1px var(--you-outline); }
+
+/* The Game tab's chart: the same timeline, taller, with a percent scale and turn numbers. */
+.game-chart .mt-body { padding-left: 34px; }
+.game-chart .mt-sweep { top: -9px; right: -5px; }
+.game-chart .mt-sweep .sweep-icon { width: 11px; height: 11px; }
+/* Short phones give the chart less room, so the card under it stays on screen. */
+.game-chart .mt-plot { height: clamp(150px, calc(100svh - 550px), 340px); }
+.game-chart .mt-area { inset: 10px 0; }
+.game-chart .mt-ylabel { position: absolute; right: calc(100% + 7px); color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; line-height: 1; transform: translateY(-50%); }
+.game-chart .mt-point { width: 13px; height: 13px; margin: -6.5px 0 0 -6.5px; }
+.game-chart .mt-point.current { width: 17px; height: 17px; margin: -8.5px 0 0 -8.5px; }
+.game-chart .mt-line { stroke-width: 2; }
+.game-chart .mt-axis { display: block; height: 15px; margin-top: 4px; font-size: 10px; }
+.game-chart .mt-axis span { position: absolute; top: 0; transform: translateX(-50%); font-variant-numeric: tabular-nums; }
+.game-chart .mt-axis .mt-axis-title { left: -34px; transform: none; }
+/* Under the board the key is one line: the grades, then Sweep and Missed sweep. The players' shapes
+   are on the avatars just above, and early estimates are explained on the Game tab's chart. */
+.move-timeline .mt-legend { display: flex; flex-wrap: nowrap; justify-content: space-between; gap: 10px; overflow: hidden; white-space: nowrap; }
+.move-timeline :is(.mt-legend-row, .mt-legend-group) { display: contents; }
+.move-timeline .mt-legend :is(.mt-key-mine, .mt-key-theirs, .grade-early-key) { display: none; }
+.game-chart .mt-legend { gap: 5px; margin-top: 10px; font-size: 10.5px; }
+.game-chart :is(.mt-legend-row, .mt-legend-group) { column-gap: 10px; }
+@media (max-width: 380px) {
+  .game-chart .mt-legend { font-size: 10px; }
+  .game-chart :is(.mt-legend-row, .mt-legend-group) { column-gap: 7px; }
+}
+
+/* The move the chart is pointing at, described under it. Its height never changes, so the page stays still. */
+.chart-pick {
+  box-sizing: border-box; display: flex; flex-direction: column; gap: 7px; min-height: 214px; margin-top: 12px;
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); color: var(--ink);
+}
+.chart-pick-head { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; }
+.chart-pick-hint { font-weight: 600; letter-spacing: 0; text-transform: none; font-size: 10.5px; }
+.chart-pick-play { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.chart-pick-play > .player-mark { width: 20px; height: 20px; margin: 0; border-width: 3px; }
+.chart-pick-text { display: grid; flex: 1 1 auto; min-width: 0; }
+.chart-pick-text small { color: var(--muted); font-size: 11.5px; font-weight: 600; }
+.chart-pick-word { display: flex; align-items: baseline; gap: 7px; min-width: 0; white-space: nowrap; }
+.chart-pick-word strong { overflow: hidden; font-size: 19px; letter-spacing: .05em; text-overflow: ellipsis; }
+.chart-pick-pos, .chart-pick-score { color: var(--muted); font-size: 12.5px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.chart-pick-sweep { align-self: center; }
+.chart-pick-sweep .sweep-icon { width: 14px; height: 14px; }
+.chart-pick-grade {
+  --g: var(--cp-gray); flex: none; padding: 3px 9px; border-radius: 999px; background: var(--g); color: var(--on-grade); text-shadow: var(--on-grade-edge); font-size: 11.5px; font-weight: 750;
+}
+.chart-pick-grade.grade-best { --g: var(--cp-best); } .chart-pick-grade.grade-inaccuracy { --g: var(--cp-inaccuracy); }
+.chart-pick-grade.grade-mistake { --g: var(--cp-mistake); } .chart-pick-grade.grade-blunder { --g: var(--cp-blunder); }
+.chart-pick-grade.grade-early { background: linear-gradient(to top, var(--g) 0 50%, var(--surface) 50%); box-shadow: inset 0 0 0 1.5px var(--g); color: var(--ink); text-shadow: none; }
+.chart-pick-grade.grade-none, .chart-pick-grade.grade-unrated { background: var(--surface-3); color: var(--muted); text-shadow: none; }
+.chart-pick-win { display: flex; align-items: baseline; gap: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.chart-pick-win-label { color: var(--muted); font-size: 12px; font-weight: 600; }
+.chart-pick-win-values b { font-size: 16px; }
+.chart-pick-change { padding: 1px 7px; border-radius: 7px; background: var(--surface-3); font-size: 12.5px; font-weight: 800; }
+.chart-pick-change.change-up { background: var(--up-soft); color: var(--up-ink); } .chart-pick-change.change-down { background: var(--down-soft); color: var(--down-ink); }
+.chart-pick-best { display: -webkit-box; overflow: hidden; min-width: 0; min-height: 2.7em; color: var(--muted); font-size: 12.5px; line-height: 1.35; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.chart-pick-open, .chart-pick-open:hover:not(:disabled) {
+  flex: none; width: 100%; margin-top: auto; height: 36px; padding: 0 12px; border: 1px solid var(--ink); border-radius: 10px; background: var(--ink); color: var(--on-ink); font-size: 13px; font-weight: 700;
+}
+.chart-pick-open::after { content: ' →'; }
+
+/* ---------- All moves table ---------- */
+.move-table-head h3 { margin: 0; font-size: 15px; }
+.move-table-note { margin: 2px 0 8px; color: var(--muted); font-size: 11px; }
+.move-table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; table-layout: fixed; }
+.move-table th { padding: 4px 3px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 10.5px; font-weight: 700; text-align: right; }
+.move-table td { padding: 0 3px; height: 27px; border-bottom: 1px solid var(--line-soft); text-align: right; white-space: nowrap; }
+.move-table :is(th, td):nth-child(1) { width: 20px; text-align: left; color: var(--muted); }
+.move-table :is(th, td):nth-child(2) { width: auto; text-align: left; }
+.move-table :is(th, td):nth-child(3) { width: 30px; }
+.move-table :is(th, td):nth-child(4) { width: 40px; }
+.move-table :is(th, td):nth-child(n+5) { width: 38px; }
+.move-table tbody tr { cursor: pointer; }
+.move-table tbody tr:hover { background: var(--hover); }
+.move-table tbody tr.current { background: var(--selected); box-shadow: inset 3px 0 var(--ink); }
+.move-table tbody tr.early td:is(.mt-lost, .mt-draw, .mt-win) { font-style: italic; }
+/* Only the word is cut short when it doesn't fit: the button itself doesn't clip, so the mark's ring
+   (and a dark mode's halo) shows whole. */
+.move-table-turn {
+  display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 0 0 0 1px; border: 0; background: none;
+  color: var(--ink); font-size: 12px; font-weight: 700; letter-spacing: .03em; white-space: nowrap;
+}
+.move-table-turn:hover:not(:disabled) { background: none; border: 0; text-decoration: underline; }
+.move-table-turn .player-mark { flex: none; margin: 0; }
+.move-table-word { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.move-table-sweep { flex: none; display: inline-flex; }
+.move-table-sweep .sweep-icon { width: 11px; height: 11px; }
+.mt-change.change-up { color: var(--up-ink); } .mt-change.change-down { color: var(--down-ink); }
+.mt-lost-value { display: inline-block; min-width: 30px; padding: 1px 4px; border-radius: 5px; background: var(--surface-3); color: var(--muted); text-align: center; font-weight: 700; }
+.mt-lost.grade-best .mt-lost-value { --g: var(--cp-best); } .mt-lost.grade-inaccuracy .mt-lost-value { --g: var(--cp-inaccuracy); }
+.mt-lost.grade-mistake .mt-lost-value { --g: var(--cp-mistake); } .mt-lost.grade-blunder .mt-lost-value { --g: var(--cp-blunder); }
+.mt-lost.grade-final .mt-lost-value { background: var(--g); color: var(--on-grade); text-shadow: var(--on-grade-edge); }
+.mt-lost.grade-early .mt-lost-value { background: linear-gradient(to top, var(--g) 0 50%, var(--surface-3) 50%); color: var(--ink); }
+
+/* ---------- Game summary ---------- */
+.game-hero { text-align: center; }
+.game-hero-eyebrow { margin: 0; color: var(--up-ink); font-size: 11px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
+.game-hero.result-loss .game-hero-eyebrow { color: var(--down-ink); }
+.game-hero-players { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; margin: 12px 0 4px; }
+.game-hero-player { display: grid; justify-items: center; gap: 3px; min-width: 0; }
+.game-hero-player .player-avatar { position: relative; width: 50px; height: 50px; font-size: 18px; }
+.game-hero-score { font-size: 34px; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.game-hero-name { max-width: 100%; overflow: hidden; color: var(--muted); font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.game-hero-vs { color: var(--muted); font-size: 12px; font-weight: 700; text-transform: uppercase; }
+.game-hero-meta { margin: 2px 0 12px; color: var(--muted); font-size: 12px; }
+.game-hero-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.game-hero-table th, .game-hero-table td { padding: 6px 4px; border-top: 1px solid var(--line-soft); }
+.game-hero-table thead th { border-top: 0; color: var(--muted); font-size: 11px; font-weight: 700; }
+.game-hero-table thead .player-mark { width: 10px; height: 10px; margin-right: 5px; vertical-align: -1px; }
+.game-hero-table tbody th { color: var(--muted); font-weight: 600; text-align: left; }
+.game-hero-table td { font-weight: 700; text-align: center; }
+.game-hero-table :is(th, td):not(:first-child) { width: 34%; }
+
+/* Key moments: the moves that decided the game, each a card that opens the move. */
+.key-moments h3 { margin: 0 0 8px; font-size: 15px; }
+.key-moment-list { display: grid; gap: 8px; }
+.key-moment, .key-moment:hover:not(:disabled) {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px;
+  background: var(--surface); color: var(--ink); text-align: left;
+}
+.key-moment:hover:not(:disabled) { border-color: var(--line-strong); background: var(--hover); }
+.key-moment-text { display: grid; flex: 1 1 auto; gap: 2px; min-width: 0; }
+.key-moment-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.key-moment-tag {
+  padding: 1px 7px; border-radius: 999px; background: var(--surface-3); color: var(--muted);
+  font-size: 10px; font-weight: 750; letter-spacing: .05em; text-transform: uppercase;
+}
+.key-moment-tag.tag-up { background: var(--up-soft); color: var(--up-ink); } .key-moment-tag.tag-down { background: var(--down-soft); color: var(--down-ink); }
+.key-moment-tag.tag-inaccuracy { background: var(--g-inaccuracy-soft); color: var(--g-inaccuracy-ink); } .key-moment-tag.tag-mistake { background: var(--g-mistake-soft); color: var(--g-mistake-ink); }
+.key-moment-tag.tag-blunder { background: var(--g-blunder-soft); color: var(--g-blunder-ink); } .key-moment-tag.tag-sweep { background: var(--sweep-soft); color: var(--sweep); }
+.key-moment strong { display: flex; align-items: center; font-size: 13.5px; line-height: 1.3; }
+.key-moment strong .player-mark { width: 13px; height: 13px; margin-right: 7px; }
+.key-moment small { color: var(--muted); font-size: 11.5px; line-height: 1.3; }
+.key-moment-value {
+  flex: none; min-width: 42px; padding: 3px 7px; border-radius: 8px; background: var(--surface-3); color: var(--ink);
+  font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; text-align: center;
+}
+.key-moment-value.change-up { background: var(--up-soft); color: var(--up-ink); } .key-moment-value.change-down { background: var(--down-soft); color: var(--down-ink); }
+.key-moment-value.grade-inaccuracy { --g: var(--cp-inaccuracy); } .key-moment-value.grade-mistake { --g: var(--cp-mistake); }
+.key-moment-value.grade-blunder { --g: var(--cp-blunder); }
+.key-moment-value.grade-final { background: var(--g); color: var(--on-grade); text-shadow: var(--on-grade-edge); }
+.key-moment-value.grade-early { background: linear-gradient(to top, var(--g) 0 50%, var(--surface-3) 50%); }
+.key-moments-empty { margin: 0; color: var(--muted); font-size: 12.5px; }
+
+/* ---------- Move statistics (This move page) ---------- */
+.move-stats h3 { margin: 0 0 8px; font-size: 15px; }
+.move-stats-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.move-stat { min-width: 0; padding: 9px 11px; border-radius: 12px; background: var(--surface-2); }
+.move-stat dt { color: var(--muted); font-size: 11px; font-weight: 650; }
+.move-stat dd { margin: 1px 0 0; font-size: 18px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.move-stat small { display: block; margin-top: 1px; color: var(--muted); font-size: 10.5px; line-height: 1.3; }
+.move-stat.grade-best dd { color: var(--cp-best); } .move-stat.grade-inaccuracy dd { color: var(--g-inaccuracy-ink); }
+.move-stat.grade-mistake dd { color: var(--g-mistake-ink); } .move-stat.grade-blunder dd { color: var(--g-blunder-ink); }
+.move-stat:is(.sweep-played, .sweep-missed) dd { color: var(--sweep); }
+.move-stats .inspector-draw { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 10px; font-size: 12px; }
+.move-stats .inspector-draw > span { display: inline-flex; align-items: center; gap: 3px; min-width: 0; }
+.move-stats .inspector-draw :is(.draw-new, .draw-kept) { margin: 0; padding: 0; border: 0; background: none; }
+.move-stats .inspector-draw .draw-letters-label { margin: 0 4px 0 0; color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.move-stats .inspector-draw .rack-tile { width: 24px; height: 27px; font-size: 14px; border-bottom-width: 2px; }
+.move-stats .inspector-draw .draw-kept .rack-tile { opacity: .65; }
+
+/* ---------- Players page: the player table, light like every other page ---------- */
+.reel-shell .overview-metrics { container-type: inline-size; color: var(--ink); }
+.reel-shell .overview-table { font-variant-numeric: tabular-nums; line-height: 1.25; }
+.reel-shell .overview-table :is(th, td) { padding: 9px 4px; border-top: 1px solid var(--line-soft); }
+.reel-shell .overview-table thead th { border-top: 0; vertical-align: bottom; }
+.reel-shell .overview-table thead th:first-child { width: 40%; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.reel-shell .overview-table .overview-player { padding-bottom: 10px; }
+.reel-shell .overview-avatar { width: 44px; height: 44px; margin-bottom: 6px; border-color: var(--you-border); font-size: 16px; }
+.reel-shell .overview-player.opponent .overview-avatar { border-color: var(--opp-border); }
+.reel-shell .overview-player.winner .overview-avatar { border-color: var(--winner); }
+.reel-shell .overview-player-name { color: var(--ink); font-size: 13px; font-weight: 700; }
+/* The name carries the player's mark only where the table has no room for the avatars. */
+.overview-player-name .player-mark { display: none; width: 10px; height: 10px; margin-right: 5px; vertical-align: 0; }
+body[data-review-layout="desktop"] .overview-player-name .player-mark { display: inline-block; }
+.reel-shell .overview-player-score { margin-top: 1px; color: var(--muted); font-size: 11.5px; }
+.reel-shell .overview-table tbody th { color: var(--ink); font-size: 13px; font-weight: 650; }
+.reel-shell .overview-table th small { margin-top: 2px; color: var(--muted); font-size: 10.5px; font-weight: 500; }
+.reel-shell .overview-table td { color: var(--ink); font-size: 22px; }
+.reel-shell .overview-table :is([data-summary-row="average"], [data-summary-row="hidden-rack"], [data-summary-row="draw-luck"]) td { font-size: clamp(15px, 5cqw, 20px); }
+.reel-shell .overview-table [data-summary-row="average"] { border-top: 0; }
+.reel-shell .overview-table [data-summary-row="average"] td { color: var(--ink); }
+.reel-shell .overview-table .overview-wpa-total { color: var(--muted); font-size: 10.5px; }
+.reel-shell .overview-table [data-summary-row="best"] { --g: var(--g-best-ink); --chip: var(--cp-best); border-top: 2px solid var(--line); }
+.reel-shell .overview-table [data-summary-row="inaccuracy"] { --g: var(--g-inaccuracy-ink); --chip: var(--cp-inaccuracy); }
+.reel-shell .overview-table [data-summary-row="mistake"] { --g: var(--g-mistake-ink); --chip: var(--cp-mistake); }
+.reel-shell .overview-table [data-summary-row="blunder"] { --g: var(--g-blunder-ink); --chip: var(--cp-blunder); }
+.reel-shell .overview-table :is([data-summary-row="best"], [data-summary-row="inaccuracy"], [data-summary-row="mistake"], [data-summary-row="blunder"]) { color: var(--g); }
+.reel-shell .overview-table :is([data-summary-row="unrated"], [data-summary-row="pending"]) { --g: var(--cp-gray); color: var(--muted); }
+.reel-shell .overview-grade-mark {
+  display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 8px; border-radius: 6px;
+  background: var(--chip, var(--cp-gray)); color: var(--on-grade); text-shadow: var(--on-grade-edge); font-size: 11px; font-weight: 800; line-height: 1; vertical-align: middle;
+}
+.reel-shell :is(.overview-status, .overview-opening-difference) { color: var(--muted); }
+
+/* ---------- Desktop: move log | board | this move ---------- */
+body[data-review-layout="desktop"] .reel-shell > .review-topbar { gap: 12px; padding: 10px 24px 8px; }
+body[data-review-layout="desktop"] .reel-shell > .review-topbar .back-to-games { width: auto; padding: 0 14px; font-size: 13px; }
+body[data-review-layout="desktop"] .reel-shell > .review-topbar .back-to-games::before { content: none; }
+body[data-review-layout="desktop"] .reel-shell > .review-topbar .game-switcher { flex: 0 1 360px; }
+body[data-review-layout="desktop"] .reel-shell > .review-topbar .review-heading { display: block; flex: 1 1 auto; margin-left: 8px; padding: 0; border: 0; background: none; }
+body[data-review-layout="desktop"] .reel-shell > .review-topbar .review-heading .eyebrow { margin: 0; font-size: 10.5px; }
+body[data-review-layout="desktop"] .reel-shell > .review-topbar .review-heading h2 { font-size: 17px; }
+body[data-review-layout="desktop"] .reel-shell > .review-topbar .review-heading .opponent-label { display: none; }
+body[data-review-layout="desktop"] .reel-page { padding: 6px 24px 14px; }
+body[data-review-layout="desktop"] .reel-dots { right: 6px; }
+body[data-review-layout="desktop"] .reel-page-bare .reel-card { padding: 14px; }
+body[data-review-layout="desktop"] .chart-pick { min-height: 0; }
+body[data-review-layout="desktop"] .chart-pick-open { align-self: flex-end; width: auto; padding: 0 18px; }
+body[data-review-layout="desktop"] .reel-page .reel-body { display: grid; gap: 18px; align-items: start; }
+body[data-review-layout="desktop"] .reel-page[data-page="review"] .reel-body { grid-template-columns: 300px minmax(0, 1fr) 380px; grid-template-areas: "log center side"; }
+body[data-review-layout="desktop"] .reel-page[data-page="review"] .reel-col-log {
+  grid-area: log; position: sticky; top: 0; max-height: calc(100dvh - 120px); overflow: auto; overscroll-behavior: contain;
+  padding-right: 4px; scrollbar-width: thin;
+}
+body[data-review-layout="desktop"] .reel-col-center { grid-area: center; }
+/* Keep the board, its bar and the timeline on one screen: the board is no taller than the screen allows. */
+body[data-review-layout="desktop"] .reel-col-center .board-stage,
+body[data-review-layout="desktop"] .reel-col-center .move-timeline,
+body[data-review-layout="desktop"] .reel-col-center .turn-controls { max-width: max(440px, calc(100dvh - 380px)); margin-left: auto; margin-right: auto; }
+body[data-review-layout="desktop"] .reel-col-center .turn-controls { flex-wrap: wrap; }
+body[data-review-layout="desktop"] .reel-col-center .turn-controls > button { min-width: max-content; white-space: nowrap; }
+body[data-review-layout="desktop"] .reel-col-center .turn-controls select { min-width: 100px; }
+body[data-review-layout="desktop"] .reel-col-side { grid-area: side; }
+body[data-review-layout="desktop"] .reel-col-side > * + *, body[data-review-layout="desktop"] .reel-col-log > * { padding-top: 0; }
+body[data-review-layout="desktop"] .reel-col-side .analysis-panel { padding-top: 14px; border-top: 1px solid var(--line); }
+body[data-review-layout="desktop"] .reel-page:is([data-page="game"], [data-page="stats"]) .reel-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
+body[data-review-layout="desktop"] .reel-col-log .move-table-note { display: none; }
+@container (max-width: 330px) {
+  .move-table :is(th, td):nth-child(5), .move-table :is(th, td):nth-child(7) { display: none; }
+}
+.reel-col-log { container-type: inline-size; }
+@media (max-width: 1250px) {
+  body[data-review-layout="desktop"] .reel-page[data-page="review"] .reel-body { grid-template-columns: minmax(0, 1fr) 360px; grid-template-areas: "center side" "center log"; }
+  body[data-review-layout="desktop"] .reel-page[data-page="review"] .reel-col-log { position: static; max-height: 420px; }
+}
+
+/* ---------- Phones ---------- */
+@media (max-width: 820px) {
+  .reel-page { padding: 4px 8px 8px; }
+  .reel-page-bare .reel-card { padding: 8px 8px 6px; gap: 6px; }
+  .reel-page-bare .reel-next { display: none; }
+  .reel-shell .player-header { row-gap: 6px; }
+  .reel-shell .player-header .player-card { min-height: 0; }
+  .reel-shell .player-header :is(.player-avatar) { width: 34px; height: 34px; font-size: 14px; }
+  .reel-shell .player-header .player-score { font-size: 24px; }
+  .reel-shell .player-header .bag-ring { width: 42px; height: 42px; }
+  .reel-shell .play-line { padding-bottom: 6px; font-size: 13px; }
+  .reel-shell .play-line .play-line-turn { font-size: 11px; }
+  .reel-shell .win-levels { margin-top: 5px; gap: 5px; }
+  .reel-shell .win-levels-caption { display: none; }
+  .reel-shell .win-level { padding: 4px 6px; column-gap: 4px; }
+  .reel-shell .win-level strong { font-size: 14px; }
+  .reel-shell .win-level em { font-size: 10px; }
+  .reel-shell .move-timeline { margin-top: 9px; }
+  .reel-shell .move-timeline .mt-plot { height: 52px; }
+  .reel-shell .move-timeline .mt-area { inset: 6px 0; }
+  .reel-shell .turn-panel .mt-axis { display: none; }
+  .reel-shell .move-timeline .mt-legend { gap: 3px; margin-top: 5px; font-size: 9.5px; letter-spacing: -.01em; }
+  .reel-shell .turn-panel .mt-key { gap: 3px; }
+  .reel-shell .turn-panel .mt-key .sweep-icon { width: 10px; height: 10px; }
+  .reel-shell .turn-controls { margin-top: 6px; }
+  .reel-shell .board-stage { grid-template-columns: 14px minmax(0, 1fr); gap: 6px; }
+  .reel-shell .board-winbar-label { display: none; }
+  .reel-shell .player-header .player-card { padding: 3px 8px; }
+  .reel-shell .turn-controls > :is(button, select) { height: 34px; }
+  .reel-shell .turn-controls .first-turn, .reel-shell .turn-controls .last-turn { display: none; }
+  .reel-shell .turn-controls :is(.previous-turn, .next-turn, .autoplay-button, .board-view-button) { font-size: 0; }
+  .reel-shell .turn-controls :is(.previous-turn, .next-turn)::before { font-size: 22px; line-height: 1; }
+  .reel-shell .turn-controls .previous-turn::before { content: '‹'; }
+  .reel-shell .turn-controls .next-turn::before { content: '›'; }
+  .reel-shell .turn-controls .autoplay-button::before { content: '▶'; font-size: 12px; }
+  .reel-shell .turn-controls .autoplay-button[aria-pressed="true"]::before { content: '❚❚'; }
+  .reel-shell .turn-controls .autoplay-button.replay::before { content: '↺'; font-size: 19px; line-height: 1; }
+  .reel-shell .turn-controls .board-view-button::before { content: 'Before'; font-size: 12px; }
+  .reel-shell .turn-controls .board-view-button[data-view="before"]::before { content: 'After'; }
+  /* One row at 360px: the step buttons give up a little width so the turn picker still shows "Turn 23". */
+  .reel-shell .turn-controls :is(.previous-turn, .next-turn, .autoplay-button) { flex: .85 1 0; }
+  .reel-shell .turn-controls .speed-button { flex: .75 1 0; padding: 0 2px; }
+  .reel-shell .turn-controls .board-view-button { flex: 1.55 1 0; }
+  .reel-shell .turn-controls select { flex: 2.4 1 0; padding-left: 6px; }
+}
+@media (max-width: 380px) {
+  .reel-card { padding: 14px 12px 8px; }
+  .win-level { padding: 5px 6px; }
+  .win-level strong { font-size: 14px; }
+}
+
+/* Inner sideways scrollers hand a swipe on to the tab track once they cannot scroll further. */
+.reel-shell :is(.position-output, .analysis-panel *) { overscroll-behavior-x: auto; }

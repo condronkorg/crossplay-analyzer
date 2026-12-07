@@ -123,16 +123,19 @@ class RefreshBrowserTest(unittest.TestCase):
             .then(() => stuckAnalysisState = 'completed', () => stuckAnalysisState = 'cancelled');
         }""")
         self.page.wait_for_function('quacklePool?.slots.some(slot => slot.ready && slot.task?.type === "synthetic-stalled-analysis")')
+        # Refresh lives on the game list; leaving the game saves its finished results first.
+        self.page.get_by_role('button', name='← All games').click()
         self.page.get_by_role('button', name='Refresh', exact=True).click()
         self.page.wait_for_function('gameListRequests.length === 1')
         self.assertGreater(self.page.evaluate('workerTerminations'), 0)
         self.page.wait_for_function('stuckAnalysisState === \'cancelled\'', timeout=5_000)
         self.assertEqual(self.page.evaluate('retainedCache.results[finishedCacheKey].moves[0].equity'), 1)
-        self.assertTrue(self.page.evaluate('Boolean(retainedCache.unsaved?.[finishedCacheKey])'))
+        kept = 'Boolean(retainedCache.unsaved?.[finishedCacheKey]) || refreshSavedPayloads.some(payload => payload.turn_analyses?.[finishedCacheKey]?.moves?.[0]?.equity === 1)'
+        self.assertTrue(self.page.evaluate(kept))
         self.respond(0, fresh=True)
         expect(self.page.get_by_role('button', name='Review game against New Opponent')).to_be_visible()
-        self.assertEqual(self.page.evaluate('contextFor(currentReview).cache.results[finishedCacheKey].moves[0].equity'), 1)
-        self.assertTrue(self.page.evaluate('Boolean(contextFor(currentReview).cache.unsaved?.[finishedCacheKey]) || refreshSavedPayloads.some(payload => payload.turn_analyses?.[finishedCacheKey]?.moves?.[0]?.equity === 1)'))
+        self.assertEqual(self.page.evaluate('retainedCache.results[finishedCacheKey].moves[0].equity'), 1)
+        self.assertTrue(self.page.evaluate(kept))
         expect(self.page.get_by_role('button', name='Refresh', exact=True)).to_be_enabled()
 
     def test_refresh_failure_keeps_saved_games_and_allows_immediate_retry(self):

@@ -23,10 +23,11 @@ class LowBagBrowserTest(unittest.TestCase):
             bestStaticEquity:0,moves:[move],iterationsCompleted:277,
             searchedCandidateCount:25,candidatePolicy:CrossplayBagEmptying.POLICY,
             evaluatedBagEmptyingCount:10,totalBagEmptyingCount:352});
-          return makeTurnCoach(turn,point).textContent;
+          const coach=makeTurnCoach(turn,point);
+          return coach.textContent+'|'+[...coach.querySelectorAll('.comparison-move > span')].map(n=>n.textContent).join(',');
         }""")
         self.assertIn('277 samples · 25 moves', text)
-        self.assertIn('Best analyzed', text)
+        self.assertTrue(text.endswith('|Played,Best'), 'The move card compares the played and best moves')
         self.assertNotIn('How this move is rated', text)
 
     def test_late_full_profile_is_final_and_shows_actual_samples(self):
@@ -48,7 +49,7 @@ class LowBagBrowserTest(unittest.TestCase):
         self.assertEqual(result['point']['samples'],result['samples'])
         self.assertGreater(result['samples'],64)
         self.assertLess(result['samples'],277)
-        self.assertIn('Full estimate',result['text'])
+        self.assertNotIn('Early estimate',result['text'])  # Final results carry no estimate label.
         self.assertIn(f"{result['samples']} samples",result['text'])
         self.assertNotIn('sampling uncertainty',result['text'])
 
