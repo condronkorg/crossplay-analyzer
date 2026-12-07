@@ -119,6 +119,18 @@
       button.addEventListener('click', () => goTab(pane.key, true));
       bar.append(button);
     }
+    bar.addEventListener('keydown', event => {
+      const button = event.target.closest('[role="tab"]');
+      if (!button || event.altKey || event.ctrlKey || event.metaKey) return;
+      const index = panes.findIndex(pane => pane.key === button.dataset.tab);
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? panes.length - 1
+        : event.key === 'ArrowRight' ? (index + 1) % panes.length
+        : event.key === 'ArrowLeft' ? (index + panes.length - 1) % panes.length : null;
+      if (next === null) return;
+      event.preventDefault();
+      goTab(panes[next].key, true);
+      bar.querySelector('[data-tab="' + panes[next].key + '"]').focus({ preventScroll: true });
+    });
     return bar;
   }
 
@@ -231,7 +243,7 @@
   function restore(saved) {
     const node = root();
     const track = node.querySelector('.reel-track');
-    if (saved?.tab) tab = saved.tab;
+    if (saved?.tab && panesNow().some(pane => pane.key === saved.tab)) tab = saved.tab;
     node.querySelectorAll('.reel-pane').forEach(pane => {
       const position = saved?.panes?.[pane.dataset.pane];
       const offsets = pageOffsets(pane);

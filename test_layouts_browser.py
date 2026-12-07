@@ -659,6 +659,59 @@ class ReviewLayoutsTest(unittest.TestCase):
         self.page.evaluate("CrossplayLayouts.set('auto')")
         expect(self.page.locator('#reviewPanel.reel-shell')).to_have_count(1)
 
+    def test_return_to_games_restores_scrolling_for_a_long_catalog(self):
+        self.open_game()
+        self.page.evaluate('''() => {
+          const source = games.find(game => game.status === 'completed');
+          games = Array.from({length: 30}, (_, index) => ({...source,
+            id: 'synthetic-catalog-' + index, opponent: 'Synthetic Player ' + index}));
+        }''')
+        self.page.get_by_role('button', name='← All games').click()
+        expect(self.page.locator('.game-card')).to_have_count(30)
+        self.assertNotEqual(self.page.evaluate('getComputedStyle(document.documentElement).overflowY'), 'hidden')
+        self.page.mouse.move(200, 700)
+        self.page.mouse.wheel(0, 1200)
+        self.page.wait_for_function('scrollY > 0', timeout=2000)
+
+    def test_resizing_between_phone_and_desktop_keeps_page_navigation_active(self):
+        self.open_game(DESKTOP)
+        self.page.set_viewport_size(PHONE)
+        expect(self.page.locator('body')).to_have_attribute('data-review-layout', 'phone')
+        expect(self.page.get_by_role('tab', name='Game', exact=True)).to_have_attribute('aria-selected', 'true')
+        self.page.get_by_role('button', name='Page 2: Players', exact=True).click()
+        self.wait_for({'tab': 'game', 'panes': {'game': 1, 'move': 0}})
+        self.page.set_viewport_size(DESKTOP)
+        expect(self.page.locator('body')).to_have_attribute('data-review-layout', 'desktop')
+        expect(self.page.locator('.reel-pane.active')).to_have_attribute('data-pane', 'desk')
+        self.page.get_by_role('button', name='Page 2: Game', exact=True).click()
+        self.wait_for({'tab': 'desk', 'panes': {'desk': 1}})
+
+    def test_phone_tabs_support_keyboard_navigation(self):
+        self.open_game()
+        game = self.page.get_by_role('tab', name='Game', exact=True)
+        board = self.page.get_by_role('tab', name='Board', exact=True)
+        game.focus()
+        for key, target in [('ArrowRight', board), ('ArrowRight', game), ('ArrowLeft', board),
+                            ('Home', game), ('End', board)]:
+            self.page.keyboard.press(key)
+            expect(target).to_be_focused()
+            expect(target).to_have_attribute('aria-selected', 'true')
+        expect(board).to_have_attribute('tabindex', '0')
+        expect(game).to_have_attribute('tabindex', '-1')
+
+    def test_narrow_desktop_playback_controls_fit_their_labels(self):
+        self.open_game({'width': 1366, 'height': 768})
+        for view in ('after', 'before'):
+            with self.subTest(view=view):
+                self.page.evaluate('view => {boardView = view; renderReview()}', view)
+                controls = self.page.locator('.turn-controls')
+                for button in controls.locator('button').all():
+                    label = button.text_content()
+                    geometry = button.evaluate('''node => ({width: node.clientWidth, height: node.clientHeight,
+                        scrollWidth: node.scrollWidth, scrollHeight: node.scrollHeight})''')
+                    self.assertLessEqual(geometry['scrollWidth'], geometry['width'], label)
+                    self.assertLessEqual(geometry['scrollHeight'], geometry['height'], label)
+
 
 if __name__ == '__main__':
     unittest.main()

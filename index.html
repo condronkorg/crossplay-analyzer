@@ -683,6 +683,7 @@
      phones, the chart). refreshSnapStops marks them .snap-stop; smaller sections, and move panels beside the
      board, scroll freely so the page never parks on a small card. Taller sections scroll freely inside. */
   html:has(body.game-open) { scroll-snap-type: y proximity; }
+  html:has(.win-history:hover, .win-history:focus-within) { scroll-snap-type: none; }
   body.game-open .masthead { scroll-snap-align: start; }
   body.game-open .snap-stop { scroll-snap-align: center; }
   body.game-open .site-footer { scroll-snap-align: end; }
@@ -4566,12 +4567,19 @@ function drawWinHistory(estimates, review, preview = false, overview = false) {
   };
   const pinPoint = point => reviewChartPins.set(review, {x: point.x, phase: point.actual ? 'final' : point.phase});
   const choosePoint = (point, control) => {
+    const top = controls.getBoundingClientRect().top;
     const handler = point.opening ? openingHandler : pointHandlers.find(item => pointKey(item.point) === pointKey(point));
     handler?.inspect(false);
     if (control) {
       const target = byId('reviewPanel').querySelector('[data-chart-control="' + control + '"]');
       const fallback = byId('reviewPanel').querySelector('[data-chart-control="turn"]');
       (target && !target.disabled ? target : fallback)?.focus({preventScroll: true});
+      // Rebuilding the classic review can clamp the document scroll while its
+      // sections are replaced. Keep the controls under the pointer after the rebuild.
+      if (!document.body.classList.contains('review-unified')) {
+        const fresh = target?.closest('.win-history-controls');
+        if (fresh) window.scrollBy({top: fresh.getBoundingClientRect().top - top, behavior: 'instant'});
+      }
     }
   };
   const pointForTurn = value => {

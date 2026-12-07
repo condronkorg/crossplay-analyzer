@@ -36,8 +36,8 @@ body.review-unified .game-result { padding: 2px 8px; border-radius: 999px; font-
 }
 
 /* ---------- Shell: a full-screen app view while a game is open ---------- */
-html:has(#reviewPanel.reel-shell), html:has(#reviewPanel.reel-shell) body { height: 100%; overflow: hidden; overscroll-behavior: none; }
-html:has(#reviewPanel.reel-shell) { scroll-snap-type: none; }
+html:has(body.game-open #reviewPanel.reel-shell), html:has(body.game-open #reviewPanel.reel-shell) body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+html:has(body.game-open #reviewPanel.reel-shell) { scroll-snap-type: none; }
 body.game-open #reviewPanel.reel-shell {
   position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; margin: 0; padding: 0;
   border: 0; border-radius: 0; background: var(--paper); color: var(--ink);
@@ -505,6 +505,9 @@ body[data-review-layout="desktop"] .reel-col-center { grid-area: center; }
 body[data-review-layout="desktop"] .reel-col-center .board-stage,
 body[data-review-layout="desktop"] .reel-col-center .move-timeline,
 body[data-review-layout="desktop"] .reel-col-center .turn-controls { max-width: max(440px, calc(100dvh - 380px)); margin-left: auto; margin-right: auto; }
+body[data-review-layout="desktop"] .reel-col-center .turn-controls { flex-wrap: wrap; }
+body[data-review-layout="desktop"] .reel-col-center .turn-controls > button { min-width: max-content; white-space: nowrap; }
+body[data-review-layout="desktop"] .reel-col-center .turn-controls select { min-width: 100px; }
 body[data-review-layout="desktop"] .reel-col-side { grid-area: side; }
 body[data-review-layout="desktop"] .reel-col-side > * + *, body[data-review-layout="desktop"] .reel-col-log > * { padding-top: 0; }
 body[data-review-layout="desktop"] .reel-col-side .analysis-panel { padding-top: 14px; border-top: 1px solid var(--line); }

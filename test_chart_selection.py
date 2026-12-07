@@ -69,8 +69,12 @@ class ChartSelectionTest(unittest.TestCase):
         draw.scroll_into_view_if_needed()
         review_browser.settle_scroll(self.page)
         bounds=draw.bounding_box()
+        chart_y = draw.bounding_box()['y']
         self.page.touchscreen.tap(bounds['x']+3,bounds['y']+bounds['height']/2)
         self.assert_inspected(40,'after-draw')
+        review_browser.settle_scroll(self.page)
+        self.assertAlmostEqual(draw.bounding_box()['y'], chart_y, delta=2,
+                               msg='Chart controls must stay under the finger after a phase change')
         next_button=self.page.get_by_role('button',name='Next chart turn',exact=True)
         bounds=next_button.bounding_box()
         self.page.touchscreen.tap(bounds['x']+bounds['width']/2,bounds['y']+bounds['height']/2)
