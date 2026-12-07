@@ -6,14 +6,16 @@ swipe up through each tab's pages. Wider screens show the move table, board, and
 side by side. `?layout=classic` keeps the classic single-page review. The screenshots use the
 default look (Sage, light); the ◐ menu offers Sage, Pastel, Wood, and Mono in light and dark.
 
-These screenshots were captured with Playwright against the mock server (`npm run frontend`).
+These screenshots were captured with Playwright against the mock server (`npm run frontend`);
+`python3 tools/capture_ui_review.py` regenerates them.
 All games and players are synthetic. The grades and win chances are illustrative values set in
 the page for the six synthetic turns; they are not measured Quackle results. The browser suites
 separately exercise whole-game move quality and 277-sample turn analysis with the bundled real
 engine.
 
 Validation: `npm test`. `test_layouts_browser.py` covers the phone tabs and pages, swiping,
-the shared win chance chart, Key moments, scrubbing the timeline, and the desktop layout; the
+the shared win chance chart and its move card, Key moments, scrubbing the timeline, the
+circle and square player marks, and the desktop layout; the
 other review suites pin the classic layout.
 
 ## Phone: Game tab (390px)
