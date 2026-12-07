@@ -3,7 +3,8 @@
 A game opens as a full-screen review. On phones it has two tabs, **Game** (how did the game
 go?) and **Board** (what happened on this turn?); swipe sideways or tap a tab to switch, and
 swipe up through each tab's pages. Wider screens show the move table, board, and selected move
-side by side. `?layout=classic` keeps the classic single-page review.
+side by side. `?layout=classic` keeps the classic single-page review. The screenshots use the
+default look (Sage, light); the ◐ menu offers Sage, Pastel, Wood, and Mono in light and dark.
 
 These screenshots were captured with Playwright against the mock server (`npm run frontend`).
 All games and players are synthetic. The grades and win chances are illustrative values set in

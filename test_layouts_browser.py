@@ -623,6 +623,33 @@ class ReviewLayoutsTest(unittest.TestCase):
         self.assertEqual(self.page.evaluate('AUTOPLAY_DELAY / boardSpeed'), 1200)
         self.page.evaluate("setBoardSpeed(1)")
 
+    def test_skins_recolor_the_review_and_are_remembered(self):
+        self.open_game()
+        paper = lambda: self.page.evaluate('getComputedStyle(document.body).backgroundColor')
+        html = self.page.locator('html')
+        expect(html).to_have_attribute('data-skin', 'sage')
+        expect(html).to_have_attribute('data-theme', 'light')
+        default = paper()
+        menu = self.page.locator('.reel-shell .review-topbar .skin-menu')
+        menu.locator('summary').click()
+        menu.locator('[data-skin-choice="wood"]').click()
+        menu.locator('[data-theme-choice="dark"]').click()
+        expect(html).to_have_attribute('data-skin', 'wood')
+        expect(html).to_have_attribute('data-theme', 'dark')
+        expect(menu.locator('[data-skin-choice="wood"]')).to_have_attribute('aria-pressed', 'true')
+        expect(menu.locator('[data-theme-choice="dark"]')).to_have_attribute('aria-pressed', 'true')
+        dark = paper()
+        self.assertNotEqual(dark, default)
+        self.assertEqual(self.page.evaluate("[localStorage.getItem('crossplay.skin'), localStorage.getItem('crossplay.theme')]"),
+                         ['wood', 'dark'])
+        self.page.evaluate('renderReview()')
+        self.assertEqual(paper(), dark)
+        # The classic layout keeps the default colors.
+        self.page.evaluate("CrossplayLayouts.set('classic')")
+        self.assertEqual(paper(), default)
+        self.page.evaluate("CrossplayLayouts.set('auto'); CrossplaySkins.set('sage'); CrossplaySkins.setTheme('light')")
+        self.assertEqual(paper(), default)
+
     def test_classic_layout_can_still_be_chosen(self):
         self.open_game()
         self.page.evaluate("CrossplayLayouts.set('classic')")

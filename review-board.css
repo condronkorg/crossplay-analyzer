@@ -15,6 +15,14 @@
   --cp-blunder: #c4534f;
   --cp-preview: #dce8c9;
   --cp-preview-line: #34805a;
+  --cp-preview-ink: #20332d;
+  --cp-empty-ink: #64735e;
+  --cp-coord: #6b7e6a;
+  --cp-theirs-edge: 0 0 2px rgba(255, 255, 255, .5);
+  --cp-shade: rgba(0, 0, 0, .25);
+  --cp-lift: rgba(16, 32, 24, .5);
+  --cp-badge-bg: #20332d;
+  --cp-badge-ink: #fff;
 }
 
 .board-scroll { overflow: visible; container-type: inline-size; }
@@ -34,12 +42,12 @@
   aspect-ratio: 1;
   min-width: 0;
   border-radius: max(2px, .55cqw);
-  color: #64735e;
+  color: var(--cp-empty-ink);
   font-size: max(7px, 2cqw);
   font-weight: 650;
   line-height: 1;
 }
-.cp-coord { display: grid; place-items: center; color: #6b7e6a; font: 500 max(7px, 1.6cqw) 'SFMono-Regular', Consolas, monospace; }
+.cp-coord { display: grid; place-items: center; color: var(--cp-coord); font: 500 max(7px, 1.6cqw) 'SFMono-Regular', Consolas, monospace; }
 .cp-board .empty { background: var(--cp-square); }
 .cp-board .premium-3l { background: var(--cp-3l-bg); color: var(--cp-3l-ink); }
 .cp-board .premium-2l { background: var(--cp-2l-bg); color: var(--cp-2l-ink); }
@@ -53,7 +61,7 @@
   text-shadow: var(--cp-mine-edge);
   font-size: max(11px, 3.8cqw);
   font-weight: 800;
-  box-shadow: inset 0 calc(-1 * max(1px, .35cqw)) rgba(0, 0, 0, .25);
+  box-shadow: inset 0 calc(-1 * max(1px, .35cqw)) var(--cp-shade);
   z-index: 1;
   /* A grade that arrives while the tile is on screen fades in rather than snapping. */
   transition: background-color .35s ease;
@@ -70,7 +78,7 @@
   text-shadow: none;
 }
 /* White letters (with a dark edge) are your tiles; black letters are your opponent's. */
-.cp-board .tile.tile-theirs { color: var(--cp-theirs-letter); text-shadow: 0 0 2px rgba(255, 255, 255, .5); }
+.cp-board .tile.tile-theirs { color: var(--cp-theirs-letter); text-shadow: var(--cp-theirs-edge); }
 .cp-board .tile.blank-tile { font-style: italic; }
 .cp-board .tile.selectable { cursor: pointer; }
 .cp-board .tile.selectable:hover { filter: brightness(1.08); }
@@ -85,12 +93,12 @@
 
 /* The play shown by the current turn lifts off the board. */
 .cp-board .tile.last-play, .cp-board .tile.selected-play {
-  filter: drop-shadow(0 max(2px, .45cqw) max(2px, .6cqw) rgba(16, 32, 24, .5));
+  filter: drop-shadow(0 max(2px, .45cqw) max(2px, .6cqw) var(--cp-lift));
   transform: translateY(-1px);
   z-index: 2;
 }
 .cp-board .empty.last-play, .cp-board [class^="premium-"].last-play { box-shadow: inset 0 0 0 2px var(--cp-gray); }
-.cp-board .tile.preview-tile { background: var(--cp-preview); color: #20332d; text-shadow: none; outline: max(2px, .45cqw) dashed var(--cp-preview-line); outline-offset: -1px; }
+.cp-board .tile.preview-tile { background: var(--cp-preview); color: var(--cp-preview-ink); text-shadow: none; outline: max(2px, .45cqw) dashed var(--cp-preview-line); outline-offset: -1px; }
 
 .cp-board .score-badge {
   z-index: 3;
@@ -103,8 +111,8 @@
   height: max(16px, 4.2cqw);
   padding: 0 .6cqw;
   border-radius: 999px;
-  background: #20332d;
-  color: #fff;
+  background: var(--cp-badge-bg);
+  color: var(--cp-badge-ink);
   font-size: max(8px, 2.1cqw);
   font-weight: 750;
   pointer-events: none;
@@ -137,8 +145,8 @@
 
 /* Table boards on the screenshot and manual pages: same squares, with the original wooden tiles. */
 table.board.cp-table { border-collapse: separate; border-spacing: 3px; font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', 'Segoe UI', sans-serif; }
-table.board.cp-table tr th { color: #6b7e6a; font-family: 'SFMono-Regular', Consolas, monospace; font-weight: 500; background: none; border: 0; }
-table.board.cp-table tr td, table.board.cp-table tr td.empty { border: 0; border-radius: 3px; background: var(--cp-square); color: #64735e; font-weight: 650; }
+table.board.cp-table tr th { color: var(--cp-coord); font-family: 'SFMono-Regular', Consolas, monospace; font-weight: 500; background: none; border: 0; }
+table.board.cp-table tr td, table.board.cp-table tr td.empty { border: 0; border-radius: 3px; background: var(--cp-square); color: var(--cp-empty-ink); font-weight: 650; }
 table.board.cp-table tr td.premium-3l { background: var(--cp-3l-bg); color: var(--cp-3l-ink); }
 table.board.cp-table tr td.premium-2l { background: var(--cp-2l-bg); color: var(--cp-2l-ink); }
 table.board.cp-table tr td.premium-2w { background: var(--cp-2w-bg); color: var(--cp-2w-ink); }
