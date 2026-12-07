@@ -1610,8 +1610,21 @@ function playIsDropping() {
   const board = byId('reviewPanel')?.querySelector('.turn-panel .cp-board.animate');
   return Boolean(board?.getAnimations?.({ subtree: true }).some(animation => animation.playState !== 'finished'));
 }
+// While a finger or button is down on the page, a redraw could replace what it is pressing and lose
+// the tap, so panel redraws wait for the release (and for the click that follows it).
+let pressedAt = 0;
+document.addEventListener('pointerdown', () => { pressedAt = performance.now(); }, true);
+for (const type of ['pointerup', 'pointercancel']) {
+  document.addEventListener(type, () => setTimeout(() => { pressedAt = 0; }, 0), true);
+}
+function pressing() {
+  return pressedAt > 0 && performance.now() - pressedAt < 1500;
+}
 function refreshVisiblePanels() {
-  const wait = playIsDropping() ? 120 : lastPanelRefresh + PANEL_REFRESH_MS - performance.now();
+  // The analysis panel is cheap and can start follow-up work (perfect-information odds), so it stays
+  // current as soon as results arrive.
+  refreshPositionPanel();
+  const wait = playIsDropping() || pressing() ? 120 : lastPanelRefresh + PANEL_REFRESH_MS - performance.now();
   if (wait > 0) {
     if (!deferredPanelRefresh) deferredPanelRefresh = setTimeout(() => { deferredPanelRefresh = 0; refreshVisiblePanels(); }, wait);
     return;
@@ -1624,7 +1637,6 @@ function refreshVisiblePanels() {
   try {
     refreshMoveQualityPanel();
     refreshTrendPanel();
-    refreshPositionPanel();
   } finally {
     panelRefreshBatch = null;
   }
@@ -2301,6 +2313,9 @@ function refreshGameOverview() {
 }
 
 function renderReview() {
+  // A full render shows the latest results; a panel refresh still waiting would only redraw it again.
+  clearTimeout(deferredPanelRefresh);
+  deferredPanelRefresh = 0;
   if (perfectInfoRequest && (perfectInfoRequest.review !== currentReview ||
       perfectInfoRequest.index !== currentTurnIndex || reviewView === 'summary')) stopPerfectInfo();
   rememberReviewDetails();
