@@ -61,6 +61,7 @@ class AnalysisDurabilityBrowserTest(unittest.TestCase):
 
     def test_sign_out_saves_raw_results_and_summary_before_revoking_auth(self):
         self.prepare_auth_change()
+        review_browser.show_games(self.page)
         self.page.get_by_role('button',name='Sign out',exact=True).click()
         expect(self.page.locator('#connectionState')).to_contain_text('Signed out')
         result=self.page.evaluate('({order:authOrder,saved:savedAnalysis,user:signedInUser})')
@@ -96,6 +97,7 @@ class AnalysisDurabilityBrowserTest(unittest.TestCase):
 
     def test_save_failure_prevents_sign_out_and_preserves_pending_work(self):
         self.prepare_auth_change(fail=True)
+        review_browser.show_games(self.page)
         self.page.get_by_role('button',name='Sign out',exact=True).click()
         expect(self.page.locator('#connectionState')).to_contain_text('could not be saved')
         result=self.page.evaluate('''()=>({order:authOrder,user:signedInUser.id,
@@ -120,6 +122,7 @@ class AnalysisDurabilityBrowserTest(unittest.TestCase):
             return request(path, options);
           };
         }""")
+        review_browser.show_games(self.page)
         self.page.get_by_role('button',name='Sign out',exact=True).click()
         self.page.wait_for_function("!byId('signOutButton').disabled")
         result=self.page.evaluate("""() => ({order:authOrder,user:signedInUser,
@@ -133,7 +136,8 @@ class AnalysisDurabilityBrowserTest(unittest.TestCase):
         self.assertIsNone(result['session'])
         self.assertTrue(result['retained'])
         self.assertEqual(result['user']['id'],'synthetic-owner')
-        self.assertEqual(result['reviewId'],'mockgame01')
+        # Sign out lives on the game list, so the review was closed first; its context and work stay.
+        self.assertEqual(self.page.evaluate('originalContext.review.id'),'mockgame01')
         self.assertIn('synthetic-result',result['pending'])
         self.assertIn('move_quality',result['completed'])
         self.assertIn('could not be saved',result['message'])
@@ -147,6 +151,7 @@ class AnalysisDurabilityBrowserTest(unittest.TestCase):
             throw new Error('Synthetic logout transport failure');
           };
         }""")
+        review_browser.show_games(self.page)
         self.page.get_by_role('button',name='Sign out',exact=True).click()
         self.page.wait_for_function("authOrder.includes('sign-out') && !byId('signOutButton').disabled")
         result=self.page.evaluate("""() => ({order:authOrder,saved:savedAnalysis,
@@ -171,6 +176,7 @@ class AnalysisDurabilityBrowserTest(unittest.TestCase):
             },50);
           })});
         }''')
+        review_browser.show_games(self.page)
         self.page.get_by_role('button',name='Sign out',exact=True).click()
         expect(self.page.locator('#connectionState')).to_contain_text('Signed out')
         result=self.page.evaluate('({order:authOrder,saved:savedAnalysis})')

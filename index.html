@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script src="datadog-rum.js"></script>
 <link rel="stylesheet" href="custom-move.css">
+<link rel="stylesheet" href="review-board.css">
 <script src="custom-move.js?v=bounded-terminal-v1"></script>
 <meta name="description" content="Review completed NYT Crossplay games, replay turns, and compare plays with Quackle. Analyze screenshots or enter a board manually.">
 <meta name="referrer" content="no-referrer">
@@ -158,15 +159,6 @@
     .overview-metrics .overview-table [data-summary-row="draw-luck"] td { font-size: 16px; }
     .overview-metrics .overview-table .overview-wpa-total { font-size: 9px; }
   }
-  .overview-chart .win-history-inspector[data-inspected-phase="after-draw"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; }
-  .overview-chart .win-history-inspector[data-inspected-phase="after-draw"] .win-history-inspector-head { grid-column: 1; grid-row: 1 / 3; }
-  .overview-chart .win-history-inspector[data-inspected-phase="after-draw"] .win-history-inspector-loss-block { grid-column: 2; grid-row: 1; }
-  .overview-chart .win-history-inspector[data-inspected-phase="after-draw"] .win-history-comparison { grid-column: 2; grid-row: 2; margin: 0; padding: 0; border: 0; }
-  .overview-chart .rack-draw-tiles { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 4px; }
-  .overview-chart .draw-new { padding: 6px; }
-  .overview-chart .draw-kept { margin-top: 0; }
-  .overview-chart .draw-letters-note { flex: 0 0 100%; margin: 0; font-size: 10px; }
-  .overview-chart .draw-new .rack-tile { width: 23px; height: 27px; font-size: 15px; }
   .summary-back { margin-bottom: 12px; }
   .review-heading { padding: 18px 20px; border: 1px solid #d3dfcb; border-radius: 13px; background: #eaf1e3; }
   .review-heading.result-loss { border-color: #e7dcd2; background: #f4eee7; }
@@ -247,17 +239,10 @@
   .position-wp-table th:first-child { text-align: left; overflow-wrap: anywhere; }
   @container (min-width: 800px) { .win-history-body { grid-template-columns: minmax(0, 1fr) 250px; } }
   @container (max-width: 799px) {
-    .win-history-inspector[data-final="false"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 18px; padding: 14px; }
-    .win-history-inspector-head, .win-history-inspector-loss-block { grid-column: 1; }
-    .win-history-comparison { grid-column: 2; grid-row: 1 / 3; margin: 0; padding: 0; border: 0; }
     .win-history-comparison-row { font-size: 11px; gap: 6px; }
     .win-history-inspector h4 { font-size: 20px; }
   }
   @media (max-width: 599px) {
-    .win-history-inspector[data-final="false"] .position-wp-comparison,
-    .overview-chart .win-history-inspector[data-inspected-phase="after-draw"] .position-wp-comparison {
-      grid-column: 1 / -1; grid-row: auto; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line);
-    }
     .position-wp-table th, .position-wp-table td { overflow-wrap: normal; word-break: normal; }
     .position-wp-table th:first-child { min-width: 64px; }
   }
@@ -383,7 +368,6 @@
   .draw-kept { margin-top: 9px; }
   .draw-kept .draw-letters-label, .draw-letters-note { color: var(--muted); font-size: 11px; }
   .draw-letters-note { margin-top: 8px; }
-  .win-history-inspector[data-inspected-phase="after-draw"] { display: block; }
   .turn-rack { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-top: 9px; }
   .rack-label { margin-right: 5px; color: var(--muted); font-size: 10px; }
   .rack-tile { display: grid; place-items: center; width: 25px; height: 29px; border: 1px solid #d5c59e; border-bottom-width: 3px; border-radius: 4px; background: #eee0bb; color: #493c25; font-size: 14px; font-weight: 700; }
@@ -516,6 +500,230 @@
   }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
+<style>
+  /* Board-first review: the start view lists games; an open game takes the whole page. */
+  body:not(.game-open) .workspace { grid-template-columns: minmax(0, 1fr); }
+  body:not(.game-open) .review { display: none; }
+  body:not(.game-open) .game-list { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); max-height: none; }
+  body:not(.game-open) .game-card { border-color: var(--line); background: #fff; }
+  body.game-open .account, body.game-open .games-panel { display: none; }
+  body.game-open .workspace { grid-template-columns: minmax(0, 1fr); }
+  body.game-open .masthead { min-height: 60px; margin-bottom: 14px; }
+
+  .review-topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 14px; }
+  .review-topbar .back-to-games { padding: 7px 11px; font-size: 12px; }
+  .game-switcher { min-width: 0; max-width: 100%; flex: 0 1 340px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); font-size: 12px; font-weight: 600; }
+  .review-topbar .review-heading { flex: 1 1 220px; min-width: 0; padding: 0; border: 0; background: transparent; }
+  .review-topbar .review-heading h2 { overflow-wrap: anywhere; }
+  .review-topbar .review-heading .eyebrow { margin-bottom: 2px; }
+  .review-topbar .review-heading h2 { font-size: 18px; }
+  .review-topbar .share-details { margin: 0; }
+  .review-placeholder .back-to-games { margin-top: 12px; }
+
+  .player-header { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; margin: 22px 0 14px; }
+  .player-card { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 10px 14px; border: 1px solid transparent; border-radius: 10px; }
+  .player-card.player-theirs { flex-direction: row-reverse; text-align: right; }
+  .player-card.player-active { border-color: #a3b99c; background: #e9f0e3; }
+  /* Same avatars as the summary card: light for you, dark for the opponent, lime border for the winner. */
+  .player-avatar { position: relative; display: grid; place-items: center; flex: none; width: 48px; height: 48px; border: 3px solid #d3d9d0; border-radius: 11px; font-size: 18px; font-weight: 700; }
+  .player-mine .player-avatar { background: #f1efe7; color: #302f2b; }
+  .player-theirs .player-avatar { border-color: #88877e; background: #141413; color: #f3f1e9; }
+  .player-winner .player-avatar { border-color: #97c95b; }
+  .player-crown { position: absolute; top: -20px; left: 50%; transform: translateX(-50%); color: #6f9e36; font-size: 16px; line-height: 1; }
+  .player-text { display: grid; min-width: 0; line-height: 1.15; }
+  .player-score { font-size: 26px; font-variant-numeric: tabular-nums; }
+  .player-name { display: flex; align-items: center; min-width: 0; color: var(--muted); font-size: 15px; }
+  .player-theirs .player-name { justify-content: flex-end; }
+  .player-name-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .player-chip { flex: none; }
+  .player-active .player-name { color: var(--ink); }
+  .bag-ring { --bag-fill: 1; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%;
+    background: conic-gradient(var(--green) calc(var(--bag-fill) * 360deg), #dfe6df 0); }
+  .bag-count { display: grid; place-items: center; width: 50px; height: 50px; border-radius: 50%; background: var(--paper); font-size: 17px; font-weight: 750; font-variant-numeric: tabular-nums; }
+  .play-line { grid-column: 1 / -1; padding-bottom: 10px; border-bottom: 1px solid var(--line); text-align: center; font-size: 17px; }
+  .play-line strong { letter-spacing: .06em; }
+  .play-line-turn { color: var(--muted); font-size: 12px; }
+
+  .review-body { grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "board side" "summary side"; }
+  .review-body > .turn-panel { grid-area: board; }
+  .review-body > .walkthrough-sidebar { grid-area: side; }
+  .review-body > .game-overview { grid-area: summary; width: 100%; margin: 0; }
+  .turn-panel { padding: 14px; }
+  .board-stage { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 10px; align-items: stretch; }
+  .board-winbar { position: relative; overflow: hidden; border-radius: 6px; background: #1b1f1d; box-shadow: 0 0 0 1px #1b1f1d; }
+  .board-winbar-fill { position: absolute; bottom: 0; left: 0; right: 0; background: #fff; transition: height .45s ease; }
+  .board-winbar::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px dashed #8d958e; }
+  .board-winbar.winbar-early .board-winbar-fill { background: repeating-linear-gradient(135deg, #fff 0 4px, #bfc6c0 4px 7px); }
+  .board-winbar.winbar-missing { background: #d7ddd5; box-shadow: 0 0 0 1px #b9c3ba; }
+  .board-winbar.winbar-missing .board-winbar-fill { background: #b9c3ba; }
+  .board-winbar-label { position: absolute; left: 0; right: 0; bottom: 4px; color: #1b1f1d; font-size: 8px; font-weight: 750; letter-spacing: -.4px; text-align: center; }
+  .turn-scrubber { display: flex; gap: 2px; margin: 12px 0 8px 24px; }
+  .scrub-notch { flex: 1 1 0; min-width: 0; height: 18px; padding: 0; border: 0; border-radius: 3px; background: var(--cp-gray); }
+  .scrub-notch.grade-best { --notch: var(--cp-best); }
+  .scrub-notch.grade-inaccuracy { --notch: var(--cp-inaccuracy); }
+  .scrub-notch.grade-mistake { --notch: var(--cp-mistake); }
+  .scrub-notch.grade-blunder { --notch: var(--cp-blunder); }
+  .scrub-notch.grade-final { background: var(--notch); }
+  .scrub-notch.grade-early { background: linear-gradient(to top, var(--notch) 0 50%, var(--cp-gray) 50%); }
+  .scrub-notch.current { outline: 2px solid var(--ink); outline-offset: 1px; }
+  .scrub-notch:hover:not(:disabled) { filter: brightness(.92); }
+  .turn-controls { margin: 0 0 6px 24px; }
+  .turn-panel .board-legend { margin-left: 24px; }
+  .autoplay-button { min-width: 64px; }
+  .walkthrough-sidebar > * { min-width: 0; }
+  .walkthrough-sidebar .position-output { overflow-x: auto; }
+  .walkthrough-sidebar .analysis-panel { margin: 0; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+  .walkthrough-sidebar .turn-meta { margin-bottom: 0; }
+  .walkthrough-sidebar .turn-list-panel { max-height: 340px; overflow: auto; }
+
+  .rack-tile { border-color: #6f776f; background: var(--cp-gray); color: #fff; text-shadow: var(--cp-mine-edge); }
+  .turn-rack.rack-theirs .rack-tile { color: var(--cp-theirs-letter); text-shadow: none; }
+  .draw-new { border-color: var(--cp-gray); background: #f1f3ef; }
+  .draw-new .rack-tile { border-color: #6f776f; background: var(--cp-gray); color: #fff; }
+  .player-chip { display: inline-grid; place-items: center; width: 18px; height: 18px; margin: 0 5px; border-radius: 4px; background: var(--cp-gray); color: #fff; text-shadow: var(--cp-mine-edge); font-size: 11px; font-weight: 800; vertical-align: 2px; }
+  .player-theirs .player-chip { color: var(--cp-theirs-letter); text-shadow: none; }
+  .board-key { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0 0 24px; color: var(--muted); font-size: 11px; }
+  .board-key span { display: inline-flex; align-items: center; gap: 5px; }
+  .board-key i { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 3px; background: var(--cp-gray); color: #fff; text-shadow: var(--cp-mine-edge); font-size: 10px; font-style: normal; font-weight: 800; }
+  .board-key .key-theirs { color: var(--cp-theirs-letter); text-shadow: none; }
+  .board-key .key-early { background: linear-gradient(to top, var(--cp-best) 0 50%, var(--cp-gray) 50%); }
+  .board-key .key-best { background: var(--cp-best); } .board-key .key-inaccuracy { background: var(--cp-inaccuracy); }
+  .board-key .key-mistake { background: var(--cp-mistake); } .board-key .key-blunder { background: var(--cp-blunder); }
+  body:not(.game-open) .games-panel > .analysis-note, body:not(.game-open) .games-panel > [role="status"] { padding: 0 8px; }
+  .stats-strip { display: grid; gap: 12px; margin-top: 22px; }
+  .stats-strip .review-lesson { margin: 0; }
+  .review-statistics > summary::after { content: ' · score chart, move quality, luck'; }
+  /* The summary card under the board keeps the original card's large, readable numbers. */
+  .review-body > .game-overview { padding: 16px 20px 18px; }
+  .review-body > .game-overview .overview-body { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .review-body > .game-overview .overview-table th, .review-body > .game-overview .overview-table td { padding-top: 5px; padding-bottom: 5px; }
+  .review-body > .game-overview .overview-table th { font-size: 15px; }
+  .review-body > .game-overview .overview-table td { font-size: 24px; }
+  .review-body > .game-overview .overview-table [data-summary-row="average"] td,
+  .review-body > .game-overview .overview-table [data-summary-row="hidden-rack"] td,
+  .review-body > .game-overview .overview-table [data-summary-row="draw-luck"] td { font-size: clamp(17px, 4.6cqw, 24px); }
+  .review-body > .game-overview .overview-table .overview-wpa-total { font-size: clamp(10px, 2.4cqw, 12px); }
+  .review-body > .game-overview .overview-table th small { font-size: 12px; }
+  .review-body > .game-overview .overview-table [data-summary-row$="coverage"] th,
+  .review-body > .game-overview .overview-table [data-summary-row$="coverage"] td { font-size: 13px; }
+  .review-body > .game-overview .overview-table .overview-player { padding-bottom: 12px; }
+  .review-body > .game-overview .overview-avatar { display: grid; width: 52px; height: 52px; margin-bottom: 8px; border-width: 3px; font-size: 20px; }
+  .review-body > .game-overview .overview-player-name { font-size: 14px; }
+  .review-body > .game-overview .overview-player-score { font-size: 13px; }
+  .review-body > .game-overview .overview-status { margin: 12px 0; font-size: 13px; }
+  .review-body > .game-overview .start-review { min-height: 52px; font-size: 20px; border-bottom-width: 4px; }
+  .review-body > .game-overview .overview-chart { margin-top: 16px; }
+  /* Grade and best move inside the move card: no border or tint of its own, compact rows. */
+  .turn-meta .turn-coach { margin: 10px 0 0; padding: 10px 0 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; }
+  .turn-meta .coach-headline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+  .turn-meta .coach-headline strong { font-size: 13px; }
+  .turn-meta .coach-early { padding: 2px 5px; border: 1px dashed #7b897d; border-radius: 4px; color: var(--muted); font-size: 10px; }
+  .turn-meta .turn-coach p { margin: 6px 0 0; font-size: 11px; line-height: 1.5; }
+  .turn-meta .move-comparison { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; margin: 8px 0 0; }
+  .turn-meta .comparison-move { display: contents; }
+  .turn-meta .comparison-move span { color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; align-self: center; }
+  .turn-meta .comparison-move strong { margin: 0; font-size: 13px; }
+  .turn-meta .comparison-move small { grid-column: 2; margin-top: -3px; color: var(--muted); font-size: 11px; }
+  .turn-meta .coach-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 8px; }
+  .turn-meta .coach-footer .analysis-counts { margin: 0; color: var(--muted); font-size: 10px; }
+  .turn-meta .turn-coach button { padding: 6px 10px; font-size: 11px; }
+  /* Position WP details: the opening, every move and draw, and the final result fill the same slots, so the
+     panel keeps one height while you step through the game. Each turn always shows its drawn tiles on one row. */
+  .overview-chart .win-history-inspector { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "head headline" "table table" "note note"; grid-template-rows: 70px auto 14px;
+    gap: 6px 14px; align-content: start; padding: 10px; }
+  .overview-chart .win-history-inspector-head { grid-area: head; min-width: 0; overflow: hidden; }
+  .overview-chart .win-history-inspector h4 { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .overview-chart .win-history-inspector-loss-block { grid-area: headline; min-width: 0; overflow: hidden; }
+  .overview-chart .win-history-comparison { grid-area: table; margin: 0; padding-top: 4px; border-top: 1px solid var(--line); }
+  .overview-chart .win-history-inspector-note { grid-area: note; margin: 0; line-height: 14px; overflow: hidden;
+    white-space: nowrap; text-overflow: ellipsis; }
+  .overview-chart .inspector-draw { display: flex; align-items: center; gap: 12px; height: 26px; margin-top: 4px;
+    overflow: hidden; white-space: nowrap; font-size: 12px; }
+  .overview-chart .inspector-draw > span { display: inline-flex; align-items: center; gap: 2px; min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; }
+  .overview-chart .inspector-draw :is(.draw-new, .draw-kept) { margin: 0; padding: 0; border: 0; background: none; }
+  .overview-chart .inspector-draw .draw-letters-label { margin: 0 3px 0 0; color: var(--muted); font-size: 10px;
+    font-weight: 700; letter-spacing: .4px; text-transform: uppercase; }
+  .overview-chart .inspector-draw .rack-tile { width: 20px; height: 23px; font-size: 13px; border-bottom-width: 2px; }
+  .overview-chart .inspector-draw .draw-kept .rack-tile { opacity: .65; }
+  .overview-chart .win-history-inspector-grade-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; }
+  .overview-chart :is(.win-history-inspector-loss, .win-history-inspector-value) { display: block; margin: 0;
+    font-size: 22px; font-weight: 750; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .overview-chart .win-history-inspector-value { margin-top: 4px; }
+  .overview-chart .win-history-inspector-early { margin: 0; }
+  .overview-chart .position-wp-table .is-current { background: #eef4ea; font-weight: 750; }
+  /* Fixed columns and one-line cells keep the table three rows high; long names end in an ellipsis. */
+  .overview-chart .position-wp-table { table-layout: fixed; }
+  .overview-chart .position-wp-table tr > :first-child { width: 34%; }
+  .overview-chart .position-wp-table :is(th, td) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; overflow-wrap: normal; }
+  .overview-chart .wp-early-key { display: none; }
+  @container (max-width: 459px) {
+    .overview-chart .win-history-inspector { grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: "head" "headline" "table" "note"; grid-template-rows: 70px 68px auto 14px; }
+    .overview-chart .position-wp-table { font-size: 10px; }
+    .overview-chart .position-wp-table :is(th, td) { padding: 5px 2px; }
+    .overview-chart .position-wp-table :is(.wp-early, .wp-after) { font-size: 0; }
+    .overview-chart .position-wp-table tr:first-child th { text-transform: capitalize; }
+    .overview-chart .position-wp-table td.is-early { color: var(--muted); font-style: italic; }
+    .overview-chart .wp-early-key { display: inline; }
+  }
+  /* Scrolling settles, centered, on sections that fill most of the screen (the board, the player table and, on
+     phones, the chart). refreshSnapStops marks them .snap-stop; smaller sections, and move panels beside the
+     board, scroll freely so the page never parks on a small card. Taller sections scroll freely inside. */
+  html:has(body.game-open) { scroll-snap-type: y proximity; }
+  body.game-open .masthead { scroll-snap-align: start; }
+  body.game-open .snap-stop { scroll-snap-align: center; }
+  body.game-open .site-footer { scroll-snap-align: end; }
+  /* Left bar: the shown move's change to your win chance. */
+  .board-winbar-change { position: absolute; left: 0; right: 0; z-index: 1; min-height: 3px; transition: bottom .45s ease, height .45s ease; }
+  .board-winbar-change.change-up { background: #4fa35a; box-shadow: inset 0 2px #2f7a3c; }
+  .board-winbar-change.change-down { background: #e0615b; box-shadow: inset 0 -2px #a93a35; }
+  .board-winbar.winbar-early .board-winbar-change { opacity: .75; }
+  .board-winbar-label { z-index: 2; }
+  .win-change { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; }
+  .win-change strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .win-change-value { display: inline-block; margin-left: 5px; padding: 0 6px; border-radius: 5px; font-weight: 750; font-variant-numeric: tabular-nums; }
+  .win-change-value.change-up { color: #226444; background: #dbead7; }
+  .win-change-value.change-down { color: #9c3f3a; background: #f6e0dd; }
+  .win-change-value.change-flat { color: var(--muted); background: #e7e9e1; }
+  @container (max-width: 500px) {
+    .review-body > .game-overview .overview-avatar { width: 44px; height: 44px; font-size: 17px; }
+    .review-body > .game-overview .overview-table th { font-size: 14px; }
+    .review-body > .game-overview .overview-table thead th:first-child { width: 40%; }
+    .review-body > .game-overview .overview-grade-mark { width: 20px; margin-right: 4px; }
+  }
+  @container (max-width: 400px) {
+    .review-body > .game-overview .overview-wpa-total { display: block; line-height: 1.2; }
+  }
+
+  @media (max-width: 1100px) {
+    /* One column: board, this move's summary, player statistics, then the deeper analysis. */
+    .review-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: none; }
+    .review-body > .turn-panel, .review-body > .game-overview { grid-area: auto; }
+    .review-body > .walkthrough-sidebar { display: contents; }
+    .review-body > .walkthrough-sidebar > * { order: 4; }
+    .review-body > .walkthrough-sidebar > .turn-meta { order: 1; }
+    .review-body > .game-overview { order: 3; }
+  }
+  @media (max-width: 760px) {
+    .player-header { gap: 6px; }
+    .player-card { gap: 8px; padding: 6px 8px; }
+    .player-avatar { width: 36px; height: 36px; border-width: 2px; border-radius: 9px; font-size: 14px; }
+    .player-crown { top: -16px; font-size: 14px; }
+    .player-score { font-size: 20px; }
+    .player-name { font-size: 12px; }
+    .bag-ring { width: 48px; height: 48px; }
+    .bag-count { width: 38px; height: 38px; font-size: 14px; }
+    .play-line { font-size: 14px; }
+    .turn-panel { padding: 8px; }
+    .board-stage { grid-template-columns: 9px minmax(0, 1fr); gap: 5px; }
+    .board-winbar { border-radius: 4px; }
+    .board-winbar-label { display: none; }
+    .turn-scrubber, .turn-controls, .turn-panel .board-legend, .board-key { margin-left: 0; }
+    .game-switcher { flex-basis: 100%; }
+  }
+</style>
 </head>
 <body>
 <main class="container">
@@ -571,6 +779,7 @@
   <footer class="site-footer"><span>Crossplay Board Analyzer · Powered by Quackle</span><span><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></span></footer>
 </main>
 
+<script src="review-board.js"></script>
 <script src="supabase-config.js"></script>
 <script src="supabase-auth.js"></script>
 <script src="luck-analysis.js"></script>
@@ -1493,12 +1702,14 @@ async function openGame(gameId, { shareToken = null, preloadedReview = null } = 
   previewBestMove = false;
   previewCandidate = null;
   stopContinuation();
-  reviewView = 'summary';
+  stopAutoplay();
+  reviewView = 'walkthrough';
   flaggedMovesOnly = false;
   activeGameId = gameId;
   renderGames();
   currentReview = null;
   byId('reviewPanel').replaceChildren(makeElement('div', 'review-placeholder', 'Loading game review…'));
+  document.body.classList.add('game-open');
   try {
     const queue = getReviewQueue();
     let context;
@@ -1528,7 +1739,14 @@ async function openGame(gameId, { shareToken = null, preloadedReview = null } = 
   } catch (error) {
     if (requestToken !== reviewRequestToken) return;
     if (error.name === 'AbortError' && manualRefreshState) return;
-    byId('reviewPanel').replaceChildren(makeElement('div', 'review-placeholder', error.message));
+    const placeholder = makeElement('div', 'review-placeholder', error.message);
+    if (!viewingSharedGame) {
+      const back = makeElement('button', 'back-to-games', '← All games');
+      back.type = 'button';
+      back.addEventListener('click', () => closeGame());
+      placeholder.append(back);
+    }
+    byId('reviewPanel').replaceChildren(placeholder);
   }
 }
 
@@ -1737,42 +1955,37 @@ function parsePlay(action) {
   return placed;
 }
 
+function playCells(action) {
+  return new Set((parsePlay(action) || []).map(([row, col]) => row + ',' + col));
+}
+
 function renderBoard(grid, action) {
-  const marked = new Set((parsePlay(action) || []).map(([row, col]) => row + ',' + col));
-  const wrap = makeElement('div', 'board-scroll');
-  const table = makeElement('table', 'board');
-  const head = document.createElement('thead');
-  const headerRow = document.createElement('tr');
-  headerRow.append(makeElement('th', '', ''));
-  for (const col of COLUMNS) headerRow.append(makeElement('th', '', col));
-  head.append(headerRow);
-  table.append(head);
-  const body = document.createElement('tbody');
-  for (let row = 0; row < 15; row++) {
-    const tr = document.createElement('tr');
-    tr.append(makeElement('th', '', row + 1));
-    const line = Array.isArray(grid) ? (grid[row] || '') : '';
-    for (let col = 0; col < 15; col++) {
-      const letter = line[col] || '.';
-      const position = COLUMNS[col] + (row + 1);
-      const premium = PREMIUMS.get(position);
-      const td = document.createElement('td');
-      if (letter !== '.') {
-        td.className = 'tile' + (letter === letter.toLowerCase() ? ' blank-tile' : '');
-        if (marked.has(row + ',' + col)) td.classList.add('last-play');
-        td.textContent = letter.toUpperCase();
-      } else {
-        td.className = premium ? 'premium-' + premium.toLowerCase() : 'empty';
-        if (marked.has(row + ',' + col)) td.classList.add('last-play');
-        td.textContent = premium || '';
-      }
-      tr.append(td);
-    }
-    body.append(tr);
-  }
-  table.append(body);
-  wrap.append(table);
-  return wrap;
+  return CrossplayBoard.render({ grid, marked: playCells(action) });
+}
+
+let animateNextBoard = false;
+let boardOwnersCache = { review: null, owners: null };
+
+function boardOwners(review) {
+  if (boardOwnersCache.review !== review) boardOwnersCache = { review, owners: CrossplayBoard.tileOwners(review.turns) };
+  return boardOwnersCache.owners;
+}
+
+function boardTurnInfo(index) {
+  const turn = currentReview?.turns[index];
+  const point = qualityPointForTurn(index);
+  const graded = point && Number.isFinite(point.loss) && ['best', 'inaccuracy', 'mistake', 'blunder'].includes(point.category);
+  return { mine: Boolean(turn?.mine), category: graded ? point.category : null, provisional: Boolean(point?.provisional) };
+}
+
+// The review board: tiles keep their player's letter color and their move grade outline.
+function renderReviewBoard(grid, action, { preview = false, animate = false, score = null } = {}) {
+  return CrossplayBoard.render({
+    grid, marked: playCells(action), owners: boardOwners(currentReview), turnInfo: boardTurnInfo,
+    selectedTurn: currentTurnIndex, preview, animate, score,
+    label: 'Board ' + (boardView === 'after' ? 'after' : 'before') + ' turn ' + (currentTurnIndex + 1),
+    onSelect: index => { if (index !== currentTurnIndex) selectTurn(index, '.turn-panel .board-scroll'); }
+  });
 }
 
 function makeTurnBoard(turn, qualityPoint) {
@@ -1814,7 +2027,11 @@ function makeTurnBoard(turn, qualityPoint) {
     });
     legend.append(document.createTextNode(' '), restore);
   }
-  return [renderBoard(preview ? preview.grid : board, preview ? preview.action : turn.action), legend,
+  const animate = animateNextBoard && !preview && boardView === 'after';
+  animateNextBoard = false;
+  const boardNode = renderReviewBoard(preview ? preview.grid : board, preview ? preview.action : turn.action,
+    { preview: Boolean(preview), animate, score: boardView === 'after' && turn.score > 0 ? turn.score : null });
+  return [boardNode, legend,
     ...(continuationExplorer ? [continuationExplorer.root] : [])];
 }
 
@@ -1876,8 +2093,9 @@ function makeGameOverview(review) {
   const metrics = makeElement('div', 'overview-metrics');
   const chart = makeElement('div', 'overview-chart');
   chart.append(drawWinHistory(trendResults?.points || [], review,
-    Boolean(currentMovePreview(review.turns[currentTurnIndex], qualityPointForTurn(currentTurnIndex))), reviewView === 'summary'));
-  layout.append(chart, metrics);
+    Boolean(currentMovePreview(review.turns[currentTurnIndex], qualityPointForTurn(currentTurnIndex))), false));
+  // The player table sits under the board with the full-game chart (sweeps marked) below it.
+  layout.append(metrics, chart);
   panel.append(layout);
 
   const points = new Map((moveQualityResults?.points || []).map(point => [point.turnIndex, point]));
@@ -2040,80 +2258,12 @@ function renderReview() {
   const root = byId('reviewPanel');
   root.replaceChildren();
   document.body.classList.add('game-open');
-  root.append(makeGameOverview(review));
-  if (reviewView === 'summary') {
-    restoreReviewChartScroll();
-    return;
-  }
-  const back = makeElement('button', 'summary-back', 'Game summary');
-  back.type = 'button';
-  back.addEventListener('click', () => {
-    reviewView = 'summary';
-    previewBestMove = false;
-    previewCandidate = null;
-    stopContinuation();
-    renderReview();
-    root.scrollIntoView({block: 'start', behavior: 'instant'});
-    root.querySelector('.start-review')?.focus({preventScroll: true});
-  });
-  root.append(back);
+  reviewView = 'walkthrough';
+  root.append(makeReviewTopbar(review));
+  root.append(makePlayerHeader(review, turn));
   const result = gameResult(review);
-  const header = makeElement('div', 'review-heading result-' + result.kind);
-  const title = document.createElement('div');
-  title.append(makeElement('p', 'eyebrow', result.headline));
-  title.append(makeElement('h2', '', (viewingSharedGame ? (review.my_name || 'Player') + ' vs ' : 'vs ') + (review.opponent || 'Opponent')));
-  title.append(makeElement('div', 'opponent-label', formatDate(review.timestamp) + ' · ' + review.turns.length + ' turns'));
-  header.append(title);
-  const scoreline = makeElement('div', 'scoreline');
-  for (const [value, name] of [[review.my_score, viewingSharedGame ? review.my_name || 'Player' : 'You'], [review.opponent_score, review.opponent || 'Opponent']]) {
-    if (scoreline.childNodes.length) scoreline.append(makeElement('span', 'score-divider', '–'));
-    const score = makeElement('div');
-    score.append(makeElement('span', 'score-value', value ?? '—'), makeElement('span', 'score-person', name));
-    scoreline.append(score);
-  }
-  header.append(scoreline);
-  root.append(header);
-
-  const shareTools = makeElement('div', 'share-tools');
-  const shareUrl = makeElement('input', 'share-url');
-  shareUrl.type = 'text';
-  shareUrl.readOnly = true;
-  shareUrl.value = gameShareUrl(review.share_token).href;
-  shareUrl.setAttribute('aria-label', 'Shareable game link');
-  shareUrl.addEventListener('focus', () => shareUrl.select());
-  const copyButton = makeElement('button', '', 'Copy game link');
-  copyButton.type = 'button';
-  const shareNote = makeElement('p', 'muted share-note', 'Public game link');
-  shareNote.setAttribute('role', 'status');
-  copyButton.addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(shareUrl.value);
-      copyButton.textContent = 'Link copied';
-    } catch (_) {
-      shareUrl.focus();
-      shareUrl.select();
-      shareNote.textContent = 'Copy the selected link to share this game.';
-    }
-  });
-  shareTools.append(shareUrl, copyButton);
-  const shareDetails = makeReviewDetails('share', 'share-details', 'Share this game ↗');
-  shareDetails.append(shareTools, shareNote);
-  root.append(shareDetails);
-
-  const dashboard = makeElement('section', 'dashboard');
-  dashboard.append(makeDashboardStats(review));
-  const charts = makeElement('div', 'dashboard-charts');
-  charts.append(makeScorePanel(review), makeMoveQualityPanel(review));
-  dashboard.append(charts, makeLuckPanel(review), makeInsightsPanel(review));
-  const statistics = makeReviewDetails('statistics', 'review-statistics', 'Game statistics');
-  statistics.append(dashboard);
-  root.append(makeReviewLesson(review));
-
-  const replayHeading = makeElement('div', 'replay-heading');
-  replayHeading.id = 'replayHeading';
-  replayHeading.append(makeElement('h2', '', 'Move-by-move walkthrough'), makeElement('span', '', 'Replay · understand · improve'));
-  root.append(replayHeading);
   const body = makeElement('div', 'review-body');
+  body.id = 'replayHeading';
   body.addEventListener('keydown', event => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
         event.target.closest('input, select, textarea, [contenteditable], .continuation-panel')) return;
@@ -2165,8 +2315,13 @@ function renderReview() {
     stopContinuation();
     renderReview();
   });
-  controls.append(first, previous, select, next, last, boardToggle);
-  turnPanel.append(controls);
+  const autoplay = makeElement('button', 'autoplay-button', autoplayTimer ? 'Pause' : 'Play');
+  autoplay.type = 'button';
+  autoplay.setAttribute('aria-pressed', String(Boolean(autoplayTimer)));
+  autoplay.setAttribute('aria-label', autoplayTimer ? 'Pause replay' : 'Play the game from this turn');
+  autoplay.disabled = !autoplayTimer && currentTurnIndex >= review.turns.length - 1;
+  autoplay.addEventListener('click', () => toggleAutoplay());
+  controls.append(first, previous, autoplay, next, last, select, boardToggle);
 
   const actor = turn.mine ? (review.my_name || 'You') : (review.opponent || 'Opponent');
   const meta = makeElement('div', 'turn-meta');
@@ -2179,7 +2334,7 @@ function renderReview() {
   if (turn.swapped_tiles) details.push('Swapped: ' + turn.swapped_tiles);
   meta.append(makeElement('div', 'turn-subtitle', details.join(' · ')));
   if (turn.rack) {
-    const rack = makeElement('div', 'turn-rack');
+    const rack = makeElement('div', 'turn-rack' + (turn.mine ? '' : ' rack-theirs'));
     rack.setAttribute('aria-label', 'Rack before move: ' + turn.rack);
     rack.append(makeElement('span', 'rack-label', 'Rack before move'));
     for (const tile of turn.rack) {
@@ -2189,12 +2344,12 @@ function renderReview() {
     }
     meta.append(rack);
   }
-  meta.append(makeRackDrawTiles(turn));
   const qualityPoint = qualityPointForTurn(currentTurnIndex);
-  if (qualityPoint) meta.append(makeQualityBadge(qualityPoint, true));
-  meta.append(makeTurnWinMetrics(review, currentTurnIndex));
-  turnPanel.append(meta);
-  turnPanel.append(...makeTurnBoard(turn, qualityPoint));
+  meta.append(makeTurnCoach(turn, qualityPoint), makeTurnWinMetrics(review, currentTurnIndex));
+  const [boardNode, legend, ...extra] = makeTurnBoard(turn, qualityPoint);
+  const stage = makeElement('div', 'board-stage');
+  stage.append(makeBoardWinBar(review), boardNode);
+  turnPanel.append(stage, legend, makeTurnScrubber(review), controls, makeBoardKey(review), ...extra);
   turnPanel.append(makeWalkthroughTools(review));
 
   const analysis = makeElement('section', 'panel analysis-panel');
@@ -2243,18 +2398,274 @@ function renderReview() {
   body.append(turnPanel);
 
   const sidebar = makeElement('div', 'walkthrough-sidebar');
-  sidebar.append(makeTurnCoach(turn, qualityPoint), makeTrendPanel(review));
-  body.append(sidebar, makeTurnList(review));
-  root.append(body, statistics, analysis);
+  sidebar.append(meta, analysis, makeTrendPanel(review), makeTurnList(review));
+  body.append(sidebar);
+  // Player statistics sit under the board (after the move details on narrow screens).
+  body.append(makeGameOverview(review));
+  root.append(body);
+
+  const strip = makeElement('section', 'stats-strip');
+  strip.setAttribute('aria-label', 'Game statistics');
+  strip.append(makeDashboardStats(review), makeReviewLesson(review));
+  root.append(strip);
+  const dashboard = makeElement('section', 'dashboard');
+  const charts = makeElement('div', 'dashboard-charts');
+  charts.append(makeScorePanel(review), makeMoveQualityPanel(review));
+  dashboard.append(charts, makeLuckPanel(review), makeInsightsPanel(review));
+  const statistics = makeReviewDetails('statistics', 'review-statistics', 'More stats');
+  statistics.append(dashboard);
+  root.append(statistics);
   restoreReviewChartScroll();
 }
 
-function selectTurn(index, focusSelector, keepChartPin = false) {
+function playerInitials(name) {
+  return String(name || '?').trim().split(/\s+/).slice(0, 2).map(word => Array.from(word)[0] || '').join('').toUpperCase() || '?';
+}
+
+// Scores and bag count as the board shows them.
+function shownPosition(review, index) {
+  const turn = review.turns[index];
+  const after = boardView === 'after';
+  const last = index === review.turns.length - 1;
+  const known = value => value !== null && value !== undefined && Number.isFinite(Number(value));
+  let mover = Number(turn.mover_score) || 0, other = Number(turn.other_score) || 0;
+  if (after) mover += Number(turn.score) || 0;
+  let mine = turn.mine ? mover : other, theirs = turn.mine ? other : mover;
+  if (after && last && known(review.my_score) && known(review.opponent_score)) {
+    mine = Number(review.my_score);
+    theirs = Number(review.opponent_score);
+  }
+  const nextBag = review.turns[index + 1]?.bag_count;
+  const bag = !after ? Number(turn.bag_count) : Number.isFinite(Number(nextBag)) && nextBag !== null ? Number(nextBag) : 0;
+  return { mine, theirs, bag: Number.isFinite(bag) ? bag : null };
+}
+
+function describePlay(review, turn) {
+  const actor = turn.mine ? (viewingSharedGame ? review.my_name || 'Player' : 'You') : review.opponent || 'Opponent';
+  const word = actionWord(turn.action);
+  const token = String(turn.action || '').trim().split(/\s+/)[0].toUpperCase();
+  if (word) return [actor + ' played ', word, ' for ' + turn.score + (turn.score === 1 ? ' point' : ' points')];
+  if (token === 'SWAP' || token === 'EXCHANGE') return [actor + ' swapped tiles', '', ''];
+  return [actor + ' passed', '', ''];
+}
+
+function makeReviewTopbar(review) {
+  const bar = makeElement('div', 'review-topbar');
+  if (!viewingSharedGame) {
+    const back = makeElement('button', 'back-to-games', '← All games');
+    back.type = 'button';
+    back.addEventListener('click', () => closeGame());
+    bar.append(back);
+    const switcher = document.createElement('select');
+    switcher.className = 'game-switcher';
+    switcher.setAttribute('aria-label', 'Switch game');
+    const finished = games.filter(game => game.status === 'completed')
+      .sort((a, b) => Number(b.timestamp || 0) - Number(a.timestamp || 0));
+    const list = finished.some(game => game.id === review.id) ? finished : [review, ...finished];
+    for (const game of list) {
+      const option = document.createElement('option');
+      option.value = game.id;
+      const result = gameResult(game);
+      option.textContent = 'vs ' + (game.opponent || 'Opponent') + ' · ' +
+        (result.kind === 'complete' ? 'Complete' : result.label + ' ' + game.my_score + '–' + game.opponent_score) +
+        ' · ' + formatDate(game.timestamp);
+      option.selected = game.id === review.id;
+      switcher.append(option);
+    }
+    switcher.addEventListener('change', () => { if (switcher.value !== review.id) openGame(switcher.value); });
+    bar.append(switcher);
+  }
+  const result = gameResult(review);
+  const header = makeElement('div', 'review-heading result-' + result.kind);
+  const title = document.createElement('div');
+  title.append(makeElement('p', 'eyebrow', result.headline));
+  title.append(makeElement('h2', '', (viewingSharedGame ? (review.my_name || 'Player') + ' vs ' : 'vs ') + (review.opponent || 'Opponent')));
+  title.append(makeElement('div', 'opponent-label', formatDate(review.timestamp) + ' · ' + review.turns.length + ' turns'));
+  header.append(title);
+  bar.append(header);
+
+  const shareTools = makeElement('div', 'share-tools');
+  const shareUrl = makeElement('input', 'share-url');
+  shareUrl.type = 'text';
+  shareUrl.readOnly = true;
+  shareUrl.value = gameShareUrl(review.share_token).href;
+  shareUrl.setAttribute('aria-label', 'Shareable game link');
+  shareUrl.addEventListener('focus', () => shareUrl.select());
+  const copyButton = makeElement('button', '', 'Copy game link');
+  copyButton.type = 'button';
+  const shareNote = makeElement('p', 'muted share-note', 'Public game link');
+  shareNote.setAttribute('role', 'status');
+  copyButton.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(shareUrl.value);
+      copyButton.textContent = 'Link copied';
+    } catch (_) {
+      shareUrl.focus();
+      shareUrl.select();
+      shareNote.textContent = 'Copy the selected link to share this game.';
+    }
+  });
+  shareTools.append(shareUrl, copyButton);
+  const shareDetails = makeReviewDetails('share', 'share-details', 'Share ↗');
+  shareDetails.append(shareTools, shareNote);
+  bar.append(shareDetails);
+  return bar;
+}
+
+// Crossplay-style header: both players, the bag, and what just happened.
+function makePlayerHeader(review, turn) {
+  const header = makeElement('section', 'player-header');
+  header.setAttribute('aria-label', 'Score after the shown move');
+  const shown = shownPosition(review, currentTurnIndex);
+  const you = viewingSharedGame ? review.my_name || 'Player' : 'You';
+  const opponent = review.opponent || 'Opponent';
+  const moverMine = Boolean(turn.mine);
+  const result = gameResult(review);
+  const finished = currentTurnIndex === review.turns.length - 1 && boardView === 'after';
+  const card = (name, fullName, score, mine) => {
+    const node = makeElement('div', 'player-card ' + (mine ? 'player-mine' : 'player-theirs') + (mine === moverMine ? ' player-active' : ''));
+    const avatar = makeElement('span', 'player-avatar', playerInitials(fullName));
+    avatar.setAttribute('aria-hidden', 'true');
+    if (finished && result.kind === (mine ? 'win' : 'loss')) {
+      avatar.append(makeElement('span', 'player-crown', '♛'));
+      node.classList.add('player-winner');
+      node.title = name + ' won';
+    }
+    const text = makeElement('div', 'player-text');
+    const label = makeElement('span', 'player-name');
+    const chip = makeElement('span', 'player-chip', 'A');
+    chip.setAttribute('aria-hidden', 'true');
+    chip.title = mine ? 'White letters' : 'Black letters';
+    const nameText = makeElement('span', 'player-name-text', name);
+    if (mine) label.append(chip, nameText);
+    else label.append(nameText, chip);
+    text.append(makeElement('strong', 'player-score', score), label);
+    node.append(avatar, text);
+    return node;
+  };
+  const bag = makeElement('div', 'bag-ring');
+  const total = 100;
+  const left = shown.bag ?? 0;
+  bag.style.setProperty('--bag-fill', Math.max(0, Math.min(1, left / total)));
+  bag.setAttribute('role', 'img');
+  bag.setAttribute('aria-label', left + ' tiles in the bag');
+  bag.title = left + ' tiles in the bag';
+  bag.append(makeElement('span', 'bag-count', shown.bag ?? '—'));
+  header.append(card(you, viewingSharedGame ? you : review.my_name || you, shown.mine, true), bag, card(opponent, opponent, shown.theirs, false));
+  const [lead, word, tail] = describePlay(review, turn);
+  const line = makeElement('p', 'play-line');
+  line.append(makeElement('span', 'play-line-turn', 'Turn ' + (currentTurnIndex + 1) + ' of ' + review.turns.length + ' · '), document.createTextNode(lead));
+  if (word) line.append(makeElement('strong', '', word));
+  line.append(document.createTextNode(tail));
+  if (boardView !== 'after') line.append(makeElement('span', 'play-line-turn', ' · board before this move'));
+  line.append(makeWinChangeLine(review));
+  header.append(line);
+  return header;
+}
+
+function makeBoardKey(review) {
+  const key = makeElement('div', 'board-key');
+  key.setAttribute('aria-label', 'Board colors');
+  const you = viewingSharedGame ? review.my_name || 'Player' : 'You';
+  for (const [className, mark, label] of [['', 'A', you], ['key-theirs', 'A', review.opponent || 'Opponent'],
+    ['', '', 'Analyzing'], ['key-early', '', 'Early estimate'], ['key-best', '', 'Best'],
+    ['key-inaccuracy', '', 'Inaccuracy'], ['key-mistake', '', 'Mistake'], ['key-blunder', '', 'Blunder']]) {
+    const item = makeElement('span');
+    const swatch = makeElement('i', className, mark);
+    swatch.setAttribute('aria-hidden', 'true');
+    item.append(swatch, document.createTextNode(label));
+    key.append(item);
+  }
+  return key;
+}
+
+// One notch per turn, colored by grade. Dashed notches are early estimates.
+function makeTurnScrubber(review) {
+  const track = makeElement('div', 'turn-scrubber');
+  track.setAttribute('role', 'group');
+  track.setAttribute('aria-label', 'Turns');
+  review.turns.forEach((turn, index) => {
+    const info = boardTurnInfo(index);
+    const notch = makeElement('button', 'scrub-notch ' + (turn.mine ? 'notch-mine' : 'notch-theirs') +
+      (info.category ? ' grade-' + info.category + (info.provisional ? ' grade-early' : ' grade-final') : ' grade-none') +
+      (index === currentTurnIndex ? ' current' : ''));
+    notch.type = 'button';
+    notch.dataset.turnIndex = index;
+    notch.tabIndex = -1;
+    const word = actionWord(turn.action) || String(turn.action || 'Pass').split(/\s+/)[0];
+    notch.title = 'Turn ' + (index + 1) + ' · ' + word + (info.category ? ' · ' + qualityLabel(info.category) + (info.provisional ? ' (early)' : '') : '');
+    notch.setAttribute('aria-label', notch.title);
+    if (index === currentTurnIndex) notch.setAttribute('aria-current', 'step');
+    notch.addEventListener('click', () => selectTurn(index, '.scrub-notch.current'));
+    track.append(notch);
+  });
+  return track;
+}
+
+let autoplayTimer = null;
+const AUTOPLAY_DELAY = 1600;
+
+function stopAutoplay() {
+  if (!autoplayTimer) return;
+  clearInterval(autoplayTimer);
+  autoplayTimer = null;
+  const button = byId('reviewPanel').querySelector('.autoplay-button');
+  if (button) {
+    button.textContent = 'Play';
+    button.setAttribute('aria-pressed', 'false');
+    button.setAttribute('aria-label', 'Play the game from this turn');
+    button.disabled = !currentReview || currentTurnIndex >= currentReview.turns.length - 1;
+  }
+}
+
+function toggleAutoplay() {
+  if (autoplayTimer) { stopAutoplay(); return; }
+  if (!currentReview) return;
+  const review = currentReview;
+  boardView = 'after';
+  previewBestMove = false;
+  previewCandidate = null;
+  const step = () => {
+    if (currentReview !== review || currentTurnIndex >= review.turns.length - 1) { stopAutoplay(); return; }
+    selectTurn(currentTurnIndex + 1, '.autoplay-button', false, true);
+    if (currentTurnIndex >= review.turns.length - 1) stopAutoplay();
+  };
+  autoplayTimer = setInterval(step, AUTOPLAY_DELAY);
+  step();
+}
+
+// Return to the start view: connection settings and the list of games.
+function closeGame() {
+  stopAutoplay();
+  rememberReviewDetails();
+  if (currentReview) flushAnalysisSave(currentReview, positionCache);
+  stopPerfectInfo();
+  customMoveController?.dispose();
+  customMoveController = null;
+  stopContinuation();
+  reviewRequestToken++;
+  previewBestMove = false;
+  previewCandidate = null;
+  currentReview = null;
+  activeGameId = null;
+  if (reviewQueue) reviewQueue.activeId = null;
+  byId('reviewPanel').replaceChildren(makeElement('div', 'review-placeholder', 'Choose a finished game to replay its turns.'));
+  document.body.classList.remove('game-open');
+  const url = new URL(location.pathname, location.origin);
+  if (url.href !== location.href) history.pushState({}, '', url);
+  renderGames();
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  byId('gameList').querySelector('.game-card')?.focus({ preventScroll: true });
+}
+
+function selectTurn(index, focusSelector, keepChartPin = false, fromAutoplay = false) {
   if (!currentReview || index < 0 || index >= currentReview.turns.length) return;
+  if (!fromAutoplay) stopAutoplay();
   reviewOpeningSelections.delete(currentReview);
   if (!keepChartPin) reviewChartPins.delete(currentReview);
   const entering = reviewView === 'summary';
   reviewView = 'walkthrough';
+  animateNextBoard = index === currentTurnIndex + 1 && boardView === 'after';
   currentTurnIndex = index;
   previewBestMove = false;
   previewCandidate = null;
@@ -2368,13 +2779,13 @@ function makeTurnList(review) {
 }
 
 function makeTurnCoach(turn, point) {
+  // The grade and the best analyzed move, folded into the move card (no separate estimate card).
   const panel = makeElement('section', 'turn-coach coach-' + (point?.category || 'unrated'));
   panel.setAttribute('aria-label', 'Move explanation');
   panel.setAttribute('aria-live', 'polite');
   if (!point) {
-    panel.append(makeElement('h3', '', turn.mine ? 'What could you play here?' : 'Your opponent’s move'));
     const running = moveQualityResults?.state === 'running';
-    panel.append(makeElement('p', '', running ? 'Waiting for analysis…' : 'Not analyzed'));
+    panel.append(makeElement('p', 'coach-waiting', running ? 'Waiting for analysis…' : 'Not analyzed'));
     if (!running) {
       const analyze = makeElement('button', 'analysis-button', 'Review all moves');
       analyze.type = 'button';
@@ -2383,43 +2794,49 @@ function makeTurnCoach(turn, point) {
     }
     return panel;
   }
+  const headline = makeElement('div', 'coach-headline');
   if (!Number.isFinite(point.loss)) {
-    panel.append(makeElement('h3', '', 'This turn is unrated'), makeElement('p', '', point.reason || 'Move unavailable.'));
+    headline.append(makeQualityBadge(point, true), makeElement('strong', '', 'This turn is unrated'));
+    panel.append(headline, makeElement('p', 'coach-reason', point.reason || 'Move unavailable.'));
   } else {
-    panel.append(makeElement('p', 'estimate-level', point.provisional ? 'Early estimate' : 'Full estimate'));
-    panel.append(makeElement('h3', '', qualityLabel(point.category) + ' · ' + point.loss.toFixed(1) + ' percentage points lost'));
+    headline.append(makeElement('span', 'quality-chip turn-quality quality-' + point.category,
+      qualityLabel(point.category) + ' · ' + point.loss.toFixed(1) + ' percentage points lost'));
+    if (point.provisional) headline.append(makeElement('span', 'coach-early', 'Early estimate'));
+    panel.append(headline);
   }
   if (point.bestMove) {
     const comparison = makeElement('div', 'move-comparison');
     for (const [label, move, word, score] of [
-      ['Played move', point.playedMove, actionWord(turn.action) || turn.action, turn.score],
-      ['Best analyzed', point.bestMove, point.bestMove.word, point.bestMove.score]
+      ['Played', point.playedMove, actionWord(turn.action) || turn.action, turn.score],
+      ['Best', point.bestMove, point.bestMove.word, point.bestMove.score]
     ]) {
-      const card = makeElement('div', 'comparison-move');
-      card.append(makeElement('span', '', label), makeElement('strong', '', word + (move?.position ? ' · ' + move.position : '')),
-        makeElement('small', '', (score ?? '—') + ' points · tiles left: ' + (move?.leave || '—')));
-      if (Number.isFinite(move?.win)) card.append(makeElement('small', '', (move.win * 100).toFixed(1) + '% estimated win chance'));
-      comparison.append(card);
+      const row = makeElement('div', 'comparison-move');
+      row.append(makeElement('span', '', label), makeElement('strong', '', word + (move?.position ? ' · ' + move.position : '')),
+        makeElement('small', '', (score ?? '—') + ' points · tiles left: ' + (move?.leave || '—') +
+          (Number.isFinite(move?.win) ? ' · ' + (move.win * 100).toFixed(1) + '% win' : '')));
+      comparison.append(row);
     }
     panel.append(comparison);
-    if (candidatePreview(turn, point.bestMove)) {
-      const preview = makeElement('button', 'preview-best-move', previewBestMove ? 'Return to played move' : 'Preview best move');
-      preview.type = 'button';
-      preview.setAttribute('aria-pressed', String(previewBestMove));
-      preview.addEventListener('click', () => {
-        previewCandidate = null;
-        stopContinuation();
-        previewBestMove = !previewBestMove;
-        renderReview();
-        byId('reviewPanel').querySelector('.preview-best-move').focus({ preventScroll: true });
-      });
-      panel.append(preview);
-    }
   } else if (Number.isFinite(point.loss)) {
     panel.append(makeElement('p', 'analysis-note', 'Comparison unavailable · Re-analyze moves'));
   }
-  if (Number.isFinite(point.samples)) panel.append(makeElement('p', 'analysis-counts',
+  const footer = makeElement('div', 'coach-footer');
+  if (point.bestMove && candidatePreview(turn, point.bestMove)) {
+    const preview = makeElement('button', 'preview-best-move', previewBestMove ? 'Return to played move' : 'Preview best move');
+    preview.type = 'button';
+    preview.setAttribute('aria-pressed', String(previewBestMove));
+    preview.addEventListener('click', () => {
+      previewCandidate = null;
+      stopContinuation();
+      previewBestMove = !previewBestMove;
+      renderReview();
+      byId('reviewPanel').querySelector('.preview-best-move').focus({ preventScroll: true });
+    });
+    footer.append(preview);
+  }
+  if (Number.isFinite(point.samples)) footer.append(makeElement('span', 'analysis-counts',
     point.samples + ' samples' + (Number.isFinite(point.candidateCount) ? ' · ' + point.candidateCount + ' moves' : '')));
+  if (footer.childElementCount) panel.append(footer);
   return panel;
 }
 
@@ -2703,7 +3120,7 @@ function makeQualityBadge(point, detail = false, compact = false) {
   const badge = makeElement('span', 'quality-chip quality-' + category + (detail ? ' turn-quality' : ''), text);
   badge.title = category === 'unrated'
     ? point.reason || 'This played move could not be matched to a returned Quackle candidate.'
-    : qualityLabel(category) + ' · ' + point.loss.toFixed(1) + ' pp';
+    : qualityLabel(category) + (Number.isFinite(point.loss) ? ' · ' + point.loss.toFixed(1) + ' pp' : '');
   return badge;
 }
 
@@ -2845,18 +3262,23 @@ function refreshMoveQualityPanel() {
       byId('reviewPanel').querySelector('.turn-list-panel').scrollTop = scrollTop;
     }
     byId('reviewPanel').querySelector('.turn-coach')?.replaceWith(makeTurnCoach(currentReview.turns[currentTurnIndex], qualityPointForTurn(currentTurnIndex)));
-    if (previewBestMove || previewCandidate) {
+    // Grades arrive in the background: recolor tiles and notches without replaying the animation.
+    const currentBoard = byId('reviewPanel').querySelector('.turn-panel .board-stage .board-scroll');
+    if (currentBoard && !continuationExplorer) {
+      animateNextBoard = false;
+      const hadFocus = currentBoard.contains(document.activeElement);
       const [board, legend] = makeTurnBoard(currentReview.turns[currentTurnIndex], qualityPointForTurn(currentTurnIndex));
-      byId('reviewPanel').querySelector('.turn-panel .board-scroll')?.replaceWith(board);
-      byId('reviewPanel').querySelector('.board-legend')?.replaceWith(legend);
+      currentBoard.replaceWith(board);
+      if (previewBestMove || previewCandidate) byId('reviewPanel').querySelector('.board-legend')?.replaceWith(legend);
+      if (hadFocus) board.querySelector('.selected-play')?.focus({ preventScroll: true });
     }
+    byId('reviewPanel').querySelector('.turn-scrubber')?.replaceWith(makeTurnScrubber(currentReview));
+    byId('reviewPanel').querySelector('.board-winbar')?.replaceWith(makeBoardWinBar(currentReview));
+    byId('reviewPanel').querySelector('.win-change')?.replaceWith(makeWinChangeLine(currentReview));
     byId('reviewPanel').querySelector('.luck-panel')?.replaceWith(makeLuckPanel(currentReview));
   }
   const meta = byId('reviewPanel').querySelector('.turn-meta');
   if (meta) {
-    meta.querySelectorAll('.turn-quality').forEach(node => node.remove());
-    const point = qualityPointForTurn(currentTurnIndex);
-    if (point) meta.append(makeQualityBadge(point, true));
     meta.querySelector('.turn-wp-metrics')?.remove();
     meta.append(makeTurnWinMetrics(currentReview, currentTurnIndex));
   }
@@ -2882,13 +3304,13 @@ function refreshTrendPanel() {
       row.querySelector('.turn-wp-metrics')?.replaceWith(makeTurnWinMetrics(currentReview, index));
     }
     byId('reviewPanel').querySelector('.turn-meta .turn-wp-metrics')?.replaceWith(makeTurnWinMetrics(currentReview, currentTurnIndex));
+    byId('reviewPanel').querySelector('.board-winbar')?.replaceWith(makeBoardWinBar(currentReview));
+    byId('reviewPanel').querySelector('.win-change')?.replaceWith(makeWinChangeLine(currentReview));
   }
   restoreFocus();
 }
 
-function makeTrendPanel(review) {
-  const panel = makeElement('section', 'panel trend-panel');
-  panel.append(makeElement('h3', '', 'Position WP · Both racks'));
+function currentWinPoint(review) {
   const turn = review.turns[currentTurnIndex];
   const qualityPoint = qualityPointForTurn(currentTurnIndex);
   const preview = currentMovePreview(turn, qualityPoint);
@@ -2907,6 +3329,74 @@ function makeTrendPanel(review) {
     const mine = result.kind === 'draw' ? 50 : result.kind === 'win' ? 100 : 0;
     point = { mine, theirs: 100 - mine, actual: true };
   }
+  return { point, preview };
+}
+
+// Your win chance before the shown move and after it (or after the previewed alternative).
+function shownWinChange(review) {
+  const { point } = currentWinPoint(review);
+  const clamp = value => Math.max(0, Math.min(100, value));
+  const after = Number.isFinite(point?.mine) ? clamp(point.mine) : null;
+  const before = trendResults?.turns?.[currentTurnIndex]?.before;
+  if (boardView !== 'after' || after === null || !Number.isFinite(before?.mine)) return { after, before: null, change: null };
+  return { after, before: clamp(before.mine), change: after - clamp(before.mine), provisional: Boolean(before.provisional || point.provisional) };
+}
+
+function makeWinChangeLine(review) {
+  const line = makeElement('span', 'win-change');
+  const { after, before, change } = shownWinChange(review);
+  const you = viewingSharedGame ? (review.my_name || 'Player') + "'s" : 'Your';
+  if (after === null) {
+    line.textContent = you + ' win chance: waiting for analysis';
+    return line;
+  }
+  line.append(document.createTextNode(you + ' win chance '));
+  if (before !== null) line.append(makeElement('strong', '', before.toFixed(1) + '%'), document.createTextNode(' → '));
+  line.append(makeElement('strong', '', after.toFixed(1) + '%'));
+  if (change !== null) {
+    const kind = Math.abs(change) < .05 ? 'flat' : change > 0 ? 'up' : 'down';
+    line.append(makeElement('span', 'win-change-value change-' + kind,
+      kind === 'flat' ? '±0.0' : (change > 0 ? '+' : '−') + Math.abs(change).toFixed(1)));
+  }
+  return line;
+}
+
+// A narrow bar beside the board: your win chance after the shown move, with the move's change marked.
+function makeBoardWinBar(review) {
+  const { point } = currentWinPoint(review);
+  const known = Number.isFinite(point?.mine);
+  const mine = known ? Math.max(0, Math.min(100, point.mine)) : null;
+  const { before, change } = shownWinChange(review);
+  const estimate = point?.actual ? 'final' : !known ? 'missing' : point.provisional ? 'early' : 'full';
+  const bar = makeElement('div', 'board-winbar winbar-' + estimate);
+  bar.dataset.estimate = estimate;
+  const you = viewingSharedGame ? review.my_name || 'Player' : 'You';
+  const stateText = { final: 'Final result', early: 'Early estimate', full: 'Full estimate', missing: 'No estimate yet' }[estimate];
+  bar.setAttribute('role', 'img');
+  bar.setAttribute('aria-label', 'Win chance for ' + you + ': ' + (known ? mine.toFixed(0) + '%' : 'unknown') + '. ' + stateText + '.');
+  bar.title = known ? you + ' ' + mine.toFixed(1) + '% · ' + stateText : stateText;
+  const fill = makeElement('div', 'board-winbar-fill');
+  fill.style.height = (known ? mine : 50) + '%';
+  bar.append(fill);
+  if (change !== null && Math.abs(change) >= .05) {
+    // Green when the move raised your chance, red when it lowered it.
+    const band = makeElement('div', 'board-winbar-change ' + (change > 0 ? 'change-up' : 'change-down'));
+    band.style.bottom = Math.min(before, mine) + '%';
+    band.style.height = Math.abs(change) + '%';
+    bar.append(band);
+    const text = ' Changed ' + (change > 0 ? '+' : '−') + Math.abs(change).toFixed(1) + ' points from ' + before.toFixed(1) + '%.';
+    bar.setAttribute('aria-label', bar.getAttribute('aria-label') + text);
+    bar.title += ' ·' + text;
+  }
+  const label = makeElement('span', 'board-winbar-label', known ? Math.round(mine) + '' : '–');
+  bar.append(label);
+  return bar;
+}
+
+function makeTrendPanel(review) {
+  const panel = makeElement('section', 'panel trend-panel');
+  panel.append(makeElement('h3', '', 'Position WP · Both racks'));
+  const { point, preview } = currentWinPoint(review);
   const chart = makeElement('div', 'trend-chart win-overview');
   chart.id = 'trendChart';
   chart.append(drawTrendChart(point, review));
@@ -2939,36 +3429,37 @@ function makeTrendPanel(review) {
   return panel;
 }
 
-function makeRackDrawTiles(turn) {
-  const section = makeElement('section', 'rack-draw-tiles');
-  section.setAttribute('aria-label', 'Rack draw letters');
+function makeInspectorDraw(turn) {
+  // One row in every turn's details: the tiles drawn after the move and the tiles kept.
+  const row = makeElement('div', 'inspector-draw rack-draw-tiles');
+  row.setAttribute('aria-label', 'Rack draw letters');
   let draw;
   try { draw = CrossplayReview.rackDraw(turn); } catch (_) {
-    section.append(makeElement('p', 'muted', 'New tiles unavailable: the draw record is incomplete.'));
-    return section;
+    row.append(makeElement('span', 'muted', 'New tiles unavailable'));
+    return row;
   }
   if (!draw.drawCount) {
-    section.append(makeElement('p', 'muted', 'No tiles drawn.'));
-    return section;
+    row.append(makeElement('span', 'muted', 'No tiles drawn'));
+    return row;
   }
-  for (const [kind, label, tiles] of [['new', 'New tiles drawn', draw.drawn], ['kept', 'Kept tiles', draw.retained]]) {
-    const group = makeElement('div', 'draw-' + kind);
-    group.setAttribute('aria-label', label + ': ' + (tiles || 'none'));
-    group.append(makeElement(kind === 'new' ? 'h4' : 'p', 'draw-letters-label', label));
-    const rack = makeElement('div', 'draw-letters');
+  for (const [kind, label, tiles] of [['new', 'Drew', draw.drawn], ['kept', 'Kept', draw.retained]]) {
+    const group = makeElement('span', 'draw-' + kind);
+    group.setAttribute('aria-label', (kind === 'new' ? 'New tiles drawn' : 'Kept tiles') + ': ' + (tiles || 'none'));
+    group.append(makeElement('span', 'draw-letters-label', label));
     for (const tile of tiles) {
       const letter = makeElement('span', 'rack-tile', tile);
       if (tile === '?') letter.setAttribute('aria-label', 'Blank');
-      rack.append(letter);
+      group.append(letter);
     }
-    if (!tiles) rack.append(makeElement('span', 'muted', 'None'));
-    group.append(rack);
-    section.append(group);
+    if (!tiles) group.append(makeElement('span', 'muted', 'none'));
+    row.append(group);
   }
-  return section;
+  return row;
 }
 
 function makeWinHistoryInspector(point, review, sweep) {
+  // Every point (opening, move, draw, final) fills the same four slots, so the panel keeps one height:
+  // heading with the draw row, a headline number, the both-racks table, and a one-line note.
   const inspector=makeElement('aside','win-history-inspector win-history-detail');
   inspector.setAttribute('aria-label','Position WP details');
   inspector.dataset.inspectedTurn=String(point.x);
@@ -2977,47 +3468,77 @@ function makeWinHistoryInspector(point, review, sweep) {
   const you=viewingSharedGame?review.my_name||'Player':'You', opponent=review.opponent||'Opponent';
   const heading=makeElement('div','win-history-inspector-head');
   heading.append(makeElement('p','eyebrow','Position WP · Both racks'));
+  const headline=makeElement('div','win-history-inspector-loss-block');
+  const note=makeElement('p','win-history-inspector-note');
+  const pct=value=>Number.isFinite(value)?value.toFixed(1)+'%':'—';
+  let labels, values={}, current=null;
   if(point.actual){
     const result=gameResult(review);
-    heading.append(makeElement('h4','',result.kind==='draw'?'Draw':(result.kind==='win'?you:opponent)+' won'));
-    inspector.append(heading,makeElement('strong','',you+': '+point.mine.toFixed(1)+'%'));
-    return inspector;
-  }
-  const values=point.opening?{before:trendResults?.opening}:trendResults?.turns?.[point.x]||{};
-  const turn=review.turns[point.x], quality=point.opening?null:qualityPointForTurn(point.x);
-  heading.append(makeElement('h4','',point.opening?'Opening position':'Turn '+(point.x+1)+' · '+(turn.action||'Pass')));
-  if(point.opening){
+    heading.append(makeElement('h4','',result.kind==='draw'?'Draw':result.kind==='complete'?'Game complete':(result.kind==='win'?you:opponent)+' won'));
+    const scores=makeElement('div','inspector-draw');
+    scores.append(makeElement('span','muted',result.kind==='complete'?'Final scores unavailable':you+' '+review.my_score+' · '+opponent+' '+review.opponent_score));
+    heading.append(scores);
+    headline.append(makeElement('p','eyebrow','Final result'),makeElement('strong','win-history-inspector-value',you+': '+pct(point.mine)),
+      makeElement('p','win-history-inspector-label','Win chance once the game ends'));
+    labels=[['final','Final']];values={final:{mine:point.mine}};
+  } else if(point.opening){
+    values={before:trendResults?.opening};
+    heading.append(makeElement('h4','','Opening position'));
     const first=review.turns[0], other=CrossplayHindsight.opponentRack(review,0);
-    heading.append(makeElement('p','',first?.rack || '—'),makeElement('p','',other ?? '—'));
-  } else if(point.phase==='after-draw')heading.append(makeRackDrawTiles(turn));
-  inspector.append(heading);
+    const firstMine=openingDrawForReview(review).firstMine ?? Boolean(first?.mine);
+    const racks=makeElement('div','inspector-draw');
+    racks.append(makeElement('span','muted',(firstMine?you:opponent)+' '+(first?.rack||'—')+' · '+(firstMine?opponent:you)+' '+(other??'—')));
+    heading.append(racks);
+    headline.append(makeElement('p','eyebrow','Opening draw'),makeElement('strong','win-history-inspector-value',you+': '+pct(point.mine)),
+      makeElement('p','win-history-inspector-label','Win chance before the first move'));
+    labels=[['before','Opening']];
+  } else {
+    values=trendResults?.turns?.[point.x]||{};
+    const turn=review.turns[point.x], quality=qualityPointForTurn(point.x);
+    heading.append(makeElement('h4','','Turn '+(point.x+1)+' · '+(turn.action||'Pass')),makeInspectorDraw(turn));
+    headline.append(makeElement('p','eyebrow','Move analysis · '+(turn.mine?you:opponent)));
+    if(quality){
+      const known=Number.isFinite(quality.loss), grade=known?quality.category:'unrated';
+      const line=makeElement('div','win-history-inspector-grade-line');
+      line.append(makeElement('span','quality-chip win-history-inspector-grade quality-'+grade,qualityLabel(grade)),
+        makeElement('p','win-history-inspector-loss',known?quality.loss.toFixed(1)+' pp':'—'));
+      if(quality.provisional)line.append(makeElement('span','win-history-inspector-early','Early estimate'));
+      headline.append(line,makeElement('p','win-history-inspector-label','Loss vs best analyzed'));
+    } else headline.append(makeElement('strong','win-history-inspector-value','—'),
+      makeElement('p','win-history-inspector-label','Not rated yet'));
+    labels=[['before','Before'],['move','After move'],['draw','After draw']];
+    current=point.phase==='after-draw'?'draw':'move';
+  }
+  inspector.append(heading,headline);
   const comparison=makeElement('div','win-history-comparison position-wp-comparison');
   const table=makeElement('table','position-wp-table');
-  const labels=point.opening?[['before','Opening']]:[['before','Before'],['move','After move'],['draw','After draw']];
   const head=document.createElement('tr');head.append(makeElement('th','',''));
-  labels.forEach(([,label])=>head.append(makeElement('th','',label)));table.append(head);
+  for(const [kind,label] of labels){
+    const cell=makeElement('th',kind===current?'is-current':'');
+    // Narrow panels drop "After" so the header stays one line: Before · Move · Draw.
+    if(label.startsWith('After '))cell.append(makeElement('span','wp-after','After '),label.slice(6));
+    else cell.textContent=label;
+    head.append(cell);
+  }
+  table.append(head);
+  let anyEarly=false;
   for(const [name,invert] of [[you,false],[opponent,true]]){
-    const row=document.createElement('tr');row.append(makeElement('th','',name));
+    const row=document.createElement('tr');row.append(makeElement('th','',name));row.firstChild.title=name;
     for(const [kind] of labels){
-      const value=values[kind], mine=value?.mine;
-      row.append(makeElement('td','',Number.isFinite(mine)?(invert?100-mine:mine).toFixed(1)+'%'+(value.provisional?' · Early':''):'—'));
+      const value=values[kind], mine=value?.mine, early=Number.isFinite(mine)&&Boolean(value.provisional);
+      const cell=makeElement('td',[kind===current?'is-current':'',early?'is-early':''].filter(Boolean).join(' '),
+        Number.isFinite(mine)?(invert?100-mine:mine).toFixed(1)+'%':'—');
+      // Narrow panels hide the word and show early values in italics, so every row stays one line high.
+      if(early){cell.append(makeElement('span','wp-early',' · Early'));cell.title='Early estimate';anyEarly=true;}
+      row.append(cell);
     }
     table.append(row);
   }
   comparison.append(table);inspector.append(comparison);
-  if(quality){
-    const section=makeElement('div','win-history-inspector-loss-block');
-    const actor=turn.mine?you:opponent;
-    section.append(makeElement('p','eyebrow','Move analysis · '+actor));
-    const known=Number.isFinite(quality.loss), grade=known?quality.category:'unrated';
-    section.append(makeElement('span','quality-chip win-history-inspector-grade quality-'+grade,qualityLabel(grade)),
-      makeElement('p','win-history-inspector-loss',known?quality.loss.toFixed(1)+' pp':'—'),
-      makeElement('p','win-history-inspector-label','Loss vs best analyzed'));
-    if(quality.provisional)section.append(makeElement('span','win-history-inspector-early','Early estimate'));
-    inspector.append(section);
-  }
-  if(values.error)inspector.append(makeElement('p','win-history-inspector-note',values.error));
-  if(sweep==='played'||sweep==='missed')inspector.append(makeElement('strong','',sweep==='played'?'★ Sweep (bingo)':'☆ Missed sweep (bingo)'));
+  if(values.error)note.textContent=values.error;
+  else if(sweep==='played'||sweep==='missed')note.textContent=sweep==='played'?'★ Sweep (bingo)':'☆ Missed sweep (bingo)';
+  if(anyEarly)note.append(makeElement('span','wp-early-key',(note.textContent?' · ':'')+'Italic = early estimate'));
+  inspector.append(note);
   return inspector;
 }
 
@@ -4465,6 +4986,31 @@ async function openSharedGameWithOptionalOwner(shareToken) {
 }
 
 byId('refreshButton').addEventListener('click', refreshGames);
+
+// Scroll snapping: only sections at least this share of the screen's height are stops.
+const SNAP_SECTIONS = '.turn-panel, .review-body > .walkthrough-sidebar > *, .game-overview .overview-metrics, '
+  + '.game-overview .overview-chart, .stats-strip, .review-statistics';
+const SNAP_MIN_SCREEN_SHARE = 0.6;
+let snapFrame = 0;
+function refreshSnapStops() {
+  snapFrame = 0;
+  const root = byId('reviewPanel');
+  if (!document.body.classList.contains('game-open')) return;
+  const screenHeight = window.innerHeight;
+  const board = root.querySelector('.turn-panel')?.getBoundingClientRect();
+  for (const section of root.querySelectorAll(SNAP_SECTIONS)) {
+    const box = section.getBoundingClientRect();
+    const besideBoard = Boolean(board?.width) && (box.left >= board.right - 1 || box.right <= board.left + 1);
+    section.classList.toggle('snap-stop', box.height >= screenHeight * SNAP_MIN_SCREEN_SHARE && !besideBoard);
+  }
+}
+function queueSnapStops() {
+  if (!snapFrame) snapFrame = requestAnimationFrame(refreshSnapStops);
+}
+new MutationObserver(queueSnapStops).observe(byId('reviewPanel'), { childList: true, subtree: true });
+if (typeof ResizeObserver === 'function') new ResizeObserver(queueSnapStops).observe(byId('reviewPanel'));
+window.addEventListener('resize', queueSnapStops);
+document.addEventListener('toggle', queueSnapStops, true);
 
 async function start() {
   const url = new URL(location.href);

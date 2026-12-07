@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script src="datadog-rum.js"></script>
 <link rel="stylesheet" href="custom-move.css">
+<link rel="stylesheet" href="review-board.css">
+<script src="review-board.js"></script>
 <script src="custom-move.js?v=bounded-terminal-v1"></script>
 <script src="luck-analysis.js"></script>
 <script src="bag-emptying-analysis.js"></script>
@@ -432,7 +434,7 @@ function updateOutput() {
   document.getElementById('statWordCount').textContent = words.length;
 
   // Board visualization
-  let html = '<table class="board"><tr><th></th>';
+  let html = '<table class="board cp-table"><tr><th></th>';
   for (const ch of COLS) html += `<th>${ch}</th>`;
   html += '</tr>';
   for (let r = 0; r < 15; r++) {
@@ -440,10 +442,12 @@ function updateOutput() {
     for (let c = 0; c < 15; c++) {
       const ch = grid[r][c];
       if (ch !== '.') {
-        html += `<td class="tile">${ch}</td>`;
+        const blank = ch !== ch.toUpperCase();
+        const value = blank ? 0 : CrossplayBoard.TILE_VALUES[ch] ?? '';
+        html += `<td class="tile${blank ? ' blank-tile' : ''}" data-value="${value}">${ch.toUpperCase()}</td>`;
       } else {
-        const isCenter = r === 7 && c === 7;
-        html += `<td class="empty${isCenter ? ' center' : ''}">${isCenter ? '\u2605' : ''}</td>`;
+        const premium = CrossplayBoard.PREMIUMS.get(COLS[c] + (r + 1));
+        html += `<td class="empty${premium ? ' premium-' + premium.toLowerCase() : ''}">${premium || ''}</td>`;
       }
     }
     html += '</tr>';

@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script src="datadog-rum.js"></script>
 <link rel="stylesheet" href="custom-move.css">
+<link rel="stylesheet" href="review-board.css">
+<script src="review-board.js"></script>
 <script src="custom-move.js?v=bounded-terminal-v1"></script>
 <script src="luck-analysis.js"></script>
 <script src="bag-emptying-analysis.js"></script>
@@ -2057,7 +2059,7 @@ function renderResult(parsed) {
   for (let r = 0; r < 15; r++) board.push(new Array(15).fill(null));
   for (const t of tiles) board[t.row][t.col] = t;
 
-  let html = '<table class="board"><tr><th></th>';
+  let html = '<table class="board cp-table"><tr><th></th>';
   for (const c of cols) html += `<th>${c}</th>`;
   html += '</tr>';
   for (let r = 0; r < 15; r++) {
@@ -2067,7 +2069,8 @@ function renderResult(parsed) {
       const position = `${cols[c]}${r + 1}`;
       if (t) {
         const cls = t.blank ? 'blank-tile' : 'tile';
-        html += `<td class="${cls}" data-position="${position}">${t.letter}</td>`;
+        const value = t.blank ? 0 : CrossplayBoard.TILE_VALUES[t.letter.toUpperCase()] ?? '';
+        html += `<td class="${cls}" data-position="${position}" data-value="${value}">${t.letter}</td>`;
       } else {
         const premium = CROSSPLAY_PREMIUMS.get(position);
         const premiumClass = premium ? ` premium-${premium.toLowerCase()}` : '';

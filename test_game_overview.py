@@ -20,7 +20,7 @@ class GameOverviewTest(unittest.TestCase):
         install_hindsight_fixtures(self.page)
         self.connect()
         self.page.get_by_role('button', name='Review game against Demo Cedar').click()
-        expect(self.page.locator('.game-overview')).to_be_visible()
+        review_browser.open_more_stats(self.page)
 
     def set_points(self):
         self.page.evaluate('''() => {
@@ -157,7 +157,9 @@ class GameOverviewTest(unittest.TestCase):
           currentReview.turns[0].rack_after = 'ERSA??N';
           selectTurn(0);
         }""")
-        tiles = self.page.locator('.turn-meta .rack-draw-tiles')
+        # Drawn tiles show in one place: the chart's Position WP details for the selected turn.
+        expect(self.page.locator('.turn-meta .rack-draw-tiles')).to_have_count(0)
+        tiles = self.page.locator('.overview-chart .win-history-inspector .rack-draw-tiles')
         expect(tiles.locator('.draw-new .rack-tile')).to_have_text(['?', '?', 'N'])
         expect(tiles.locator('.draw-new [aria-label="Blank"]')).to_have_count(2)
         expect(tiles.locator('.draw-kept .rack-tile')).to_have_text(list('ERSA'))
@@ -173,7 +175,7 @@ class GameOverviewTest(unittest.TestCase):
         expect(tiles).to_contain_text('New tiles unavailable')
         expect(tiles.locator('.rack-tile')).to_have_count(0)
         self.page.evaluate('selectTurn(2)')
-        expect(tiles).to_have_text('No tiles drawn.')
+        expect(tiles).to_have_text('No tiles drawn')
         self.page.evaluate("""() => {
           currentReview.turns[1].swapped_tiles = null;
           selectTurn(1);
@@ -266,7 +268,8 @@ class GameOverviewTest(unittest.TestCase):
         self.set_long_draw_history()
         self.wait_for_timeline_layout()
         summary = self.page.locator('.game-overview')
-        self.assertLessEqual(summary.bounding_box()['height'], 640)
+        # The player table under the board fits on one desktop screen.
+        self.assertLessEqual(summary.locator('.overview-table').bounding_box()['height'], 640)
         chart = self.page.locator('.win-history-scroll')
         self.assertEqual(chart.evaluate('node => node.scrollWidth'), chart.evaluate('node => node.clientWidth'))
         expect(chart.locator('.win-history-point')).to_have_count(161)
@@ -278,7 +281,7 @@ class GameOverviewTest(unittest.TestCase):
         after = chart.locator('[data-turn-index="1"][data-phase="after-draw"]')
         before.focus()
         after.locator('.win-history-marker').hover()
-        self.assertLessEqual(summary.bounding_box()['height'], 640)
+        self.assertLessEqual(summary.locator('.overview-table').bounding_box()['height'], 640)
         chart.locator('.win-history-point[data-turn-index="1"][data-phase="before-draw"] .win-history-marker').hover()
         self.assertGreater(chart.locator('.win-history-grade:visible').count(), 1)
         expect(chart.locator('[data-turn-index="1"][data-phase="before-draw"] .win-history-grade')).to_be_visible()
@@ -357,7 +360,7 @@ class GameOverviewTest(unittest.TestCase):
                     for kind in ['played', 'missed']:
                         expect(chart.locator(f'[data-player="{player}"][data-sweep="{kind}"] [data-lane="sweep"]:visible')).to_have_count(5)
                 self.assert_timeline_icons_fit()
-                expect(chart.locator('svg > text')).to_have_text(['0%', '50%', '100%'])
+                expect(chart.locator('svg > text')).to_have_text(['0%', '25%', '50%', '75%', '100%'])
                 selected = chart.locator('[data-turn-index="37"][data-phase="before-draw"]')
                 selected.focus()
                 self.page.evaluate('refreshTrendPanel(); refreshMoveQualityPanel()')
@@ -369,7 +372,7 @@ class GameOverviewTest(unittest.TestCase):
                 self.page.keyboard.press('Enter')
                 expect(self.page.get_by_role('combobox', name='Select game turn')).to_have_value('37')
                 expect(selected).to_be_focused()
-                self.page.get_by_role('button', name='Game summary', exact=True).click()
+                # The summary stays open under More stats while turns change.
 
     def test_chart_controls_make_each_phase_easy_to_select(self):
         self.open_summary()
@@ -421,11 +424,12 @@ class GameOverviewTest(unittest.TestCase):
         for turn_index, phase in [(3, 'after-draw'), (3, 'before-draw'), (40, 'after-draw')]:
             marker = self.page.locator(f'.win-history-point[data-turn-index="{turn_index}"][data-phase="{phase}"] .win-history-marker')
             marker.scroll_into_view_if_needed()
+            review_browser.settle_scroll(self.page)
             rect = marker.bounding_box()
             self.page.mouse.click(rect['x'] + rect['width'] / 2, rect['y'] + rect['height'] / 2)
             expect(self.page.get_by_role('combobox', name='Select game turn')).to_have_value(str(turn_index))
             expect(self.page.locator('.win-history-inspector')).to_have_attribute('data-inspected-phase', phase)
-            self.page.get_by_role('button', name='Game summary', exact=True).click()
+            # The summary stays open under More stats while turns change.
             self.wait_for_timeline_layout()
 
     def test_clicking_each_visible_marker_selects_its_own_phase(self):
@@ -433,11 +437,13 @@ class GameOverviewTest(unittest.TestCase):
         self.set_draw_points()
         for phase in ['before-draw', 'after-draw']:
             marker = self.page.locator(f'.win-history-point[data-turn-index="0"][data-phase="{phase}"] .win-history-marker')
+            marker.evaluate('node => node.scrollIntoView({block: "center"})')
+            review_browser.settle_scroll(self.page)
             rect = marker.bounding_box()
             self.page.mouse.click(rect['x'] + rect['width'] / 2, rect['y'] + rect['height'] / 2)
             expect(self.page.get_by_role('combobox', name='Select game turn')).to_have_value('0')
             expect(self.page.locator('.win-history-inspector')).to_have_attribute('data-inspected-phase', phase)
-            self.page.get_by_role('button', name='Game summary', exact=True).click()
+            # The summary stays open under More stats while turns change.
 
     def test_missing_selected_point_stays_clear_of_its_event_badge(self):
         self.open_summary()
@@ -469,7 +475,7 @@ class GameOverviewTest(unittest.TestCase):
                 # This edge is several turns from the center in the dense fixture.
                 icon.click(position={'x': 4, 'y': 8}, timeout=3000)
                 expect(self.page.get_by_role('combobox', name='Select game turn')).to_have_value(turn_index)
-                self.page.get_by_role('button', name='Game summary', exact=True).click()
+                # The summary stays open under More stats while turns change.
 
     def test_dense_icons_keep_a_rare_event_type_when_both_types_can_fit(self):
         self.page.set_viewport_size({'width': 1366, 'height': 768})
@@ -504,26 +510,27 @@ class GameOverviewTest(unittest.TestCase):
         expect(self.page.locator('.win-history-players > span')).to_have_text(['You', 'Demo Cedar'])
         expect(self.page.locator('.win-history')).to_have_attribute('aria-label', 'Win chance for You')
 
-    def test_summary_enters_first_turn_and_chart_enters_selected_turn(self):
+    def test_game_opens_on_board_and_summary_enters_turns(self):
         self.open_summary()
-        expect(self.page.locator('.board')).to_have_count(0)
+        expect(self.page.locator('.board')).to_be_visible()
+        expect(self.page.get_by_role('combobox', name='Select game turn')).to_have_value('5')
         self.page.get_by_role('button', name='Start Review', exact=True).click()
         expect(self.page.get_by_role('combobox', name='Select game turn')).to_have_value('0')
         expect(self.page.locator('.board')).to_be_visible()
         expect(self.page.locator('.game-overview')).to_be_visible()
         expect(self.page.locator('.win-history')).to_have_count(1)
-        self.assertLess(self.page.locator('.game-overview').bounding_box()['y'],
-                        self.page.locator('.turn-controls').bounding_box()['y'])
-        self.page.get_by_role('button', name='Game summary', exact=True).click()
-        expect(self.page.locator('.game-overview')).to_be_visible()
-        expect(self.page.get_by_role('button', name='Start Review', exact=True)).to_be_focused()
+        self.assertLess(self.page.locator('.turn-controls').bounding_box()['y'],
+                        self.page.locator('.game-overview').bounding_box()['y'])
         self.page.locator('.win-history-point[data-turn-index="3"][data-phase="before-draw"] .win-history-marker').click()
         expect(self.page.get_by_role('combobox', name='Select game turn')).to_have_value('3')
         expect(self.page.locator('.board')).to_be_visible()
-        self.page.get_by_role('button', name='Game summary', exact=True).click()
-        self.page.get_by_role('button', name='Review game against Demo River').click()
+        self.page.get_by_role('combobox', name='Switch game').select_option('mockgame02')
         expect(self.page.locator('.game-overview')).to_contain_text('Demo River')
+        expect(self.page.get_by_role('combobox', name='Select game turn')).to_have_value('5')
+        self.page.get_by_role('button', name='← All games').click()
+        expect(self.page.locator('.game-card')).to_have_count(2)
         expect(self.page.locator('.board')).to_have_count(0)
+        expect(self.page.locator('#connectionState')).to_be_visible()
 
     def test_both_player_values_keep_pending_unrated_and_early_distinct(self):
         self.open_summary()
@@ -556,6 +563,8 @@ class GameOverviewTest(unittest.TestCase):
         self.page.set_viewport_size({'width': 1440, 'height': 1000})
         self.open_summary()
         self.set_points()
+        # The chart follows the board, so start from the first turn as the summary used to.
+        self.page.get_by_role('button', name='Start Review', exact=True).click()
         self.wait_for_timeline_layout()
         chart = self.page.locator('.overview-chart .win-history-scroll')
         geometry = chart.evaluate('''node => ({
@@ -657,18 +666,20 @@ class GameOverviewTest(unittest.TestCase):
         expect(self.page.get_by_role('combobox', name='Select game turn')).to_have_value('3')
         expect(inspector).to_have_attribute('data-inspected-turn', '3')
 
-    def test_direct_and_shared_links_open_summary(self):
+    def test_direct_and_shared_links_open_the_board(self):
         self.open_summary()
         owner_url = self.page.url
         shared_url = self.page.evaluate('gameShareUrl(currentReview.share_token).href')
         self.page.goto(owner_url)
-        expect(self.page.locator('.game-overview')).to_be_visible()
-        expect(self.page.locator('.board')).to_have_count(0)
+        expect(self.page.locator('.board')).to_be_visible()
+        expect(self.page.get_by_role('combobox', name='Select game turn')).to_have_value('5')
         self.page.goto(shared_url)
-        expect(self.page.locator('.game-overview')).to_be_visible()
+        expect(self.page.locator('.board')).to_be_visible()
+        expect(self.page.get_by_role('button', name='← All games')).to_have_count(0)
+        review_browser.open_more_stats(self.page)
         expect(self.page.locator('.overview-player-name')).to_have_text(['Demo Player', 'Demo Cedar'])
         self.page.get_by_role('button', name='Start Review', exact=True).click()
-        expect(self.page.locator('.board')).to_be_visible()
+        expect(self.page.get_by_role('combobox', name='Select game turn')).to_have_value('0')
 
     def test_phone_layout_handles_long_names_and_many_turns(self):
         self.open_summary()
@@ -692,8 +703,10 @@ class GameOverviewTest(unittest.TestCase):
                 for cell in self.page.locator('[data-summary-row="average"] td').all():
                     average = cell.locator('.overview-wpa-average').bounding_box()
                     total = cell.locator('.overview-wpa-total').bounding_box()
-                    self.assertGreaterEqual(total['x'], average['x'] + average['width'])
-                    self.assertLess(total['y'], average['y'] + average['height'])
+                    # The total sits beside the average, or under it on narrow phones; never on top of it.
+                    beside = total['x'] >= average['x'] + average['width'] and total['y'] < average['y'] + average['height']
+                    below = total['y'] >= average['y'] + average['height'] - 1
+                    self.assertTrue(beside or below, (average, total))
                 start = self.page.get_by_role('button', name='Start Review', exact=True)
                 expect(start).to_be_visible()
                 geometry = self.page.locator('.game-overview').evaluate('''node => {

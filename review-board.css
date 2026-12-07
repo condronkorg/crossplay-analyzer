@@ -1,0 +1,139 @@
+/* Review board. Squares and premiums use the analyzer's original board colors; tiles carry the move grade. */
+:root {
+  --cp-square: #eef0e9;
+  --cp-3l-bg: #caddc2; --cp-3l-ink: #3e633c;
+  --cp-2l-bg: #f2e6bf; --cp-2l-ink: #7b642d;
+  --cp-2w-bg: #cedfe5; --cp-2w-ink: #496e79;
+  --cp-3w-bg: #e2d5e8; --cp-3w-ink: #775985;
+  --cp-gray: #8d958e;
+  --cp-mine-letter: #ffffff;
+  --cp-theirs-letter: #101814;
+  --cp-mine-edge: 0 0 1px #0d1512, 0 0 2px #0d1512, 0 1px 1px rgba(0, 0, 0, .45);
+  --cp-best: #3d8a57;
+  --cp-inaccuracy: #c49a22;
+  --cp-mistake: #d27f34;
+  --cp-blunder: #c4534f;
+  --cp-preview: #dce8c9;
+  --cp-preview-line: #34805a;
+}
+
+.board-scroll { overflow: visible; container-type: inline-size; }
+.cp-board {
+  display: grid;
+  grid-template-columns: minmax(10px, 3.2cqw) repeat(15, minmax(0, 1fr));
+  grid-auto-rows: auto;
+  gap: max(1px, .45cqw);
+  width: 100%;
+  font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', 'Segoe UI', sans-serif;
+  user-select: none;
+}
+.cp-board > [role="gridcell"] {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  min-width: 0;
+  border-radius: max(2px, .55cqw);
+  color: #64735e;
+  font-size: max(7px, 2cqw);
+  font-weight: 650;
+  line-height: 1;
+}
+.cp-coord { display: grid; place-items: center; color: #6b7e6a; font: 500 max(7px, 1.6cqw) 'SFMono-Regular', Consolas, monospace; }
+.cp-board .empty { background: var(--cp-square); }
+.cp-board .premium-3l { background: var(--cp-3l-bg); color: var(--cp-3l-ink); }
+.cp-board .premium-2l { background: var(--cp-2l-bg); color: var(--cp-2l-ink); }
+.cp-board .premium-2w { background: var(--cp-2w-bg); color: var(--cp-2w-ink); }
+.cp-board .premium-3w { background: var(--cp-3w-bg); color: var(--cp-3w-ink); }
+
+.cp-board .tile {
+  --fill: var(--cp-gray);
+  background: var(--fill);
+  color: var(--cp-mine-letter);
+  text-shadow: var(--cp-mine-edge);
+  font-size: max(11px, 3.8cqw);
+  font-weight: 800;
+  box-shadow: inset 0 calc(-1 * max(1px, .35cqw)) rgba(0, 0, 0, .25);
+  z-index: 1;
+}
+/* Point values stay faint so the letters carry the board. */
+.cp-board .tile::after {
+  content: attr(data-value);
+  position: absolute;
+  top: 8%;
+  right: 9%;
+  font-size: max(6px, 1.3cqw);
+  font-weight: 500;
+  opacity: .55;
+  text-shadow: none;
+}
+/* White letters (with a dark edge) are your tiles; black letters are your opponent's. */
+.cp-board .tile.tile-theirs { color: var(--cp-theirs-letter); text-shadow: 0 0 2px rgba(255, 255, 255, .5); }
+.cp-board .tile.blank-tile { font-style: italic; }
+.cp-board .tile.selectable { cursor: pointer; }
+.cp-board .tile.selectable:hover { filter: brightness(1.08); }
+
+/* Gray while analysis runs; half filled with the grade color for an early estimate; fully filled for a full estimate. */
+.cp-board .tile.grade-best { --grade-color: var(--cp-best); }
+.cp-board .tile.grade-inaccuracy { --grade-color: var(--cp-inaccuracy); }
+.cp-board .tile.grade-mistake { --grade-color: var(--cp-mistake); }
+.cp-board .tile.grade-blunder { --grade-color: var(--cp-blunder); }
+.cp-board .tile.grade-early { background: linear-gradient(to top, var(--grade-color) 0 50%, var(--cp-gray) 50%); }
+.cp-board .tile.grade-final { --fill: var(--grade-color); }
+
+/* The play shown by the current turn lifts off the board. */
+.cp-board .tile.last-play, .cp-board .tile.selected-play {
+  filter: drop-shadow(0 max(2px, .45cqw) max(2px, .6cqw) rgba(16, 32, 24, .5));
+  transform: translateY(-1px);
+  z-index: 2;
+}
+.cp-board .empty.last-play, .cp-board [class^="premium-"].last-play { box-shadow: inset 0 0 0 2px var(--cp-gray); }
+.cp-board .tile.preview-tile { background: var(--cp-preview); color: #20332d; text-shadow: none; outline: max(2px, .45cqw) dashed var(--cp-preview-line); outline-offset: -1px; }
+
+.cp-board .score-badge {
+  z-index: 3;
+  align-self: end;
+  justify-self: end;
+  transform: translate(45%, 45%);
+  display: grid;
+  place-items: center;
+  min-width: max(16px, 4.2cqw);
+  height: max(16px, 4.2cqw);
+  padding: 0 .6cqw;
+  border-radius: 999px;
+  background: #20332d;
+  color: #fff;
+  font-size: max(8px, 2.1cqw);
+  font-weight: 750;
+  pointer-events: none;
+}
+
+/* Tiles drop in one at a time when stepping forward. */
+.cp-board.animate .tile.last-play { animation: cp-drop .34s cubic-bezier(.2, .9, .3, 1.25) both; animation-delay: calc(var(--drop-index, 0) * 70ms); }
+.cp-board.animate .score-badge { animation: cp-pop .3s ease-out both; animation-delay: calc(var(--drop-index, 0) * 70ms + 120ms); }
+@keyframes cp-drop {
+  from { opacity: 0; transform: translateY(-60%) scale(1.25); }
+  to { opacity: 1; transform: translateY(-1px) scale(1); }
+}
+@keyframes cp-pop {
+  from { opacity: 0; transform: translate(45%, 45%) scale(.3); }
+  to { opacity: 1; transform: translate(45%, 45%) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cp-board.animate .tile.last-play, .cp-board.animate .score-badge { animation: none; }
+}
+
+/* Table boards on the screenshot and manual pages: same squares, with the original wooden tiles. */
+table.board.cp-table { border-collapse: separate; border-spacing: 3px; font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', 'Segoe UI', sans-serif; }
+table.board.cp-table tr th { color: #6b7e6a; font-family: 'SFMono-Regular', Consolas, monospace; font-weight: 500; background: none; border: 0; }
+table.board.cp-table tr td, table.board.cp-table tr td.empty { border: 0; border-radius: 3px; background: var(--cp-square); color: #64735e; font-weight: 650; }
+table.board.cp-table tr td.premium-3l { background: var(--cp-3l-bg); color: var(--cp-3l-ink); }
+table.board.cp-table tr td.premium-2l { background: var(--cp-2l-bg); color: var(--cp-2l-ink); }
+table.board.cp-table tr td.premium-2w { background: var(--cp-2w-bg); color: var(--cp-2w-ink); }
+table.board.cp-table tr td.premium-3w { background: var(--cp-3w-bg); color: var(--cp-3w-ink); }
+table.board.cp-table tr td.tile {
+  background: #eee0bb; color: #493c25; font-weight: 750; box-shadow: inset 0 -2px #d5c59e;
+}
+table.board.cp-table tr td.blank-tile { background: #eee0bb; color: #6f5532; font-style: italic; font-weight: 750; box-shadow: inset 0 -2px #d5c59e; }
+table.board.cp-table tr td.tile, table.board.cp-table tr td.blank-tile { position: relative; }
+table.board.cp-table td[data-value]::after { content: attr(data-value); position: absolute; top: 1px; right: 3px; font-size: 8px; font-style: normal; font-weight: 500; opacity: .6; }

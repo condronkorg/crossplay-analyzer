@@ -2,6 +2,7 @@
 import unittest
 from playwright.sync_api import expect
 import test_game_overview as overview
+import test_review_browser as review_browser
 
 
 class ChartSelectionTest(unittest.TestCase):
@@ -32,6 +33,8 @@ class ChartSelectionTest(unittest.TestCase):
         self.page.get_by_role('combobox', name='Chart turn', exact=True).select_option('40')
         self.assert_inspected(40, 'before-draw')
         draw = self.page.get_by_role('button', name='Inspect rack draw', exact=True)
+        draw.scroll_into_view_if_needed()
+        review_browser.settle_scroll(self.page)
         bounds = draw.bounding_box()
         self.page.mouse.click(bounds['x']+3,bounds['y']+bounds['height']/2)
         self.assert_inspected(40, 'after-draw')
@@ -63,6 +66,7 @@ class ChartSelectionTest(unittest.TestCase):
         self.page.get_by_role('combobox',name='Chart turn',exact=True).select_option('40')
         draw=self.page.get_by_role('button',name='Inspect rack draw',exact=True)
         draw.scroll_into_view_if_needed()
+        review_browser.settle_scroll(self.page)
         bounds=draw.bounding_box()
         self.page.touchscreen.tap(bounds['x']+3,bounds['y']+bounds['height']/2)
         self.assert_inspected(40,'after-draw')
@@ -88,6 +92,33 @@ class ChartSelectionTest(unittest.TestCase):
         self.assert_inspected(41,'after-draw')
         self.page.get_by_role('button',name='Previous chart turn',exact=True).click()
         self.assert_inspected(40,'after-draw')
+
+    def test_position_wp_details_keep_one_height_and_always_show_the_draw(self):
+        self.open_summary();self.set_draw_points()
+        selector=self.page.get_by_role('combobox',name='Chart turn',exact=True)
+        inspector=self.page.locator('.win-history-inspector')
+        for size in ({'width':1280,'height':900},{'width':390,'height':844},{'width':320,'height':844}):
+            with self.subTest(**size):
+                self.page.set_viewport_size(size);self.wait_for_timeline_layout()
+                heights=set()
+                for value,phase in [('opening',None),('0','move'),('0','draw'),('2','move'),('final',None)]:
+                    selector.select_option(value)
+                    if phase:self.page.locator('[data-chart-control="'+phase+'"]').click()
+                    if phase=='move':
+                        # The turn's draw shows on the move as well as on the draw, in the same row.
+                        expect(inspector.locator('.inspector-draw')).to_have_count(1)
+                    heights.add(round(inspector.evaluate('node=>node.getBoundingClientRect().height')))
+                    self.assertTrue(inspector.evaluate('node=>[...node.children].every(child=>'
+                                                       'child.scrollHeight<=child.clientHeight+1)'))
+                self.assertEqual(len(heights),1,heights)
+        selector.select_option('0');self.page.locator('[data-chart-control="move"]').click()
+        expect(inspector.locator('.draw-new .rack-tile')).to_have_text(['I','N','G'])
+        expect(inspector.locator('th.is-current')).to_have_text('After move')
+        self.page.locator('[data-chart-control="draw"]').click()
+        expect(inspector.locator('.draw-new .rack-tile')).to_have_text(['I','N','G'])
+        expect(inspector.locator('th.is-current')).to_have_text('After draw')
+        selector.select_option('2')
+        expect(inspector.locator('.inspector-draw')).to_have_text('No tiles drawn')
 
     def test_missing_draw_and_opening_final_have_explicit_states(self):
         self.open_summary();self.set_draw_points()
@@ -145,6 +176,8 @@ class ChartSelectionTest(unittest.TestCase):
         self.page.get_by_role('button',name='Inspect rack draw',exact=True).click()
         for position in [.15,.85]:
             hit=self.page.locator('[data-hit-turn="0"][data-hit-phase="turn"]')
+            hit.scroll_into_view_if_needed()
+            review_browser.settle_scroll(self.page)
             bounds=hit.bounding_box()
             self.page.mouse.click(bounds['x']+bounds['width']/2,bounds['y']+bounds['height']*position)
             self.assert_inspected(0,'after-draw')

@@ -296,7 +296,7 @@ class AnalysisRestoreBrowserTest(unittest.TestCase):
         self.open_statistics()
         expect(self.page.locator('.quality-panel .trend-status')).not_to_contain_text('Your review is ready')
         expect(self.page.locator('.trend-panel .trend-status')).not_to_contain_text('Win trend complete')
-        self.page.get_by_role('button', name='Game summary', exact=True).click()
+        # The summary stays open under More stats while turns change.
         expect(self.page.locator('.overview-status')).not_to_contain_text('All moves checked')
         expect(self.page.locator('.overview-status')).to_contain_text('needs a retry')
         self.start_review()

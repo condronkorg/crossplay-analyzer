@@ -167,7 +167,7 @@ class HindsightBrowserTest(unittest.TestCase):
             self.page.set_viewport_size({'width':width,'height':900})
             for summary in (False,True):
                 if summary:
-                    self.page.get_by_role('button',name='Game summary',exact=True).click()
+                    pass  # The summary stays open under More stats while turns change.
                 self.page.locator('[data-chart-control="turn"]').select_option('0')
                 dropdown=self.page.wait_for_function("""()=>{
                   const node=document.querySelector('[data-chart-control="turn"]');
@@ -185,10 +185,14 @@ class HindsightBrowserTest(unittest.TestCase):
                       const table=node.querySelector('.position-wp-table'),style=getComputedStyle(node);
                       const contentWidth=node.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
                       const split=[];
-                      for(const cell of table.querySelectorAll('th,td'))for(const match of cell.textContent.matchAll(/\\S+/g)){
-                        const range=document.createRange();range.setStart(cell.firstChild,match.index);
-                        range.setEnd(cell.firstChild,match.index+match[0].length);
-                        if(range.getClientRects().length!==1)split.push(match[0]);
+                      const texts=document.createTreeWalker(table,NodeFilter.SHOW_TEXT);
+                      for(let text=texts.nextNode();text;text=texts.nextNode()){
+                        if(!text.parentElement.getClientRects().length||parseFloat(getComputedStyle(text.parentElement).fontSize)===0)continue;
+                        for(const match of text.textContent.matchAll(/\\S+/g)){
+                          const range=document.createRange();range.setStart(text,match.index);
+                          range.setEnd(text,match.index+match[0].length);
+                          if(range.getClientRects().length!==1)split.push(match[0]);
+                        }
                       }
                       return {width:table.getBoundingClientRect().width,contentWidth,split};
                     }""")
@@ -230,7 +234,7 @@ class HindsightBrowserTest(unittest.TestCase):
             self.page.set_viewport_size({'width':width,'height':900})
             for summary in (False,True):
                 if summary:
-                    self.page.get_by_role('button',name='Game summary',exact=True).click()
+                    pass  # The summary stays open under More stats while turns change.
                 self.page.locator('[data-chart-control="turn"]').select_option('0')
                 for phase in ('move','draw'):
                     self.page.locator('[data-chart-control="'+phase+'"]').click()
