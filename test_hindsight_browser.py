@@ -94,7 +94,8 @@ class HindsightBrowserTest(unittest.TestCase):
             }""")
             self.page.evaluate('completeScheduled(24)')
             self.assertTrue(self.page.evaluate('trendResults.points.some(point=>Number.isFinite(point.mine))'))
-            self.assertGreater(self.page.locator('.win-history-point[data-estimate=early]').count(),0)
+            # Panels redraw at most every PANEL_REFRESH_MS, so the early points can land a moment later.
+            expect(self.page.locator('.win-history-point[data-estimate=early]').first).to_be_attached()
             self.assertLess(self.page.evaluate('completedMessages.filter(m=>m.type==="unrelated-private").length'),75)
             self.page.evaluate('backlogController.abort();pauseReviewAnalysis(currentReview);quacklePool.stop()')
             self.page.wait_for_function('!testHindsightContext.hindsightRunning')

@@ -6,6 +6,7 @@
 <script src="datadog-rum.js"></script>
 <link rel="stylesheet" href="custom-move.css">
 <link rel="stylesheet" href="review-board.css">
+<link rel="stylesheet" href="review-layouts.css">
 <script src="custom-move.js?v=bounded-terminal-v1"></script>
 <meta name="description" content="Review completed NYT Crossplay games, replay turns, and compare plays with Quackle. Analyze screenshots or enter a board manually.">
 <meta name="referrer" content="no-referrer">
@@ -529,6 +530,8 @@
   .player-mine .player-avatar { background: #f1efe7; color: #302f2b; }
   .player-theirs .player-avatar { border-color: #88877e; background: #141413; color: #f3f1e9; }
   .player-winner .player-avatar { border-color: #97c95b; }
+  /* Round for you, square for your opponent: the same shapes as the marks on the charts and lists. */
+  .player-mine .player-avatar, .overview-player:not(.opponent) .overview-avatar { border-radius: 50%; }
   .player-crown { position: absolute; top: -20px; left: 50%; transform: translateX(-50%); color: #6f9e36; font-size: 16px; line-height: 1; }
   .player-text { display: grid; min-width: 0; line-height: 1.15; }
   .player-score { font-size: 26px; font-variant-numeric: tabular-nums; }
@@ -543,6 +546,12 @@
   .play-line { grid-column: 1 / -1; padding-bottom: 10px; border-bottom: 1px solid var(--line); text-align: center; font-size: 17px; }
   .play-line strong { letter-spacing: .06em; }
   .play-line-turn { color: var(--muted); font-size: 12px; }
+  /* The caption stays on one line so the board never moves: a long name is cut first, then the turn count. */
+  .play-line-text { display: flex; justify-content: center; align-items: baseline; min-width: 0; overflow: hidden; white-space: pre; }
+  .play-line-text > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .play-line-text .play-line-turn { flex: 0 1 auto; }
+  .play-line-text .play-line-actor { flex: 0 4 auto; min-width: 3ch; }
+  .play-line-text .play-line-play { flex: none; overflow: visible; }
 
   .review-body { grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "board side" "summary side"; }
   .review-body > .turn-panel { grid-area: board; }
@@ -918,6 +927,8 @@ function observeWinHistorySize() {
 }
 
 function restoreReviewChartScroll() {
+  // The phone and desktop layouts don't show the classic chart; measuring it would only force a layout.
+  if (document.body.classList.contains('review-unified')) return;
   observeWinHistorySize();
   const chart = byId('reviewPanel').querySelector('.win-history-scroll');
   if (!chart) return;
@@ -1242,6 +1253,8 @@ function renderGames() {
     const button = makeElement('button', 'game-card' + (game.id === activeGameId ? ' selected' : ''));
     button.type = 'button';
     button.setAttribute('aria-label', 'Review game against ' + (game.opponent || 'opponent'));
+    const avatar = makeElement('span', 'player-avatar game-card-avatar', playerInitials(game.opponent || 'Opponent'));
+    avatar.setAttribute('aria-hidden', 'true');
     const top = makeElement('span', 'game-card-top');
     top.append(makeElement('span', '', game.opponent || 'Opponent'));
     const result = gameResult(game);
@@ -1252,7 +1265,7 @@ function renderGames() {
     const score = makeElement('span', 'game-card-score', String(game.my_score ?? '—') + ' – ' + String(game.opponent_score ?? '—'));
     score.append(makeElement('small', '', 'Your score first'));
     button.setAttribute('aria-pressed', String(game.id === activeGameId));
-    button.append(top, score, bottom);
+    button.append(avatar, top, score, bottom);
     button.addEventListener('click', () => openGame(game.id));
     list.append(button);
   }
@@ -1582,9 +1595,44 @@ function syncVisibleContext(context) {
   positionCache = context.cache;
   moveQualityResults = context.quality;
   trendResults = context.trend;
-  refreshMoveQualityPanel();
-  refreshTrendPanel();
-  refreshPositionPanel();
+  refreshVisiblePanels();
+}
+
+// A play dropping onto the board gets the main thread to itself: results that arrive meanwhile redraw
+// the panels once it has landed, so the drop stays smooth on slow phones. Results can also arrive
+// several times a second while the early estimates come in; the panels redraw at most once every
+// PANEL_REFRESH_MS, with the latest results, so the page doesn't flicker and a phone keeps up.
+const PANEL_REFRESH_MS = 300;
+let deferredPanelRefresh = 0, lastPanelRefresh = -Infinity, panelRefreshBatch = null;
+function playIsDropping() {
+  const board = byId('reviewPanel')?.querySelector('.turn-panel .cp-board.animate');
+  return Boolean(board?.getAnimations?.({ subtree: true }).some(animation => animation.playState !== 'finished'));
+}
+function refreshVisiblePanels() {
+  const wait = playIsDropping() ? 120 : lastPanelRefresh + PANEL_REFRESH_MS - performance.now();
+  if (wait > 0) {
+    if (!deferredPanelRefresh) deferredPanelRefresh = setTimeout(() => { deferredPanelRefresh = 0; refreshVisiblePanels(); }, wait);
+    return;
+  }
+  clearTimeout(deferredPanelRefresh);
+  deferredPanelRefresh = 0;
+  lastPanelRefresh = performance.now();
+  // The three refreshes share parts (the game overview, the layout's pages); each part redraws once.
+  panelRefreshBatch = new Set();
+  try {
+    refreshMoveQualityPanel();
+    refreshTrendPanel();
+    refreshPositionPanel();
+  } finally {
+    panelRefreshBatch = null;
+  }
+}
+// In a batch, true the first time a part is asked for and false after that.
+function firstInPanelBatch(part) {
+  if (!panelRefreshBatch) return true;
+  if (panelRefreshBatch.has(part)) return false;
+  panelRefreshBatch.add(part);
+  return true;
 }
 function updateBackgroundStatus() {
   const queue = reviewQueue;
@@ -2133,8 +2181,9 @@ function makeGameOverview(review) {
     const initials = player.name.trim().split(/\s+/).slice(0, 2).map(word => Array.from(word)[0]).join('').toUpperCase();
     const avatar = makeElement('span', 'overview-avatar', initials);
     avatar.setAttribute('aria-hidden', 'true');
-    cell.append(avatar, makeElement('span', 'overview-player-name', player.name),
-      makeElement('span', 'overview-player-score', (player.score ?? '—') + ' points'));
+    const nameLine = makeElement('span', 'overview-player-name');
+    nameLine.append(makePlayerMark(player.mine), document.createTextNode(player.name));
+    cell.append(avatar, nameLine, makeElement('span', 'overview-player-score', (player.score ?? '—') + ' points'));
     names.append(cell);
   }
   head.append(names);
@@ -2224,9 +2273,13 @@ function makeGameOverview(review) {
 
 function refreshGameOverview() {
   const existing = byId('reviewPanel').querySelector('.game-overview');
-  if (!existing || !currentReview) return;
+  if (!existing || !currentReview || !firstInPanelBatch('overview')) return;
   rememberReviewDetails();
-  const focused = existing.contains(document.activeElement) ? document.activeElement : null;
+  // Layouts may move the summary's parts onto separate pages; each part is then replaced where it is.
+  const PARTS = ['.overview-topline', '.overview-metrics', '.overview-chart'];
+  const parts = PARTS.map(selector => byId('reviewPanel').querySelector(selector));
+  const split = parts.some(part => part && !existing.contains(part));
+  const focused = [existing, ...parts].some(node => node?.contains(document.activeElement)) ? document.activeElement : null;
   const disclosure = focused?.matches('details[data-review-disclosure] > summary')
     ? focused.parentElement.dataset.reviewDisclosure : null;
   const focusedPoint = focused?.closest('.win-history-point, .win-history-opening');
@@ -2237,7 +2290,9 @@ function refreshGameOverview() {
     : disclosure ? 'details[data-review-disclosure="' + CSS.escape(disclosure) + '"] > summary'
     : focused?.matches('.win-history-scroll') ? '.win-history-scroll'
     : focused?.closest('.win-history-controls') ? '[data-chart-control="' + focused.dataset.chartControl + '"]' : null;
-  existing.replaceWith(makeGameOverview(currentReview));
+  const fresh = makeGameOverview(currentReview);
+  if (split) PARTS.forEach((selector, index) => parts[index]?.replaceWith(fresh.querySelector(selector)));
+  else existing.replaceWith(fresh);
   restoreReviewChartScroll();
   if (focusedPoint) restoreWinHistoryFocus(byId('reviewPanel').querySelector(selector));
   else if (selector) byId('reviewPanel').querySelector(selector)?.focus({preventScroll: true});
@@ -2284,7 +2339,20 @@ function renderReview() {
   previous.className = 'previous-turn';
   previous.type = 'button';
   previous.disabled = currentTurnIndex === 0;
-  previous.addEventListener('click', () => selectTurn(currentTurnIndex - 1, '.previous-turn'));
+  // Hold ‹ to jump to the first turn.
+  previous.title = 'Previous turn (hold for the first turn)';
+  let held = false, holdTimer = 0;
+  previous.addEventListener('pointerdown', () => {
+    held = false;
+    clearTimeout(holdTimer);
+    holdTimer = setTimeout(() => { held = true; selectTurn(0, '.turn-controls'); }, 550);
+  });
+  for (const type of ['pointerup', 'pointerleave', 'pointercancel']) previous.addEventListener(type, () => clearTimeout(holdTimer));
+  previous.addEventListener('contextmenu', event => event.preventDefault());
+  previous.addEventListener('click', () => {
+    if (held) { held = false; return; }
+    selectTurn(currentTurnIndex - 1, '.previous-turn');
+  });
   const next = makeElement('button', '', 'Next →');
   next.className = 'next-turn';
   next.type = 'button';
@@ -2306,6 +2374,7 @@ function renderReview() {
   select.addEventListener('change', () => selectTurn(Number(select.value)));
   const boardToggle = makeElement('button', 'board-view-button', boardView === 'after' ? 'Show before move' : 'Show after move');
   boardToggle.type = 'button';
+  boardToggle.dataset.view = boardView;
   boardToggle.addEventListener('click', () => {
     boardView = boardView === 'after' ? 'before' : 'after';
     reviewChartPins.delete(currentReview);
@@ -2315,13 +2384,15 @@ function renderReview() {
     stopContinuation();
     renderReview();
   });
-  const autoplay = makeElement('button', 'autoplay-button', autoplayTimer ? 'Pause' : 'Play');
+  const autoplay = makeElement('button', 'autoplay-button');
   autoplay.type = 'button';
-  autoplay.setAttribute('aria-pressed', String(Boolean(autoplayTimer)));
-  autoplay.setAttribute('aria-label', autoplayTimer ? 'Pause replay' : 'Play the game from this turn');
-  autoplay.disabled = !autoplayTimer && currentTurnIndex >= review.turns.length - 1;
+  setAutoplayButton(autoplay);
   autoplay.addEventListener('click', () => toggleAutoplay());
-  controls.append(first, previous, autoplay, next, last, select, boardToggle);
+  const speed = makeElement('button', 'speed-button');
+  speed.type = 'button';
+  setSpeedButton(speed);
+  speed.addEventListener('click', () => setBoardSpeed(BOARD_SPEEDS[(BOARD_SPEEDS.indexOf(boardSpeed) + 1) % BOARD_SPEEDS.length]));
+  controls.append(first, previous, autoplay, next, last, speed, select, boardToggle);
 
   const actor = turn.mine ? (review.my_name || 'You') : (review.opponent || 'Opponent');
   const meta = makeElement('div', 'turn-meta');
@@ -2349,7 +2420,7 @@ function renderReview() {
   const [boardNode, legend, ...extra] = makeTurnBoard(turn, qualityPoint);
   const stage = makeElement('div', 'board-stage');
   stage.append(makeBoardWinBar(review), boardNode);
-  turnPanel.append(stage, legend, makeTurnScrubber(review), controls, makeBoardKey(review), ...extra);
+  turnPanel.append(stage, legend, makeTurnScrubber(review), makeMoveTimeline(review), controls, makeBoardKey(review), ...extra);
   turnPanel.append(makeWalkthroughTools(review));
 
   const analysis = makeElement('section', 'panel analysis-panel');
@@ -2415,6 +2486,8 @@ function renderReview() {
   const statistics = makeReviewDetails('statistics', 'review-statistics', 'More stats');
   statistics.append(dashboard);
   root.append(statistics);
+  // Used by the phone and desktop layouts (review-layouts.js); hidden in the classic layout.
+  root.append(makeGameHero(review), makeKeyMoments(review), makeMoveTimeline(review, 'game'), makeMoveTable(review), makeMoveStats(review));
   restoreReviewChartScroll();
 }
 
@@ -2554,11 +2627,16 @@ function makePlayerHeader(review, turn) {
   header.append(card(you, viewingSharedGame ? you : review.my_name || you, shown.mine, true), bag, card(opponent, opponent, shown.theirs, false));
   const [lead, word, tail] = describePlay(review, turn);
   const line = makeElement('p', 'play-line');
-  line.append(makeElement('span', 'play-line-turn', 'Turn ' + (currentTurnIndex + 1) + ' of ' + review.turns.length + ' · '), document.createTextNode(lead));
-  if (word) line.append(makeElement('strong', '', word));
-  line.append(document.createTextNode(tail));
-  if (boardView !== 'after') line.append(makeElement('span', 'play-line-turn', ' · board before this move'));
-  line.append(makeWinChangeLine(review));
+  // One line whatever the names: a long player name is cut short before the play itself.
+  const text = makeElement('span', 'play-line-text');
+  const actor = lead.match(/^(.*?)( played | swapped tiles| passed)$/);
+  const rest = makeElement('span', 'play-line-play', actor ? actor[2] : lead);
+  if (word) rest.append(makeElement('strong', '', word));
+  rest.append(document.createTextNode(tail));
+  text.append(makeElement('span', 'play-line-turn', 'Turn ' + (currentTurnIndex + 1) + ' of ' + review.turns.length + ' · '),
+    makeElement('span', 'play-line-actor', actor ? actor[1] : ''), rest);
+  text.title = text.textContent;
+  line.append(text, makeWinChangeLine(review));
   header.append(line);
   return header;
 }
@@ -2602,35 +2680,692 @@ function makeTurnScrubber(review) {
   return track;
 }
 
-let autoplayTimer = null;
-const AUTOPLAY_DELAY = 1600;
+// Whether the turn played a sweep (all seven tiles) or left one on the table.
+function sweepForTurn(review, index) {
+  const turn = review.turns[index], quality = qualityPointForTurn(index);
+  const candidates = ['review', 'preview', 'candidates'].flatMap(kind => positionCache?.get(turn, kind)?.moves || []);
+  if (quality?.bestMove) candidates.push(quality.bestMove);
+  return CrossplayReview.sweepEvent(turn, candidates);
+}
+
+function turnGradeClass(index) {
+  const info = boardTurnInfo(index);
+  if (info.category) return 'grade-' + info.category + (info.provisional ? ' grade-early' : ' grade-final');
+  return qualityPointForTurn(index)?.category === 'unrated' ? 'grade-unrated' : 'grade-none';
+}
+
+// One mark for a player everywhere: a circle with a light ring is you, a square with a dark ring is your
+// opponent, like the round light and square dark avatars. On a move its fill is the move's grade.
+function makePlayerMark(mine, gradeClass = 'plain') {
+  const mark = makeElement('i', 'player-mark ' + (mine ? 'mine ' : 'theirs ') + gradeClass);
+  mark.setAttribute('aria-hidden', 'true');
+  return mark;
+}
+
+// The move that swung your win chance the most, from before it to after it.
+function biggestSwing(review) {
+  let swing = null;
+  review.turns.forEach((turn, index) => {
+    const position = trendResults?.turns?.[index];
+    const before = position?.before?.mine, after = position?.move?.mine;
+    if (!Number.isFinite(before) || !Number.isFinite(after)) return;
+    if (!swing || Math.abs(after - before) > Math.abs(swing.after - swing.before)) swing = { index, before, after };
+  });
+  return swing;
+}
+
+// A sweep star: filled for a sweep played, outlined and struck through for a sweep missed.
+// Drawn rather than typed, so every star is the same size whatever the font.
+function makeSweepIcon(kind) {
+  const icon = svgElement('svg', { class: 'sweep-icon sweep-' + kind, viewBox: '0 0 24 24', 'aria-hidden': 'true', focusable: 'false' });
+  icon.append(svgElement('path', { d: 'M12 2.6l2.8 6 6.6.8-4.9 4.5 1.3 6.5L12 17.2l-5.8 3.2 1.3-6.5-4.9-4.5 6.6-.8z' }));
+  if (kind === 'missed') icon.append(svgElement('line', { x1: 3.5, y1: 20.5, x2: 20.5, y2: 3.5 }));
+  return icon;
+}
+
+// The game as a timeline: your win chance after each move, one marker per move colored by its grade,
+// and a star badge on the marker of each sweep (struck through for a missed sweep). The Board tab shows it small under the board;
+// the Game tab shows it large ('game'). Select a marker to go to that move.
+function makeMoveTimeline(review, variant = 'board') {
+  const large = variant === 'game';
+  const panel = makeElement('div', large ? 'game-chart' : 'move-timeline');
+  panel.setAttribute('role', 'group');
+  panel.setAttribute('aria-label', 'Win chance after each move, colored by grade');
+  const count = review.turns.length;
+  const you = viewingSharedGame ? review.my_name || 'Player' : 'You';
+  const opponent = review.opponent || 'Opponent';
+  const values = review.turns.map((turn, index) => {
+    const value = trendResults?.turns?.[index]?.move?.mine;
+    return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : null;
+  });
+  const left = index => (index + .5) / count * 100 + '%';
+  const body = makeElement('div', 'mt-body');
+  const plot = makeElement('div', 'mt-plot');
+  // Markers sit inside an inset area, so a move at 0% or 100% is never cut off.
+  const area = makeElement('div', 'mt-area');
+  const svg = svgElement('svg', { class: 'mt-lines', viewBox: '0 0 1000 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' });
+  svg.append(svgElement('line', { class: 'mt-mid', x1: 0, x2: 1000, y1: 50, y2: 50, 'vector-effect': 'non-scaling-stroke' }));
+  let path = '';
+  values.forEach((value, index) => {
+    if (value === null) return;
+    path += (index && values[index - 1] !== null ? ' L ' : ' M ') + ((index + .5) / count * 1000).toFixed(1) + ' ' + (100 - value).toFixed(2);
+  });
+  if (path) svg.append(svgElement('path', { class: 'mt-line', d: path.trim(), 'vector-effect': 'non-scaling-stroke' }));
+  area.append(svg);
+  if (large) {
+    for (const value of [100, 50, 0]) {
+      const label = makeElement('span', 'mt-ylabel', value + '%');
+      label.setAttribute('aria-hidden', 'true');
+      label.style.top = 100 - value + '%';
+      area.append(label);
+    }
+  }
+  // The Game tab's chart highlights the move its card describes; the board's highlights the board's turn.
+  const shown = large ? chartPickIndex(review) : currentTurnIndex;
+  const current = makeElement('div', 'mt-current');
+  current.style.left = shown / count * 100 + '%';
+  current.style.width = 100 / count + '%';
+  plot.append(current, area);
+  const focusTarget = '.move-timeline .mt-point.current';
+  review.turns.forEach((turn, index) => {
+    const value = values[index];
+    const quality = qualityPointForTurn(index);
+    const sweep = sweepForTurn(review, index);
+    const button = makeElement('button', 'mt-point ' + (turn.mine ? 'mt-mine ' : 'mt-theirs ') + turnGradeClass(index) +
+      (value === null ? ' mt-unknown' : '') + (index === shown ? ' current' : ''));
+    button.type = 'button';
+    button.tabIndex = -1;
+    button.dataset.turnIndex = index;
+    button.style.left = left(index);
+    button.style.top = (value === null ? 50 : 100 - value) + '%';
+    const word = actionWord(turn.action) || String(turn.action || 'Pass').split(/\s+/)[0];
+    const graded = quality && Number.isFinite(quality.loss) && quality.category !== 'unrated';
+    button.title = 'Turn ' + (index + 1) + ' · ' + (turn.mine ? you : opponent) + ' · ' + word +
+      (graded ? ' · ' + qualityLabel(quality.category) + (quality.provisional ? ' (early)' : '') : quality?.category === 'unrated' ? ' · Unrated' : '') +
+      (sweep === 'played' ? ' · Sweep' : sweep === 'missed' ? ' · Missed sweep' : '') +
+      (value === null ? '' : ' · ' + (viewingSharedGame ? you + "'s" : 'Your') + ' win chance ' + value.toFixed(1) + '%');
+    button.setAttribute('aria-label', button.title);
+    if (index === shown) button.setAttribute('aria-current', large ? 'true' : 'step');
+    button.addEventListener('click', () => large ? pickChartTurn(index) : selectTurn(index, focusTarget));
+    area.append(button);
+    // The star rides on its own move's marker, so sweeps never need a row of their own.
+    if (sweep) {
+      const star = makeElement('span', 'mt-sweep sweep-' + sweep);
+      star.setAttribute('aria-hidden', 'true');
+      star.append(makeSweepIcon(sweep));
+      button.append(star);
+    }
+  });
+  const axis = makeElement('div', 'mt-axis');
+  axis.setAttribute('aria-hidden', 'true');
+  if (large) {
+    const ticks = new Set([1, count]);
+    const step = count > 30 ? 10 : 5;
+    for (let turn = step; turn < count; turn += step) if (count - turn >= step / 2) ticks.add(turn);
+    for (const turn of [...ticks].sort((a, b) => a - b)) {
+      const tick = makeElement('span', '', String(turn));
+      tick.style.left = left(turn - 1);
+      axis.append(tick);
+    }
+    axis.append(makeElement('span', 'mt-axis-title', 'Turn'));
+  } else axis.append(makeElement('span', '', 'Turn 1'), makeElement('span', '', 'Turn ' + count));
+  body.append(plot, axis);
+  panel.append(body, makeGradeLegend(review));
+  if (large) panel.append(makeChartPick(review, shown));
+  return panel;
+}
+
+// The Game tab's chart describes one move under it, without leaving the page. Until you pick one, it
+// shows the biggest swing (or the last move, before the analysis has any).
+const chartPicks = new WeakMap();
+function chartPickIndex(review) {
+  const picked = chartPicks.get(review);
+  if (Number.isInteger(picked) && picked >= 0 && picked < review.turns.length) return picked;
+  return biggestSwing(review)?.index ?? review.turns.length - 1;
+}
+
+function pickChartTurn(index) {
+  const review = currentReview;
+  if (!review || !Number.isInteger(index) || index < 0 || index >= review.turns.length) return;
+  chartPicks.set(review, index);
+  const chart = byId('reviewPanel').querySelector('.game-chart');
+  if (!chart || chart.querySelector('.chart-pick')?.dataset.turnIndex === String(index)) return;
+  // Only the highlight and the card change, so nothing on the page moves.
+  chart.querySelector('.mt-current').style.left = index / review.turns.length * 100 + '%';
+  for (const point of chart.querySelectorAll('.mt-point')) {
+    const on = point.dataset.turnIndex === String(index);
+    point.classList.toggle('current', on);
+    if (on) point.setAttribute('aria-current', 'true');
+    else point.removeAttribute('aria-current');
+  }
+  chart.querySelector('.chart-pick')?.replaceWith(makeChartPick(review, index));
+}
+
+function makeChartPick(review, index) {
+  const turn = review.turns[index];
+  const you = viewingSharedGame ? review.my_name || 'Player' : 'You';
+  const opponent = review.opponent || 'Opponent';
+  const point = qualityPointForTurn(index);
+  const position = trendResults?.turns?.[index];
+  const before = position?.before?.mine, after = position?.move?.mine;
+  const swing = biggestSwing(review);
+  const card = makeElement('section', 'chart-pick ' + (turn.mine ? 'mine' : 'theirs'));
+  card.dataset.turnIndex = index;
+  card.setAttribute('aria-label', 'Selected move');
+  card.setAttribute('aria-live', 'polite');
+
+  const head = makeElement('div', 'chart-pick-head');
+  const label = swing?.index === index ? (Math.abs(swing.after - swing.before) >= 10 ? 'Turning point' : 'Biggest swing') : 'Selected move';
+  head.append(makeElement('span', 'chart-pick-label', label), makeElement('span', 'chart-pick-hint', 'Tap or drag the chart'));
+
+  const play = makeElement('div', 'chart-pick-play');
+  const token = String(turn.action || '').trim().split(/\s+/);
+  const word = actionWord(turn.action);
+  const name = word || (/^(EXCH|SWAP)/i.test(token[0] || '') ? 'Exchange' : 'Pass');
+  const text = makeElement('div', 'chart-pick-text');
+  text.append(makeElement('small', '', 'Turn ' + (index + 1) + ' · ' + (turn.mine ? you : opponent)));
+  const line = makeElement('div', 'chart-pick-word');
+  line.append(makeElement('strong', '', name));
+  if (word && token[1]) line.append(makeElement('span', 'chart-pick-pos', token[1]));
+  if (word) line.append(makeElement('span', 'chart-pick-score', (turn.score ?? '—') + ' pts'));
+  const sweep = sweepForTurn(review, index);
+  if (sweep) {
+    const star = makeElement('span', 'chart-pick-sweep sweep-' + sweep);
+    star.title = sweep === 'played' ? 'Sweep' : 'Missed sweep';
+    star.append(makeSweepIcon(sweep));
+    line.append(star);
+  }
+  text.append(line);
+  const graded = point && Number.isFinite(point.loss) && point.category !== 'unrated';
+  const grade = makeElement('span', 'chart-pick-grade ' + (graded ? 'grade-' + point.category + (point.provisional ? ' grade-early' : ' grade-final') : 'grade-none'),
+    graded ? qualityLabel(point.category) : point?.category === 'unrated' ? 'Unrated' : 'Not graded');
+  if (graded && point.provisional) grade.title = 'Early estimate';
+  play.append(makePlayerMark(turn.mine, turnGradeClass(index)), text, grade);
+
+  const win = makeElement('div', 'chart-pick-win');
+  const percent = value => Math.round(Math.max(0, Math.min(100, value))) + '%';
+  win.append(makeElement('span', 'chart-pick-win-label', (viewingSharedGame ? you + "'s" : 'Your') + ' win chance'));
+  if (Number.isFinite(after)) {
+    const values = makeElement('span', 'chart-pick-win-values');
+    values.append(makeElement('b', '', Number.isFinite(before) ? percent(before) : '—'), document.createTextNode(' → '), makeElement('b', '', percent(after)));
+    win.append(values);
+    if (Number.isFinite(before)) {
+      const change = after - before;
+      win.append(makeElement('span', 'chart-pick-change ' + (Math.abs(change) < .5 ? 'change-flat' : change > 0 ? 'change-up' : 'change-down'),
+        Math.abs(change) < .5 ? '±0' : (change > 0 ? '+' : '−') + Math.abs(change).toFixed(0)));
+    }
+  } else win.append(makeElement('span', 'chart-pick-win-values', trendResults?.state === 'running' ? 'Estimating…' : '—'));
+
+  const same = point?.bestMove && point.playedMove && point.bestMove.position === point.playedMove.position && point.bestMove.tiles === point.playedMove.tiles;
+  let best = '';
+  if (!point) best = moveQualityResults?.state === 'running' ? 'Grading this move…' : 'Not graded yet';
+  else if (!graded) best = point.reason || 'This turn is unrated';
+  else if (same || point.loss < .05) best = 'The best move: nothing analyzed scored better';
+  else if (point.bestMove) best = 'Best: ' + point.bestMove.word + (point.bestMove.position ? ' ' + point.bestMove.position : '') +
+    (Number.isFinite(point.bestMove.score) ? ' for ' + point.bestMove.score : '') + ' · ' + point.loss.toFixed(1) + ' pp better' +
+    (turn.mine ? '' : ' for ' + opponent);
+  else best = point.loss.toFixed(1) + ' pp behind the best analyzed move';
+  const bestLine = makeElement('span', 'chart-pick-best', best);
+  bestLine.title = best;
+  const open = makeElement('button', 'chart-pick-open', 'Open on board');
+  open.type = 'button';
+  open.dataset.turnIndex = index;
+  open.setAttribute('aria-label', 'Open turn ' + (index + 1) + ' on the board');
+  open.addEventListener('click', () => selectTurn(index, '.move-timeline .mt-point.current'));
+  card.append(head, play, win, bestLine, open);
+  return card;
+}
+
+// One key for both charts, in two fixed rows: what a marker's fill means (the grades, and half filled
+// for an early estimate) on top; below, the players (circle you, square your opponent) and sweeps.
+function makeGradeLegend(review) {
+  const you = viewingSharedGame ? review.my_name || 'Player' : 'You';
+  const legend = makeElement('div', 'mt-legend');
+  legend.setAttribute('aria-label', 'Chart key');
+  const key = (className, label) => {
+    const item = makeElement('span', 'mt-key ' + className);
+    const sweep = { 'grade-sweep': 'played', 'grade-missed': 'missed' }[className];
+    const player = { 'mt-key-mine': true, 'mt-key-theirs': false }[className];
+    const mark = sweep ? makeSweepIcon(sweep) : player !== undefined ? makePlayerMark(player) : makeElement('i');
+    mark.setAttribute('aria-hidden', 'true');
+    item.append(mark, document.createTextNode(label));
+    return item;
+  };
+  const group = (...items) => {
+    const node = makeElement('span', 'mt-legend-group');
+    node.append(...items);
+    return node;
+  };
+  const grades = makeElement('div', 'mt-legend-row mt-legend-grades');
+  grades.append(key('grade-best', 'Best'), key('grade-inaccuracy', 'Inaccuracy'), key('grade-mistake', 'Mistake'), key('grade-blunder', 'Blunder'),
+    key('grade-early-key', 'Early estimate'));
+  const marks = makeElement('div', 'mt-legend-row mt-legend-marks');
+  marks.append(group(key('mt-key-mine', you), key('mt-key-theirs', review.opponent || 'Opponent')),
+    group(key('grade-sweep', 'Sweep'), key('grade-missed', 'Missed sweep')));
+  legend.append(grades, marks);
+  return legend;
+}
+
+// The moves that decided the game, in game order: the biggest single swing in your win chance, your
+// biggest misses, your opponent's biggest miss, and sweeps you missed. Each opens its move on the board.
+function makeKeyMoments(review) {
+  const panel = makeElement('section', 'panel key-moments');
+  panel.append(makeElement('h3', '', 'Key moments'));
+  const you = viewingSharedGame ? review.my_name || 'Player' : 'You';
+  const opponent = review.opponent || 'Opponent';
+  const moments = new Map();
+  const moment = index => {
+    if (!moments.has(index)) moments.set(index, { index, tags: [], notes: [], value: null });
+    return moments.get(index);
+  };
+  const percent = value => Math.round(Math.max(0, Math.min(100, value))) + '%';
+  const best = point => point?.bestMove?.word ? ' · best was ' + point.bestMove.word + (Number.isFinite(point.bestMove.score) ? ' ' + point.bestMove.score : '') : '';
+  const graded = point => point && Number.isFinite(point.loss) && ['inaccuracy', 'mistake', 'blunder'].includes(point.category);
+
+  const swing = biggestSwing(review);
+  if (swing && Math.abs(swing.after - swing.before) >= 10) {
+    const item = moment(swing.index);
+    const change = swing.after - swing.before;
+    item.tags.push({ text: 'Turning point', kind: change > 0 ? 'up' : 'down' });
+    item.notes.push((viewingSharedGame ? you + "'s" : 'Your') + ' win chance ' + percent(swing.before) + ' → ' + percent(swing.after));
+    item.value = { text: (change > 0 ? '+' : '−') + Math.abs(change).toFixed(0), kind: change > 0 ? 'change-up' : 'change-down', title: 'Percentage points of win chance' };
+  }
+  const misses = review.turns.map((turn, index) => ({ turn, index, point: qualityPointForTurn(index) }))
+    .filter(item => graded(item.point)).sort((a, b) => b.point.loss - a.point.loss);
+  const add = (item, label) => {
+    const entry = moment(item.index);
+    entry.tags.push({ text: label, kind: item.point.category });
+    entry.notes.push(item.point.loss.toFixed(1) + ' pp lost' + best(item.point));
+    entry.value = { text: item.point.loss.toFixed(1), kind: 'grade-' + item.point.category + (item.point.provisional ? ' grade-early' : ' grade-final'),
+      title: qualityLabel(item.point.category) + ': percentage points lost' + (item.point.provisional ? ' (early estimate)' : '') };
+  };
+  misses.filter(item => item.turn.mine).slice(0, 2).forEach(item => add(item, qualityLabel(item.point.category)));
+  misses.filter(item => !item.turn.mine && item.point.loss >= 5).slice(0, 1)
+    .forEach(item => add(item, opponent + "'s " + qualityLabel(item.point.category).toLowerCase()));
+  // A sweep you passed up counts when it cost you (the move graded Inaccuracy or worse).
+  review.turns.forEach((turn, index) => {
+    const point = qualityPointForTurn(index);
+    if (!turn.mine || !graded(point) || sweepForTurn(review, index) !== 'missed' || moments.size >= 5 && !moments.has(index)) return;
+    const entry = moment(index);
+    entry.tags.push({ text: 'Missed sweep', kind: 'sweep' });
+    if (!entry.notes.length) entry.notes.push(point.loss.toFixed(1) + ' pp lost' + best(point));
+  });
+
+  const shown = [...moments.values()].sort((a, b) => a.index - b.index).slice(0, 5);
+  if (!shown.length) {
+    panel.append(makeElement('p', 'key-moments-empty', trendResults?.state === 'done' && moveQualityResults?.state === 'done'
+      ? 'A steady game: no big swings or misses.' : 'Key moments appear as the analysis finishes.'));
+    return panel;
+  }
+  const list = makeElement('div', 'key-moment-list');
+  for (const item of shown) {
+    const turn = review.turns[item.index];
+    const word = actionWord(turn.action) || (/^EXCH/i.test(String(turn.action || '')) ? 'Exchange' : String(turn.action || 'Pass').split(/\s+/)[0]);
+    const button = makeElement('button', 'key-moment' + (turn.mine ? ' mine' : ' theirs'));
+    button.type = 'button';
+    button.dataset.turnIndex = item.index;
+    const text = makeElement('span', 'key-moment-text');
+    const tags = makeElement('span', 'key-moment-tags');
+    item.tags.forEach(tag => tags.append(makeElement('span', 'key-moment-tag tag-' + tag.kind, tag.text)));
+    const title = makeElement('strong', '');
+    title.append(makePlayerMark(turn.mine, turnGradeClass(item.index)), document.createTextNode('Turn ' + (item.index + 1) + ' · ' + (turn.mine ? you : opponent) + ' played ' + word));
+    text.append(tags, title, makeElement('small', '', item.notes.join(' · ')));
+    button.append(text);
+    if (item.value) {
+      const value = makeElement('span', 'key-moment-value ' + item.value.kind, item.value.text);
+      value.title = item.value.title;
+      button.append(value);
+    }
+    button.setAttribute('aria-label', item.tags.map(tag => tag.text).join(', ') + '. Turn ' + (item.index + 1) + ', ' +
+      (turn.mine ? you : opponent) + ' played ' + word + '. ' + item.notes.join('. ') + '. Show this move.');
+    button.addEventListener('click', () => selectTurn(item.index, '.move-timeline .mt-point.current'));
+    list.append(button);
+  }
+  panel.append(list);
+  return panel;
+}
+
+// Both charts are scrubbers: drag across one, or tap anywhere in a move's column. Under the board that
+// steps the board through the turns; on the Game tab it picks the move the card describes.
+let timelineDrag = null;
+function timelineTurnAt(chart, clientX) {
+  const plot = byId('reviewPanel').querySelector(chart + ' .mt-plot');
+  const box = plot?.getBoundingClientRect();
+  if (!box?.width || !currentReview) return null;
+  const count = currentReview.turns.length;
+  return Math.max(0, Math.min(count - 1, Math.floor((clientX - box.left) / box.width * count)));
+}
+function scrubTimeline(chart, index) {
+  if (index === null) return;
+  if (chart === '.game-chart') pickChartTurn(index);
+  else if (index !== currentTurnIndex) selectTurn(index, '.move-timeline .mt-point.current');
+}
+
+// While a finger drags across the board's timeline, only the board, the score header, and the
+// timeline's highlight follow it; the rest of the review catches up when the finger lifts. Rebuilding
+// the whole review for every turn made the drag stutter on phones, worst while analysis was loading.
+function scrubPreview(index) {
+  const review = currentReview, panel = byId('reviewPanel');
+  const board = panel.querySelector('.turn-panel .board-stage .board-scroll');
+  if (!review || index === null || !board || continuationExplorer) return false;
+  if (index === currentTurnIndex) return true;
+  stopAutoplay();
+  previewBestMove = false;
+  previewCandidate = null;
+  animateNextBoard = false;
+  currentTurnIndex = index;
+  const turn = review.turns[index];
+  board.replaceWith(makeTurnBoard(turn, qualityPointForTurn(index))[0]);
+  panel.querySelector('.board-winbar')?.replaceWith(makeBoardWinBar(review));
+  panel.querySelector('.player-header')?.replaceWith(makePlayerHeader(review, turn));
+  const timeline = panel.querySelector('.move-timeline');
+  if (timeline) {
+    timeline.querySelector('.mt-current').style.left = index / review.turns.length * 100 + '%';
+    for (const point of timeline.querySelectorAll('.mt-point')) {
+      const on = point.dataset.turnIndex === String(index);
+      point.classList.toggle('current', on);
+      if (on) point.setAttribute('aria-current', 'step');
+      else point.removeAttribute('aria-current');
+    }
+  }
+  const select = panel.querySelector('.turn-controls select');
+  if (select) select.value = String(index);
+  return true;
+}
+document.addEventListener('pointerdown', event => {
+  const body = event.isPrimary && event.button === 0 && event.target.closest?.('.move-timeline .mt-body, .game-chart .mt-body');
+  if (!body) return;
+  const chart = body.closest('.game-chart') ? '.game-chart' : '.move-timeline';
+  timelineDrag = { id: event.pointerId, chart, x: event.clientX, moved: false, frame: 0, index: null };
+});
+document.addEventListener('pointermove', event => {
+  const drag = timelineDrag;
+  if (!drag || event.pointerId !== drag.id) return;
+  if (!drag.moved && Math.abs(event.clientX - drag.x) < 6) return;
+  drag.moved = true;
+  drag.index = timelineTurnAt(drag.chart, event.clientX);
+  // One turn change per frame, however fast the finger moves.
+  if (!drag.frame) drag.frame = requestAnimationFrame(() => {
+    drag.frame = 0;
+    if (drag.chart === '.move-timeline' && scrubPreview(drag.index)) drag.previewed = true;
+    else scrubTimeline(drag.chart, drag.index);
+  });
+});
+document.addEventListener('pointerup', event => {
+  const drag = timelineDrag;
+  if (!drag || event.pointerId !== drag.id) return;
+  timelineDrag = null;
+  cancelAnimationFrame(drag.frame);
+  // A tap on a marker is its own click; a tap beside one picks the move in that column.
+  const index = timelineTurnAt(drag.chart, event.clientX);
+  // The drag only moved the board along; now bring the whole review to the turn it ended on.
+  if (drag.previewed) selectTurn(index ?? currentTurnIndex, '.move-timeline .mt-point.current');
+  else if (drag.moved || !event.target.closest?.('.mt-point')) scrubTimeline(drag.chart, index);
+});
+document.addEventListener('pointercancel', event => {
+  const drag = timelineDrag;
+  if (drag?.id !== event.pointerId) return;
+  cancelAnimationFrame(drag.frame);
+  timelineDrag = null;
+  if (drag.previewed) selectTurn(currentTurnIndex, '.move-timeline .mt-point.current');
+});
+
+// The numbers behind one move that the move card leaves out.
+function makeMoveStats(review) {
+  const index = currentTurnIndex;
+  const turn = review.turns[index];
+  const point = qualityPointForTurn(index);
+  const position = trendResults?.turns?.[index];
+  const wpa = CrossplayReview.turnWpa(turn, point, position);
+  const panel = makeElement('section', 'move-stats');
+  panel.setAttribute('aria-label', 'Move statistics');
+  panel.append(makeElement('h3', '', 'Move statistics'));
+  const grid = makeElement('dl', 'move-stats-grid');
+  const signed = value => Math.abs(value) < .05 ? '0.0' : (value > 0 ? '+' : '−') + Math.abs(value).toFixed(1);
+  const early = event => event?.provisional ? ' · early' : '';
+  const add = (label, value, note = '', className = '') => {
+    const item = makeElement('div', 'move-stat' + (className ? ' ' + className : ''));
+    item.append(makeElement('dt', '', label), makeElement('dd', '', value));
+    if (note) item.append(makeElement('small', '', note));
+    grid.append(item);
+  };
+  const graded = point && Number.isFinite(point.loss) && point.category !== 'unrated';
+  add('Decision', graded ? signed(-point.loss) + ' pp' : '—', graded ? qualityLabel(point.category) + early(point) : point?.category === 'unrated' ? 'Unrated' : 'Waiting for analysis',
+    graded ? 'grade-' + point.category : '');
+  const equity = value => Number.isFinite(value) ? value.toFixed(1) : '—';
+  add('Equity', point && Number.isFinite(point.playedEquity) ? equity(point.playedEquity) : '—',
+    point && Number.isFinite(point.bestEquity) ? 'Best ' + equity(point.bestEquity) + (Number.isFinite(point.equityLoss) ? ' · ' + equity(point.equityLoss) + ' behind' : '') : '');
+  add('Hidden-rack impact', wpa?.hidden ? signed(wpa.hidden.wpa) + ' pp' : '—', wpa?.hidden ? 'After the decision, with the real racks' + early(wpa.hidden) : 'Estimate unavailable');
+  add('Draw luck', wpa?.draw ? signed(wpa.draw.wpa) + ' pp' : !wpa?.hasDraw ? 'No draw' : '—',
+    wpa?.draw ? 'From the tiles drawn' + early(wpa.draw) : !wpa?.hasDraw ? 'No tiles drawn after this move' : 'Estimate unavailable');
+  const sweep = sweepForTurn(review, index);
+  add('Sweep', sweep === 'played' ? 'Played ★' : sweep === 'missed' ? 'Missed ☆' : 'None',
+    sweep === 'missed' ? 'A seven-tile play was available' : sweep === 'played' ? 'All seven tiles played' : '', sweep ? 'sweep-' + sweep : '');
+  const bagAfter = review.turns[index + 1]?.bag_count;
+  add('Bag', String(turn.bag_count ?? '—') + (Number.isFinite(Number(bagAfter)) && bagAfter !== null ? ' → ' + bagAfter : ''), 'Tiles before → after');
+  panel.append(grid);
+  if (wpa?.hasDraw && !wpa.drawUnavailable) panel.append(makeInspectorDraw(turn));
+  return panel;
+}
+
+// Every move with its simple numbers. Win % and ± are your win chance; Lost and Draw belong to the mover.
+function makeMoveTable(review) {
+  const panel = makeElement('section', 'panel move-table-panel');
+  panel.setAttribute('aria-label', 'All moves');
+  const heading = makeElement('div', 'move-table-head');
+  heading.append(makeElement('h3', '', 'All moves'),
+    makeElement('p', 'move-table-note', (viewingSharedGame ? 'Win % and ± are ' + (review.my_name || 'Player') + "'s" : 'Win % and ± are your') +
+      ' win chance after each move. Lost and Draw are for the player who moved. Tap a move to review it.'));
+  panel.append(heading);
+  const table = makeElement('table', 'move-table');
+  const head = makeElement('thead');
+  const headRow = makeElement('tr');
+  for (const [label, title] of [['#', 'Turn'], ['Move', 'Move and player'], ['Pts', 'Points scored'],
+    ['Win %', 'Win chance after the move'], ['±', 'Change in win chance from the move'],
+    ['Lost', 'Percentage points lost against the best analyzed move'], ['Draw', 'Draw luck: change from the tiles drawn']]) {
+    const th = makeElement('th', '', label);
+    th.scope = 'col';
+    th.title = title;
+    headRow.append(th);
+  }
+  head.append(headRow);
+  const body = makeElement('tbody');
+  const signed = value => Math.abs(value) < .05 ? '0.0' : (value > 0 ? '+' : '−') + Math.abs(value).toFixed(1);
+  review.turns.forEach((turn, index) => {
+    const point = qualityPointForTurn(index);
+    const position = trendResults?.turns?.[index];
+    const after = position?.move?.mine, before = position?.before?.mine;
+    const row = makeElement('tr', (turn.mine ? 'mine' : 'theirs') + (index === currentTurnIndex ? ' current' : ''));
+    row.dataset.turnIndex = index;
+    const number = makeElement('td', 'mt-number', String(index + 1));
+    const moveCell = makeElement('td', 'mt-move');
+    const button = makeElement('button', 'move-table-turn');
+    button.type = 'button';
+    const word = actionWord(turn.action) || (/^EXCH/i.test(String(turn.action || '')) ? 'Exchange' : String(turn.action || 'Pass').split(/\s+/)[0]);
+    button.append(makePlayerMark(turn.mine, turnGradeClass(index)), makeElement('span', 'move-table-word', word));
+    const sweep = sweepForTurn(review, index);
+    if (sweep) {
+      const star = makeElement('span', 'move-table-sweep sweep-' + sweep);
+      star.title = sweep === 'played' ? 'Sweep' : 'Missed sweep';
+      star.append(makeSweepIcon(sweep));
+      button.append(star);
+    }
+    button.setAttribute('aria-label', 'Turn ' + (index + 1) + ': ' + (turn.mine ? (viewingSharedGame ? review.my_name || 'Player' : 'You') : review.opponent || 'Opponent') + ' played ' + word +
+      (sweep === 'played' ? ', a sweep' : sweep === 'missed' ? ', missed a sweep' : '') + '. Review this move.');
+    if (index === currentTurnIndex) button.setAttribute('aria-current', 'step');
+    button.addEventListener('click', event => { event.stopPropagation(); selectTurn(index, '.move-table tr.current .move-table-turn'); });
+    moveCell.append(button);
+    const known = Number.isFinite(after);
+    const change = known && Number.isFinite(before) ? after - before : null;
+    const changeCell = makeElement('td', 'mt-change' + (change === null ? '' : Math.abs(change) < .05 ? ' change-flat' : change > 0 ? ' change-up' : ' change-down'),
+      change === null ? '—' : signed(change));
+    const graded = point && Number.isFinite(point.loss) && point.category !== 'unrated';
+    const lost = makeElement('td', 'mt-lost ' + turnGradeClass(index));
+    const lostValue = makeElement('span', 'mt-lost-value', graded ? Math.max(0, point.loss).toFixed(1) : point?.category === 'unrated' ? 'n/a' : '…');
+    if (graded) lostValue.title = qualityLabel(point.category) + (point.provisional ? ' · early estimate' : '');
+    lost.append(lostValue);
+    const wpa = CrossplayReview.turnWpa(turn, point, position);
+    const draw = makeElement('td', 'mt-draw', wpa?.draw ? signed(wpa.draw.wpa) : !wpa?.hasDraw ? '·' : '—');
+    draw.title = wpa?.draw ? 'Draw luck' + (wpa.draw.provisional ? ' · early estimate' : '') : !wpa?.hasDraw ? 'No tiles drawn' : 'Draw estimate unavailable';
+    if (wpa?.draw?.provisional || (graded && point.provisional)) row.classList.add('early');
+    row.append(number, moveCell, makeElement('td', 'mt-points', String(turn.score ?? '—')),
+      makeElement('td', 'mt-win', known ? Math.max(0, Math.min(100, after)).toFixed(1) : '—'), changeCell, lost, draw);
+    row.addEventListener('click', () => button.click());
+    body.append(row);
+  });
+  table.append(head, body);
+  panel.append(table);
+  return panel;
+}
+
+// The result at a glance: both players, the final score, and head-to-head numbers that no other card shows.
+function makeGameHero(review) {
+  const result = gameResult(review);
+  const hero = makeElement('section', 'game-hero result-' + result.kind);
+  hero.setAttribute('aria-label', 'Game result');
+  hero.append(makeElement('p', 'game-hero-eyebrow', result.headline));
+  const you = viewingSharedGame ? review.my_name || 'Player' : 'You';
+  const players = makeElement('div', 'game-hero-players');
+  const side = (mine) => {
+    const name = mine ? you : review.opponent || 'Opponent';
+    const winner = result.kind === (mine ? 'win' : 'loss');
+    const node = makeElement('div', 'game-hero-player ' + (mine ? 'player-mine' : 'player-theirs') + (winner ? ' player-winner' : ''));
+    const avatar = makeElement('span', 'player-avatar', playerInitials(mine ? (viewingSharedGame ? you : review.my_name || you) : name));
+    avatar.setAttribute('aria-hidden', 'true');
+    if (winner) avatar.append(makeElement('span', 'player-crown', '♛'));
+    const score = mine ? review.my_score : review.opponent_score;
+    node.append(avatar, makeElement('strong', 'game-hero-score', score ?? '—'), makeElement('span', 'game-hero-name', name));
+    return node;
+  };
+  players.append(side(true), makeElement('span', 'game-hero-vs', 'vs'), side(false));
+  hero.append(players, makeElement('p', 'game-hero-meta', formatDate(review.timestamp) + ' · ' + review.turns.length + ' turns'));
+  const stats = review.turns.reduce((totals, turn, index) => {
+    const side = turn.mine ? totals.mine : totals.theirs;
+    side.turns++;
+    side.points += Number(turn.score) || 0;
+    if (!side.top || turn.score > side.top.score) side.top = turn;
+    const sweep = sweepForTurn(review, index);
+    if (sweep === 'played') side.sweeps++;
+    if (sweep === 'missed') side.missed++;
+    return totals;
+  }, { mine: { turns: 0, points: 0, top: null, sweeps: 0, missed: 0 }, theirs: { turns: 0, points: 0, top: null, sweeps: 0, missed: 0 } });
+  const table = makeElement('table', 'game-hero-table');
+  table.setAttribute('aria-label', 'Head to head');
+  const head = makeElement('thead');
+  const headRow = makeElement('tr');
+  const name = (mine, text) => {
+    const th = makeElement('th', '');
+    th.append(makePlayerMark(mine), document.createTextNode(text));
+    return th;
+  };
+  headRow.append(makeElement('th', ''), name(true, you), name(false, review.opponent || 'Opponent'));
+  headRow.querySelectorAll('th').forEach(th => { th.scope = 'col'; });
+  head.append(headRow);
+  const body = makeElement('tbody');
+  const top = side => side.top ? (actionWord(side.top.action) || 'Play') + ' · ' + side.top.score : '—';
+  for (const [label, mine, theirs] of [
+    ['Points per turn', stats.mine.turns ? (stats.mine.points / stats.mine.turns).toFixed(1) : '—', stats.theirs.turns ? (stats.theirs.points / stats.theirs.turns).toFixed(1) : '—'],
+    ['Highest play', top(stats.mine), top(stats.theirs)],
+    ['Sweeps', String(stats.mine.sweeps), String(stats.theirs.sweeps)],
+    ['Missed sweeps', String(stats.mine.missed), String(stats.theirs.missed)]]) {
+    const row = makeElement('tr');
+    const th = makeElement('th', '', label);
+    th.scope = 'row';
+    row.append(th, makeElement('td', '', mine), makeElement('td', '', theirs));
+    body.append(row);
+  }
+  table.append(head, body);
+  hero.append(table);
+  return hero;
+}
+
+let autoplayTimer = null, autoplayStep = null;
+// Board speed: how fast plays drop onto the board and Play steps through the game. 1x is the
+// default; the drop's length and stagger, and the time between Play's steps, divide by it.
+const AUTOPLAY_DELAY = 2400;
+const BOARD_SPEEDS = [0.5, 1, 2, 4];
+const BOARD_SPEED_KEY = 'crossplay.boardSpeed';
+let boardSpeed = (() => {
+  try {
+    const saved = Number(localStorage.getItem(BOARD_SPEED_KEY));
+    return BOARD_SPEEDS.includes(saved) ? saved : 1;
+  } catch (_) { return 1; }
+})();
+document.documentElement.style.setProperty('--board-speed', String(boardSpeed));
+function boardSpeedLabel(speed = boardSpeed) {
+  return (speed === 0.5 ? '½' : String(speed)) + '×';
+}
+function setBoardSpeed(speed) {
+  if (!BOARD_SPEEDS.includes(speed)) return;
+  boardSpeed = speed;
+  try { localStorage.setItem(BOARD_SPEED_KEY, String(speed)); } catch (_) { /* private mode */ }
+  document.documentElement.style.setProperty('--board-speed', String(speed));
+  // A replay in progress keeps going at the new pace.
+  if (autoplayTimer) {
+    clearInterval(autoplayTimer);
+    autoplayTimer = setInterval(autoplayStep, AUTOPLAY_DELAY / boardSpeed);
+  }
+  for (const button of byId('reviewPanel').querySelectorAll('.speed-button')) setSpeedButton(button);
+}
+function setSpeedButton(button) {
+  button.textContent = boardSpeedLabel();
+  button.dataset.speed = String(boardSpeed);
+  const next = BOARD_SPEEDS[(BOARD_SPEEDS.indexOf(boardSpeed) + 1) % BOARD_SPEEDS.length];
+  button.setAttribute('aria-label', 'Board speed ' + boardSpeedLabel() + '. Change to ' + boardSpeedLabel(next));
+  button.title = 'Board speed: how fast plays drop in and Play steps through the game';
+}
+
+// Play steps forward from the shown turn. At the end of the game it becomes Replay, which starts again
+// from the empty board.
+function atGameEnd() {
+  return Boolean(currentReview) && currentTurnIndex >= currentReview.turns.length - 1 && boardView === 'after';
+}
+function setAutoplayButton(button) {
+  const replay = !autoplayTimer && atGameEnd();
+  button.textContent = autoplayTimer ? 'Pause' : replay ? 'Replay' : 'Play';
+  button.classList.toggle('replay', replay);
+  button.setAttribute('aria-pressed', String(Boolean(autoplayTimer)));
+  button.setAttribute('aria-label', autoplayTimer ? 'Pause replay' : replay ? 'Replay the game from the start' : 'Play the game from this turn');
+  button.disabled = !currentReview;
+}
 
 function stopAutoplay() {
   if (!autoplayTimer) return;
   clearInterval(autoplayTimer);
   autoplayTimer = null;
+  autoplayStep = null;
   const button = byId('reviewPanel').querySelector('.autoplay-button');
-  if (button) {
-    button.textContent = 'Play';
-    button.setAttribute('aria-pressed', 'false');
-    button.setAttribute('aria-label', 'Play the game from this turn');
-    button.disabled = !currentReview || currentTurnIndex >= currentReview.turns.length - 1;
-  }
+  if (button) setAutoplayButton(button);
 }
 
 function toggleAutoplay() {
   if (autoplayTimer) { stopAutoplay(); return; }
   if (!currentReview) return;
   const review = currentReview;
-  boardView = 'after';
+  const replay = atGameEnd();
   previewBestMove = false;
   previewCandidate = null;
+  const last = review.turns.length - 1;
   const step = () => {
-    if (currentReview !== review || currentTurnIndex >= review.turns.length - 1) { stopAutoplay(); return; }
-    selectTurn(currentTurnIndex + 1, '.autoplay-button', false, true);
-    if (currentTurnIndex >= review.turns.length - 1) stopAutoplay();
+    if (currentReview !== review) { stopAutoplay(); return; }
+    if (boardView === 'before') {
+      // The first step of a replay drops the first move's tiles onto the empty board.
+      boardView = 'after';
+      animateNextBoard = true;
+      renderReview();
+    } else if (currentTurnIndex < last) selectTurn(currentTurnIndex + 1, '.autoplay-button', false, true);
+    if (currentTurnIndex >= last && boardView === 'after') stopAutoplay();
   };
-  autoplayTimer = setInterval(step, AUTOPLAY_DELAY);
+  autoplayStep = step;
+  if (replay) {
+    boardView = 'before';
+    selectTurn(0, '.autoplay-button', false, true);
+    autoplayTimer = setInterval(step, AUTOPLAY_DELAY / boardSpeed);
+    setAutoplayButton(byId('reviewPanel').querySelector('.autoplay-button'));
+    return;
+  }
+  boardView = 'after';
+  autoplayTimer = setInterval(step, AUTOPLAY_DELAY / boardSpeed);
   step();
 }
 
@@ -2879,8 +3614,8 @@ function gameResult(game) {
   const margin = Number(game.my_score) - Number(game.opponent_score);
   if (margin === 0) return { kind: 'draw', label: 'Draw', headline: 'An even finish · Draw' };
   return margin > 0
-    ? { kind: 'win', label: 'Win', headline: 'A game to build on · Won by ' + margin + ' points' }
-    : { kind: 'loss', label: 'Loss', headline: 'A game to learn from · Lost by ' + Math.abs(margin) + ' points' };
+    ? { kind: 'win', label: 'Win', headline: 'A game to build on · Won by ' + margin + (margin === 1 ? ' point' : ' points') }
+    : { kind: 'loss', label: 'Loss', headline: 'A game to learn from · Lost by ' + Math.abs(margin) + (margin === -1 ? ' point' : ' points') };
 }
 
 function personalQualityPoints(review) {
@@ -3244,6 +3979,25 @@ function drawEquityLossChart(points, totalTurns) {
   return svg;
 }
 
+// When a redraw shows the same position, copy each square's classes and labels onto the board already on
+// screen instead of swapping it out: the tiles keep their elements, so a drop animation in progress
+// carries on. Returns false (and changes nothing) when the squares differ.
+function recolorBoardInPlace(current, next) {
+  const before = current.querySelectorAll('.cp-board > *'), after = next.querySelectorAll('.cp-board > *');
+  if (!before.length || before.length !== after.length) return false;
+  for (let index = 0; index < before.length; index++) {
+    if (before[index].tagName !== after[index].tagName || before[index].textContent !== after[index].textContent) return false;
+  }
+  for (let index = 0; index < before.length; index++) {
+    for (const name of ['class', 'aria-label', 'data-turn-index', 'tabindex']) {
+      const value = after[index].getAttribute(name);
+      if (value === null) before[index].removeAttribute(name);
+      else if (before[index].getAttribute(name) !== value) before[index].setAttribute(name, value);
+    }
+  }
+  return true;
+}
+
 function refreshMoveQualityPanel() {
   refreshGameOverview();
   const restoreFocus = preserveReviewControlFocus();
@@ -3262,20 +4016,24 @@ function refreshMoveQualityPanel() {
       byId('reviewPanel').querySelector('.turn-list-panel').scrollTop = scrollTop;
     }
     byId('reviewPanel').querySelector('.turn-coach')?.replaceWith(makeTurnCoach(currentReview.turns[currentTurnIndex], qualityPointForTurn(currentTurnIndex)));
-    // Grades arrive in the background: recolor tiles and notches without replaying the animation.
+    // Grades arrive in the background: recolor tiles and notches without replaying the animation, and
+    // without cutting short a play that is still dropping onto the board.
     const currentBoard = byId('reviewPanel').querySelector('.turn-panel .board-stage .board-scroll');
     if (currentBoard && !continuationExplorer) {
       animateNextBoard = false;
       const hadFocus = currentBoard.contains(document.activeElement);
       const [board, legend] = makeTurnBoard(currentReview.turns[currentTurnIndex], qualityPointForTurn(currentTurnIndex));
-      currentBoard.replaceWith(board);
+      if (!recolorBoardInPlace(currentBoard, board)) {
+        currentBoard.replaceWith(board);
+        if (hadFocus) board.querySelector('.selected-play')?.focus({ preventScroll: true });
+      }
       if (previewBestMove || previewCandidate) byId('reviewPanel').querySelector('.board-legend')?.replaceWith(legend);
-      if (hadFocus) board.querySelector('.selected-play')?.focus({ preventScroll: true });
     }
     byId('reviewPanel').querySelector('.turn-scrubber')?.replaceWith(makeTurnScrubber(currentReview));
     byId('reviewPanel').querySelector('.board-winbar')?.replaceWith(makeBoardWinBar(currentReview));
     byId('reviewPanel').querySelector('.win-change')?.replaceWith(makeWinChangeLine(currentReview));
     byId('reviewPanel').querySelector('.luck-panel')?.replaceWith(makeLuckPanel(currentReview));
+    refreshLayoutParts();
   }
   const meta = byId('reviewPanel').querySelector('.turn-meta');
   if (meta) {
@@ -3283,6 +4041,45 @@ function refreshMoveQualityPanel() {
     meta.append(makeTurnWinMetrics(currentReview, currentTurnIndex));
   }
   restoreFocus();
+}
+
+// The sections the phone and desktop layouts place on their pages (review-layouts.js), refreshed where they are.
+// The charts are updated in place: same markers, new colors and heights, so nothing on the page is rebuilt.
+function refreshLayoutParts() {
+  if (!firstInPanelBatch('layout')) return;
+  const parts = [['.move-timeline', review => makeMoveTimeline(review), true], ['.game-chart', review => makeMoveTimeline(review, 'game'), true],
+    ['.move-table-panel', makeMoveTable], ['.game-hero', makeGameHero], ['.key-moments', makeKeyMoments], ['.move-stats', makeMoveStats]];
+  for (const [selector, make, inPlace] of parts) {
+    const current = byId('reviewPanel').querySelector(selector);
+    if (!current) continue;
+    const next = make(currentReview);
+    if (!inPlace || !updateInPlace(current, next)) current.replaceWith(next);
+  }
+}
+
+// Copy next's attributes and text onto current, node for node, when the two trees have the same shape
+// and every node points at the same turn (so the click handlers current already has still fit).
+// Returns false, changing nothing, when they don't.
+function updateInPlace(current, next) {
+  const pairs = [];
+  const match = (a, b) => {
+    if (a.nodeType !== b.nodeType) return false;
+    if (a.nodeType !== Node.ELEMENT_NODE) { pairs.push([a, b]); return true; }
+    if (a.tagName !== b.tagName || a.dataset?.turnIndex !== b.dataset?.turnIndex || a.childNodes.length !== b.childNodes.length) return false;
+    pairs.push([a, b]);
+    for (let index = 0; index < a.childNodes.length; index++) if (!match(a.childNodes[index], b.childNodes[index])) return false;
+    return true;
+  };
+  if (!match(current, next)) return false;
+  for (const [a, b] of pairs) {
+    if (a.nodeType !== Node.ELEMENT_NODE) {
+      if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue;
+      continue;
+    }
+    for (const { name } of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name);
+    for (const { name, value } of b.attributes) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
+  }
+  return true;
 }
 
 function refreshTrendPanel() {
@@ -3306,17 +4103,18 @@ function refreshTrendPanel() {
     byId('reviewPanel').querySelector('.turn-meta .turn-wp-metrics')?.replaceWith(makeTurnWinMetrics(currentReview, currentTurnIndex));
     byId('reviewPanel').querySelector('.board-winbar')?.replaceWith(makeBoardWinBar(currentReview));
     byId('reviewPanel').querySelector('.win-change')?.replaceWith(makeWinChangeLine(currentReview));
+    refreshLayoutParts();
   }
   restoreFocus();
 }
 
-function currentWinPoint(review) {
+function currentWinPoint(review, view = boardView) {
   const turn = review.turns[currentTurnIndex];
   const qualityPoint = qualityPointForTurn(currentTurnIndex);
   const preview = currentMovePreview(turn, qualityPoint);
   const inspectedPhase=reviewChartPins.get(review)?.phase;
   let point = trendResults?.points?.find(item => !item.actual && item.x === currentTurnIndex && item.phase===(inspectedPhase==='after-draw'?'after-draw':'before-draw'));
-  if(boardView==='before' && !reviewChartPins.get(review))point=trendResults?.turns?.[currentTurnIndex]?.before;
+  if(view==='before' && !reviewChartPins.get(review))point=trendResults?.turns?.[currentTurnIndex]?.before;
   if (preview) {
     const known = Number.isFinite(preview.win);
     point = {
@@ -3325,40 +4123,70 @@ function currentWinPoint(review) {
     };
   } else if (!point && qualityPoint?.category === 'unrated') point = { unavailable: true };
   const result = gameResult(review);
-  if (!preview && currentTurnIndex === review.turns.length - 1 && boardView === 'after' && result.kind !== 'complete') {
+  if (!preview && currentTurnIndex === review.turns.length - 1 && view === 'after' && result.kind !== 'complete') {
     const mine = result.kind === 'draw' ? 50 : result.kind === 'win' ? 100 : 0;
     point = { mine, theirs: 100 - mine, actual: true };
   }
   return { point, preview };
 }
 
-// Your win chance before the shown move and after it (or after the previewed alternative).
-function shownWinChange(review) {
-  const { point } = currentWinPoint(review);
+// Your win chance around the shown move: before it, after it, and had the mover played the best
+// analyzed move (after plus the mover's loss). With the board before the move, the levels are the
+// same and boardBefore is set, so the row above the board keeps its shape.
+function shownWinLevels(review) {
+  const { point, preview } = currentWinPoint(review, 'after');
   const clamp = value => Math.max(0, Math.min(100, value));
-  const after = Number.isFinite(point?.mine) ? clamp(point.mine) : null;
-  const before = trendResults?.turns?.[currentTurnIndex]?.before;
-  if (boardView !== 'after' || after === null || !Number.isFinite(before?.mine)) return { after, before: null, change: null };
-  return { after, before: clamp(before.mine), change: after - clamp(before.mine), provisional: Boolean(before.provisional || point.provisional) };
+  const turn = review.turns[currentTurnIndex];
+  const quality = qualityPointForTurn(currentTurnIndex);
+  const shown = Number.isFinite(point?.mine) ? clamp(point.mine) : null;
+  const beforePoint = trendResults?.turns?.[currentTurnIndex]?.before;
+  const before = Number.isFinite(beforePoint?.mine) ? clamp(beforePoint.mine) : null;
+  const after = shown;
+  const change = after !== null && before !== null ? after - before : null;
+  const graded = quality && Number.isFinite(quality.loss) && quality.category !== 'unrated';
+  const best = !preview && after !== null && graded ? clamp(after + (turn.mine ? 1 : -1) * Math.max(0, quality.loss)) : null;
+  return { before, after, best, change, preview: Boolean(preview), final: Boolean(point?.actual), mine: Boolean(turn.mine),
+    category: graded ? quality.category : null, loss: graded ? Math.max(0, quality.loss) : null,
+    provisional: Boolean(beforePoint?.provisional || point?.provisional || (graded && quality.provisional)),
+    boardBefore: boardView !== 'after' && !preview };
 }
 
+// Before the move, after it, and with the best move, as a labelled row above the board.
 function makeWinChangeLine(review) {
-  const line = makeElement('span', 'win-change');
-  const { after, before, change } = shownWinChange(review);
+  const levels = shownWinLevels(review);
   const you = viewingSharedGame ? (review.my_name || 'Player') + "'s" : 'Your';
-  if (after === null) {
-    line.textContent = you + ' win chance: waiting for analysis';
-    return line;
+  const row = makeElement('span', 'win-change win-levels' + (levels.provisional ? ' levels-early' : '')
+    + (levels.boardBefore ? ' levels-board-before' : ''));
+  row.setAttribute('role', 'group');
+  row.setAttribute('aria-label', you + ' win chance');
+  row.append(makeElement('span', 'win-levels-caption', you + ' win chance' + (levels.provisional ? ' · early estimate' : '')));
+  const percent = value => value === null ? '—' : value.toFixed(1) + '%';
+  const signed = value => Math.abs(value) < .05 ? '±0.0' : (value > 0 ? '+' : '−') + Math.abs(value).toFixed(1);
+  const cell = (kind, label, value, note, noteClass = '') => {
+    const item = makeElement('span', 'win-level level-' + kind);
+    item.append(makeElement('small', '', label), makeElement('strong', '', value));
+    if (note) item.append(makeElement('em', noteClass, note));
+    row.append(item);
+    return item;
+  };
+  // The same three cards in both board views; the Before card is lit while the board shows it.
+  const beforeCell = cell('before', 'Before', percent(levels.before));
+  if (levels.boardBefore) beforeCell.title = 'The board shows the position before this move.';
+  const kind = levels.change === null ? '' : Math.abs(levels.change) < .05 ? 'flat' : levels.change > 0 ? 'up' : 'down';
+  cell('after', levels.preview ? 'Preview' : levels.final ? 'Final' : 'After', percent(levels.after),
+    levels.change === null ? '' : signed(levels.change), 'change-' + kind).classList.add(...(kind ? ['change-' + kind] : []));
+  if (levels.preview) cell('best', 'Best', 'On board', '');
+  else if (levels.best === null) cell('best', 'Best', '—', levels.after === null ? '' : 'pending');
+  else {
+    const played = levels.loss < .05;
+    const mover = levels.mine ? (viewingSharedGame ? review.my_name || 'Player' : 'you') : review.opponent || 'Opponent';
+    const item = cell('best', 'Best', played ? 'Played ✓' : percent(levels.best),
+      played ? '' : signed(levels.mine ? levels.loss : -levels.loss));
+    item.classList.add('grade-' + levels.category);
+    item.title = played ? 'This was the best analyzed move.' : 'Win chance if ' + (levels.mine ? 'this player' : mover) + ' had played the best analyzed move: '
+      + percent(levels.best) + ' (' + levels.loss.toFixed(1) + ' percentage points lost).';
   }
-  line.append(document.createTextNode(you + ' win chance '));
-  if (before !== null) line.append(makeElement('strong', '', before.toFixed(1) + '%'), document.createTextNode(' → '));
-  line.append(makeElement('strong', '', after.toFixed(1) + '%'));
-  if (change !== null) {
-    const kind = Math.abs(change) < .05 ? 'flat' : change > 0 ? 'up' : 'down';
-    line.append(makeElement('span', 'win-change-value change-' + kind,
-      kind === 'flat' ? '±0.0' : (change > 0 ? '+' : '−') + Math.abs(change).toFixed(1)));
-  }
-  return line;
+  return row;
 }
 
 // A narrow bar beside the board: your win chance after the shown move, with the move's change marked.
@@ -3366,7 +4194,8 @@ function makeBoardWinBar(review) {
   const { point } = currentWinPoint(review);
   const known = Number.isFinite(point?.mine);
   const mine = known ? Math.max(0, Math.min(100, point.mine)) : null;
-  const { before, change } = shownWinChange(review);
+  const levels = shownWinLevels(review);
+  const { before, change } = levels.boardBefore ? { before: null, change: null } : levels;
   const estimate = point?.actual ? 'final' : !known ? 'missing' : point.provisional ? 'early' : 'full';
   const bar = makeElement('div', 'board-winbar winbar-' + estimate);
   bar.dataset.estimate = estimate;
@@ -3378,7 +4207,7 @@ function makeBoardWinBar(review) {
   const fill = makeElement('div', 'board-winbar-fill');
   fill.style.height = (known ? mine : 50) + '%';
   bar.append(fill);
-  if (change !== null && Math.abs(change) >= .05) {
+  if (known && change !== null && before !== null && Math.abs(change) >= .05) {
     // Green when the move raised your chance, red when it lowered it.
     const band = makeElement('div', 'board-winbar-change ' + (change > 0 ? 'change-up' : 'change-down'));
     band.style.bottom = Math.min(before, mine) + '%';
@@ -4670,7 +5499,8 @@ function renderMoves(moves, result, output, turn, perfectResult = null, perfectP
         const root = byId('reviewPanel');
         [...root.querySelectorAll('.move-preview-button')]
           .find(node => node.dataset.moveKey === candidateKey(move))?.focus({ preventScroll: true });
-        root.querySelector('.turn-panel .board-scroll')?.scrollIntoView({ block: 'center', behavior: 'instant' });
+        // The phone and desktop layouts bring the board into view themselves (review-layouts.js).
+        if (!root.classList.contains('reel-shell')) root.querySelector('.turn-panel .board-scroll')?.scrollIntoView({ block: 'center', behavior: 'instant' });
       });
     }
     if (index === playedIndex) row.firstElementChild.append(makeElement('span', 'played-move-label', 'Played'));
@@ -4996,6 +5826,12 @@ function refreshSnapStops() {
   snapFrame = 0;
   const root = byId('reviewPanel');
   if (!document.body.classList.contains('game-open')) return;
+  // The phone and desktop layouts snap whole pages instead (review-layouts.js); a section marked here
+  // would be a second snap point inside a page.
+  if (root.classList.contains('reel-shell')) {
+    root.querySelectorAll('.snap-stop').forEach(section => section.classList.remove('snap-stop'));
+    return;
+  }
   const screenHeight = window.innerHeight;
   const board = root.querySelector('.turn-panel')?.getBoundingClientRect();
   for (const section of root.querySelectorAll(SNAP_SECTIONS)) {
@@ -5117,5 +5953,6 @@ start().then(async () => {
   await refreshGamesIfDue();
 });
 </script>
+<script src="review-layouts.js"></script>
 </body>
 </html>

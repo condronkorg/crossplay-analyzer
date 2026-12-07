@@ -1,40 +1,53 @@
 # Game review UI validation
 
-The review now starts with the result, labeled player scores, personal scoring
-stats, and a score timeline. Move-quality summaries and suggested turns to
-revisit use only the game owner's rated moves. Unrated moves are excluded from
-averages, and incomplete analysis is labeled.
+A game opens as a full-screen review. On phones it has two tabs, **Game** (how did the game
+go?) and **Board** (what happened on this turn?); swipe sideways or tap a tab to switch, and
+swipe up through each tab's pages. Wider screens show the move table, board, and selected move
+side by side. `?layout=classic` keeps the classic single-page review.
 
-These screenshots were captured with `playwright-cli` against `npm run frontend`.
-All games and players are synthetic. The analyzed views use the explicit
-saved-analysis display fixture in `tools/fixtures/review-analysis.json`; those
-illustrative equity values are not measured Quackle results. The browser suite
-separately exercises both whole-game move quality and 277-sample turn analysis
-with the bundled real engine.
+These screenshots were captured with Playwright against the mock server (`npm run frontend`).
+All games and players are synthetic. The grades and win chances are illustrative values set in
+the page for the six synthetic turns; they are not measured Quackle results. The browser suites
+separately exercise whole-game move quality and 277-sample turn analysis with the bundled real
+engine.
 
-Validation: `npm test` and `CROSSPLAY_TEST_BASE_URL=http://127.0.0.1:8000 npm run test:review`.
-The review tests cover wins, losses, draws, missing scores, final score adjustments,
-owner-only averages, unrated and incomplete analysis, keyboard chart navigation,
-opportunity-to-replay links, sharing, and layouts at 320, 390, 768, 1024, and 1440px.
+Validation: `npm test`. `test_layouts_browser.py` covers the phone tabs and pages, swiping,
+the shared win chance chart, Key moments, scrubbing the timeline, and the desktop layout; the
+other review suites pin the classic layout.
 
-## Desktop review (1440px)
+## Phone: Game tab (390px)
 
-The game owner's two rated moves average 3.0 equity lost. The opponent's 12.4-point
-loss is deliberately absent from the personal summary and suggested opportunities.
-Selecting the opportunity opens turn 3, including its assigned blank tile.
+The summary: result, scoring, and Key moments (the biggest swing in your win chance, your
+biggest misses, and your opponent's biggest miss). Each moment opens its move on the Board tab.
 
-![Desktop performance summary, personal move quality, and turn replay](desktop.png)
+![Phone Game tab summary with Key moments](mobile-game.png)
 
-## Mobile review (390px)
+The win chance chart: one marker per move, circles with a light ring for you and squares with a
+dark ring for your opponent (the same shapes as the avatars), colored by grade, with a star
+badge on each sweep's marker. The card under it describes the move you tap or drag to, starting
+on the biggest swing; **Open on board** shows that move on the Board tab.
 
-Cards stack, games scroll within their own list, and the entire 15×15 board fits
-without horizontal page scrolling.
+![Phone win chance chart](mobile-chart.png)
 
-![Mobile game review with personal stats, charts, opportunity, and complete board](mobile.png)
+## Phone: Board tab (390px)
 
-## Before analysis (1440px)
+The board with your win chance before the move, after it, and with the best move. The bar left
+of the board shows your chance after the move, with the move's change in green or red. Drag
+across the timeline under the board to step through the turns.
 
-Scoring stats and the score timeline are available immediately. Engine-dependent
-stats remain unfilled until analysis, with a clear action to generate the review.
+![Phone Board tab with the board and timeline](mobile.png)
 
-![Game review before move analysis](before-analysis.png)
+## Before analysis (390px)
+
+Tiles stay gray and estimates read "pending" until analysis finishes. The final position shows
+the known result.
+
+![Phone Board tab before analysis](before-analysis.png)
+
+## Desktop (1440px)
+
+The move table, board, and selected move side by side; the next page holds the game overview.
+
+![Desktop review: move table, board, and selected move](desktop.png)
+
+![Desktop game overview: summary, Key moments, chart, and players](desktop-game.png)

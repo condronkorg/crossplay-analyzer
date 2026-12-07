@@ -1,0 +1,498 @@
+// Game review layouts.
+//
+// Phones (up to 820px wide) get two tabs, Game and Move. Swipe sideways to flip between them; each
+// tab is a stack of full-screen pages, and each page slides up over the one before it.
+// Wider screens get the desktop layout: move log | board | this move, with the game overview and
+// the score and luck pages below, on the same stacked pages.
+//
+// renderReview() builds the review as before; after it runs, its sections are moved onto pages.
+// They keep their classes, so the app's partial refreshes still find and replace them. Sections no
+// page uses stay in a hidden holder. ?layout=classic, or CrossplayLayouts.set('classic'), keeps the
+// classic single-page layout.
+(() => {
+  const PHONE = window.matchMedia('(max-width: 820px)');
+  const LAYOUT_KEY = 'crossplay.reviewLayout';
+  const LAYOUTS = ['auto', 'classic'];
+  const PANES = {
+    phone: [
+      { key: 'game', label: 'Game', pages: [
+        { key: 'summary', title: 'Summary', parts: ['.game-hero', '.key-moments'] },
+        { key: 'players', title: 'Players', parts: ['.overview-metrics'] },
+        { key: 'chart', title: 'Win chance', parts: ['.game-chart'] },
+        { key: 'moves', title: 'All moves', parts: ['.move-table-panel'] },
+        { key: 'stats', title: 'Scores & luck', parts: ['.score-panel', '.luck-panel'] }] },
+      { key: 'move', label: 'Board', pages: [
+        { key: 'board', title: 'Board', bare: true, parts: ['.player-header', '.turn-panel'] },
+        { key: 'detail', title: 'This move', parts: ['.turn-meta', '.move-stats', '.walkthrough-tools'] },
+        { key: 'options', title: 'Alternatives', parts: ['.analysis-panel'] }] }
+    ],
+    desktop: [
+      { key: 'desk', label: 'Review', pages: [
+        { key: 'review', title: 'Moves', bare: true, columns: {
+          log: ['.move-table-panel'], center: ['.player-header', '.turn-panel'], side: ['.turn-meta', '.move-stats', '.analysis-panel'] } },
+        { key: 'game', title: 'Game', columns: {
+          left: ['.game-hero', '.key-moments'], right: ['.game-chart', '.overview-metrics'] } },
+        { key: 'stats', title: 'Scores & luck', columns: { left: ['.score-panel'], right: ['.luck-panel'] } }] }
+    ]
+  };
+  // Choosing a move on the Game tab, or an alternative to preview on the Board tab, shows it on the board.
+  const JUMPS = [
+    { from: 'game', selector: '.move-table tbody tr, .chart-pick-open, .key-moment, .luck-table button, .review-lesson button' },
+    { from: 'move', selector: '.previewable-move, .preview-best-move' }];
+
+  const read = key => { try { return localStorage.getItem(key); } catch (_) { return null; } };
+  const write = (key, value) => { try { localStorage.setItem(key, value); } catch (_) { /* private mode */ } };
+  const pick = value => (value = String(value || '').toLowerCase()) && LAYOUTS.includes(value) ? value : null;
+
+  let pinned = pick(new URL(window.location.href).searchParams.get('layout')) || pick(read(LAYOUT_KEY)) || 'auto';
+  let tab = 'game';
+  let shownReview = null;
+  let pendingJump = null;
+  let tabBar = null;
+  const root = () => document.getElementById('reviewPanel');
+  const layout = () => pinned === 'classic' ? 'classic' : PHONE.matches ? 'phone' : 'desktop';
+  const panesNow = () => PANES[layout()] || [];
+  const paneIndex = key => Math.max(0, panesNow().findIndex(pane => pane.key === key));
+  const reviewNow = () => (typeof currentReview === 'undefined' ? null : currentReview);
+
+  // ---------- Pages ----------
+  function makePage(pane, page, index) {
+    const section = document.createElement('section');
+    section.className = 'reel-page' + (page.bare ? ' reel-page-bare' : '');
+    section.dataset.page = page.key;
+    section.setAttribute('aria-label', page.title);
+    const card = document.createElement('div');
+    card.className = 'reel-card';
+    if (!page.bare) {
+      const head = document.createElement('header');
+      head.className = 'reel-page-head';
+      const eyebrow = document.createElement('span');
+      eyebrow.className = 'reel-eyebrow';
+      eyebrow.textContent = pane.label + ' · ' + (index + 1) + ' of ' + pane.pages.length;
+      const title = document.createElement('h2');
+      title.textContent = page.title;
+      head.append(eyebrow, title);
+      card.append(head);
+    }
+    const body = document.createElement('div');
+    body.className = 'reel-body';
+    card.append(body);
+    const next = pane.pages[index + 1];
+    if (next) {
+      const hint = document.createElement('button');
+      hint.type = 'button';
+      hint.className = 'reel-next';
+      hint.textContent = next.title;
+      hint.setAttribute('aria-label', 'Next page: ' + next.title);
+      hint.addEventListener('click', () => goPage(section.closest('.reel-pane'), index + 1, true));
+      card.append(hint);
+    }
+    section.append(card);
+    return section;
+  }
+
+  // The tab bar lives across re-renders, so the selected tab never redraws from scratch.
+  function makeTabs(panes) {
+    const bar = document.createElement('div');
+    bar.className = 'reel-tabs';
+    bar.setAttribute('role', 'tablist');
+    bar.setAttribute('aria-label', 'Review');
+    bar.dataset.layout = layout();
+    // The highlight carries its own white copy of the labels, lined up with the real ones, so a label
+    // is white exactly where the highlight covers it: mid-swipe, after a tap, or after a jump.
+    const indicator = document.createElement('span');
+    indicator.className = 'reel-tab-indicator';
+    indicator.setAttribute('aria-hidden', 'true');
+    const lit = document.createElement('span');
+    lit.className = 'reel-tab-lit';
+    for (const pane of panes) lit.append(Object.assign(document.createElement('span'), { textContent: pane.label }));
+    indicator.append(lit);
+    bar.append(indicator);
+    for (const pane of panes) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.id = 'reel-tab-' + pane.key;
+      button.setAttribute('role', 'tab');
+      button.setAttribute('aria-controls', 'reel-pane-' + pane.key);
+      button.dataset.tab = pane.key;
+      button.textContent = pane.label;
+      button.addEventListener('click', () => goTab(pane.key, true));
+      bar.append(button);
+    }
+    return bar;
+  }
+
+  // Where each pane was, as a page and an offset into it, so a re-render puts you back.
+  function capture() {
+    const saved = { tab, panes: {} };
+    root()?.querySelectorAll('.reel-pane').forEach(pane => {
+      const offsets = pageOffsets(pane);
+      const index = currentPage(pane, offsets);
+      saved.panes[pane.dataset.pane] = { index, offset: Math.max(0, pane.scrollTop - offsets[index]) };
+    });
+    return saved;
+  }
+
+  function apply(saved = null) {
+    const mode = layout();
+    document.body.dataset.reviewLayout = mode;
+    document.body.classList.toggle('review-unified', mode !== 'classic');
+    const node = root();
+    if (!node) return;
+    node.classList.remove('reel-shell');
+    if (mode === 'classic' || !node.querySelector(':scope > .review-body')) return;
+    const review = reviewNow();
+    if (review !== shownReview) { saved = null; tab = 'game'; }
+    shownReview = review;
+    const panes = PANES[mode];
+    if (!panes.some(pane => pane.key === tab)) tab = panes[0].key;
+
+    const holder = document.createElement('div');
+    holder.className = 'reel-holder';
+    holder.hidden = true;
+    holder.append(...node.childNodes);
+    const topbar = holder.querySelector('.review-topbar');
+    const viewport = document.createElement('div');
+    viewport.className = 'reel-viewport';
+    const track = document.createElement('div');
+    track.className = 'reel-track';
+    for (const pane of panes) {
+      const element = document.createElement('div');
+      element.className = 'reel-pane';
+      element.id = 'reel-pane-' + pane.key;
+      element.dataset.pane = pane.key;
+      element.setAttribute('role', panes.length > 1 ? 'tabpanel' : 'region');
+      if (panes.length > 1) element.setAttribute('aria-labelledby', 'reel-tab-' + pane.key);
+      else element.setAttribute('aria-label', 'Game review pages');
+      pane.pages.forEach((page, index) => {
+        const section = makePage(pane, page, index);
+        const body = section.querySelector('.reel-body');
+        const groups = page.columns ? Object.entries(page.columns) : [[null, page.parts]];
+        for (const [column, selectors] of groups) {
+          let target = body;
+          if (column) {
+            target = document.createElement('div');
+            target.className = 'reel-col reel-col-' + column;
+            body.append(target);
+          }
+          for (const selector of selectors) {
+            // A part may sit inside a section already placed (the flagged-move tools are inside the board panel).
+            const part = holder.querySelector(selector) || element.querySelector(selector) || track.querySelector(selector);
+            if (part) target.append(part);
+          }
+        }
+        element.append(section);
+      });
+      element.addEventListener('scroll', () => { if (element.dataset.pane === tab) renderDots(); }, { passive: true });
+      track.append(element);
+    }
+    track.addEventListener('scroll', onTrackScroll, { passive: true });
+    const dots = document.createElement('nav');
+    dots.className = 'reel-dots';
+    dots.setAttribute('aria-label', 'Pages');
+    viewport.append(track, dots);
+    if (panes.length > 1 && tabBar?.dataset.layout !== mode) tabBar = makeTabs(panes);
+    node.classList.add('reel-shell');
+    node.append(...[topbar, panes.length > 1 ? tabBar : null, viewport, holder].filter(Boolean));
+    setTab(tab, false);
+    layoutPanes();
+    restore(saved);
+    if (pendingJump) jump();
+    // A page that grows or shrinks (analysis filling in) moves the snap anchors below it. Resize
+    // observers run after layout and before paint, so the anchors move in the same frame.
+    pageSizes?.disconnect();
+    if (typeof ResizeObserver === 'function') {
+      pageSizes = new ResizeObserver(holdPanes);
+      track.querySelectorAll('.reel-page').forEach(page => pageSizes.observe(page));
+    }
+  }
+  let pageSizes = null;
+
+  // Re-measure the pages and keep the page you are looking at where it is. Without this, a page
+  // above it that grows (the summary or the players filling in) pushes it down for a frame, and the
+  // scroll snaps it back up the frame after: a shake.
+  function holdPanes() {
+    const held = [...(root()?.querySelectorAll('.reel-pane') || [])].map(pane => {
+      const anchors = [...pane.querySelectorAll(':scope > .reel-anchor')];
+      const tops = anchors.map(anchor => parseFloat(anchor.style.top) || 0);
+      let index = 0;
+      tops.forEach((top, at) => { if (top <= pane.scrollTop + pane.clientHeight * .4) index = at; });
+      return { pane, index, offset: pane.scrollTop - (tops[index] || 0), known: anchors.length > 0 };
+    });
+    layoutPanes();
+    for (const { pane, index, offset, known } of held) {
+      if (!known || animating.has(pane)) continue;
+      const offsets = pageOffsets(pane);
+      const target = offsets[Math.min(index, offsets.length - 1)] + offset;
+      if (Math.abs(pane.scrollTop - target) >= 1) pane.scrollTop = target;
+    }
+  }
+
+  function restore(saved) {
+    const node = root();
+    const track = node.querySelector('.reel-track');
+    if (saved?.tab) tab = saved.tab;
+    node.querySelectorAll('.reel-pane').forEach(pane => {
+      const position = saved?.panes?.[pane.dataset.pane];
+      const offsets = pageOffsets(pane);
+      const index = Math.min(position?.index || 0, offsets.length - 1);
+      const height = pane.querySelectorAll(':scope > .reel-page')[index]?.offsetHeight || 0;
+      pane.scrollTop = offsets[index] + Math.min(position?.offset || 0, Math.max(0, height - pane.clientHeight));
+    });
+    track.scrollLeft = paneIndex(tab) * track.clientWidth;
+    setTab(tab);
+    moveIndicator(track);
+  }
+
+  // ---------- Tabs ----------
+  function setTab(key, dots = true) {
+    tab = key;
+    const node = root();
+    node?.querySelectorAll('.reel-tabs [role="tab"]').forEach(button => {
+      const selected = button.dataset.tab === key;
+      if (button.getAttribute('aria-selected') !== String(selected)) button.setAttribute('aria-selected', String(selected));
+      button.tabIndex = selected ? 0 : -1;
+    });
+    node?.querySelectorAll('.reel-pane').forEach(pane => pane.classList.toggle('active', pane.dataset.pane === key));
+    if (dots) renderDots();
+  }
+
+  function goTab(key, smooth) {
+    const track = root()?.querySelector('.reel-track');
+    if (!track) return;
+    const index = paneIndex(key);
+    setTab(panesNow()[index].key);
+    animate(track, 'scrollLeft', index * track.clientWidth, smooth ? TAB_SWITCH_MS : 0);
+  }
+
+  // The highlight under the tabs follows the swipe; the tab changes once its page is mostly in view.
+  function moveIndicator(track) {
+    const progress = track.scrollLeft / Math.max(1, track.clientWidth);
+    tabBar?.style.setProperty('--tab-progress', Math.max(0, Math.min(panesNow().length - 1, progress)).toFixed(4));
+    return progress;
+  }
+
+  function onTrackScroll(event) {
+    const track = event.currentTarget;
+    const progress = moveIndicator(track);
+    const key = panesNow()[Math.round(progress)]?.key;
+    if (key && key !== tab && !animating.has(track)) setTab(key);
+  }
+
+  // ---------- Page positions ----------
+  // Page tops in the pane's scroll space. Stacked pages are sticky, so add heights instead of reading offsetTop.
+  function pageOffsets(pane) {
+    const offsets = [];
+    let top = 0;
+    for (const page of pane.querySelectorAll(':scope > .reel-page')) {
+      offsets.push(top);
+      top += page.getBoundingClientRect().height;
+    }
+    return offsets.length ? offsets : [0];
+  }
+
+  function currentPage(pane, offsets = pageOffsets(pane)) {
+    const probe = pane.scrollTop + pane.clientHeight * .4;
+    let index = 0;
+    offsets.forEach((top, at) => { if (top <= probe) index = at; });
+    return index;
+  }
+
+  function goPage(pane, index, smooth) {
+    if (!pane) return;
+    const offsets = pageOffsets(pane);
+    index = Math.max(0, Math.min(offsets.length - 1, index));
+    animate(pane, 'scrollTop', offsets[index], smooth ? 420 : 0);
+  }
+
+  // Each page sticks to the top as the next slides over it; a page taller than the screen sticks
+  // once its bottom is in view. Sticky pages make poor snap targets, so invisible anchors in the
+  // pages' places do the snapping.
+  function layoutPanes() {
+    // Measure every page first, then write, so the browser lays the review out once instead of per page.
+    const plans = [...(root()?.querySelectorAll('.reel-pane') || [])].map(pane => {
+      const pages = [...pane.querySelectorAll(':scope > .reel-page')];
+      return { pane, pages, heights: pages.map(page => page.getBoundingClientRect().height), height: pane.clientHeight,
+        anchors: [...pane.querySelectorAll(':scope > .reel-anchor')] };
+    });
+    for (const { pane, pages, heights, height, anchors } of plans) {
+      let top = 0;
+      pages.forEach((page, index) => {
+        page.style.setProperty('--stick-top', Math.min(0, height - heights[index]) + 'px');
+        let anchor = anchors[index];
+        if (!anchor) {
+          anchor = document.createElement('div');
+          anchor.className = 'reel-anchor';
+          pane.append(anchor);
+        }
+        anchor.style.top = top + 'px';
+        anchor.style.height = heights[index] + 'px';
+        top += heights[index];
+      });
+      anchors.slice(pages.length).forEach(anchor => anchor.remove());
+    }
+  }
+
+  function renderDots() {
+    const node = root();
+    const dots = node?.querySelector('.reel-dots');
+    const pane = node?.querySelector('.reel-pane.active') || node?.querySelector('.reel-pane');
+    if (!dots || !pane) return;
+    const pages = [...pane.querySelectorAll(':scope > .reel-page')];
+    const index = currentPage(pane);
+    if (dots.childElementCount !== pages.length || dots.dataset.pane !== pane.dataset.pane) {
+      dots.replaceChildren(...pages.map((page, at) => {
+        const dot = document.createElement('button');
+        dot.type = 'button';
+        dot.className = 'reel-dot';
+        dot.setAttribute('aria-label', 'Page ' + (at + 1) + ': ' + page.getAttribute('aria-label'));
+        dot.addEventListener('click', () => goPage(root().querySelector('.reel-pane.active'), at, true));
+        return dot;
+      }));
+      dots.dataset.pane = pane.dataset.pane;
+    }
+    [...dots.children].forEach((dot, at) => dot.setAttribute('aria-current', at === index ? 'true' : 'false'));
+  }
+
+  // ---------- Smooth movement for taps on tabs, dots and page hints ----------
+  // Every tab switch made by a tap or a jump (Open on board, Key moments, the move table) takes the
+  // same time as a swipe settling.
+  const TAB_SWITCH_MS = 380;
+  const animating = new Map();
+  function animate(element, property, target, duration) {
+    animating.get(element)?.();
+    const start = element[property];
+    if (!duration || Math.abs(target - start) < 1) {
+      element[property] = target;
+      return;
+    }
+    let frame = 0, began = null;
+    // Snap points would fight a script-driven scroll; switch them off until it lands.
+    element.classList.add('reel-moving');
+    const finish = () => {
+      cancelAnimationFrame(frame);
+      animating.delete(element);
+      element.classList.remove('reel-moving');
+    };
+    animating.set(element, finish);
+    // The clock starts at the first frame, so work done just before (a jump re-renders the review)
+    // can't eat the start of the motion. Ease in and out.
+    const step = now => {
+      began ??= now;
+      const progress = Math.min(1, (now - began) / duration);
+      const eased = progress < .5 ? 4 * progress ** 3 : 1 - (-2 * progress + 2) ** 3 / 2;
+      element[property] = start + (target - start) * eased;
+      if (progress < 1) frame = requestAnimationFrame(step);
+      else finish();
+    };
+    frame = requestAnimationFrame(step);
+  }
+  // A finger on the screen takes over from an animation.
+  document.addEventListener('touchstart', event => {
+    const track = root()?.querySelector('.reel-track');
+    if (!track?.contains(event.target)) return;
+    animating.get(track)?.();
+    animating.get(event.target.closest('.reel-pane'))?.();
+  }, { passive: true });
+
+  // ---------- Keys ----------
+  function onKeyDown(event) {
+    const node = root();
+    if (!node?.classList.contains('reel-shell') || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.defaultPrevented || event.target.closest('input, select, textarea, [contenteditable], .continuation-panel')) return;
+    if (!node.querySelector('.reel-viewport')?.contains(event.target) && event.target !== document.body) return;
+    // The arrow keys step through the game, as they do on the classic page.
+    const turns = { ArrowLeft: -1, ArrowRight: 1 };
+    if (reviewNow() && event.key in turns && !event.shiftKey && typeof selectTurn === 'function') {
+      event.preventDefault();
+      selectTurn(currentTurnIndex + turns[event.key], '.turn-controls');
+      return;
+    }
+    const pages = { PageDown: 1, PageUp: -1 };
+    if (event.key in pages) {
+      event.preventDefault();
+      const pane = node.querySelector('.reel-pane.active') || node.querySelector('.reel-pane');
+      const offsets = pageOffsets(pane);
+      let index = 0;
+      offsets.forEach((top, at) => { if (top <= pane.scrollTop + 1) index = at; });
+      goPage(pane, index + pages[event.key], true);
+    }
+  }
+
+  // ---------- Jumps from the overview to the board ----------
+  function onClickCapture(event) {
+    const node = root();
+    const pane = event.target.closest?.('.reel-pane');
+    if (!node?.classList.contains('reel-shell') || !pane) return;
+    const from = layout() === 'phone' ? pane.dataset.pane : null;
+    if (!JUMPS.some(rule => (!from || rule.from === from) && event.target.closest(rule.selector))) return;
+    pendingJump = layout() === 'phone' ? { tab: 'move', page: 0 } : { tab: 'desk', page: 0 };
+    // If the click re-renders, apply() makes the jump; otherwise make it now.
+    setTimeout(() => { if (pendingJump) jump(); }, 0);
+  }
+
+  function jump() {
+    const target = pendingJump;
+    pendingJump = null;
+    const pane = root()?.querySelector('.reel-pane[data-pane="' + target.tab + '"]');
+    if (!pane) return;
+    if (target.tab !== tab) {
+      goPage(pane, target.page, false);
+      goTab(target.tab, true);
+    } else if (currentPage(pane) !== target.page) goPage(pane, target.page, true);
+  }
+
+  // ---------- Wiring ----------
+  // renderReview rebuilds the review; put its sections back on their pages where they were.
+  const renderReviewFirst = window.renderReview;
+  if (typeof renderReviewFirst === 'function') {
+    window.renderReview = function (...args) {
+      const saved = capture();
+      const result = renderReviewFirst.apply(this, args);
+      apply(saved);
+      return result;
+    };
+  }
+
+  document.addEventListener('keydown', onKeyDown);
+  document.addEventListener('click', onClickCapture, true);
+  let resizeFrame = 0;
+  const relayout = () => {
+    cancelAnimationFrame(resizeFrame);
+    resizeFrame = requestAnimationFrame(() => {
+      const node = root();
+      if (!node?.querySelector('.review-body')) return;
+      // Crossing the phone width changes the pages, so rebuild; otherwise re-measure them.
+      if (document.body.dataset.reviewLayout !== layout()) { reRender(); return; }
+      if (!node.classList.contains('reel-shell')) return;
+      const saved = capture();
+      layoutPanes();
+      restore(saved);
+    });
+  };
+  window.addEventListener('resize', relayout);
+  PHONE.addEventListener?.('change', relayout);
+
+  function reRender() {
+    if (root()?.querySelector('.review-body') && typeof renderReview === 'function') renderReview();
+    else apply();
+  }
+
+  window.CrossplayLayouts = {
+    get current() { return layout(); },
+    get tab() { return tab; },
+    set(next) {
+      next = pick(next);
+      if (!next || next === pinned) return;
+      pinned = next;
+      write(LAYOUT_KEY, next);
+      reRender();
+    },
+    showTab(key) { goTab(key, false); },
+    showPage(index, key = tab) {
+      if (key !== tab) goTab(key, false);
+      goPage(root()?.querySelector('.reel-pane[data-pane="' + key + '"]'), index, false);
+    }
+  };
+  apply();
+})();

@@ -58,6 +58,10 @@ def settle_scroll(page):
     })''')
 
 
+def pin_review_layout(context, layout):
+    context.add_init_script('try { localStorage.setItem("crossplay.reviewLayout", %s) } catch (_) {}' % json.dumps(layout))
+
+
 def show_games(page):
     """Leave the open game for the connection settings and game list."""
     back = page.get_by_role('button', name='← All games')
@@ -94,9 +98,14 @@ class ReviewBrowserTest(unittest.TestCase):
         finally:
             request.dispose()
 
+    # The phone tabs and desktop layout have their own suite (test_layouts_browser.py); the suites
+    # that share this setUp keep exercising the classic single-page layout.
+    review_layout = 'classic'
+
     def setUp(self):
         self.context = self.browser.new_context(service_workers='block')
         self.addCleanup(self.context.close)
+        pin_review_layout(self.context, getattr(self, 'review_layout', 'classic'))
         self.external_requests = []
         self.page_errors = []
         self.context.route('**/*', self.route_request)
@@ -192,6 +201,7 @@ class ReviewBrowserTest(unittest.TestCase):
         share_url = self.page.get_by_role('textbox', name='Shareable game link').input_value()
         guest_context = self.browser.new_context(service_workers='block')
         self.addCleanup(guest_context.close)
+        pin_review_layout(guest_context, 'classic')
         guest_context.route('**/*', self.route_request)
         guest = guest_context.new_page()
         guest.on('pageerror', lambda error: self.page_errors.append(str(error)))

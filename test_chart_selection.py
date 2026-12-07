@@ -56,6 +56,7 @@ class ChartSelectionTest(unittest.TestCase):
         self.context = self.browser.new_context(has_touch=True, is_mobile=True,
             viewport={'width':320,'height':900}, service_workers='block')
         self.addCleanup(self.context.close)
+        review_browser.pin_review_layout(self.context, 'classic')
         self.context.route('**/*', self.route_request)
         self.page=self.context.new_page()
         self.page.on('pageerror',lambda error:self.page_errors.append(str(error)))

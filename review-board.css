@@ -55,6 +55,8 @@
   font-weight: 800;
   box-shadow: inset 0 calc(-1 * max(1px, .35cqw)) rgba(0, 0, 0, .25);
   z-index: 1;
+  /* A grade that arrives while the tile is on screen fades in rather than snapping. */
+  transition: background-color .35s ease;
 }
 /* Point values stay faint so the letters carry the board. */
 .cp-board .tile::after {
@@ -94,7 +96,7 @@
   z-index: 3;
   align-self: end;
   justify-self: end;
-  transform: translate(45%, 45%);
+  transform: translate(var(--badge-x, 45%), var(--badge-y, 45%));
   display: grid;
   place-items: center;
   min-width: max(16px, 4.2cqw);
@@ -108,16 +110,26 @@
   pointer-events: none;
 }
 
-/* Tiles drop in one at a time when stepping forward. */
-.cp-board.animate .tile.last-play { animation: cp-drop .34s cubic-bezier(.2, .9, .3, 1.25) both; animation-delay: calc(var(--drop-index, 0) * 70ms); }
-.cp-board.animate .score-badge { animation: cp-pop .3s ease-out both; animation-delay: calc(var(--drop-index, 0) * 70ms + 120ms); }
+.cp-board .score-badge.badge-up { align-self: start; --badge-y: -45%; }
+.cp-board .score-badge.badge-left { justify-self: start; --badge-x: -45%; }
+
+/* Tiles drop in one at a time when stepping forward. --board-speed (the speed button: .5, 1, 2 or 4)
+   divides the drop's length and stagger. */
+.cp-board.animate .tile.last-play {
+  animation: cp-drop calc(.51s / var(--board-speed, 1)) cubic-bezier(.2, .9, .3, 1.25) both;
+  animation-delay: calc(var(--drop-index, 0) * 105ms / var(--board-speed, 1));
+}
+.cp-board.animate .score-badge {
+  animation: cp-pop calc(.45s / var(--board-speed, 1)) ease-out both;
+  animation-delay: calc((var(--drop-index, 0) * 105ms + 180ms) / var(--board-speed, 1));
+}
 @keyframes cp-drop {
   from { opacity: 0; transform: translateY(-60%) scale(1.25); }
   to { opacity: 1; transform: translateY(-1px) scale(1); }
 }
 @keyframes cp-pop {
-  from { opacity: 0; transform: translate(45%, 45%) scale(.3); }
-  to { opacity: 1; transform: translate(45%, 45%) scale(1); }
+  from { opacity: 0; transform: translate(var(--badge-x, 45%), var(--badge-y, 45%)) scale(.3); }
+  to { opacity: 1; transform: translate(var(--badge-x, 45%), var(--badge-y, 45%)) scale(1); }
 }
 @media (prefers-reduced-motion: reduce) {
   .cp-board.animate .tile.last-play, .cp-board.animate .score-badge { animation: none; }

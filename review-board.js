@@ -128,7 +128,9 @@
     }
     if (lastMarked && Number.isFinite(options.score) && !options.preview) {
       const badge = doc.createElement('span');
-      badge.className = 'score-badge';
+      // The badge hangs off the play's last tile; on the bottom row or right column it flips inward so
+      // it never sticks out of the board.
+      badge.className = 'score-badge' + (lastMarked.row === 14 ? ' badge-up' : '') + (lastMarked.col === 14 ? ' badge-left' : '');
       badge.setAttribute('aria-hidden', 'true');
       badge.textContent = options.score;
       badge.style.gridRow = String(lastMarked.row + 2);
