@@ -36,7 +36,7 @@ class Capture(layouts.ReviewLayoutsTest):
         self.settle()
         self.page.screenshot(path=str(OUT / 'desktop-game.png'))
         self.page.set_viewport_size(layouts.PHONE)
-        self.page.evaluate('CrossplayLayouts.showPage(0, "game")')
+        self.page.evaluate('CrossplayLayouts.showPage(1, "game")')
         self.settle()
         self.page.screenshot(path=str(OUT / 'mobile-game.png'))
         self.page.evaluate('CrossplayLayouts.showPage(2, "game")')

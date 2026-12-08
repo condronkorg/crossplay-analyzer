@@ -965,7 +965,8 @@ function preserveReviewControlFocus() {
   const focused = document.activeElement;
   const key = focused?.matches('summary') && focused.parentElement.dataset.reviewDisclosure;
   const control = focused?.closest('.win-history-controls') ? focused.dataset.chartControl : null;
-  const selector = control ? '[data-chart-control="' + control + '"]' : key ? 'details[data-review-disclosure="' + key + '"] > summary'
+  const phaseControl = focused?.closest('.chart-phase-controls') ? focused.dataset.phaseControl : null;
+  const selector = phaseControl ? '.game-chart [data-phase-control="' + phaseControl + '"]' : control ? '[data-chart-control="' + control + '"]' : key ? 'details[data-review-disclosure="' + key + '"] > summary'
     : ['.review-lesson button', '.preview-best-move', '.return-to-played', '.explore-continuation', '.trend-panel .analysis-button', '.quality-panel .analysis-button', '.win-history-scroll', '.win-history-phase-button']
       .find(value => focused?.matches(value));
   return () => {
@@ -2742,34 +2743,70 @@ function makeSweepIcon(kind) {
   return icon;
 }
 
-// The game as a timeline: your win chance after each move, one marker per move colored by its grade,
-// and a star badge on the marker of each sweep (struck through for a missed sweep). The Board tab shows it small under the board;
-// the Game tab shows it large ('game'). Select a marker to go to that move.
+// Both timelines use the same position estimates: opening, after each move, and after its refill.
+function timelineHasDraw(review, index) {
+  try { return CrossplayReview.rackDraw(review.turns[index]).drawCount > 0; }
+  catch (_) { return Boolean(trendResults?.turns?.[index]?.hasDraw); }
+}
+function timelinePhase(review, index, phase) {
+  if (phase === 'opening' && index === 0) return phase;
+  return phase === 'after-draw' && timelineHasDraw(review, index) ? phase : 'before-draw';
+}
+function timelineEstimate(review, index, phase) {
+  if (phase === 'opening') return trendResults?.opening;
+  const position = trendResults?.turns?.[index];
+  // A no-draw position uses move as its draw fallback. It is not a refill estimate.
+  return phase === 'after-draw' ? (position?.hasDraw ? position.draw : null) : position?.move;
+}
+function timelineX(review, index, phase) {
+  return (index + (phase === 'opening' ? .1 : phase === 'after-draw' ? .85 : .5)) / Math.max(1, review.turns.length);
+}
+function boardTimelinePhase(review) {
+  return timelinePhase(review, currentTurnIndex, reviewChartPins.get(review)?.phase);
+}
+function selectTimelineTurn(index, phase = 'before-draw') {
+  if (!currentReview || !Number.isInteger(index) || index < 0 || index >= currentReview.turns.length) return;
+  phase = timelinePhase(currentReview, index, phase);
+  reviewChartPins.set(currentReview, {x: index, phase});
+  boardView = phase === 'opening' ? 'before' : 'after';
+  selectTurn(index, '.move-timeline .mt-point.current', true);
+}
+
 function makeMoveTimeline(review, variant = 'board') {
   const large = variant === 'game';
   const panel = makeElement('div', large ? 'game-chart' : 'move-timeline');
   panel.setAttribute('role', 'group');
-  panel.setAttribute('aria-label', 'Win chance after each move, colored by grade');
+  panel.setAttribute('aria-label', 'Win chance after each move and rack draw');
   const count = review.turns.length;
   const you = viewingSharedGame ? review.my_name || 'Player' : 'You';
   const opponent = review.opponent || 'Opponent';
-  const values = review.turns.map((turn, index) => {
-    const value = trendResults?.turns?.[index]?.move?.mine;
-    return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : null;
+  const samples = [{index: 0, phase: 'opening'}];
+  review.turns.forEach((turn, index) => {
+    samples.push({index, phase: 'before-draw'});
+    if (timelineHasDraw(review, index)) samples.push({index, phase: 'after-draw'});
   });
-  const left = index => (index + .5) / count * 100 + '%';
+  for (const sample of samples) {
+    const estimate = timelineEstimate(review, sample.index, sample.phase);
+    sample.value = Number.isFinite(estimate?.mine) ? Math.max(0, Math.min(100, estimate.mine)) : null;
+    sample.early = Boolean(estimate?.provisional);
+  }
+  const left = (index, phase = 'before-draw') => timelineX(review, index, phase) * 100 + '%';
   const body = makeElement('div', 'mt-body');
   const plot = makeElement('div', 'mt-plot');
   // Markers sit inside an inset area, so a move at 0% or 100% is never cut off.
   const area = makeElement('div', 'mt-area');
   const svg = svgElement('svg', { class: 'mt-lines', viewBox: '0 0 1000 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' });
   svg.append(svgElement('line', { class: 'mt-mid', x1: 0, x2: 1000, y1: 50, y2: 50, 'vector-effect': 'non-scaling-stroke' }));
-  let path = '';
-  values.forEach((value, index) => {
-    if (value === null) return;
-    path += (index && values[index - 1] !== null ? ' L ' : ' M ') + ((index + .5) / count * 1000).toFixed(1) + ' ' + (100 - value).toFixed(2);
+  const paths = {move: '', draw: ''};
+  samples.forEach((sample, at) => {
+    const previous = samples[at - 1];
+    if (!previous || previous.value === null || sample.value === null) return;
+    const kind = sample.phase === 'after-draw' ? 'draw' : 'move';
+    paths[kind] += ' M ' + (timelineX(review, previous.index, previous.phase) * 1000).toFixed(1) + ' ' + (100 - previous.value).toFixed(2)
+      + ' L ' + (timelineX(review, sample.index, sample.phase) * 1000).toFixed(1) + ' ' + (100 - sample.value).toFixed(2);
   });
-  if (path) svg.append(svgElement('path', { class: 'mt-line', d: path.trim(), 'vector-effect': 'non-scaling-stroke' }));
+  for (const [kind, path] of Object.entries(paths)) if (path) svg.append(svgElement('path', {
+    class: 'mt-line' + (kind === 'draw' ? ' mt-draw-line' : ''), d: path.trim(), 'vector-effect': 'non-scaling-stroke'}));
   area.append(svg);
   if (large) {
     for (const value of [100, 50, 0]) {
@@ -2781,33 +2818,38 @@ function makeMoveTimeline(review, variant = 'board') {
   }
   // The Game tab's chart highlights the move its card describes; the board's highlights the board's turn.
   const shown = large ? chartPickIndex(review) : currentTurnIndex;
+  const shownPhase = large ? chartPickPhase(review) : boardTimelinePhase(review);
   const current = makeElement('div', 'mt-current');
   current.style.left = shown / count * 100 + '%';
   current.style.width = 100 / count + '%';
   plot.append(current, area);
-  const focusTarget = '.move-timeline .mt-point.current';
-  review.turns.forEach((turn, index) => {
-    const value = values[index];
-    const quality = qualityPointForTurn(index);
-    const sweep = sweepForTurn(review, index);
-    const button = makeElement('button', 'mt-point ' + (turn.mine ? 'mt-mine ' : 'mt-theirs ') + turnGradeClass(index) +
-      (value === null ? ' mt-unknown' : '') + (index === shown ? ' current' : ''));
+  samples.forEach(({index, phase, value, early}) => {
+    const turn = review.turns[index], quality = qualityPointForTurn(index);
+    const isMove = phase === 'before-draw';
+    const sweep = isMove ? sweepForTurn(review, index) : null;
+    const selected = index === shown && phase === shownPhase;
+    const button = makeElement('button', 'mt-point ' + (phase === 'opening' ? '' : turn.mine ? 'mt-mine ' : 'mt-theirs ') +
+      (isMove ? turnGradeClass(index) : 'mt-draw-point' + (phase === 'opening' ? ' mt-opening-point' : '') + (early ? ' mt-early' : '')) +
+      (value === null ? ' mt-unknown' : '') + (selected ? ' current' : ''));
     button.type = 'button';
-    button.tabIndex = -1;
+    button.tabIndex = selected ? 0 : -1;
     button.dataset.turnIndex = index;
-    button.style.left = left(index);
+    button.dataset.phase = phase;
+    button.style.left = left(index, phase);
     button.style.top = (value === null ? 50 : 100 - value) + '%';
-    const word = actionWord(turn.action) || String(turn.action || 'Pass').split(/\s+/)[0];
-    const graded = quality && Number.isFinite(quality.loss) && quality.category !== 'unrated';
-    button.title = 'Turn ' + (index + 1) + ' · ' + (turn.mine ? you : opponent) + ' · ' + word +
-      (graded ? ' · ' + qualityLabel(quality.category) + (quality.provisional ? ' (early)' : '') : quality?.category === 'unrated' ? ' · Unrated' : '') +
+    const word = phase === 'opening' ? 'Initial rack draw' : phase === 'after-draw' ? 'Rack draw'
+      : actionWord(turn.action) || String(turn.action || 'Pass').split(/\s+/)[0];
+    const labelled = isMove && quality && Number.isFinite(quality.loss) && ['best', 'mistake', 'blunder'].includes(quality.category);
+    button.title = (phase === 'opening' ? 'Opening' : 'Turn ' + (index + 1)) + ' · ' + (turn.mine ? you : opponent) + ' · ' + word +
+      (labelled ? ' · ' + qualityLabel(quality.category) + (quality.provisional ? ' (early)' : '') : '') +
       (sweep === 'played' ? ' · Sweep' : sweep === 'missed' ? ' · Missed sweep' : '') +
-      (value === null ? '' : ' · ' + (viewingSharedGame ? you + "'s" : 'Your') + ' win chance ' + value.toFixed(1) + '%');
+      (value === null ? ' · Estimate pending' : ' · ' + (viewingSharedGame ? you + "'s" : 'Your') + ' win chance ' + value.toFixed(1) + '%' + (early ? ' · Early estimate' : ''));
     button.setAttribute('aria-label', button.title);
-    if (index === shown) button.setAttribute('aria-current', large ? 'true' : 'step');
-    button.addEventListener('click', () => large ? pickChartTurn(index) : selectTurn(index, focusTarget));
+    if (selected) button.setAttribute('aria-current', large ? 'true' : 'step');
+    button.addEventListener('click', event => {
+      if (!timelineClickCancelled || event.detail === 0) large ? pickChartTurn(index, phase) : selectTimelineTurn(index, phase);
+    });
     area.append(button);
-    // The star rides on its own move's marker, so sweeps never need a row of their own.
     if (sweep) {
       const star = makeElement('span', 'mt-sweep sweep-' + sweep);
       star.setAttribute('aria-hidden', 'true');
@@ -2815,6 +2857,25 @@ function makeMoveTimeline(review, variant = 'board') {
       button.append(star);
     }
   });
+  // Dense marker hit areas overlap. Resolve a pointer by the nearest visible center,
+  // rather than by paint order; keyboard activation keeps its explicit target.
+  body.addEventListener('click', event => {
+    if (event.detail === 0 || timelineClickCancelled || !event.target.closest('.mt-point')) return;
+    const box = area.getBoundingClientRect();
+    let nearest = null, distance = Infinity;
+    for (const point of area.querySelectorAll('.mt-point')) {
+      const dx = event.clientX - box.left - parseFloat(point.style.left) / 100 * box.width;
+      const dy = event.clientY - box.top - parseFloat(point.style.top) / 100 * box.height;
+      const squared = dx * dx + dy * dy;
+      if (squared < distance) { nearest = point; distance = squared; }
+    }
+    if (!nearest) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const index = Number(nearest.dataset.turnIndex), phase = nearest.dataset.phase;
+    if (large) pickChartTurn(index, phase);
+    else selectTimelineTurn(index, phase);
+  }, true);
   const axis = makeElement('div', 'mt-axis');
   axis.setAttribute('aria-hidden', 'true');
   if (large) {
@@ -2830,7 +2891,7 @@ function makeMoveTimeline(review, variant = 'board') {
   } else axis.append(makeElement('span', '', 'Turn 1'), makeElement('span', '', 'Turn ' + count));
   body.append(plot, axis);
   panel.append(body, makeGradeLegend(review));
-  if (large) panel.append(makeChartPick(review, shown));
+  if (large) panel.append(makeChartPick(review, shown, shownPhase));
   return panel;
 }
 
@@ -2838,43 +2899,91 @@ function makeMoveTimeline(review, variant = 'board') {
 // shows the biggest swing (or the last move, before the analysis has any).
 const chartPicks = new WeakMap();
 function chartPickIndex(review) {
-  const picked = chartPicks.get(review);
+  const picked = chartPicks.get(review)?.index;
   if (Number.isInteger(picked) && picked >= 0 && picked < review.turns.length) return picked;
   return biggestSwing(review)?.index ?? review.turns.length - 1;
 }
-
-function pickChartTurn(index) {
+function chartPickPhase(review) {
+  return timelinePhase(review, chartPickIndex(review), chartPicks.get(review)?.phase);
+}
+function pickChartTurn(index, phase = 'before-draw') {
   const review = currentReview;
   if (!review || !Number.isInteger(index) || index < 0 || index >= review.turns.length) return;
-  chartPicks.set(review, index);
+  phase = timelinePhase(review, index, phase);
+  chartPicks.set(review, {index, phase});
   const chart = byId('reviewPanel').querySelector('.game-chart');
-  if (!chart || chart.querySelector('.chart-pick')?.dataset.turnIndex === String(index)) return;
-  // Only the highlight and the card change, so nothing on the page moves.
+  const card = chart?.querySelector('.chart-pick');
+  if (!chart || (card?.dataset.turnIndex === String(index) && card?.dataset.phase === phase)) return;
   chart.querySelector('.mt-current').style.left = index / review.turns.length * 100 + '%';
   for (const point of chart.querySelectorAll('.mt-point')) {
-    const on = point.dataset.turnIndex === String(index);
+    const on = point.dataset.turnIndex === String(index) && point.dataset.phase === phase;
     point.classList.toggle('current', on);
+    point.tabIndex = on ? 0 : -1;
     if (on) point.setAttribute('aria-current', 'true');
     else point.removeAttribute('aria-current');
   }
-  chart.querySelector('.chart-pick')?.replaceWith(makeChartPick(review, index));
+  card?.replaceWith(makeChartPick(review, index, phase));
 }
 
-function makeChartPick(review, index) {
+function makeChartPhaseControls(review, index, phase) {
+  const controls = makeElement('div', 'chart-phase-controls');
+  controls.setAttribute('aria-label', 'Chart selection');
+  const choose = (next, nextPhase, key) => {
+    pickChartTurn(next, nextPhase);
+    const target = byId('reviewPanel').querySelector('.game-chart [data-phase-control="' + key + '"]');
+    const fallback = byId('reviewPanel').querySelector('.game-chart [data-phase-control="turn"]');
+    (target && !target.disabled ? target : fallback)?.focus({preventScroll: true});
+  };
+  for (const [step, key, label] of [[-1, 'previous', 'Previous chart turn'], [1, 'next', 'Next chart turn']]) {
+    const button = makeElement('button', '', step < 0 ? '‹' : '›');
+    button.type = 'button'; button.dataset.phaseControl = key; button.setAttribute('aria-label', label);
+    const opening = phase === 'opening';
+    const nextIndex = step > 0 && opening ? 0 : index + step;
+    const nextPhase = step < 0 && index === 0 ? 'opening' : opening ? 'before-draw' : phase;
+    button.disabled = step < 0 ? opening : nextIndex >= review.turns.length;
+    button.addEventListener('click', () => choose(Math.max(0, nextIndex), nextPhase, key));
+    controls.append(button);
+  }
+  const select = makeElement('select');
+  select.dataset.phaseControl = 'turn'; select.setAttribute('aria-label', 'Chart turn');
+  for (const [value, label] of [['opening', 'Initial draw'], ...review.turns.map((_, at) => [String(at), 'Turn ' + (at + 1)])]) {
+    const option = makeElement('option', '', label); option.value = value; select.append(option);
+  }
+  select.value = phase === 'opening' ? 'opening' : String(index);
+  select.addEventListener('change', () => choose(select.value === 'opening' ? 0 : Number(select.value), select.value === 'opening' ? 'opening' : phase === 'opening' ? 'before-draw' : phase, 'turn'));
+  controls.insertBefore(select, controls.lastChild);
+  const phases = makeElement('div', 'chart-phase-buttons');
+  for (const [value, label, text] of [['before-draw', 'Inspect recorded move', 'Move'], ['after-draw', 'Inspect rack draw', 'Draw']]) {
+    const button = makeElement('button', '', text); button.type = 'button';
+    button.dataset.phaseControl = value; button.setAttribute('aria-label', label);
+    button.setAttribute('aria-pressed', String(phase === value));
+    button.disabled = value === 'after-draw' && !timelineHasDraw(review, index);
+    if (button.disabled) button.textContent = 'No draw';
+    button.addEventListener('click', () => choose(index, value, value));
+    phases.append(button);
+  }
+  controls.append(phases);
+  return controls;
+}
+
+function makeChartPick(review, index, phase = 'before-draw') {
   const turn = review.turns[index];
   const you = viewingSharedGame ? review.my_name || 'Player' : 'You';
   const opponent = review.opponent || 'Opponent';
   const point = qualityPointForTurn(index);
   const position = trendResults?.turns?.[index];
-  const before = position?.before?.mine, after = position?.move?.mine;
+  const drawing = phase !== 'before-draw', opening = phase === 'opening';
+  const before = opening ? null : (drawing ? position?.move?.mine : position?.before?.mine);
+  const after = timelineEstimate(review, index, phase)?.mine;
   const swing = biggestSwing(review);
   const card = makeElement('section', 'chart-pick ' + (turn.mine ? 'mine' : 'theirs'));
   card.dataset.turnIndex = index;
-  card.setAttribute('aria-label', 'Selected move');
+  card.dataset.phase = phase;
+  card.setAttribute('aria-label', drawing ? 'Selected rack draw' : 'Selected move');
   card.setAttribute('aria-live', 'polite');
 
   const head = makeElement('div', 'chart-pick-head');
-  const label = swing?.index === index ? (Math.abs(swing.after - swing.before) >= 10 ? 'Turning point' : 'Biggest swing') : 'Selected move';
+  const label = opening ? 'Initial rack draw' : drawing ? 'Rack draw' : swing?.index === index ? (Math.abs(swing.after - swing.before) >= 10 ? 'Turning point' : 'Biggest swing') : 'Selected move';
   head.append(makeElement('span', 'chart-pick-label', label), makeElement('span', 'chart-pick-hint', 'Tap or drag the chart'));
 
   const play = makeElement('div', 'chart-pick-play');
@@ -2884,11 +2993,11 @@ function makeChartPick(review, index) {
   const text = makeElement('div', 'chart-pick-text');
   text.append(makeElement('small', '', 'Turn ' + (index + 1) + ' · ' + (turn.mine ? you : opponent)));
   const line = makeElement('div', 'chart-pick-word');
-  line.append(makeElement('strong', '', name));
-  if (word && token[1]) line.append(makeElement('span', 'chart-pick-pos', token[1]));
-  if (word) line.append(makeElement('span', 'chart-pick-score', (turn.score ?? '—') + ' pts'));
+  line.append(makeElement('strong', '', drawing ? (opening ? 'Initial rack draw' : 'Rack draw') : name));
+  if (!drawing && word && token[1]) line.append(makeElement('span', 'chart-pick-pos', token[1]));
+  if (!drawing && word) line.append(makeElement('span', 'chart-pick-score', (turn.score ?? '—') + ' pts'));
   const sweep = sweepForTurn(review, index);
-  if (sweep) {
+  if (!drawing && sweep) {
     const star = makeElement('span', 'chart-pick-sweep sweep-' + sweep);
     star.title = sweep === 'played' ? 'Sweep' : 'Missed sweep';
     star.append(makeSweepIcon(sweep));
@@ -2899,7 +3008,8 @@ function makeChartPick(review, index) {
   const grade = makeElement('span', 'chart-pick-grade ' + (graded ? 'grade-' + point.category + (point.provisional ? ' grade-early' : ' grade-final') : 'grade-none'),
     graded ? qualityLabel(point.category) : point?.category === 'unrated' ? 'Unrated' : 'Not graded');
   if (graded && point.provisional) grade.title = 'Early estimate';
-  play.append(makePlayerMark(turn.mine, turnGradeClass(index)), text, grade);
+  play.append(makePlayerMark(turn.mine, drawing ? 'plain' : turnGradeClass(index)), text);
+  if (!drawing && point?.category !== 'inaccuracy') play.append(grade);
 
   const win = makeElement('div', 'chart-pick-win');
   const percent = value => Math.round(Math.max(0, Math.min(100, value))) + '%';
@@ -2924,14 +3034,15 @@ function makeChartPick(review, index) {
     (Number.isFinite(point.bestMove.score) ? ' for ' + point.bestMove.score : '') + ' · ' + point.loss.toFixed(1) + ' pp better' +
     (turn.mine ? '' : ' for ' + opponent);
   else best = point.loss.toFixed(1) + ' pp behind the best analyzed move';
-  const bestLine = makeElement('span', 'chart-pick-best', best);
-  bestLine.title = best;
+  const bestLine = drawing && !opening ? makeInspectorDraw(turn) : makeElement('span', 'chart-pick-best', opening ? 'Starting rack: ' + (turn.rack || '—') : best);
+  bestLine.classList.add('chart-pick-best');
+  if (!drawing) bestLine.title = best;
   const open = makeElement('button', 'chart-pick-open', 'Open on board');
   open.type = 'button';
   open.dataset.turnIndex = index;
   open.setAttribute('aria-label', 'Open turn ' + (index + 1) + ' on the board');
-  open.addEventListener('click', () => selectTurn(index, '.move-timeline .mt-point.current'));
-  card.append(head, play, win, bestLine, open);
+  open.addEventListener('click', () => selectTimelineTurn(index, phase));
+  card.append(head, play, win, bestLine, makeChartPhaseControls(review, index, phase), open);
   return card;
 }
 
@@ -2956,11 +3067,11 @@ function makeGradeLegend(review) {
     return node;
   };
   const grades = makeElement('div', 'mt-legend-row mt-legend-grades');
-  grades.append(key('grade-best', 'Best'), key('grade-inaccuracy', 'Inaccuracy'), key('grade-mistake', 'Mistake'), key('grade-blunder', 'Blunder'),
+  grades.append(key('grade-best', 'Best'), key('grade-mistake', 'Mistake'), key('grade-blunder', 'Blunder'),
     key('grade-early-key', 'Early estimate'));
   const marks = makeElement('div', 'mt-legend-row mt-legend-marks');
   marks.append(group(key('mt-key-mine', you), key('mt-key-theirs', review.opponent || 'Opponent')),
-    group(key('grade-sweep', 'Sweep'), key('grade-missed', 'Missed sweep')));
+    group(key('grade-sweep', 'Sweep'), key('grade-missed', 'Missed sweep')), key('mt-key-draw', 'Draw'));
   legend.append(grades, marks);
   return legend;
 }
@@ -3046,43 +3157,51 @@ function makeKeyMoments(review) {
 
 // Both charts are scrubbers: drag across one, or tap anywhere in a move's column. Under the board that
 // steps the board through the turns; on the Game tab it picks the move the card describes.
-let timelineDrag = null;
-function timelineTurnAt(chart, clientX) {
+let timelineDrag = null, timelineClickCancelled = false;
+function timelineSelectionAt(chart, clientX) {
   const plot = byId('reviewPanel').querySelector(chart + ' .mt-plot');
-  const box = plot?.getBoundingClientRect();
-  if (!box?.width || !currentReview) return null;
-  const count = currentReview.turns.length;
-  return Math.max(0, Math.min(count - 1, Math.floor((clientX - box.left) / box.width * count)));
+  const box = plot?.getBoundingClientRect(), review = currentReview;
+  if (!box?.width || !review) return null;
+  const turn = Math.max(0, Math.min(review.turns.length - .001, (clientX - box.left) / box.width * review.turns.length));
+  const index = Math.floor(turn), offset = turn - index;
+  const phase = index === 0 && offset < .3 ? 'opening' : offset >= .675 ? 'after-draw' : 'before-draw';
+  return {index, phase: timelinePhase(review, index, phase)};
 }
-function scrubTimeline(chart, index) {
-  if (index === null) return;
-  if (chart === '.game-chart') pickChartTurn(index);
-  else if (index !== currentTurnIndex) selectTurn(index, '.move-timeline .mt-point.current');
+function scrubTimeline(chart, selection) {
+  if (!selection) return;
+  const {index, phase} = selection;
+  if (chart === '.game-chart') pickChartTurn(index, phase);
+  else selectTimelineTurn(index, phase);
 }
 
-// While a finger drags across the board's timeline, only the board, the score header, and the
-// timeline's highlight follow it; the rest of the review catches up when the finger lifts. Rebuilding
-// the whole review for every turn made the drag stutter on phones, worst while analysis was loading.
-function scrubPreview(index) {
+// During a board drag, update the board and phase indicators once per frame. Other panels catch up on release.
+function scrubPreview(selection) {
   const review = currentReview, panel = byId('reviewPanel');
   const board = panel.querySelector('.turn-panel .board-stage .board-scroll');
-  if (!review || index === null || !board || continuationExplorer) return false;
-  if (index === currentTurnIndex) return true;
+  if (!review || !selection || !board || continuationExplorer) return false;
+  const {index, phase} = selection;
+  const changed = index !== currentTurnIndex;
+  const viewChanged = boardView !== (phase === 'opening' ? 'before' : 'after');
+  if (!changed && !viewChanged && phase === boardTimelinePhase(review)) return true;
   stopAutoplay();
   previewBestMove = false;
   previewCandidate = null;
   animateNextBoard = false;
   currentTurnIndex = index;
+  reviewChartPins.set(review, {x: index, phase});
+  boardView = phase === 'opening' ? 'before' : 'after';
   const turn = review.turns[index];
-  board.replaceWith(makeTurnBoard(turn, qualityPointForTurn(index))[0]);
+  if (changed || viewChanged) board.replaceWith(makeTurnBoard(turn, qualityPointForTurn(index))[0]);
   panel.querySelector('.board-winbar')?.replaceWith(makeBoardWinBar(review));
+  panel.querySelector('.win-change')?.replaceWith(makeWinChangeLine(review));
   panel.querySelector('.player-header')?.replaceWith(makePlayerHeader(review, turn));
   const timeline = panel.querySelector('.move-timeline');
   if (timeline) {
     timeline.querySelector('.mt-current').style.left = index / review.turns.length * 100 + '%';
     for (const point of timeline.querySelectorAll('.mt-point')) {
-      const on = point.dataset.turnIndex === String(index);
+      const on = point.dataset.turnIndex === String(index) && point.dataset.phase === phase;
       point.classList.toggle('current', on);
+      point.tabIndex = on ? 0 : -1;
       if (on) point.setAttribute('aria-current', 'step');
       else point.removeAttribute('aria-current');
     }
@@ -3094,39 +3213,38 @@ function scrubPreview(index) {
 document.addEventListener('pointerdown', event => {
   const body = event.isPrimary && event.button === 0 && event.target.closest?.('.move-timeline .mt-body, .game-chart .mt-body');
   if (!body) return;
+  timelineClickCancelled = false;
   const chart = body.closest('.game-chart') ? '.game-chart' : '.move-timeline';
-  timelineDrag = { id: event.pointerId, chart, x: event.clientX, moved: false, frame: 0, index: null };
+  timelineDrag = {id: event.pointerId, chart, x: event.clientX, moved: false, frame: 0, selection: null};
 });
 document.addEventListener('pointermove', event => {
   const drag = timelineDrag;
   if (!drag || event.pointerId !== drag.id) return;
   if (!drag.moved && Math.abs(event.clientX - drag.x) < 6) return;
   drag.moved = true;
-  drag.index = timelineTurnAt(drag.chart, event.clientX);
-  // One turn change per frame, however fast the finger moves.
+  drag.selection = timelineSelectionAt(drag.chart, event.clientX);
   if (!drag.frame) drag.frame = requestAnimationFrame(() => {
     drag.frame = 0;
-    if (drag.chart === '.move-timeline' && scrubPreview(drag.index)) drag.previewed = true;
-    else scrubTimeline(drag.chart, drag.index);
+    if (drag.chart === '.move-timeline' && scrubPreview(drag.selection)) drag.previewed = true;
+    else scrubTimeline(drag.chart, drag.selection);
   });
 });
 document.addEventListener('pointerup', event => {
   const drag = timelineDrag;
   if (!drag || event.pointerId !== drag.id) return;
   timelineDrag = null;
+  timelineClickCancelled = drag.moved;
   cancelAnimationFrame(drag.frame);
-  // A tap on a marker is its own click; a tap beside one picks the move in that column.
-  const index = timelineTurnAt(drag.chart, event.clientX);
-  // The drag only moved the board along; now bring the whole review to the turn it ended on.
-  if (drag.previewed) selectTurn(index ?? currentTurnIndex, '.move-timeline .mt-point.current');
-  else if (drag.moved || !event.target.closest?.('.mt-point')) scrubTimeline(drag.chart, index);
+  const selection = timelineSelectionAt(drag.chart, event.clientX);
+  if (drag.previewed || drag.moved || !event.target.closest?.('.mt-point')) scrubTimeline(drag.chart, selection);
 });
 document.addEventListener('pointercancel', event => {
   const drag = timelineDrag;
   if (drag?.id !== event.pointerId) return;
   cancelAnimationFrame(drag.frame);
   timelineDrag = null;
-  if (drag.previewed) selectTurn(currentTurnIndex, '.move-timeline .mt-point.current');
+  timelineClickCancelled = drag.moved;
+  if (drag.previewed) selectTimelineTurn(currentTurnIndex, boardTimelinePhase(currentReview));
 });
 
 // The numbers behind one move that the move card leaves out.
@@ -4084,7 +4202,7 @@ function updateInPlace(current, next) {
   const match = (a, b) => {
     if (a.nodeType !== b.nodeType) return false;
     if (a.nodeType !== Node.ELEMENT_NODE) { pairs.push([a, b]); return true; }
-    if (a.tagName !== b.tagName || a.dataset?.turnIndex !== b.dataset?.turnIndex || a.childNodes.length !== b.childNodes.length) return false;
+    if (a.tagName !== b.tagName || a.dataset?.turnIndex !== b.dataset?.turnIndex || a.dataset?.phase !== b.dataset?.phase || a.childNodes.length !== b.childNodes.length) return false;
     pairs.push([a, b]);
     for (let index = 0; index < a.childNodes.length; index++) if (!match(a.childNodes[index], b.childNodes[index])) return false;
     return true;
@@ -4133,6 +4251,7 @@ function currentWinPoint(review, view = boardView) {
   const preview = currentMovePreview(turn, qualityPoint);
   const inspectedPhase=reviewChartPins.get(review)?.phase;
   let point = trendResults?.points?.find(item => !item.actual && item.x === currentTurnIndex && item.phase===(inspectedPhase==='after-draw'?'after-draw':'before-draw'));
+  if (inspectedPhase === 'opening') point = trendResults?.opening;
   if(view==='before' && !reviewChartPins.get(review))point=trendResults?.turns?.[currentTurnIndex]?.before;
   if (preview) {
     const known = Number.isFinite(preview.win);
@@ -4158,13 +4277,15 @@ function shownWinLevels(review) {
   const turn = review.turns[currentTurnIndex];
   const quality = qualityPointForTurn(currentTurnIndex);
   const shown = Number.isFinite(point?.mine) ? clamp(point.mine) : null;
-  const beforePoint = trendResults?.turns?.[currentTurnIndex]?.before;
+  const phase = reviewChartPins.get(review)?.phase;
+  const draw = !preview && phase === 'after-draw', opening = !preview && phase === 'opening';
+  const beforePoint = opening ? null : trendResults?.turns?.[currentTurnIndex]?.[draw ? 'move' : 'before'];
   const before = Number.isFinite(beforePoint?.mine) ? clamp(beforePoint.mine) : null;
   const after = shown;
   const change = after !== null && before !== null ? after - before : null;
   const graded = quality && Number.isFinite(quality.loss) && quality.category !== 'unrated';
-  const best = !preview && after !== null && graded ? clamp(after + (turn.mine ? 1 : -1) * Math.max(0, quality.loss)) : null;
-  return { before, after, best, change, preview: Boolean(preview), final: Boolean(point?.actual), mine: Boolean(turn.mine),
+  const best = !draw && !opening && !preview && after !== null && graded ? clamp(after + (turn.mine ? 1 : -1) * Math.max(0, quality.loss)) : null;
+  return { before, after, best, change, draw, opening, preview: Boolean(preview), final: Boolean(point?.actual), mine: Boolean(turn.mine),
     category: graded ? quality.category : null, loss: graded ? Math.max(0, quality.loss) : null,
     provisional: Boolean(beforePoint?.provisional || point?.provisional || (graded && quality.provisional)),
     boardBefore: boardView !== 'after' && !preview };
@@ -4189,12 +4310,13 @@ function makeWinChangeLine(review) {
     return item;
   };
   // The same three cards in both board views; the Before card is lit while the board shows it.
-  const beforeCell = cell('before', 'Before', percent(levels.before));
+  const beforeCell = cell('before', levels.draw ? 'After move' : 'Before', percent(levels.before));
   if (levels.boardBefore) beforeCell.title = 'The board shows the position before this move.';
   const kind = levels.change === null ? '' : Math.abs(levels.change) < .05 ? 'flat' : levels.change > 0 ? 'up' : 'down';
-  cell('after', levels.preview ? 'Preview' : levels.final ? 'Final' : 'After', percent(levels.after),
+  cell('after', levels.opening ? 'Initial draw' : levels.draw ? 'After draw' : levels.preview ? 'Preview' : levels.final ? 'Final' : 'After', percent(levels.after),
     levels.change === null ? '' : signed(levels.change), 'change-' + kind).classList.add(...(kind ? ['change-' + kind] : []));
-  if (levels.preview) cell('best', 'Best', 'On board', '');
+  if (levels.draw || levels.opening) cell('best', 'Draw luck', levels.change === null ? '—' : signed(levels.change) + ' pp');
+  else if (levels.preview) cell('best', 'Best', 'On board', '');
   else if (levels.best === null) cell('best', 'Best', '—', levels.after === null ? '' : 'pending');
   else {
     const played = levels.loss < .05;
