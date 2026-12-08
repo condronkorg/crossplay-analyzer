@@ -9,7 +9,7 @@ import test_review_browser as review_browser
 
 PHONE = {'width': 390, 'height': 844}
 DESKTOP = {'width': 1440, 'height': 900}
-GAME_PAGES = {'summary': ['.game-hero', '.key-moments'], 'players': ['.overview-metrics'], 'chart': ['.game-chart'],
+GAME_PAGES = {'players': ['.overview-metrics'], 'summary': ['.game-hero', '.key-moments'], 'chart': ['.game-chart'],
               'moves': ['.move-table-panel'], 'stats': ['.score-panel', '.luck-panel']}
 MOVE_PAGES = {'board': ['.player-header', '.turn-panel', '.move-timeline'], 'detail': ['.turn-meta', '.move-stats', '.walkthrough-tools'],
               'options': ['.analysis-panel']}
@@ -137,6 +137,15 @@ class ReviewLayoutsTest(unittest.TestCase):
             with self.subTest(hidden=selector):
                 expect(self.page.locator('#reviewPanel ' + selector).first).to_be_hidden()
 
+    def test_phone_game_opens_with_players_then_summary(self):
+        self.open_game()
+        pages = self.page.locator('.reel-pane[data-pane="game"] > .reel-page')
+        self.assertEqual([page.get_attribute('data-page') for page in pages.all()][:2], ['players', 'summary'])
+        expect(pages.nth(0).locator('.overview-metrics')).to_be_in_viewport()
+        self.page.get_by_role('button', name='Next page: Summary', exact=True).click()
+        self.wait_for({'tab': 'game', 'panes': {'game': 1, 'move': 0}})
+        expect(pages.nth(1).locator('.game-hero')).to_be_in_viewport()
+
     def test_pages_stack_one_per_swipe_without_fading(self):
         self.open_game()
         # One swipe per page; a page taller than the screen takes a swipe or two inside it first.
@@ -198,7 +207,7 @@ class ReviewLayoutsTest(unittest.TestCase):
         expect(self.page.locator('.move-timeline .mt-point.current')).to_have_attribute('data-turn-index', '2')
         expect(self.page.locator('.move-table tbody tr.current')).to_have_attribute('data-turn-index', '2')
         # The timeline under the board selects moves too.
-        self.page.locator('.move-timeline .mt-point[data-turn-index="4"]').click()
+        self.page.locator('.move-timeline .mt-point[data-turn-index="4"][data-phase="before-draw"]').click()
         expect(self.page.get_by_role('combobox', name='Select game turn')).to_have_value('4')
         self.wait_for({'tab': 'move', 'panes': {'game': 3, 'move': 0}})
 
@@ -219,7 +228,7 @@ class ReviewLayoutsTest(unittest.TestCase):
         expect(chart.locator('.mt-point.current')).to_have_attribute('data-turn-index', str(swing))
         height = card.bounding_box()['height']
         # Tapping a move describes it under the chart, without leaving the page or moving the board.
-        chart.locator('.mt-point[data-turn-index="2"]').click()
+        chart.locator('.mt-point[data-turn-index="2"][data-phase="before-draw"]').click()
         expect(card).to_have_attribute('data-turn-index', '2')
         expect(card).to_contain_text('Turn 3 · You')
         expect(card.locator('.chart-pick-grade')).to_have_text('Mistake')
@@ -239,7 +248,7 @@ class ReviewLayoutsTest(unittest.TestCase):
         expect(card).to_have_attribute('data-turn-index', '5')
         self.wait_for({'tab': 'game', 'panes': {'game': 2, 'move': 0}})
         # Open on board takes you to it.
-        chart.locator('.mt-point[data-turn-index="3"]').click()
+        chart.locator('.mt-point[data-turn-index="3"][data-phase="before-draw"]').click()
         expect(card.locator('.player-mark')).to_have_class(re.compile(r'\btheirs\b'))
         card.get_by_role('button', name='Open turn 4 on the board').click()
         self.wait_for({'tab': 'move', 'panes': {'game': 2, 'move': 0}})
@@ -299,6 +308,7 @@ class ReviewLayoutsTest(unittest.TestCase):
     def test_key_moments_open_their_moves(self):
         self.use_saved_analysis()
         self.open_game()
+        self.page.evaluate('CrossplayLayouts.showPage(1, "game")')
         moments = self.page.locator('.reel-page[data-page="summary"] .key-moment')
         expect(moments.filter(has_text='Turn 3')).to_contain_text('Mistake')
         expect(moments.filter(has_text='Turn 3')).to_contain_text('5.6 pp lost')
@@ -306,7 +316,7 @@ class ReviewLayoutsTest(unittest.TestCase):
         turns = [int(value) for value in moments.evaluate_all('items => items.map(item => item.dataset.turnIndex)')]
         self.assertEqual(turns, sorted(turns), 'Key moments are in game order')
         moments.filter(has_text='Turn 3').click()
-        self.wait_for({'tab': 'move', 'panes': {'game': 0, 'move': 0}})
+        self.wait_for({'tab': 'move', 'panes': {'game': 1, 'move': 0}})
         self.assert_tab_lit('Board')
         self.page.evaluate('CrossplayLayouts.showTab("game")')
         self.assert_tab_lit('Game')
@@ -387,7 +397,7 @@ class ReviewLayoutsTest(unittest.TestCase):
         self.set_points([self.point(0, 0.4, 'best'), self.point(1, 12.4, 'blunder'), self.point(2, 5.6, 'mistake'),
                          self.point(3, 3.0, 'inaccuracy')])
         for chart in ('.move-timeline', '.game-chart'):
-            points = self.page.locator(chart + ' .mt-point')
+            points = self.page.locator(chart + ' .mt-point[data-phase="before-draw"]')
             expect(points).to_have_count(6)
             for index, grade in enumerate(['best', 'blunder', 'mistake', 'inaccuracy', 'none', 'none']):
                 expect(points.nth(index)).to_have_class(re.compile(r'\bgrade-' + grade + r'\b'))
@@ -395,12 +405,12 @@ class ReviewLayoutsTest(unittest.TestCase):
         # The key has two fixed rows: grades and early estimates, then players and sweeps side by side.
         self.page.evaluate('CrossplayLayouts.showPage(2, "game")')
         legend = self.page.locator('.game-chart .mt-legend')
-        expect(legend.locator('.mt-legend-row').nth(0).locator('.mt-key')).to_have_text(['Best', 'Inaccuracy', 'Mistake', 'Blunder', 'Early estimate'])
-        expect(legend.locator('.mt-legend-row').nth(1).locator('.mt-key')).to_have_text(['You', 'Demo Cedar', 'Sweep', 'Missed sweep'])
+        expect(legend.locator('.mt-legend-row').nth(0).locator('.mt-key')).to_have_text(['Best', 'Mistake', 'Blunder', 'Early estimate'])
+        expect(legend.locator('.mt-legend-row').nth(1).locator('.mt-key')).to_have_text(['You', 'Demo Cedar', 'Sweep', 'Missed sweep', 'Draw'])
         tops = legend.locator('.mt-key').evaluate_all('keys => keys.map(key => Math.round(key.getBoundingClientRect().top))')
-        self.assertEqual(len(set(tops[:5])), 1, 'Fills share the first line')
-        self.assertEqual(len(set(tops[5:])), 1, 'Players and sweeps share the second line')
-        self.assertGreater(tops[5], tops[0])
+        self.assertEqual(len(set(tops[:4])), 1, 'Fills share the first line')
+        self.assertEqual(len(set(tops[4:])), 1, 'Players and sweeps share the second line')
+        self.assertGreater(tops[4], tops[0])
         # Under the board the key is one line that fits: grades, then Sweep and Missed sweep.
         for size in ({'width': 360, 'height': 740}, PHONE, DESKTOP):
             with self.subTest(size=size):
@@ -412,7 +422,7 @@ class ReviewLayoutsTest(unittest.TestCase):
                   return {text: keys.map(key => key.textContent), lines: new Set(keys.map(key => Math.round(key.getBoundingClientRect().top))).size,
                           fits: legend.scrollWidth <= legend.clientWidth};
                 }''')
-                self.assertEqual(key['text'], ['Best', 'Inaccuracy', 'Mistake', 'Blunder', 'Sweep', 'Missed sweep'])
+                self.assertEqual(key['text'], ['Best', 'Mistake', 'Blunder', 'Sweep', 'Missed sweep', 'Draw'])
                 self.assertEqual(key['lines'], 1)
                 self.assertTrue(key['fits'])
 
@@ -566,14 +576,16 @@ class ReviewLayoutsTest(unittest.TestCase):
             filler.style.height = '900px';
             document.querySelector('.reel-page[data-page="' + page + '"] .reel-body').append(filler);
             await painted();
-            moved.push(Math.round(chartTop() - start));
+            moved.push(chartTop() - start);
             filler.remove();
             await painted();
-            moved.push(Math.round(chartTop() - start));
+            moved.push(chartTop() - start);
           }
           return moved;
         }""")
-        self.assertEqual(moved, [0, 0, 0, 0])
+        # Mandatory snap offsets are integer pixels; anchors can be fractional.
+        self.assertTrue(all(abs(delta) < 1 for delta in moved), moved)
+        self.assertEqual(moved[1::2], [0, 0], 'Shrinking pages must return exactly to the original position')
         self.wait_for({'tab': 'game', 'panes': {'game': 2, 'move': 0}})
 
     def test_analysis_redraws_are_batched_and_charts_change_in_place(self):
@@ -582,7 +594,7 @@ class ReviewLayoutsTest(unittest.TestCase):
         result = self.page.evaluate("""async () => {
           const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
           const chart = document.querySelector('.reel-shell .game-chart');
-          const marker = chart.querySelector('.mt-point[data-turn-index="0"]');
+          const marker = chart.querySelector('.mt-point[data-turn-index="0"][data-phase="before-draw"]');
           const card = chart.querySelector('.chart-pick');
           await wait(PANEL_REFRESH_MS + 50);
           moveQualityResults.points[0].category = 'blunder';
@@ -678,7 +690,7 @@ class ReviewLayoutsTest(unittest.TestCase):
         self.page.set_viewport_size(PHONE)
         expect(self.page.locator('body')).to_have_attribute('data-review-layout', 'phone')
         expect(self.page.get_by_role('tab', name='Game', exact=True)).to_have_attribute('aria-selected', 'true')
-        self.page.get_by_role('button', name='Page 2: Players', exact=True).click()
+        self.page.get_by_role('button', name='Page 2: Summary', exact=True).click()
         self.wait_for({'tab': 'game', 'panes': {'game': 1, 'move': 0}})
         self.page.set_viewport_size(DESKTOP)
         expect(self.page.locator('body')).to_have_attribute('data-review-layout', 'desktop')

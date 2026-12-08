@@ -575,3 +575,22 @@ body[data-review-layout="desktop"] .reel-col-log .move-table-note { display: non
 
 /* Inner sideways scrollers hand a swipe on to the tab track once they cannot scroll further. */
 .reel-shell :is(.position-output, .analysis-panel *) { overscroll-behavior-x: auto; }
+
+/* Refills are separate neutral markers and dashed links; move grades stay on move markers. */
+.mt-draw-line { stroke-dasharray: 4 3; }
+.mt-point.mt-draw-point, .mt-point.mt-draw-point:hover:not(:disabled) { --g: var(--surface); background: var(--surface); }
+.mt-point.mt-draw-point { width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; }
+.mt-point.mt-draw-point.mt-early { border-style: dashed; }
+.mt-point.mt-opening-point { transform: rotate(45deg); border-radius: 1px; }
+.mt-point.mt-draw-point.current { width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; }
+.mt-key.mt-key-draw i { background: var(--surface); border: 1px solid var(--muted); }
+.chart-phase-controls { display: grid; grid-template-columns: 44px minmax(80px, 1fr) 44px; gap: 5px; }
+.chart-phase-controls :is(button, select) { min-height: 44px; min-width: 44px; padding: 5px 8px; }
+.chart-phase-controls select { width: 100%; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); }
+.chart-phase-buttons { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.chart-phase-buttons [aria-pressed="true"] { background: var(--selected); border-color: var(--green); }
+.chart-pick { min-height: 310px; }
+.chart-pick .inspector-draw { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; margin: 0; min-height: 2.7em; }
+.chart-pick .inspector-draw > span { display: inline-flex; align-items: center; gap: 2px; padding: 0; margin: 0; border: 0; background: none; }
+.chart-pick .rack-tile { width: 19px; height: 24px; font-size: 13px; }
+.chart-pick .draw-letters-label { margin-right: 3px; }

@@ -16,8 +16,8 @@
   const PANES = {
     phone: [
       { key: 'game', label: 'Game', pages: [
-        { key: 'summary', title: 'Summary', parts: ['.game-hero', '.key-moments'] },
         { key: 'players', title: 'Players', parts: ['.overview-metrics'] },
+        { key: 'summary', title: 'Summary', parts: ['.game-hero', '.key-moments'] },
         { key: 'chart', title: 'Win chance', parts: ['.game-chart'] },
         { key: 'moves', title: 'All moves', parts: ['.move-table-panel'] },
         { key: 'stats', title: 'Scores & luck', parts: ['.score-panel', '.luck-panel'] }] },
@@ -229,7 +229,10 @@
       const tops = anchors.map(anchor => parseFloat(anchor.style.top) || 0);
       let index = 0;
       tops.forEach((top, at) => { if (top <= pane.scrollTop + pane.clientHeight * .4) index = at; });
-      return { pane, index, offset: pane.scrollTop - (tops[index] || 0), known: anchors.length > 0 };
+      const offset = pane.scrollTop - (tops[index] || 0);
+      // Scroll positions round to CSS pixels even when a snap anchor is fractional. Keep a snapped
+      // page at its anchor instead of carrying that rounding error into the next size change.
+      return { pane, index, offset: Math.abs(offset) < 1 ? 0 : offset, known: anchors.length > 0 };
     });
     layoutPanes();
     for (const { pane, index, offset, known } of held) {

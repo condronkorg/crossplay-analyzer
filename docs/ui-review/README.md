@@ -13,22 +13,22 @@ the page for the six synthetic turns; they are not measured Quackle results. The
 separately exercise whole-game move quality and 277-sample turn analysis with the bundled real
 engine.
 
-Validation: `npm test`. `test_layouts_browser.py` covers the phone tabs and pages, swiping,
+Validation: `npm test`. `test_timeline_draws_browser.py` covers move/draw selection, canonical position odds, pending refills, opening navigation, and grade labels. `test_layouts_browser.py` covers the phone tabs and pages, swiping,
 the shared win chance chart and its move card, Key moments, scrubbing the timeline, the
 circle and square player marks, and the desktop layout; the
 other review suites pin the classic layout.
 
 ## Phone: Game tab (390px)
 
-The summary: result, scoring, and Key moments (the biggest swing in your win chance, your
+The first screen is Players. The second screen is the summary: result, scoring, and Key moments (the biggest swing in your win chance, your
 biggest misses, and your opponent's biggest miss). Each moment opens its move on the Board tab.
 
 ![Phone Game tab summary with Key moments](mobile-game.png)
 
-The win chance chart: one marker per move, circles with a light ring for you and squares with a
+The win chance chart has separate opening, move, and refill markers. Draws use neutral markers and dashed links. Move markers are circles with a light ring for you and squares with a
 dark ring for your opponent (the same shapes as the avatars), colored by grade, with a star
 badge on each sweep's marker. The card under it describes the move you tap or drag to, starting
-on the biggest swing; **Open on board** shows that move on the Board tab.
+on the biggest swing. The turn selector and Move/Draw buttons provide large selection targets. A draw card shows the actual drawn and kept tiles and its own win-chance change. Best, Mistake, and Blunder labels stay; Inaccuracy keeps its color without a text label. **Open on board** shows the selected phase on the Board tab.
 
 ![Phone win chance chart](mobile-chart.png)
 
