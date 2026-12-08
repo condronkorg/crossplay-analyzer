@@ -2930,7 +2930,9 @@ function makeChartPhaseControls(review, index, phase) {
   controls.setAttribute('aria-label', 'Chart selection');
   const choose = (next, nextPhase, key) => {
     pickChartTurn(next, nextPhase);
-    byId('reviewPanel').querySelector('.game-chart [data-phase-control="' + key + '"]')?.focus({preventScroll: true});
+    const target = byId('reviewPanel').querySelector('.game-chart [data-phase-control="' + key + '"]');
+    const fallback = byId('reviewPanel').querySelector('.game-chart [data-phase-control="turn"]');
+    (target && !target.disabled ? target : fallback)?.focus({preventScroll: true});
   };
   for (const [step, key, label] of [[-1, 'previous', 'Previous chart turn'], [1, 'next', 'Next chart turn']]) {
     const button = makeElement('button', '', step < 0 ? '‹' : '›');
@@ -3180,7 +3182,7 @@ function scrubPreview(selection) {
   const {index, phase} = selection;
   const changed = index !== currentTurnIndex;
   const viewChanged = boardView !== (phase === 'opening' ? 'before' : 'after');
-  if (!changed && phase === boardTimelinePhase(review)) return true;
+  if (!changed && !viewChanged && phase === boardTimelinePhase(review)) return true;
   stopAutoplay();
   previewBestMove = false;
   previewCandidate = null;

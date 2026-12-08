@@ -240,6 +240,35 @@ class TimelineDrawsBrowserTest(unittest.TestCase):
                     expect(chart.locator('.chart-pick')).to_have_attribute('data-turn-index', str(index))
                     expect(chart.locator('.chart-pick')).to_have_attribute('data-phase', phase)
 
+    def test_same_turn_drag_leaves_the_manual_before_view_before_release(self):
+        self.open_draw_history()
+        self.page.evaluate("selectTimelineTurn(0); CrossplayLayouts.showTab('move')")
+        self.page.locator('.turn-controls .board-view-button').click()
+        expect(self.page.locator('.turn-panel .cp-board .tile')).to_have_count(0)
+        box = self.page.locator('.move-timeline .mt-plot').bounding_box()
+        y = box['y'] + box['height']/2
+        self.page.mouse.move(box['x'] + box['width'] * .35/6, y)
+        self.page.mouse.down()
+        self.page.mouse.move(box['x'] + box['width'] * .6/6, y, steps=8)
+        self.page.wait_for_function("timelineDrag?.selection?.phase === 'before-draw' && timelineDrag.frame === 0")
+        self.assertGreater(self.page.locator('.turn-panel .cp-board .tile').count(), 0)
+        self.page.mouse.up()
+
+    def test_chart_arrow_boundaries_keep_focus_on_the_turn_selector(self):
+        self.open_draw_history()
+        chart = self.show_chart()
+        selector = chart.get_by_role('combobox', name='Chart turn', exact=True)
+        selector.select_option('0')
+        chart.get_by_role('button', name='Previous chart turn', exact=True).focus()
+        self.page.keyboard.press('Enter')
+        expect(selector).to_have_value('opening')
+        expect(selector).to_be_focused()
+        selector.select_option('4')
+        chart.get_by_role('button', name='Next chart turn', exact=True).focus()
+        self.page.keyboard.press('Enter')
+        expect(selector).to_have_value('5')
+        expect(selector).to_be_focused()
+
 
 if __name__ == '__main__':
     unittest.main()
