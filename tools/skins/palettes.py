@@ -21,7 +21,7 @@ SAGE_LIGHT = dict(
     'cp-best': '#3d8a57', 'cp-inaccuracy': '#d3a92b', 'cp-mistake': '#cf7330', 'cp-blunder': '#c4534f',
     'cp-preview': '#dce8c9', 'cp-preview-line': '#34805a', 'cp-preview-ink': '#20332d', 'cp-empty-ink': '#64735e', 'cp-coord': '#6b7e6a',
     'cp-shade': 'rgba(0, 0, 0, .25)', 'cp-lift': 'rgba(16, 32, 24, .5)', 'cp-badge-bg': '#20332d', 'cp-badge-ink': '#fff',
-    'rack-tile': '#f3ecd8', 'rack-tile-ink': '#2b2a24', 'rack-tile-edge': '#cdbf98', 'board-frame': 'transparent', 'board-frame-pad': '0px'})
+    'rack-tile': '#f3ecd8', 'rack-tile-ink': '#2b2a24', 'rack-tile-edge': '#cdbf98', 'board-frame': 'transparent', 'board-frame-pad': '0px', 'board-under': 'transparent'})
 
 def skin(base, **kw):
     d = dict(base); d.update({k.replace('_', '-'): v for k, v in kw.items()})
@@ -172,7 +172,7 @@ CLASSIC_LIGHT = skin(WOOD_LIGHT,
  winbar_you='#fffaf1', winbar_opp='#6e1a28', winbar_edge='#4a1420', winbar_mid='#a2836a', winbar_stripe='#dccbb4',
  cp_square='#ead9b8', cp_3l_bg='#6f9ccc', cp_3l_ink='#0d2747', cp_2l_bg='#bfdcec', cp_2l_ink='#1f4b66',
  cp_2w_bg='#f1b8ac', cp_2w_ink='#6e2219', cp_3w_bg='#ea8f7a', cp_3w_ink='#3d0805', cp_gray='#9a8a78',
- cp_empty_ink='#7c6142', cp_coord='#f3dcc0', cp_badge_bg='#6e1a28', cp_badge_ink='#fffaf1',
+ cp_empty_ink='#7c6142', cp_coord='#6e1a28', board_under='#dfc9a3', cp_badge_bg='#6e1a28', cp_badge_ink='#fffaf1',
  rack_tile='#ecc98d', rack_tile_ink='#2e1a0a', rack_tile_edge='#b98d4f', board_frame='#6e1a28', board_frame_pad='5px')
 
 CLASSIC_DARK = skin(WOOD_DARK,
@@ -185,7 +185,7 @@ CLASSIC_DARK = skin(WOOD_DARK,
  winbar_you='#f7e6d0', winbar_opp='#5c0f1d', winbar_edge='#b0707a', winbar_mid='#9a7a70', winbar_stripe='#c4a27a',
  cp_square='#3c2b1e', cp_3l_bg='#28507a', cp_3l_ink='#c4e0fb', cp_2l_bg='#2e4c5d', cp_2l_ink='#c6e4f2',
  cp_2w_bg='#6a3a35', cp_2w_ink='#f7cbc2', cp_3w_bg='#94342b', cp_3w_ink='#ffe0d8', cp_gray='#7d6e60',
- cp_empty_ink='#b39a7c', cp_coord='#d9b9a0', cp_badge_bg='#f7e6d0', cp_badge_ink='#180a0d',
+ cp_empty_ink='#b39a7c', cp_coord='#d9b9a0', board_under='#2a1d14', cp_badge_bg='#f7e6d0', cp_badge_ink='#180a0d',
  rack_tile='#d7b072', rack_tile_ink='#24140a', rack_tile_edge='#9a733e', board_frame='#4d0c18', board_frame_pad='5px')
 
 SKINS = {('sage', 'light'): SAGE_LIGHT, ('sage', 'dark'): SAGE_DARK, ('pastel', 'light'): PASTEL_LIGHT, ('pastel', 'dark'): PASTEL_DARK,

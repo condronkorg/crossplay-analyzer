@@ -772,3 +772,13 @@ body[data-review-layout="phone"] .turn-panel .board-preview-note { display: none
   .move-stat dd { font-size: 16px; }
   .move-stat small { font-size: 10px; line-height: 1.2; }
 }
+/* The draw's share of the change: hatched, in the same green or red as the move's band. */
+.board-winbar-draw { position: absolute; left: 0; right: 0; z-index: 1; min-height: 3px; transition: opacity calc(.3s / var(--board-speed, 1)); }
+.board-winbar-draw.change-up { background: repeating-linear-gradient(135deg, var(--winbar-up) 0 2.5px, transparent 2.5px 5px); box-shadow: inset 0 0 0 1px var(--winbar-up-edge); }
+.board-winbar-draw.change-down { background: repeating-linear-gradient(135deg, var(--winbar-down) 0 2.5px, transparent 2.5px 5px); box-shadow: inset 0 0 0 1px var(--winbar-down-edge); }
+.board-winbar-draw.draw-pending { opacity: 0; }
+.summary-wpa small { color: var(--muted); font-size: 10.5px; font-weight: 600; }
+.summary-stats tbody th small { font-size: 9.5px; }
+/* Classic boards: the board sits on a grid-line color inside the frame, so a tile dropping in shows that,
+   not the maroon frame. */
+.board-scroll .cp-board { background: var(--board-under); border-radius: 4px; }

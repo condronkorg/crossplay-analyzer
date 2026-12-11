@@ -3528,7 +3528,13 @@ function makeSummary(review) {
   };
   const signed = (value, digits = 1) => value === null || !Number.isFinite(value) ? '—'
     : Math.abs(value) < .05 ? '0.0' : (value > 0 ? '+' : '−') + Math.abs(value).toFixed(digits);
-  const wpa = value => value ? signed(value.total) : '—';
+  // Average with the total after it, as the original player table shows them.
+  const wpa = value => {
+    if (!value) return '—';
+    const span = makeElement('span', 'summary-wpa');
+    span.append(document.createTextNode(signed(value.average)), makeElement('small', '', ' (' + signed(value.total) + ')'));
+    return span;
+  };
   const graded = players.some(player => player.rated.length);
   group('Move grades');
   const symbols = { best: '!', inaccuracy: '●', mistake: '?', blunder: '??' };
@@ -3541,10 +3547,10 @@ function makeSummary(review) {
     body.lastChild.firstChild.append(makeElement('span', 'summary-grade-label', qualityLabel(category)));
   }
   line('Best-move rate', players.map(player => player.rated.length ? Math.round(player.counts.best / player.rated.length * 100) + '%' : '—'));
-  line('Win chance lost', players.map(player => player.rated.length ? player.lost.toFixed(1) + ' pp' : '—'));
-  group('Luck');
-  line('Draw luck', players.map(player => wpa(player.drawWpa)), 'pp');
-  line('Hidden-rack impact', players.map(player => wpa(player.hiddenWpa)), 'pp');
+  group('Win chance · pp per move (total)');
+  line('Decision quality', players.map(player => wpa(player.decision === null ? null : { average: player.decision, total: -player.lost })));
+  line('Draw luck', players.map(player => wpa(player.drawWpa)));
+  line('Hidden-rack impact', players.map(player => wpa(player.hiddenWpa)));
   group('Scoring');
   line('Points per turn', players.map(player => player.turns ? (player.points / player.turns).toFixed(1) : '—'));
   line('Top play', players.map(player => player.top ? (actionWord(player.top.action) || 'Play') + ' ' + player.top.score : '—'));
@@ -3715,16 +3721,28 @@ function stageBoardWinBar(bar, review, animate) {
   const before = position.before?.mine, move = position.move?.mine;
   const draw = position.hasDraw && Number.isFinite(position.draw?.mine) && !final ? position.draw.mine : null;
   if (!fill) return;
+  let drawBand = null;
   if (draw !== null) {
     // At rest the bar shows the position after the refill, matching the racks.
     fill.style.height = clamp(draw) + '%';
     if (label) label.textContent = String(Math.round(clamp(draw)));
     bar.title += ' · after the draw ' + clamp(draw).toFixed(1) + '%';
+    // The draw's change is hatched, so it reads apart from the move's solid band.
+    if (Number.isFinite(move) && Math.abs(draw - move) >= .05) {
+      drawBand = makeElement('div', 'board-winbar-draw ' + (draw > move ? 'change-up' : 'change-down'));
+      drawBand.style.bottom = Math.min(clamp(move), clamp(draw)) + '%';
+      drawBand.style.height = Math.abs(clamp(draw) - clamp(move)) + '%';
+      bar.append(drawBand);
+    }
   }
   if (!animate || !Number.isFinite(before)) return;
   const speed = Number(getComputedStyle(document.documentElement).getPropertyValue('--board-speed')) || 1;
   const steps = [[0, before], [80, Number.isFinite(move) ? move : null], [1150 / speed, draw]];
   bar.classList.add('winbar-staged');
+  if (drawBand) {
+    drawBand.classList.add('draw-pending');
+    setTimeout(() => drawBand.classList.remove('draw-pending'), 1150 / speed);
+  }
   for (const [at, value] of steps) {
     if (value === null) continue;
     const apply = () => {

@@ -25,6 +25,7 @@
   --cp-preview-ink: #20332d; --cp-empty-ink: #64735e; --cp-coord: #6b7e6a; --cp-shade: rgba(0, 0, 0, .25);
   --cp-lift: rgba(16, 32, 24, .5); --cp-badge-bg: #20332d; --cp-badge-ink: #fff; --rack-tile: #f3ecd8;
   --rack-tile-ink: #2b2a24; --rack-tile-edge: #cdbf98; --board-frame: transparent; --board-frame-pad: 0px;
+  --board-under: transparent;
 }
 
 /* Sage: the original tool, dark */
@@ -215,10 +216,10 @@
   --cp-gray: #9a8a78; --cp-theirs-letter: #1c130b;
   --cp-mine-edge: 0 0 1px #24180e, 0 0 2px #24180e, 0 1px 1px rgba(0, 0, 0, .45); --cp-best: #4a8c52;
   --cp-inaccuracy: #d4a828; --cp-mistake: #cf6f26; --cp-blunder: #b23a36; --cp-preview: #e5ecd2;
-  --cp-preview-line: #2f6b4f; --cp-preview-ink: #33261a; --cp-empty-ink: #7c6142; --cp-coord: #f3dcc0;
+  --cp-preview-line: #2f6b4f; --cp-preview-ink: #33261a; --cp-empty-ink: #7c6142; --cp-coord: #6e1a28;
   --cp-shade: rgba(60, 35, 10, .3); --cp-lift: rgba(40, 25, 10, .45); --cp-badge-bg: #6e1a28; --cp-badge-ink: #fffaf1;
   --rack-tile: #ecc98d; --rack-tile-ink: #2e1a0a; --rack-tile-edge: #b98d4f; --board-frame: #6e1a28;
-  --board-frame-pad: 5px;
+  --board-frame-pad: 5px; --board-under: #dfc9a3;
 }
 
 /* Classic: maroon and wood, like an old-school board, dark */
@@ -244,7 +245,7 @@
   --cp-preview-line: #9bd4b3; --cp-preview-ink: #f3e8d8; --cp-empty-ink: #b39a7c; --cp-coord: #d9b9a0;
   --cp-shade: rgba(0, 0, 0, .4); --cp-lift: rgba(0, 0, 0, .6); --cp-badge-bg: #f7e6d0; --cp-badge-ink: #180a0d;
   --rack-tile: #d7b072; --rack-tile-ink: #24140a; --rack-tile-edge: #9a733e; --board-frame: #4d0c18;
-  --board-frame-pad: 5px;
+  --board-frame-pad: 5px; --board-under: #2a1d14;
 }
 
 /* Dark modes: a dark square on a dark page gets a light halo, like the chart markers, so the opponent's mark still reads. */
