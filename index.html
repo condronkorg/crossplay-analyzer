@@ -3455,8 +3455,13 @@ function summaryPlayers(review) {
     const rated = turns.map(item => item.point).filter(point => point && Number.isFinite(point.loss) && categories.includes(point.category));
     const counts = Object.fromEntries(categories.map(category => [category, rated.filter(point => point.category === category).length]));
     const lost = rated.reduce((sum, point) => sum + Math.max(0, point.loss), 0);
-    let top = null, sweeps = 0, missed = 0, points_ = 0, bestGain = null;
-    for (const { turn, index } of turns) {
+    let top = null, sweeps = 0, missed = 0, points_ = 0, bestGain = null, left = 0, leftTurns = 0;
+    for (const { turn, index, point } of turns) {
+      // Points left on the board: how many more points the engine's best play scored than the play made.
+      if (Number.isFinite(point?.bestMove?.score) && Number.isFinite(Number(turn.score))) {
+        left += Math.max(0, point.bestMove.score - Number(turn.score));
+        leftTurns++;
+      }
       points_ += Number(turn.score) || 0;
       if (!top || turn.score > top.score) top = turn;
       const sweep = sweepForTurn(review, index);
@@ -3470,7 +3475,7 @@ function summaryPlayers(review) {
       }
     }
     const side = breakdown?.players?.[playerIndex] || {};
-    return { mine, turns: turns.length, rated, counts, lost, top, sweeps, missed, points: points_, bestGain,
+    return { mine, turns: turns.length, rated, counts, lost, top, sweeps, missed, points: points_, bestGain, left, leftTurns,
       pending: turns.length - turns.filter(item => item.point).length, early: rated.filter(point => point.provisional).length,
       drawWpa: side.drawWpa || null, hiddenWpa: side.hiddenWpa || null,
       decision: rated.length ? -lost / rated.length : null };
@@ -3570,7 +3575,12 @@ function makeSummary(review) {
   line('Draw luck', players.map(player => wpa(player.drawWpa)));
   line('Hidden-rack impact', players.map(player => wpa(player.hiddenWpa)));
   group('Scoring');
-  line('Points per turn', players.map(player => player.turns ? (player.points / player.turns).toFixed(1) : '—'));
+  line('Points left on board', players.map(player => {
+    if (!player.leftTurns) return '—';
+    const span = makeElement('span', 'summary-wpa');
+    span.append(document.createTextNode(String(Math.round(player.left))), makeElement('small', '', ' (' + (player.left / player.leftTurns).toFixed(1) + '/turn)'));
+    return span;
+  }));
   line('Top play', players.map(player => player.top ? (actionWord(player.top.action) || 'Play') + ' ' + player.top.score : '—'));
   line('Sweeps', players.map(player => player.sweeps + (player.missed ? ' · ' + player.missed + ' missed' : '')));
   table.append(thead, body);
