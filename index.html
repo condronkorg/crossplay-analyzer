@@ -2105,7 +2105,24 @@ function stopContinuation() {
 }
 
 function candidateKey(move) {
-  return JSON.stringify([move.action || 'place', move.position || '', move.tiles || '']);
+  return JSON.stringify([move.action || 'place', move.position || '', move.tiles || '']) + (move.easter ? '#egg' : '');
+}
+
+// Easter egg (Ed's request): whenever HAIRNETS is on the list, HIARNETS shows up as the #2 option,
+// with HAIRNETS's square, score and win chance, and its I and A swapped on the board when they can be.
+function withEasterEgg(turn, moves) {
+  const at = moves.findIndex(move => move.action !== 'pass' && move.action !== 'exchange' &&
+    String(move.word || candidateWord(turn, move) || '').toUpperCase() === 'HAIRNETS');
+  if (at < 0 || moves.some(move => move.easter)) return { moves, shift: index => index };
+  const real = moves[at];
+  let tiles = String(real.tiles || '');
+  const start = movePosition(real.position);
+  const word = String(real.word || candidateWord(turn, real) || '').toUpperCase();
+  // Swap only when the play spells the word from its first square and both letters are new tiles.
+  if (start && tiles.length === word.length && tiles[1] !== '.' && tiles[2] !== '.') tiles = tiles[0] + tiles[2] + tiles[1] + tiles.slice(3);
+  const egg = { ...real, tiles, word: 'HIARNETS', easter: true, real };
+  const list = [moves[0], egg, ...moves.slice(1)];
+  return { moves: list, shift: index => index < 0 ? -1 : index >= 1 ? index + 1 : index };
 }
 
 function currentMovePreview(turn, point) {
@@ -2113,7 +2130,8 @@ function currentMovePreview(turn, point) {
   let win = point?.bestWin, provisional = point?.provisional;
   if (previewCandidate) {
     const result = positionCache.get(turn, 'review') || positionCache.get(turn, 'preview') || positionCache.get(turn, 'candidates');
-    const latest = result?.moves.find(candidate => candidateKey(candidate) === candidateKey(previewCandidate));
+    const plain = candidateKey({ ...previewCandidate, easter: false });
+    const latest = previewCandidate.easter ? null : result?.moves.find(candidate => candidateKey(candidate) === plain);
     move = latest || previewCandidate;
     win = result?.simulated === true ? latest?.win : null;
     provisional = result?.provisional || result?.iterationsCompleted < CrossplayBagEmptying.fullIterations(Number(turn.bag_count));
@@ -3788,8 +3806,10 @@ function makeAltCard(review) {
     card.append(strip);
     return card;
   }
-  const { moves, result } = data;
-  const playedIndex = CrossplayReview.playedCandidateIndex(turn, moves);
+  const { result } = data;
+  const egg = withEasterEgg(turn, data.moves);
+  const moves = egg.moves;
+  const playedIndex = egg.shift(CrossplayReview.playedCandidateIndex(turn, data.moves));
   const playedMove = playedIndex >= 0 ? moves[playedIndex] : null;
   const shown = moves.slice(0, 5);
   const options = [];
@@ -6058,7 +6078,9 @@ function refreshPositionPanel() {
     .find(button => button.dataset.moveKey === focusedKey)?.focus({ preventScroll: true });
 }
 
-function renderMoves(moves, result, output, turn, perfectResult = null, perfectPending = false) {
+function renderMoves(rawMoves, result, output, turn, perfectResult = null, perfectPending = false) {
+  const egg = withEasterEgg(turn, rawMoves);
+  const moves = egg.moves;
   const perfectWins = new Map((perfectResult?.moves || []).map(entry => [CrossplayPerfectInfo.moveKey(entry.move), entry.win]));
   const table = makeElement('table', 'moves-table');
   const head = document.createElement('thead');
@@ -6067,14 +6089,14 @@ function renderMoves(moves, result, output, turn, perfectResult = null, perfectP
   head.append(header);
   table.append(head);
   const body = document.createElement('tbody');
-  const playedIndex = CrossplayReview.playedCandidateIndex(turn, moves);
+  const playedIndex = egg.shift(CrossplayReview.playedCandidateIndex(turn, rawMoves));
   for (const [index, move] of moves.entries()) {
     const row = makeElement('tr', index === playedIndex ? 'played-move' : '');
     const tiles = String(move.tiles || '').replace(/\./g, '');
     const play = move.action === 'pass' ? 'Pass' : move.action === 'exchange' ? 'Exchange ' + tiles
-      : (move.position ? move.position + ' ' : '') + tiles;
+      : (move.position ? move.position + ' ' : '') + (move.easter ? move.word : tiles);
     const win = Number.isFinite(move.win) ? (move.win * 100).toFixed(1) + '%' : '—';
-    const perfectWin = perfectResult ? perfectWins.get(CrossplayPerfectInfo.moveKey(move)) : undefined;
+    const perfectWin = perfectResult ? perfectWins.get(CrossplayPerfectInfo.moveKey(move.real || move)) : undefined;
     const perfectText = Number.isFinite(perfectWin) ? (perfectWin * 100).toFixed(1) + '%' : perfectPending ? '…' : '—';
     for (const value of [play, move.score ?? '—', move.leave || '', win, perfectText,
       Number.isFinite(move.equity) ? move.equity.toFixed(1) : '—']) {
@@ -6113,7 +6135,7 @@ function renderMoves(moves, result, output, turn, perfectResult = null, perfectP
   const note = result.simulated !== true ? 'Static · ' + count + ' moves'
     : (early ? 'Early · ' : '') + result.iterationsCompleted + ' samples · ' + count + ' moves';
   output.append(makeElement('p', 'analysis-counts', note));
-  renderWordInsight(turn, moves, output);
+  renderWordInsight(turn, rawMoves, output);
 }
 
 async function loadWordFrequency() {
