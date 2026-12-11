@@ -3751,7 +3751,7 @@ function makeMoveListPick(review, index) {
   const parts = [];
   if (Number.isFinite(before) && Number.isFinite(after)) parts.push((viewingSharedGame ? you + "'s" : 'Your') + ' win chance ' + Math.round(before) + '% → ' + Math.round(after) + '%');
   const same = point?.bestMove && point.playedMove && point.bestMove.position === point.playedMove.position && point.bestMove.tiles === point.playedMove.tiles;
-  const options = turn && altCandidates(turn)?.moves, topMove = options?.length ? options[topOptionIndex(options)] : null;
+  const options = turn && altCandidates(turn)?.moves, topMove = options?.length ? options[topOptionIndex(options, turn)] : null;
   if (graded && point.category === 'best' && !isTopMove(point) && topMove && point.loss < .05)
     parts.push('Best: ' + (topMove.word || candidateWord(turn, topMove) || topMove.tiles) + (topMove.position ? ' ' + topMove.position : '') + (Number.isFinite(topMove.score) ? ' for ' + topMove.score : ''));
   else if (graded && point.bestMove && !same && point.loss >= .05) parts.push('Best: ' + point.bestMove.word + (point.bestMove.position ? ' ' + point.bestMove.position : '') + (Number.isFinite(point.bestMove.score) ? ' for ' + point.bestMove.score : ''));
@@ -4082,11 +4082,12 @@ function makeAltCard(review) {
   const playedIndex = egg.shift(CrossplayReview.playedCandidateIndex(turn, data.moves));
   const playedMove = playedIndex >= 0 ? moves[playedIndex] : null;
   const shown = moves.slice(0, 5);
-  const topIndex = topOptionIndex(moves);
+  const topIndices = topOptionIndices(moves, turn).filter(index => !moves[index]?.easter), topIndex = topIndices[0] ?? 0;
   if (topIndex >= 5) shown[4] = moves[topIndex];
+  const playedTop = playedIndex >= 0 && topIndices.includes(playedIndex);
   const options = [];
   options.push({ move: playedMove, played: true, rank: playedIndex >= 0 ? playedIndex + 1 : null });
-  shown.forEach((move, at) => { const index = moves.indexOf(move); if (index !== playedIndex) options.push({ move, played: false, rank: index + 1, top: index === topIndex }); });
+  shown.forEach((move, at) => { const index = moves.indexOf(move); if (index !== playedIndex) options.push({ move, played: false, rank: index + 1, top: topIndices.includes(index) }); });
   const simulated = result.simulated === true;
   const playedWin = Number.isFinite(playedMove?.win) ? playedMove.win * 100 : null;
   const selected = previewCandidate ? candidateKey(previewCandidate) : null;
@@ -4097,7 +4098,7 @@ function makeAltCard(review) {
     const button = makeElement('button', 'alt-option' + (played ? ' alt-played' : '') + (active ? ' selected' : ''));
     button.type = 'button';
     button.setAttribute('aria-pressed', String(active));
-    const label = played ? 'Played' + (option.rank ? ' · #' + option.rank : '') : option.top ? 'Best' : '#' + option.rank;
+    const label = played ? 'Played' + (playedTop ? ' · Best' : option.rank ? ' · #' + option.rank : '') : option.top ? 'Best' : '#' + option.rank;
     button.append(makeElement('small', 'alt-rank', label));
     let name = word, where = token[1] || '', score = turn.score;
     if (move) {
@@ -4598,6 +4599,7 @@ const EXPLAIN = {
     'The gap between the best option and the move played, in percentage points (pp), sets the grade: under 2 is green, then Inaccuracy 2 to 5, Mistake 5 to 10, Blunder 10 or more.',
     'Under 2 pp, Best (purple) means the move played was the top option; Excellent (green) means it was within 2 pp of it. Gaps that small are often sampling noise.',
     'Once a game is decided (the top option is at 99% or more, or 1% or less), win chance can’t tell the options apart, so among options within half a point of the top win chance the highest-scoring one counts as the top option.',
+    'With the bag empty the review is exact and leftover tiles cost nothing, so among options with the same win chance the top one has the best final net: its points minus the opponent’s best reply, ahead of raw score. Options that tie on win chance, score and that net are all Best, since nothing in the game tells them apart.',
     'Early estimates compare the top 5 options with 64 samples each. Full estimates compare the top 15 plus the move played, with up to 277 samples each, so a grade can still change until the full estimate is in.']],
   'best-rate': ['Best-move rate', ['The share of a player’s graded moves that were Best or Excellent: within 2 percentage points of the top analyzed option.']],
   'decision': ['Decision quality', [
@@ -5397,29 +5399,37 @@ function qualityBand(loss) { return CrossplayReview.qualityBand(loss); }
 
 // Best covers every move within 2 pp of Quackle's top option. Only the top option itself is called Best;
 // the rest of that green band is Excellent.
+// Options are ranked by win chance, then by equity (Quackle's expected spread), then by score.
 // In a decided game (top option at 99%+ or 1%-) win chance can't tell the options apart, so among
-// options within half a point of the top win chance the highest score is the top move.
-const DECIDED_WIN = .99, DECIDED_TIE = .005;
-function topOptionIndex(moves) {
+// options within half a point of the top win chance the highest score is the top move, then equity.
+// With an empty bag the analysis is exact and leftover tiles cost nothing in Crossplay, so equity is
+// the final net margin (this play minus the opponent's best reply); it outranks score there.
+// Options that tie the top one on every key are all Best: nothing in the game tells them apart, and
+// Quackle's listing order between them is arbitrary.
+const DECIDED_WIN = .99, DECIDED_TIE = .005, SAME = 1e-9;
+function topOptionIndices(moves, turn) {
   const wins = moves.map(move => Number.isFinite(move?.win) ? move.win : -Infinity);
   const max = Math.max(...wins);
-  if (!Number.isFinite(max)) return 0;
-  let top = wins.indexOf(max);
-  if (max < DECIDED_WIN && max > 1 - DECIDED_WIN) return top;
-  moves.forEach((move, at) => {
-    if (wins[at] < max - DECIDED_TIE) return;
-    const score = Number(move.score) || 0, best = Number(moves[top].score) || 0;
-    if (score > best || (score === best && (move.equity ?? -Infinity) > (moves[top].equity ?? -Infinity))) top = at;
-  });
-  return top;
+  if (!Number.isFinite(max)) return moves.length ? [0] : [];
+  const decided = max >= DECIDED_WIN || max <= 1 - DECIDED_WIN;
+  const exact = Number(turn?.bag_count) === 0;
+  const num = value => Number.isFinite(Number(value)) ? Number(value) : -Infinity;
+  const keys = moves.map((move, at) => decided
+    ? (exact ? [num(move.equity), num(move.score)] : [num(move.score), num(move.equity)])
+    : [wins[at], num(move.equity), num(move.score)]);
+  const compare = (a, b) => { for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > SAME) return a[i] - b[i]; return 0; };
+  const pool = moves.map((_, at) => at).filter(at => wins[at] >= max - (decided ? DECIDED_TIE : SAME));
+  const top = pool.reduce((best, at) => compare(keys[at], keys[best]) > 0 ? at : best, pool[0]);
+  return pool.filter(at => compare(keys[at], keys[top]) === 0);
 }
+function topOptionIndex(moves, turn) { return topOptionIndices(moves, turn)[0] ?? 0; }
 function isTopMove(point) {
   if (!point || point.category !== 'best') return false;
   const turn = currentReview?.turns?.[point.turnIndex];
   const moves = turn && altCandidates(turn)?.moves;
   if (moves?.length) {
     const played = CrossplayReview.playedCandidateIndex(turn, moves);
-    if (played >= 0) return played === topOptionIndex(moves);
+    if (played >= 0) return topOptionIndices(moves, turn).includes(played);
   }
   const best = point.bestMove, played = point.playedMove;
   if (best && played && best.position === played.position && best.tiles === played.tiles) return true;
