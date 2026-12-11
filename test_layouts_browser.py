@@ -379,12 +379,12 @@ class ReviewLayoutsTest(unittest.TestCase):
         # The key has two fixed rows: grades and early estimates, then players and sweeps side by side.
         self.page.evaluate('CrossplayLayouts.showPage(1, "game")')
         legend = self.page.locator('.game-chart .mt-legend')
-        expect(legend.locator('.mt-legend-row').nth(0).locator('.mt-key')).to_have_text(['Best', 'Mistake', 'Blunder', 'Early estimate'])
+        expect(legend.locator('.mt-legend-row').nth(0).locator('.mt-key')).to_have_text(['Best', 'Inaccuracy', 'Mistake', 'Blunder', 'Early estimate'])
         expect(legend.locator('.mt-legend-row').nth(1).locator('.mt-key')).to_have_text(['You', 'Demo Cedar', 'Sweep', 'Missed sweep', 'Draw'])
         tops = legend.locator('.mt-key').evaluate_all('keys => keys.map(key => Math.round(key.getBoundingClientRect().top))')
-        self.assertEqual(len(set(tops[:4])), 1, 'Fills share the first line')
-        self.assertEqual(len(set(tops[4:])), 1, 'Players and sweeps share the second line')
-        self.assertGreater(tops[4], tops[0])
+        self.assertEqual(len(set(tops[:5])), 1, 'Fills share the first line')
+        self.assertEqual(len(set(tops[5:])), 1, 'Players and sweeps share the second line')
+        self.assertGreater(tops[5], tops[0])
         # The board page has no chart of its own; the bar beside the board carries the win chance.
         expect(self.page.locator('.reel-page[data-page="board"] .move-timeline')).to_be_hidden()
 

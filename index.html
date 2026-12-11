@@ -3056,7 +3056,7 @@ function makeChartPick(review, index, phase = 'before-draw') {
     graded ? qualityLabel(point.category) : point?.category === 'unrated' ? 'Unrated' : 'Not graded');
   if (graded && point.provisional) grade.title = 'Early estimate';
   play.append(makePlayerMark(turn.mine, drawing ? 'plain' : turnGradeClass(index)), text);
-  if (!drawing && point?.category !== 'inaccuracy') play.append(grade);
+  if (!drawing) play.append(grade);
 
   const win = makeElement('div', 'chart-pick-win');
   const percent = value => Math.round(Math.max(0, Math.min(100, value))) + '%';
@@ -3135,7 +3135,7 @@ function makeGradeLegend(review) {
     return node;
   };
   const grades = makeElement('div', 'mt-legend-row mt-legend-grades');
-  grades.append(key('grade-best', 'Best'), key('grade-mistake', 'Mistake'), key('grade-blunder', 'Blunder'),
+  grades.append(key('grade-best', 'Best'), key('grade-inaccuracy', 'Inaccuracy'), key('grade-mistake', 'Mistake'), key('grade-blunder', 'Blunder'),
     key('grade-early-key', 'Early estimate'));
   const marks = makeElement('div', 'mt-legend-row mt-legend-marks');
   marks.append(group(key('mt-key-mine', you), key('mt-key-theirs', review.opponent || 'Opponent')),

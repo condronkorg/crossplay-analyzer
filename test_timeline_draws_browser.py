@@ -113,24 +113,15 @@ class TimelineDrawsBrowserTest(unittest.TestCase):
                     self.marker(chart, index, 'before-draw')
                     expect(chart.locator('.mt-point[data-turn-index="%s"][data-phase="after-draw"]' % index)).to_have_count(0)
 
-    def test_chart_text_hides_inaccuracy_but_keeps_other_grades_and_colors(self):
+    def test_chart_names_every_grade_including_inaccuracy(self):
         self.open_draw_history()
         chart = self.show_chart()
-        for selector in ('.game-chart', '.move-timeline'):
-            legend = self.page.locator(selector + ' .mt-legend')
-            for label in ('Best', 'Mistake', 'Blunder'):
-                expect(legend).to_contain_text(label)
-            expect(legend).not_to_contain_text('Inaccuracy')
-            point = self.marker(self.page.locator(selector), 3, 'before-draw')
-            expect(point).to_have_class(re.compile(r'\bgrade-inaccuracy\b'))
-            self.assertNotIn('Inaccuracy', point.get_attribute('title') or '')
-            self.assertNotIn('Inaccuracy', point.get_attribute('aria-label') or '')
-        self.marker(chart, 3, 'before-draw').click()
-        expect(chart.locator('.chart-pick')).not_to_contain_text('Inaccuracy')
-        for index, label in [(0, 'Best'), (1, 'Blunder'), (2, 'Mistake')]:
+        legend = self.page.locator('.game-chart .mt-legend')
+        expect(legend.locator('.mt-legend-grades .mt-key')).to_have_text(['Best', 'Inaccuracy', 'Mistake', 'Blunder', 'Early estimate'])
+        expect(self.marker(chart, 3, 'before-draw')).to_have_class(re.compile(r'\bgrade-inaccuracy\b'))
+        for index, label in [(0, 'Best'), (1, 'Blunder'), (2, 'Mistake'), (3, 'Inaccuracy')]:
             self.marker(chart, index, 'before-draw').click()
             expect(chart.locator('.chart-pick-grade')).to_have_text(label)
-
     def test_keyboard_selection_works_after_drag_and_the_pick_survives_redraw(self):
         self.open_draw_history()
         chart = self.show_chart()
