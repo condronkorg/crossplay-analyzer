@@ -2057,7 +2057,7 @@ function makeTurnBoard(turn, qualityPoint) {
   const preview = currentMovePreview(turn, qualityPoint);
   const move = preview?.move;
   const description = move && (move.action === 'pass' ? 'Pass' : move.action === 'exchange'
-    ? 'Exchange ' + move.tiles : (move.word || candidateWord(turn, move)) + ' at ' + move.position);
+    ? 'Swap ' + move.tiles : (move.word || candidateWord(turn, move)) + ' at ' + move.position);
   const legend = makeElement('div', 'board-legend' + (preview ? ' board-preview-note' : ''),
     (preview ? (previewBestMove ? 'Best move preview' : 'Selected move preview') + ' · ' + description + '.'
       : boardView === 'after' ? 'Board after this move.' : 'Board before this move.'));
@@ -2436,10 +2436,9 @@ function renderReview() {
   const action = makeElement('div', 'turn-action', 'Turn ' + (currentTurnIndex + 1) + ' · ' + actor +
     ' · ' + (turn.score >= 0 ? '+' : '') + turn.score);
   meta.append(action);
-  const details = [turn.action || 'Pass'];
+  const details = [turnActionText(turn)];
   details.push('Score before: ' + turn.mover_score + '–' + turn.other_score);
   details.push('Bag: ' + turn.bag_count);
-  if (turn.swapped_tiles) details.push('Swapped: ' + turn.swapped_tiles);
   meta.append(makeElement('div', 'turn-subtitle', details.join(' · ')));
   if (turn.rack) {
     const rack = makeElement('div', 'turn-rack' + (turn.mine ? '' : ' rack-theirs'));
@@ -2460,6 +2459,8 @@ function renderReview() {
   const winBar = makeBoardWinBar(review);
   stageBoardWinBar(winBar, review, animating);
   stage.append(winBar, boardNode);
+  const event = boardEventNote(review, turn, animating);
+  if (event) stage.append(event);
   turnPanel.append(makeBoardRack(review, false, { animate: animating }), stage, makeBoardRack(review, true, { animate: animating }),
     legend, makeTurnScrubber(review), makeMoveTimeline(review), controls, makeBoardKey(review), ...extra);
   turnPanel.append(makeWalkthroughTools(review));
@@ -2712,7 +2713,7 @@ function makeTurnScrubber(review) {
     notch.type = 'button';
     notch.dataset.turnIndex = index;
     notch.tabIndex = -1;
-    const word = actionWord(turn.action) || String(turn.action || 'Pass').split(/\s+/)[0];
+    const word = turnWord(turn);
     notch.title = 'Turn ' + (index + 1) + ' · ' + word + (info.category ? ' · ' + qualityLabel(info.category) + (info.provisional ? ' (early)' : '') : '');
     notch.setAttribute('aria-label', notch.title);
     if (index === currentTurnIndex) notch.setAttribute('aria-current', 'step');
@@ -2863,7 +2864,7 @@ function makeMoveTimeline(review, variant = 'board') {
     button.style.left = left(index, phase);
     button.style.top = (value === null ? 50 : 100 - value) + '%';
     const word = phase === 'opening' ? 'Initial rack draw' : phase === 'after-draw' ? 'Rack draw'
-      : actionWord(turn.action) || String(turn.action || 'Pass').split(/\s+/)[0];
+      : turnWord(turn);
     const labelled = isMove && quality && Number.isFinite(quality.loss) && ['best', 'mistake', 'blunder'].includes(quality.category);
     button.title = (phase === 'opening' ? 'Opening' : 'Turn ' + (index + 1)) + ' · ' + (turn.mine ? you : opponent) + ' · ' + word +
       (labelled ? ' · ' + qualityLabel(quality.category) + (quality.provisional ? ' (early)' : '') : '') +
@@ -2971,7 +2972,7 @@ function makeChartPhaseControls(review, index, phase) {
   }
   const select = makeElement('select');
   select.dataset.phaseControl = 'turn'; select.setAttribute('aria-label', 'Chart turn');
-  for (const [value, label] of review.turns.map((turn, at) => [String(at), 'Turn ' + (at + 1) + ' · ' + (actionWord(turn.action) || 'Pass')])) {
+  for (const [value, label] of review.turns.map((turn, at) => [String(at), 'Turn ' + (at + 1) + ' · ' + turnWord(turn)])) {
     const option = makeElement('option', '', label); option.value = value; select.append(option);
   }
   select.value = phase === 'opening' ? 'opening' : String(index);
@@ -3003,11 +3004,17 @@ function makeChartPick(review, index, phase = 'before-draw') {
   const play = makeElement('div', 'chart-pick-play');
   const token = String(turn.action || '').trim().split(/\s+/);
   const word = actionWord(turn.action);
-  const name = word || (/^(EXCH|SWAP)/i.test(token[0] || '') ? 'Exchange' : 'Pass');
+  const name = word || (/^(EXCH|SWAP)/i.test(token[0] || '') ? 'Swap' : 'Pass');
   const text = makeElement('div', 'chart-pick-text');
   text.append(makeElement('small', '', 'Turn ' + (index + 1) + ' · ' + (turn.mine ? you : opponent)));
   const line = makeElement('div', 'chart-pick-word');
-  line.append(makeElement('strong', '', drawing ? (opening ? 'Initial rack draw' : 'Rack draw') : name));
+  if (!drawing && word) {
+    const define = makeElement('button', 'define-word chart-pick-define', name);
+    define.type = 'button';
+    define.dataset.define = word;
+    define.title = 'Definition of ' + word;
+    line.append(define);
+  } else line.append(makeElement('strong', '', drawing ? (opening ? 'Initial rack draw' : 'Rack draw') : name));
   if (!drawing && word && token[1]) line.append(makeElement('span', 'chart-pick-pos', token[1]));
   if (!drawing && word) line.append(makeElement('span', 'chart-pick-score', (turn.score ?? '—') + ' pts'));
   const sweep = sweepForTurn(review, index);
@@ -3051,6 +3058,14 @@ function makeChartPick(review, index, phase = 'before-draw') {
   const bestLine = drawing && !opening ? makeInspectorDraw(turn) : makeElement('span', 'chart-pick-best', opening ? 'Starting rack: ' + (turn.rack || '—') : best);
   bestLine.classList.add('chart-pick-best');
   if (!drawing) bestLine.title = best;
+  // The best move's word can be looked up too.
+  const bestWord = point?.bestMove?.word;
+  if (!drawing && bestWord && /^[A-Za-z]{2,15}$/.test(bestWord) && best.startsWith('Best: ' + bestWord)) {
+    const define = makeElement('button', 'define-word', bestWord);
+    define.type = 'button';
+    define.dataset.define = bestWord;
+    bestLine.replaceChildren(document.createTextNode('Best: '), define, document.createTextNode(best.slice(('Best: ' + bestWord).length)));
+  }
   // The draw that followed the play: the tiles, and how they moved the win chance.
   const drawRow = makeElement('div', 'chart-pick-draw');
   const drawHead = makeElement('div', 'chart-pick-draw-head');
@@ -3157,7 +3172,7 @@ function makeKeyMoments(review) {
   const list = makeElement('div', 'key-moment-list');
   for (const item of shown) {
     const turn = review.turns[item.index];
-    const word = actionWord(turn.action) || (/^EXCH/i.test(String(turn.action || '')) ? 'Exchange' : String(turn.action || 'Pass').split(/\s+/)[0]);
+    const word = turnWord(turn);
     const button = makeElement('button', 'key-moment' + (turn.mine ? ' mine' : ' theirs'));
     button.type = 'button';
     button.dataset.turnIndex = item.index;
@@ -3346,7 +3361,7 @@ function makeMoveTable(review) {
     const moveCell = makeElement('td', 'mt-move');
     const button = makeElement('button', 'move-table-turn');
     button.type = 'button';
-    const word = actionWord(turn.action) || (/^EXCH/i.test(String(turn.action || '')) ? 'Exchange' : String(turn.action || 'Pass').split(/\s+/)[0]);
+    const word = turnWord(turn);
     button.append(makePlayerMark(turn.mine, turnGradeClass(index)), makeElement('span', 'move-table-word', word));
     const sweep = sweepForTurn(review, index);
     if (sweep) {
@@ -3737,6 +3752,27 @@ function makeRackTile(letter, className = '') {
   if (letter === '?') tile.setAttribute('aria-label', 'Blank');
   return tile;
 }
+// A swap or pass leaves the board unchanged, so a short note over it says what happened. It fades in
+// with the play's animation and then stays.
+function boardEventNote(review, turn, animate) {
+  if (boardView !== 'after' || previewCandidate || previewBestMove) return null;
+  const token = String(turn.action || '').trim().split(/\s+/)[0].toUpperCase();
+  const swap = token === 'SWAP' || token === 'EXCHANGE';
+  if (!swap && token !== 'PASS') return null;
+  const you = viewingSharedGame ? review.my_name || 'Player' : 'You';
+  const actor = turn.mine ? you : review.opponent || 'Opponent';
+  const tiles = String(turn.swapped_tiles || '').replace(/[^A-Za-z?]/g, '').toUpperCase();
+  let text = actor + ' passed';
+  if (swap) {
+    const count = tiles.length;
+    text = actor + ' swapped ' + (count ? count + (count === 1 ? ' tile' : ' tiles') : 'tiles');
+    if (tiles) text += ' · ' + tiles.split('').join(' ');
+  }
+  const note = makeElement('div', 'board-event' + (animate ? ' board-event-fade' : ''), text);
+  note.setAttribute('role', 'status');
+  return note;
+}
+
 function makeBoardRack(review, mine, { animate = false } = {}) {
   const turn = review.turns[currentTurnIndex];
   const shown = shownPosition(review, currentTurnIndex);
@@ -3812,9 +3848,19 @@ function stageBoardWinBar(bar, review, animate) {
   const clamp = value => Math.max(0, Math.min(100, value));
   const fill = bar.querySelector('.board-winbar-fill'), label = bar.querySelector('.board-winbar-label');
   const final = currentTurnIndex === review.turns.length - 1 && gameResult(review).kind !== 'complete';
-  const before = position.before?.mine, move = position.move?.mine;
-  const draw = position.hasDraw && Number.isFinite(position.draw?.mine) && !final ? position.draw.mine : null;
   if (!fill) return;
+  // Start from the levels the bar already shows (its move band), so the draw band and the animation
+  // line up with them even when the trend's numbers differ slightly from the graded ones.
+  const shown = parseFloat(fill.style.height);
+  const band = bar.querySelector('.board-winbar-change');
+  const bandBottom = band ? parseFloat(band.style.bottom) : NaN, bandHeight = band ? parseFloat(band.style.height) : NaN;
+  const move = Number.isFinite(shown) ? shown : position.move?.mine;
+  const before = band && Number.isFinite(bandBottom + bandHeight)
+    ? (band.classList.contains('change-down') ? bandBottom + bandHeight : bandBottom)
+    : Number.isFinite(position.before?.mine) && Number.isFinite(position.move?.mine) ? move + position.before.mine - position.move.mine : position.before?.mine;
+  // The draw moves the bar by the trend's own draw change, applied to the level shown.
+  const draw = position.hasDraw && Number.isFinite(position.draw?.mine) && Number.isFinite(position.move?.mine) && !final
+    ? move + position.draw.mine - position.move.mine : null;
   let drawBand = null;
   if (draw !== null) {
     // At rest the bar shows the position after the refill, matching the racks.
@@ -4171,25 +4217,35 @@ async function lookUpDefinition(word) {
 function closeDefinition() {
   document.querySelector('.define-sheet')?.remove();
 }
-async function openDefinition(word) {
+// One word, or several (a tile double-tapped on the board can sit in an across and a down word).
+async function openDefinition(words) {
+  words = (Array.isArray(words) ? words : [words]).filter(Boolean);
+  if (!words.length) return;
   closeDefinition();
   const sheet = makeElement('div', 'define-sheet');
   sheet.setAttribute('role', 'dialog');
-  sheet.setAttribute('aria-label', 'Definition of ' + word);
+  sheet.setAttribute('aria-label', 'Definition of ' + words.join(' and '));
   const card = makeElement('div', 'define-card');
-  const head = makeElement('div', 'define-head');
-  head.append(makeElement('strong', 'define-word-title', word.toUpperCase()));
   const close = makeElement('button', 'define-close', '×');
   close.type = 'button';
   close.setAttribute('aria-label', 'Close');
   close.addEventListener('click', closeDefinition);
-  head.append(close);
-  const body = makeElement('div', 'define-body', 'Looking it up…');
-  card.append(head, body);
   sheet.append(card);
   sheet.addEventListener('click', event => { if (event.target === sheet) closeDefinition(); });
   document.body.append(sheet);
+  words.forEach((word, at) => {
+    const section = makeElement('section', 'define-section');
+    const head = makeElement('div', 'define-head');
+    head.append(makeElement('strong', 'define-word-title', word.toUpperCase()));
+    if (!at) head.append(close);
+    const body = makeElement('div', 'define-body', 'Looking it up…');
+    section.append(head, body);
+    card.append(section);
+    fillDefinition(sheet, body, word);
+  });
   close.focus({ preventScroll: true });
+}
+async function fillDefinition(sheet, body, word) {
   const result = await lookUpDefinition(word);
   if (!sheet.isConnected) return;
   body.replaceChildren();
@@ -4219,6 +4275,49 @@ document.addEventListener('click', event => {
   openDefinition(target.dataset.define);
 }, true);
 document.addEventListener('keydown', event => { if (event.key === 'Escape') closeDefinition(); });
+
+// Double-tap (or double-click) a tile on the board for the word it sits in. The word along the play
+// that placed the tile comes first, then the crossing word, if any.
+function boardWordsAt(board, coord) {
+  const letters = new Map([...board.querySelectorAll('[role="gridcell"].tile')].map(cell => [cell.dataset.coord, cell.textContent.trim().charAt(0)]));
+  const cols = 'ABCDEFGHIJKLMNO';
+  const col = cols.indexOf(coord[0]), row = Number(coord.slice(1)) - 1;
+  const at = (r, c) => (r >= 0 && r < 15 && c >= 0 && c < 15 ? letters.get(cols[c] + (r + 1)) : undefined);
+  const along = (dr, dc) => {
+    let r = row, c = col;
+    while (at(r - dr, c - dc)) { r -= dr; c -= dc; }
+    let word = '';
+    while (at(r, c)) { word += at(r, c); r += dr; c += dc; }
+    return word.length > 1 ? word : null;
+  };
+  return { across: along(0, 1), down: along(1, 0) };
+}
+let lastBoardTap = null;
+document.addEventListener('pointerup', event => {
+  const cell = event.target.closest?.('.cp-board [role="gridcell"].tile');
+  if (!cell || !event.isPrimary) return;
+  const now = performance.now(), coord = cell.dataset.coord;
+  if (!(lastBoardTap && lastBoardTap.coord === coord && now - lastBoardTap.time < 420)) {
+    lastBoardTap = { coord, time: now };
+    return;
+  }
+  lastBoardTap = null;
+  defineBoardCell(cell);
+});
+// Chrome on Android also sends dblclick for a double tap when page zoom is off; either path opens once.
+document.addEventListener('dblclick', event => {
+  const cell = event.target.closest?.('.cp-board [role="gridcell"].tile');
+  if (!cell || document.querySelector('.define-sheet:not([hidden])')) return;
+  defineBoardCell(cell);
+});
+function defineBoardCell(cell) {
+  const coord = cell.dataset.coord;
+  const { across, down } = boardWordsAt(cell.closest('.cp-board'), coord);
+  const owner = currentReview?.turns?.[Number(cell.dataset.turnIndex)];
+  const position = String(owner?.action || '').trim().split(/\s+/)[1] || '';
+  const playedDown = /^[A-O]\d/.test(position);
+  openDefinition(playedDown ? [down, across] : [across, down]);
+}
 
 let autoplayTimer = null, autoplayStep = null;
 // Board speed: how fast plays drop onto the board and Play steps through the game. 1x is the
@@ -4440,7 +4539,7 @@ function makeTurnList(review) {
     row.dataset.turnIndex = index;
     row.setAttribute('aria-pressed', String(index === currentTurnIndex));
     const player = makeElement('span', 'turn-player', (index + 1) + '. ' + (turn.mine ? (review.my_name || 'You') : (review.opponent || 'Opponent')));
-    const score = makeElement('span', 'turn-score', (turn.action || 'Pass').split(' ').slice(0, 2).join(' ') + ' · ' + (turn.score >= 0 ? '+' : '') + turn.score);
+    const score = makeElement('span', 'turn-score', turnActionText(turn).split(' ').slice(0, 2).join(' ') + ' · ' + (turn.score >= 0 ? '+' : '') + turn.score);
     row.append(player, score);
     const point = qualityPointForTurn(index);
     if (point) row.append(makeQualityBadge(point, false, true));
@@ -4483,7 +4582,7 @@ function makeTurnCoach(turn, point) {
   if (point.bestMove) {
     const comparison = makeElement('div', 'move-comparison');
     for (const [label, move, word, score] of [
-      ['Played', point.playedMove, actionWord(turn.action) || turn.action, turn.score],
+      ['Played', point.playedMove, actionWord(turn.action) || turnActionText(turn), turn.score],
       ['Best', point.bestMove, point.bestMove.word, point.bestMove.score]
     ]) {
       const row = makeElement('div', 'comparison-move');
@@ -5269,7 +5368,7 @@ function makeWinHistoryInspector(point, review, sweep) {
   } else {
     values=trendResults?.turns?.[point.x]||{};
     const turn=review.turns[point.x], quality=qualityPointForTurn(point.x);
-    heading.append(makeElement('h4','','Turn '+(point.x+1)+' · '+(turn.action||'Pass')),makeInspectorDraw(turn));
+    heading.append(makeElement('h4','','Turn '+(point.x+1)+' · '+turnActionText(turn)),makeInspectorDraw(turn));
     headline.append(makeElement('p','eyebrow','Move analysis · '+(turn.mine?you:opponent)));
     if(quality){
       const known=Number.isFinite(quality.loss), grade=known?quality.category:'unrated';
@@ -5607,7 +5706,7 @@ function drawWinHistory(estimates, review, preview = false, overview = false) {
       'data-player': playerKey, 'data-sweep': sweep || '', 'data-quality': grade,
       'data-estimate': point.actual ? 'final' : available ? point.provisional ? 'early' : 'full' : 'missing',
       tabindex: 0, role: 'button', 'aria-label': label, 'aria-pressed': pinnedPoint ? String(pointKey(point) === pointKey(pinnedPoint)) : point.x === selected && !afterDraw ? 'true' : 'false' });
-    const description = label.replace(' Select to review.', '') + (turn ? ' ' + (turn.action || 'Pass') : '');
+    const description = label.replace(' Select to review.', '') + (turn ? ' ' + turnActionText(turn) : '');
     const title = svgElement('title');
     title.textContent = description;
     group.append(title);
@@ -6139,7 +6238,7 @@ function makeUnratedPoint(turnIndex, turn, reason) {
 
 function reviewMove(turn, move) {
   return {
-    word: candidateWord(turn, move) || (move.tiles ? 'Exchange ' + move.tiles : 'Pass'),
+    word: candidateWord(turn, move) || (move.tiles ? 'Swap ' + move.tiles : 'Pass'),
     position: String(move.position || ''),
     tiles: String(move.tiles || ''),
     score: move.score,
@@ -6426,7 +6525,7 @@ function renderMoves(rawMoves, result, output, turn, perfectResult = null, perfe
   for (const [index, move] of moves.entries()) {
     const row = makeElement('tr', index === playedIndex ? 'played-move' : '');
     const tiles = String(move.tiles || '').replace(/\./g, '');
-    const play = move.action === 'pass' ? 'Pass' : move.action === 'exchange' ? 'Exchange ' + tiles
+    const play = move.action === 'pass' ? 'Pass' : move.action === 'exchange' ? 'Swap ' + tiles
       : (move.position ? move.position + ' ' : '') + (move.easter ? move.word : tiles);
     const win = Number.isFinite(move.win) ? (move.win * 100).toFixed(1) + '%' : '—';
     const perfectWin = perfectResult ? perfectWins.get(CrossplayPerfectInfo.moveKey(move.real || move)) : undefined;
@@ -6497,6 +6596,20 @@ function wordFrequencyLabel(word, frequencies) {
   return { label: 'Rare in corpus', zipf, band: 'uncommon' };
 }
 
+// The word shown for a turn: the word played, or Swap / Pass.
+// A turn's action for display: "Swap I" instead of the raw "SWAP 0".
+function turnActionText(turn) {
+  const action = String(turn?.action || '').trim();
+  if (!action) return 'Pass';
+  if (/^(EXCH|SWAP)/i.test(action)) return ('Swap ' + String(turn.swapped_tiles || '')).trim();
+  if (/^PASS/i.test(action)) return 'Pass';
+  return action;
+}
+function turnWord(turn) {
+  const word = actionWord(turn?.action);
+  if (word) return word;
+  return /^(EXCH|SWAP)/i.test(String(turn?.action || '').trim()) ? 'Swap' : 'Pass';
+}
 function actionWord(action) {
   const token = String(action || '').trim().split(/\s+/)[0] || '';
   const word = token.replace(/[()]/g, '').toUpperCase();

@@ -207,6 +207,7 @@
     node.classList.add('reel-shell');
     node.append(...[topbar, panes.length > 1 ? tabBar : null, viewport, holder].filter(Boolean));
     setTab(tab, false);
+    fitPages();
     layoutPanes();
     restore(saved);
     if (pendingJump) jump();
@@ -234,6 +235,7 @@
       // page at its anchor instead of carrying that rounding error into the next size change.
       return { pane, index, offset: Math.abs(offset) < 1 ? 0 : offset, known: anchors.length > 0 };
     });
+    fitPages();
     layoutPanes();
     for (const { pane, index, offset, known } of held) {
       if (!known || animating.has(pane)) continue;
@@ -346,6 +348,33 @@
       });
       anchors.slice(pages.length).forEach(anchor => anchor.remove());
     }
+  }
+
+  // Whatever doesn't fit after that (a short screen, or the address bar showing) is scaled down to fit,
+  // so a page never needs its own scroll. The board page first measures what sits around the board, so
+  // the board shrinks before anything else does.
+  function fitPages() {
+    if (layout() !== 'phone') return;
+    root()?.querySelectorAll('.reel-page').forEach(page => {
+      const card = page.querySelector('.reel-card'), body = page.querySelector('.reel-body');
+      if (!card || !body) return;
+      if (page.dataset.page === 'board') {
+        const stage = body.querySelector('.board-stage');
+        if (stage) {
+          const others = [...body.querySelectorAll('.turn-panel > *, .alt-card')].filter(node => node !== stage && node.offsetParent)
+            .reduce((sum, node) => sum + node.getBoundingClientRect().height, 0);
+          const gaps = 10 * ([...body.querySelectorAll('.turn-panel > *')].filter(node => node.offsetParent).length + 1);
+          const style = getComputedStyle(card);
+          card.style.setProperty('--board-chrome', Math.ceil(others + gaps + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) - 22) + 'px');
+        }
+      }
+      body.style.zoom = '';
+      const extra = card.scrollHeight - card.clientHeight;
+      if (extra > 1) {
+        const height = body.getBoundingClientRect().height;
+        body.style.zoom = String(Math.max(.72, (height - extra - 2) / height));
+      }
+    });
   }
 
   function renderDots() {
@@ -481,10 +510,12 @@
       if (document.body.dataset.reviewLayout !== layout()) { reRender(); return; }
       if (!node.classList.contains('reel-shell')) return;
       const saved = capture();
+      fitPages();
       layoutPanes();
       restore(saved);
     });
   };
+  window.visualViewport?.addEventListener('resize', relayout);
   window.addEventListener('resize', relayout);
   PHONE.addEventListener?.('change', relayout);
 
