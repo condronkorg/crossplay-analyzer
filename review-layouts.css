@@ -900,3 +900,62 @@ body[data-review-layout="phone"] .game-chart .mt-plot { height: clamp(100px, cal
 /* Fun stats: labels and values wrap instead of being cut off on narrow phones. */
 .fun-stats tbody th, .fun-stats td { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.2; padding-top: 4px; padding-bottom: 4px; overflow-wrap: anywhere; }
 .fun-stats tbody th small { display: block; margin-left: 0; line-height: 1.2; }
+/* Score after the picked move, at the top of the Win chance chart's cursor. */
+.mt-score { position: absolute; top: 3px; left: 50%; z-index: 3; display: flex; gap: 3px; transform: translateX(-50%); pointer-events: none; }
+.mt-score-start { left: 0; transform: none; }
+.mt-score-end { left: auto; right: 0; transform: none; }
+.mt-score span { min-width: 22px; padding: 1px 5px; border-radius: 6px; font-size: 11px; font-weight: 800; line-height: 15px; text-align: center; font-variant-numeric: tabular-nums; }
+.mt-score-you { background: var(--you-fill); color: var(--you-ink); box-shadow: inset 0 0 0 1px var(--you-border); border-radius: 999px !important; }
+.mt-score-opp { background: var(--opp-fill); color: var(--opp-ink); box-shadow: inset 0 0 0 1px var(--opp-border); }
+/* Explainable labels: a small i after the label; the label opens a note on how it's worked out. */
+.explain { cursor: pointer; }
+.explain-mark { display: inline-grid; place-items: center; width: 13px; height: 13px; margin-left: 4px; border-radius: 50%; border: 1px solid currentColor; color: var(--muted); font: italic 700 9px/1 Georgia, serif; vertical-align: 1px; opacity: .8; text-transform: none; letter-spacing: 0; }
+.explain:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+.explain-title { font-size: 18px; letter-spacing: .01em; }
+.explain-text { margin: 0 0 9px; }
+/* Scores & luck page. */
+.luck-page { display: none; }
+body.review-unified .luck-page { display: flex; flex-direction: column; gap: 12px; }
+.score-race { display: grid; gap: 4px; padding: 9px 11px 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.score-race-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.score-race-readout { min-width: 0; color: var(--muted); font-size: 11.5px; font-weight: 650; text-align: right; }
+.score-race-chart { display: block; width: 100%; height: auto; overflow: visible; cursor: crosshair; }
+.score-race-grid { stroke: var(--line); stroke-dasharray: 2 3; }
+.score-race-axis { fill: var(--muted); font-size: 8.5px; font-variant-numeric: tabular-nums; }
+.score-race-line { fill: none; stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+.score-race-you { stroke: var(--you-outline); }
+.score-race-opp { stroke: var(--ink); }
+.score-race-cursor { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+.score-race-dot-you { fill: var(--you-fill); stroke: var(--you-outline); stroke-width: 2; }
+.score-race-dot-opp { fill: var(--opp-fill); stroke: var(--opp-border); stroke-width: 1; }
+.score-race-value { font-size: 11px; font-weight: 800; fill: var(--ink); paint-order: stroke; stroke: var(--surface-2); stroke-width: 3px; font-variant-numeric: tabular-nums; }
+.score-race-key { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 11px; font-weight: 650; }
+.score-race-key .player-mark + * { margin-right: 8px; }
+.luck-block { display: grid; gap: 6px; }
+.luck-extremes { display: grid; gap: 4px; margin-top: 2px; }
+.luck-extreme { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); }
+.luck-extreme-text { min-width: 0; line-height: 1.35; }
+.luck-extreme-label { font-weight: 650; }
+.luck-rack { color: var(--ink); font-weight: 800; letter-spacing: .06em; }
+.score-race-facts { margin-left: auto; text-align: right; font-size: 10.5px; }
+.luck-rack-cell { display: inline-flex; flex-direction: column; align-items: flex-end; line-height: 1.15; }
+.luck-rack-cell small { color: var(--muted); font-size: 10px; font-weight: 600; }
+.luck-stats-table .luck-rack { font-size: 12px; letter-spacing: .04em; }
+.score-race-you { stroke-width: 2.8; }
+/* Narrow phones: the score header stacks the verdict under the scores so nothing overlaps. */
+@media (max-width: 380px) {
+  .score-head-row { grid-template-columns: 1fr 1fr; row-gap: 6px; }
+  .score-head-row .score-verdict { grid-column: 1 / -1; grid-row: 2; justify-self: center; }
+  .score-big { font-size: 30px; }
+  .score-side .player-avatar { width: 34px; height: 34px; font-size: 13px; }
+}
+/* Labels with an i can run long: let them wrap rather than cut off. */
+.summary-stats tbody th:has(.explain) { white-space: normal; line-height: 1.15; overflow-wrap: anywhere; }
+.summary-panel .summary-stats td { overflow-wrap: anywhere; }
+@media (max-width: 380px) { .summary-panel .summary-stats td { white-space: normal; line-height: 1.15; } }
+.analysis-panel thead th { white-space: normal; line-height: 1.15; vertical-align: bottom; }
+.explain-mark::after { content: 'i'; }
+/* Phones: All options fits the card width (no sideways scroll); long headers wrap. */
+body[data-review-layout="phone"] .moves-table { min-width: 0; }
+body[data-review-layout="phone"] .moves-table th, body[data-review-layout="phone"] .moves-table td { padding-left: 2px; padding-right: 2px; }
+body[data-review-layout="phone"] .moves-table th { overflow-wrap: normal; word-break: normal; }

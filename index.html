@@ -2529,7 +2529,7 @@ function renderReview() {
   statistics.append(dashboard);
   root.append(statistics);
   // Used by the phone and desktop layouts (review-layouts.js); hidden in the classic layout.
-  root.append(makeSummary(review), makeMoveList(review), makeFunStats(review), makeGameHero(review), makeKeyMoments(review), makeMoveTimeline(review, 'game'), makeMoveTable(review), makeMoveStats(review));
+  root.append(makeSummary(review), makeMoveList(review), makeLuckPage(review), makeFunStats(review), makeGameHero(review), makeKeyMoments(review), makeMoveTimeline(review, 'game'), makeMoveTable(review), makeMoveStats(review));
   restoreReviewChartScroll();
 }
 
@@ -2845,6 +2845,7 @@ function makeMoveTimeline(review, variant = 'board') {
   const current = makeElement('div', 'mt-current');
   current.style.left = shown / count * 100 + '%';
   current.style.width = 100 / count + '%';
+  if (large) current.append(makeChartScore(review, shown));
   plot.append(current, area);
   samples.forEach(({index, phase, value, early}) => {
     const turn = review.turns[index], quality = qualityPointForTurn(index);
@@ -2932,6 +2933,28 @@ function chartPickIndex(review) {
 function chartPickPhase() {
   return 'before-draw';
 }
+// Both scores right after a turn's move.
+function scoresAfterTurn(review, index) {
+  const turn = review.turns[index];
+  if (!turn) return null;
+  const moverAfter = Number(turn.mover_score) + Number(turn.score);
+  const other = Number(turn.other_score);
+  if (!Number.isFinite(moverAfter) || !Number.isFinite(other)) return null;
+  return turn.mine ? { mine: moverAfter, theirs: other } : { mine: other, theirs: moverAfter };
+}
+// The score after the picked move, shown at the top of the chart's cursor: your score in your light chip,
+// your opponent's in their dark one.
+function makeChartScore(review, index) {
+  const scores = scoresAfterTurn(review, index);
+  const label = makeElement('div', 'mt-score');
+  if (!scores) return label;
+  const at = index / Math.max(1, review.turns.length - 1);
+  label.classList.add(at < .2 ? 'mt-score-start' : at > .8 ? 'mt-score-end' : 'mt-score-mid');
+  const you = viewingSharedGame ? review.my_name || 'Player' : 'You';
+  label.setAttribute('aria-label', 'Score after turn ' + (index + 1) + ': ' + you + ' ' + scores.mine + ', ' + (review.opponent || 'Opponent') + ' ' + scores.theirs);
+  label.append(makeElement('span', 'mt-score-you', String(scores.mine)), makeElement('span', 'mt-score-opp', String(scores.theirs)));
+  return label;
+}
 function pickChartTurn(index, phase = 'before-draw') {
   const review = currentReview;
   if (!review || !Number.isInteger(index) || index < 0 || index >= review.turns.length) return;
@@ -2940,7 +2963,9 @@ function pickChartTurn(index, phase = 'before-draw') {
   const chart = byId('reviewPanel').querySelector('.game-chart');
   const card = chart?.querySelector('.chart-pick');
   if (!chart || (card?.dataset.turnIndex === String(index) && card?.dataset.phase === phase)) return;
-  chart.querySelector('.mt-current').style.left = index / review.turns.length * 100 + '%';
+  const cursor = chart.querySelector('.mt-current');
+  cursor.style.left = index / review.turns.length * 100 + '%';
+  cursor.querySelector('.mt-score')?.replaceWith(makeChartScore(review, index));
   for (const point of chart.querySelectorAll('.mt-point')) {
     const on = point.dataset.turnIndex === String(index) && point.dataset.phase === phase;
     point.classList.toggle('current', on);
@@ -3303,9 +3328,10 @@ function makeMoveStats(review) {
   const grid = makeElement('dl', 'move-stats-grid');
   const signed = value => Math.abs(value) < .05 ? '0.0' : (value > 0 ? '+' : '−') + Math.abs(value).toFixed(1);
   const early = event => event?.provisional ? ' · early' : '';
+  const keys = { Decision: 'decision', Equity: 'equity', 'Hidden-rack impact': 'hidden-rack', 'Draw luck': 'draw-luck', Sweep: 'sweeps' };
   const add = (label, value, note = '', className = '') => {
     const item = makeElement('div', 'move-stat' + (className ? ' ' + className : ''));
-    item.append(makeElement('dt', '', label), makeElement('dd', '', value));
+    item.append(explainable(makeElement('dt', '', label), keys[label]), makeElement('dd', '', value));
     if (note) item.append(makeElement('small', '', note));
     grid.append(item);
   };
@@ -3545,17 +3571,19 @@ function makeSummary(review) {
   }
   thead.append(names);
   const body = makeElement('tbody');
-  const group = title => {
+  const group = (title, key) => {
     const tr = makeElement('tr', 'summary-group');
-    const th = makeElement('th', '', title);
+    const th = makeElement('th', '');
+    th.append(explainable(makeElement('span', '', title), key));
     th.colSpan = 3;
     tr.append(th);
     body.append(tr);
   };
-  const line = (title, values, note = '') => {
+  const line = (title, values, note = '', key = '') => {
     const tr = makeElement('tr');
-    const th = makeElement('th', '', title);
+    const th = makeElement('th', '');
     th.scope = 'row';
+    th.append(key ? explainable(makeElement('span', 'summary-label', title), key) : document.createTextNode(title));
     if (note) th.append(makeElement('small', '', note));
     tr.append(th, ...values.map(value => {
       const td = makeElement('td');
@@ -3574,7 +3602,7 @@ function makeSummary(review) {
     return span;
   };
   const graded = players.some(player => player.rated.length);
-  group('Move grades');
+  group('Move grades', 'grades');
   const symbols = { best: '!', inaccuracy: '●', mistake: '?', blunder: '??' };
   for (const category of ['best', 'inaccuracy', 'mistake', 'blunder']) {
     line('', players.map(player => {
@@ -3584,20 +3612,20 @@ function makeSummary(review) {
     }));
     body.lastChild.firstChild.append(makeElement('span', 'summary-grade-label', qualityLabel(category)));
   }
-  line('Best-move rate', players.map(player => player.rated.length ? Math.round(player.counts.best / player.rated.length * 100) + '%' : '—'));
-  group('Win chance · pp per move (total)');
-  line('Decision quality', players.map(player => wpa(player.decision === null ? null : { average: player.decision, total: -player.lost })));
-  line('Draw luck', players.map(player => wpa(player.drawWpa)));
-  line('Hidden-rack impact', players.map(player => wpa(player.hiddenWpa)));
+  line('Best-move rate', players.map(player => player.rated.length ? Math.round(player.counts.best / player.rated.length * 100) + '%' : '—'), '', 'best-rate');
+  group('Win chance · pp per move (total)', 'pp');
+  line('Decision quality', players.map(player => wpa(player.decision === null ? null : { average: player.decision, total: -player.lost })), '', 'decision');
+  line('Draw luck', players.map(player => wpa(player.drawWpa)), '', 'draw-luck');
+  line('Hidden-rack impact', players.map(player => wpa(player.hiddenWpa)), '', 'hidden-rack');
   group('Scoring');
   line('Points left on board', players.map(player => {
     if (!player.leftTurns) return '—';
     const span = makeElement('span', 'summary-wpa');
     span.append(document.createTextNode(String(Math.round(player.left))), makeElement('small', '', ' (' + (player.left / player.leftTurns).toFixed(1) + '/turn)'));
     return span;
-  }));
+  }), '', 'points-left');
   line('Top play', players.map(player => player.top ? (actionWord(player.top.action) || 'Play') + ' ' + player.top.score : '—'));
-  line('Sweeps', players.map(player => player.sweeps + (player.missed ? ' · ' + player.missed + ' missed' : '')));
+  line('Sweeps', players.map(player => player.sweeps + (player.missed ? ' · ' + player.missed + ' missed' : '')), '', 'sweeps');
   table.append(thead, body);
   panel.append(table);
   const pending = players.reduce((sum, player) => sum + player.pending, 0);
@@ -3620,8 +3648,7 @@ function makeMoveList(review) {
     const cell = makeElement('span', 'move-list-who');
     // Small column labels over the numbers, lined up with each move's points and loss.
     const cols = makeElement('span', 'move-list-cols');
-    cols.setAttribute('aria-hidden', 'true');
-    cols.append(makeElement('span', 'move-list-col-pts', 'pts'), makeElement('span', 'move-list-col-lost', 'lost'));
+    cols.append(makeElement('span', 'move-list-col-pts', 'pts'), explainable(makeElement('span', 'move-list-col-lost', 'lost'), 'lost'));
     cell.append(makePlayerMark(mine), makeElement('span', 'move-list-name', mine ? you : opponent), cols);
     head.append(cell);
   }
@@ -4026,6 +4053,149 @@ function refreshAltCard() {
   current.replaceWith(makeAltCard(currentReview));
 }
 
+// ---------- Scores & luck page ----------
+// The running score for both players (tap or drag to read the scores at a turn), then rack luck and
+// performance for both players, from luck-analysis.js.
+function makeLuckPage(review) {
+  const you = viewingSharedGame ? review.my_name || 'Player' : 'You';
+  const opponent = review.opponent || 'Opponent';
+  const panel = makeElement('section', 'luck-page');
+  panel.setAttribute('aria-label', 'Scores and luck');
+
+  const race = makeElement('div', 'score-race');
+  const head = makeElement('div', 'score-race-head');
+  head.append(explainable(makeElement('span', 'fun-label', 'Score'), 'score-race'));
+  const readout = makeElement('span', 'score-race-readout');
+  head.append(readout);
+  const points = [{ mine: 0, theirs: 0 }, ...review.turns.map((_, index) => scoresAfterTurn(review, index) || { mine: NaN, theirs: NaN })];
+  const W = 320, H = 132, left = 26, right = 8, top = 8, bottom = 18;
+  const max = Math.max(50, ...points.flatMap(p => [p.mine, p.theirs]).filter(Number.isFinite));
+  const step = max > 300 ? 100 : 50;
+  const ceil = Math.ceil(max / step) * step;
+  const x = i => left + i / Math.max(1, points.length - 1) * (W - left - right);
+  const y = v => top + (1 - v / ceil) * (H - top - bottom);
+  const svg = svgElement('svg', { viewBox: `0 0 ${W} ${H}`, class: 'score-race-chart', role: 'img', 'aria-label': 'Running score for both players by turn' });
+  for (let v = 0; v <= ceil; v += step) {
+    svg.append(svgElement('line', { x1: left, x2: W - right, y1: y(v), y2: y(v), class: 'score-race-grid' }));
+    const label = svgElement('text', { x: left - 4, y: y(v) + 3, class: 'score-race-axis', 'text-anchor': 'end' });
+    label.textContent = String(v);
+    svg.append(label);
+  }
+  for (const [key, cls] of [['theirs', 'score-race-opp'], ['mine', 'score-race-you']]) {
+    const path = points.map((p, i) => Number.isFinite(p[key]) ? `${x(i)},${y(p[key])}` : null).filter(Boolean).join(' ');
+    svg.append(svgElement('polyline', { points: path, class: 'score-race-line ' + cls }));
+  }
+  const cursor = svgElement('line', { y1: top - 4, y2: H - bottom, class: 'score-race-cursor' });
+  const dotYou = svgElement('circle', { r: 4.5, class: 'score-race-dot-you' });
+  const dotOpp = svgElement('rect', { width: 8, height: 8, class: 'score-race-dot-opp' });
+  const textYou = svgElement('text', { class: 'score-race-value score-race-value-you' });
+  const textOpp = svgElement('text', { class: 'score-race-value score-race-value-opp' });
+  svg.append(cursor, dotOpp, dotYou, textOpp, textYou);
+  const show = i => {
+    i = Math.max(0, Math.min(points.length - 1, i));
+    const p = points[i];
+    if (!Number.isFinite(p.mine)) return;
+    const cx = x(i), endSide = cx > W * .72;
+    cursor.setAttribute('x1', cx); cursor.setAttribute('x2', cx);
+    dotYou.setAttribute('cx', cx); dotYou.setAttribute('cy', y(p.mine));
+    dotOpp.setAttribute('x', cx - 4); dotOpp.setAttribute('y', y(p.theirs) - 4);
+    // The two numbers sit beside their dots, the higher score above, never overlapping.
+    let ty = y(p.mine) + 4, to = y(p.theirs) + 4;
+    if (Math.abs(ty - to) < 12) { if (p.mine >= p.theirs) { ty = Math.min(ty, to) - 6; to = ty + 12; } else { to = Math.min(ty, to) - 6; ty = to + 12; } }
+    for (const [node, value, ny] of [[textYou, p.mine, ty], [textOpp, p.theirs, to]]) {
+      node.textContent = String(value);
+      node.setAttribute('x', endSide ? cx - 8 : cx + 8);
+      node.setAttribute('y', Math.max(top + 6, Math.min(H - bottom - 2, ny)));
+      node.setAttribute('text-anchor', endSide ? 'end' : 'start');
+    }
+    const turn = review.turns[i - 1];
+    readout.textContent = i === 0 ? 'Start' : 'After turn ' + i + ' · ' + (turn.mine ? you : opponent) + ' · ' + turnWord(turn);
+    race.dataset.turn = String(i);
+  };
+  const pick = event => {
+    const box = svg.getBoundingClientRect();
+    if (!box.width) return;
+    const vx = (event.clientX - box.left) / box.width * W;
+    show(Math.round((vx - left) / (W - left - right) * (points.length - 1)));
+  };
+  svg.addEventListener('pointerdown', event => { pick(event); svg.setPointerCapture?.(event.pointerId); });
+  svg.addEventListener('pointermove', event => { if (event.buttons || event.pointerType === 'touch') pick(event); });
+  svg.style.touchAction = 'pan-y';
+  race.append(head, svg);
+  const key = makeElement('div', 'score-race-key');
+  key.append(makePlayerMark(true), document.createTextNode(you), makePlayerMark(false), document.createTextNode(opponent));
+  // Biggest lead each player held, and how often the lead changed hands.
+  let leadYou = null, leadOpp = null, changes = 0, leader = 0;
+  points.forEach((p, i) => {
+    const gap = p.mine - p.theirs;
+    if (!Number.isFinite(gap)) return;
+    if (gap > 0 && (!leadYou || gap > leadYou.gap)) leadYou = { gap, i };
+    if (gap < 0 && (!leadOpp || -gap > leadOpp.gap)) leadOpp = { gap: -gap, i };
+    const now = Math.sign(gap);
+    if (now && leader && now !== leader) changes++;
+    if (now) leader = now;
+  });
+  key.append(makeElement('span', 'score-race-facts', 'Lead changed hands ' + changes + (changes === 1 ? ' time' : ' times')));
+  const leads = [leadYou, leadOpp];
+  race.append(key);
+  show(points.length - 1);
+  panel.append(race);
+
+  // Rack luck and performance for each player. The analysis is written for "your" turns, so the
+  // opponent's numbers come from the same review with the sides swapped.
+  const qualityPoints = moveQualityResults?.points || [];
+  let sides = [];
+  try {
+    sides = [CrossplayLuck.summarize(review, qualityPoints),
+      CrossplayLuck.summarize({ ...review, turns: review.turns.map(turn => ({ ...turn, mine: !turn.mine })) }, qualityPoints)];
+  } catch (_) { sides = []; }
+  const table = makeElement('table', 'summary-stats fun-stats luck-stats-table');
+  const thead = makeElement('thead');
+  const names = makeElement('tr');
+  names.append(makeElement('th', ''), makeElement('th', '', you), makeElement('th', '', opponent));
+  thead.append(names);
+  const body = makeElement('tbody');
+  const row = (title, key, values, note) => {
+    const tr = makeElement('tr');
+    const th = makeElement('th', '');
+    th.scope = 'row';
+    th.append(explainable(makeElement('span', 'summary-label', title), key));
+    if (note) th.append(makeElement('small', '', note));
+    tr.append(th, ...values.map(value => {
+      const td = makeElement('td');
+      td.append(value instanceof Node ? value : document.createTextNode(String(value)));
+      return td;
+    }));
+    body.append(tr);
+  };
+  const score = value => Number.isFinite(value) ? String(Math.round(value)) : '—';
+  row('Rack luck', 'rack-luck', sides.map(side => score(side.favorability)), '50 = typical');
+  row('Racks', 'rack-luck', sides.map(side => {
+    const bands = { Tough: 0, Typical: 0, Favorable: 0 };
+    for (const item of side.turns) if (item.rack) bands[item.rack.band]++;
+    return side.rackCount ? bands.Tough + ' · ' + bands.Typical + ' · ' + bands.Favorable : '—';
+  }), 'tough · typical · good');
+  const rackAt = (side, pickLow) => {
+    const racks = side.turns.filter(item => item.rack);
+    if (!racks.length) return '—';
+    const item = racks.reduce((a, b) => (pickLow ? b.rack.percentile < a.rack.percentile : b.rack.percentile > a.rack.percentile) ? b : a);
+    const cell = makeElement('span', 'luck-rack-cell');
+    cell.append(makeElement('b', 'luck-rack', item.turn.rack), makeElement('small', '', Math.round(item.rack.percentile) + ' · t' + (item.index + 1)));
+    return cell;
+  };
+  row('Toughest rack', 'rack-luck', sides.map(side => rackAt(side, true)), 'luck · turn');
+  row('Best rack', 'rack-luck', sides.map(side => rackAt(side, false)), 'luck · turn');
+  row('Biggest lead', 'score-race', leads.map(lead => lead ? '+' + lead.gap + ' · t' + lead.i : '—'), 'points · turn');
+  row('Execution', 'execution', sides.map(side => score(side.execution)), 'of 100');
+  row('Adjusted performance', 'adjusted', sides.map(side => score(side.adjusted)), 'of 100');
+  table.append(thead, body);
+  const luck = makeElement('div', 'luck-block');
+  luck.append(makeElement('span', 'fun-label', 'Luck & performance'), table);
+  if (moveQualityResults && moveQualityResults.state !== 'done') luck.append(makeElement('p', 'fun-note', 'Analysis still running; performance fills in as moves are graded.'));
+  panel.append(luck);
+  return panel;
+}
+
 // ---------- Fun stats page ----------
 function playedPlacements(turn) {
   // Squares this turn filled: [{row, col, letter}] from the board before and after.
@@ -4132,9 +4302,10 @@ function makeFunStats(review) {
   head.append(makeElement('th', ''), makeElement('th', '', you), makeElement('th', '', opponent));
   thead.append(head);
   const body = makeElement('tbody');
-  const line = (title, values, note) => {
+  const line = (title, values, note, key) => {
     const tr = makeElement('tr');
-    const th = makeElement('th', '', title);
+    const th = makeElement('th', '');
+    th.append(key ? explainable(makeElement('span', 'summary-label', title), key) : document.createTextNode(title));
     th.scope = 'row';
     if (note) th.append(makeElement('small', '', note));
     tr.append(th, ...values.map(value => {
@@ -4149,10 +4320,10 @@ function makeFunStats(review) {
     const mean = scores.reduce((a, b) => a + b, 0) / scores.length;
     return '±' + Math.sqrt(scores.reduce((sum, s) => sum + (s - mean) ** 2, 0) / scores.length).toFixed(1);
   };
-  line('Scoring spread', sides.map(side => spread(side.scores)), 'std dev');
+  line('Scoring spread', sides.map(side => spread(side.scores)), 'std dev', 'spread');
   line('Tiles per play', sides.map(side => side.plays ? (side.tiles / side.plays).toFixed(1) : '—'));
-  line('Word squares hit', sides.map(side => side.wordSquares + ' · ' + side.letterSquares + ' letter'), '2W/3W');
-  line('Blank & S plays', sides.map(side => side.blankSPlays ? side.blankS + ' pts · ' + side.blankSPlays : '—'), 'pts · plays');
+  line('Word squares hit', sides.map(side => side.wordSquares + ' · ' + side.letterSquares + ' letter'), '2W/3W', 'word-squares');
+  line('Blank & S plays', sides.map(side => side.blankSPlays ? side.blankS + ' pts · ' + side.blankSPlays : '—'), 'pts · plays', 'blank-s');
   line('Longest word', sides.map(side => {
     if (!side.longest) return '—';
     const button = makeElement('button', 'define-word fun-inline', side.longest.word);
@@ -4160,7 +4331,7 @@ function makeFunStats(review) {
     button.dataset.define = side.longest.word;
     return button;
   }));
-  line('Clutch', sides.map(side => side.clutchTurns ? side.clutch + ' of ' + side.clutchTurns : '—'), 'best on close turns');
+  line('Clutch', sides.map(side => side.clutchTurns ? side.clutch + ' of ' + side.clutchTurns : '—'), 'best on close turns', 'clutch');
   table.append(thead, body);
   panel.append(table);
   panel.append(makeElement('p', 'summary-status', 'Tap an underlined word for its definition. Clutch counts best moves on turns that started with a 35–65% win chance.'));
@@ -4214,6 +4385,113 @@ async function lookUpDefinition(word) {
   work.then(result => { if (!result.senses.length) definitionCache.delete(key); });
   return work;
 }
+// ---------- How each number is worked out ----------
+// Tap a metric's label (marked with a small i) for a short note on its method. Keep these in step with
+// review-analysis.js, luck-analysis.js and the README.
+const EXPLAIN = {
+  'win-chance': ['Win chance', [
+    'Each point is the chance you go on to win from that position. Quackle plays the rest of the game out many times with both players’ actual racks known and the bag order random.',
+    'With more than 21 tiles in the bag it looks two turns ahead and then uses its win model; with 21 or fewer it plays every sample to the end of the game. Ties count as half a win.',
+    'Big markers are the position right after a move; small draw markers are after the refill.']],
+  'grades': ['Move grades', [
+    'Every move, yours and your opponent’s, is compared with the best of Quackle’s analyzed options. Each option’s win chance is simulated from the mover’s point of view: they know their own rack, and the opponent’s rack and the bag are drawn at random from the unseen tiles.',
+    'The gap between the best option and the move played, in percentage points (pp), sets the grade: Best under 2, Inaccuracy 2 to 5, Mistake 5 to 10, Blunder 10 or more.',
+    'Early estimates compare the top 5 options with 64 samples each. Full estimates compare the top 15 plus the move played, with up to 277 samples each, so a grade can still change until the full estimate is in.']],
+  'best-rate': ['Best-move rate', ['The share of a player’s graded moves that were Best: within 2 percentage points of the top analyzed option.']],
+  'decision': ['Decision quality', [
+    'How much win chance a move gave up against the best analyzed option, judged only on what the mover could know (their own rack). This is the same gap that sets the grade.',
+    '0 is perfect. On the Summary, −3.0 means the average move cost 3 percentage points; the number in brackets is the total for the game.']],
+  'draw-luck': ['Draw luck', [
+    'The change in win chance caused only by the tiles drawn: the position right after a move, before refilling, against the position after the refill. Both racks are known in these estimates, so it measures how much the actual draw helped or hurt.',
+    'The Summary adds the opening rack, then shows the average per draw with the total in brackets. Positive means the tiles helped.']],
+  'hidden-rack': ['Hidden-rack impact', [
+    'Grades assume the opponent holds a random rack. The win chance chart uses the rack they really held. Hidden-rack impact is the move’s change on the chart minus its decision value, so it shows how much the opponent’s actual tiles made the move better or worse than expected.',
+    'It also picks up sampling noise between the two estimates, so treat values within a point or two as noise.']],
+  'pp': ['Percentage points', [
+    'Win chance changes are in percentage points (pp): going from 60% to 45% is −15 pp. Summary rows show the average per move or draw, with the game total in brackets.']],
+  'points-left': ['Points left on board', [
+    'For each move: the score of the best analyzed option minus the score of the move played, never below 0. Best means best by win chance, so when the best option scored less than the play made, that turn counts as 0.',
+    'Shown as the game total with the average per turn.']],
+  'sweeps': ['Sweeps', ['A sweep plays all seven tiles from the rack in one move. Missed counts turns where a seven-tile play was among the analyzed options but another move was played.']],
+  'equity': ['Equity', [
+    'Quackle’s quick value for a move: the points it scores plus its estimate of what the kept tiles (the leave) are worth. With 1 to 7 tiles left in the bag, the leave counts half and a play that empties the bag gets 10 extra points.',
+    'Equity ranks the options to analyze; grades use simulated win chance instead.']],
+  'win-pct': ['Win% and Perfect Info Win%', [
+    'Win%: the mover’s simulated chance to win after this move, with the opponent’s rack unknown (sampled from the unseen tiles). This is what grades use.',
+    'Perfect Info Win%: the same move evaluated with both actual racks known. It shows what would have been best with hindsight.']],
+  'leave': ['Leave', ['The tiles kept on the rack after the move, before drawing new ones.']],
+  'lost': ['Lost', ['Percentage points of win chance given up against the best analyzed option (the decision value). 0 means the move was the best found.']],
+  'rack-luck': ['Rack luck', [
+    'How good each rack was, from 0 to 100, against 2,048 random racks of the same size drawn from the tiles not on the board. 50 is typical; higher means an easier rack.',
+    'The rack score is a heuristic: it rewards blanks, S, a balance of vowels and consonants, and flexible letters (E, R, N, T), and penalizes duplicates and awkward letters (J, V, W, K, and Q without U). Kept tiles reflect earlier choices, so this is rack ease, not pure luck, and it ignores the board.']],
+  'execution': ['Execution', [
+    'Each graded move’s equity loss (points behind the best option’s equity) turned into a 0 to 100 score with 100 / (1 + loss / 10). No loss scores 100; 10 points behind scores 50. The game number is the average.']],
+  'adjusted': ['Adjusted performance', [
+    'Like Execution, but a best option whose word is uncommon is discounted by up to 6 points (from word frequency), so missing an obscure word costs less. Unknown words get no discount.',
+    'Tougher racks count more in the average, up to twice as much, using Rack luck.']],
+  'spread': ['Scoring spread', ['The standard deviation of a player’s points per move. A high spread means streaky scoring: big plays mixed with small ones.']],
+  'word-squares': ['Word squares hit', ['Premium squares a player’s tiles landed on: double and triple word squares (2W/3W) first, then double and triple letter squares.']],
+  'blank-s': ['Blank & S plays', ['Moves that used a blank or an S from the rack: their total points, then how many there were.']],
+  'clutch': ['Clutch', ['Best moves on close turns: turns that began with the mover’s win chance between 35% and 65%. Shown as best moves out of close turns.']],
+  'score-race': ['Score', ['Both players’ running scores after every move. Tap or drag across the chart to read both scores at any turn.', 'Biggest lead is the largest margin each player held after a move, and the turn it happened. Lead changes count how often the player ahead switched (ties don’t count as a change).']]
+};
+function closeExplain() { document.querySelector('.define-sheet')?.remove(); }
+function openExplain(key) {
+  const entry = EXPLAIN[key];
+  if (!entry) return;
+  closeExplain();
+  const [title, paragraphs] = entry;
+  const sheet = makeElement('div', 'define-sheet explain-sheet');
+  sheet.setAttribute('role', 'dialog');
+  sheet.setAttribute('aria-label', 'How ' + title + ' is worked out');
+  const card = makeElement('div', 'define-card');
+  const head = makeElement('div', 'define-head');
+  const close = makeElement('button', 'define-close', '×');
+  close.type = 'button';
+  close.setAttribute('aria-label', 'Close');
+  close.addEventListener('click', closeExplain);
+  head.append(makeElement('strong', 'explain-title', title), close);
+  const body = makeElement('div', 'define-body');
+  for (const text of paragraphs) body.append(makeElement('p', 'explain-text', text));
+  card.append(head, body);
+  sheet.append(card);
+  sheet.addEventListener('click', event => { if (event.target === sheet) closeExplain(); });
+  document.body.append(sheet);
+  close.focus({ preventScroll: true });
+}
+// Mark a label as explainable: a small i after it, and the label opens the note when tapped.
+function explainable(node, key) {
+  if (!node || !EXPLAIN[key]) return node;
+  // Table headers, terms and headings keep their role; a span inside them becomes the button.
+  if (['TH', 'DT', 'H2', 'H3'].includes(node.tagName)) {
+    const inner = makeElement('span', '');
+    inner.append(...node.childNodes);
+    node.append(inner);
+    explainable(inner, key);
+    return node;
+  }
+  node.dataset.explain = key;
+  node.classList.add('explain');
+  node.setAttribute('role', 'button');
+  node.tabIndex = 0;
+  node.title = 'How ' + EXPLAIN[key][0] + ' is worked out';
+  const mark = makeElement('span', 'explain-mark');
+  mark.setAttribute('aria-hidden', 'true');
+  node.append(mark);
+  return node;
+}
+document.addEventListener('click', event => {
+  const target = event.target.closest?.('[data-explain]');
+  if (!target || event.target.closest('[data-define]')) return;
+  event.preventDefault();
+  event.stopPropagation();
+  openExplain(target.dataset.explain);
+}, true);
+document.addEventListener('keydown', event => {
+  const target = event.target?.closest?.('[data-explain]');
+  if (target && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openExplain(target.dataset.explain); }
+});
+
 function closeDefinition() {
   document.querySelector('.define-sheet')?.remove();
 }
@@ -5088,7 +5366,7 @@ function refreshMoveQualityPanel() {
 function refreshLayoutParts() {
   if (!firstInPanelBatch('layout')) return;
   const parts = [['.move-timeline', review => makeMoveTimeline(review), true], ['.game-chart', review => makeMoveTimeline(review, 'game'), true],
-    ['.move-table-panel', makeMoveTable], ['.summary-panel', makeSummary], ['.move-list-panel', makeMoveList], ['.fun-panel', makeFunStats], ['.game-hero', makeGameHero], ['.key-moments', makeKeyMoments], ['.move-stats', makeMoveStats]];
+    ['.move-table-panel', makeMoveTable], ['.summary-panel', makeSummary], ['.move-list-panel', makeMoveList], ['.luck-page', makeLuckPage], ['.fun-panel', makeFunStats], ['.game-hero', makeGameHero], ['.key-moments', makeKeyMoments], ['.move-stats', makeMoveStats]];
   for (const [selector, make, inPlace] of parts) {
     const current = byId('reviewPanel').querySelector(selector);
     if (!current) continue;
@@ -6517,7 +6795,10 @@ function renderMoves(rawMoves, result, output, turn, perfectResult = null, perfe
   const table = makeElement('table', 'moves-table');
   const head = document.createElement('thead');
   const header = document.createElement('tr');
-  for (const label of ['Move', 'Score', 'Leave', 'Win%', 'Perfect Info Win%', 'Equity']) header.append(makeElement('th', '', label));
+  for (const label of ['Move', 'Score', 'Leave', 'Win%', 'Perfect Info Win%', 'Equity']) {
+    const th = makeElement('th', '', label);
+    header.append(explainable(th, { Leave: 'leave', 'Win%': 'win-pct', 'Perfect Info Win%': 'win-pct', Equity: 'equity' }[label]));
+  }
   head.append(header);
   table.append(head);
   const body = document.createElement('tbody');

@@ -17,8 +17,9 @@
     phone: [
       { key: 'game', label: 'Game', pages: [
         { key: 'summary', title: 'Summary', parts: ['.summary-panel'] },
-        { key: 'chart', title: 'Win chance', parts: ['.game-chart'] },
+        { key: 'chart', title: 'Win chance', explain: 'win-chance', parts: ['.game-chart'] },
         { key: 'moves', title: 'Moves', parts: ['.move-list-panel'] },
+        { key: 'luck', title: 'Scores & luck', parts: ['.luck-page'] },
         { key: 'fun', title: 'Fun stats', parts: ['.fun-panel'] }] },
       { key: 'move', label: 'Board', pages: [
         { key: 'board', title: 'Board', bare: true, parts: ['.turn-panel', '.alt-card'] },
@@ -32,7 +33,7 @@
         { key: 'game', title: 'Game', columns: {
           left: ['.summary-panel'], right: ['.game-chart'] } },
         { key: 'fun', title: 'Fun stats', columns: { left: ['.fun-panel'] } },
-        { key: 'stats', title: 'Scores & luck', columns: { left: ['.score-panel'], right: ['.luck-panel'] } }] }
+        { key: 'stats', title: 'Scores & luck', columns: { left: ['.luck-page'], right: ['.luck-panel'] } }] }
     ]
   };
   // Choosing a move on the Game tab, or an alternative to preview on the Board tab, shows it on the board.
@@ -71,6 +72,7 @@
       eyebrow.textContent = pane.label + ' · ' + (index + 1) + ' of ' + pane.pages.length;
       const title = document.createElement('h2');
       title.textContent = page.title;
+      if (page.explain && typeof window.explainable === 'function') window.explainable(title, page.explain);
       head.append(eyebrow, title);
       card.append(head);
     }
