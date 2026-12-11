@@ -4432,22 +4432,32 @@ function makeFunStats(review) {
     item.append(list);
   }
   const rare = feature('Rarest word played', '…', 'Checking word lists');
+  explainable(rare.querySelector('.fun-label'), 'rarest');
   panel.append(features);
-  // Rarity from the bundled word-frequency list (top 25,000 English words); filled in when it loads.
-  loadWordFrequency().then(frequencies => {
+  // Rarity: Zipf from the 25,000-word list, then the larger rare-word list; a word in neither is rarest.
+  // Ties among unlisted words go to the longer word, then the higher-scoring play.
+  Promise.all([loadWordFrequency(), loadRareWordFrequency().catch(() => new Map())]).then(([frequencies, rareWords]) => {
     let pick = null;
-    for (const item of played) {
-      const zipf = frequencies.get(item.word.toLowerCase());
-      const score = Number.isFinite(zipf) ? zipf : -1 - item.word.length / 100;
-      if (!pick || score < pick.score) pick = { ...item, zipf, score };
+    const ranked = played.map(item => {
+      const key = item.word.toLowerCase();
+      const zipf = frequencies.get(key) ?? rareWords.get(key);
+      return { ...item, zipf: Number.isFinite(zipf) ? zipf : null };
+    });
+    for (const item of ranked) {
+      const better = !pick || (item.zipf ?? -1) < (pick.zipf ?? -1) || ((item.zipf ?? -1) === (pick.zipf ?? -1) &&
+        (item.word.length > pick.word.length || (item.word.length === pick.word.length && Number(item.turn.score) > Number(pick.turn.score))));
+      if (better) pick = item;
     }
     if (!pick) return;
     const line = rare.querySelector('.fun-main');
     const button = makeElement('button', 'fun-word define-word', pick.word);
     button.type = 'button';
     button.dataset.define = pick.word;
-    line.replaceChildren(button, makeElement('span', 'fun-sub', (Number.isFinite(pick.zipf) ? wordFrequencyLabel(pick.word, frequencies).label.toLowerCase() : 'not in the 25,000 most common words')
-      + ' · turn ' + (pick.index + 1) + ', ' + who(pick.turn)));
+    const unlisted = ranked.filter(item => item.zipf === null && item !== pick).length;
+    const how = pick.zipf === null ? 'not in a 288,000-word English frequency list' + (unlisted ? ' · ' + unlisted + ' other unlisted word' + (unlisted === 1 ? '' : 's') : '')
+      : pick.zipf >= 3 ? wordFrequencyLabel(pick.word, frequencies).label.toLowerCase()
+      : 'about ' + formatPerBillion(10 ** pick.zipf) + ' uses per billion words';
+    line.replaceChildren(button, makeElement('span', 'fun-sub', how + ' · turn ' + (pick.index + 1) + ', ' + who(pick.turn)));
   }).catch(() => { rare.querySelector('.fun-main').replaceChildren(makeElement('span', 'fun-sub', 'Word list unavailable')); });
 
   const table = makeElement('table', 'summary-stats fun-stats');
@@ -4590,6 +4600,7 @@ const EXPLAIN = {
   'word-squares': ['Word squares hit', ['Premium squares a player’s tiles landed on: double and triple word squares (2W/3W) first, then double and triple letter squares.']],
   'blank-s': ['Blank & S plays', ['Moves that used a blank or an S from the rack: their total points, then how many there were.']],
   'clutch': ['Clutch', ['Best moves on close turns: turns that began with the mover’s win chance between 35% and 65%. Shown as best moves out of close turns.']],
+  'rarest': ['Rarest word played', ['Each word a player made (the main word of each move) is looked up in English word-frequency lists from wordfreq: first the 25,000 most common words, then a larger list of about 260,000 more. The word with the fewest uses per billion words wins. Words in neither list count as rarest; among those, the longest wins.', 'This is everyday English usage, not how well Scrabble players know a word.']],
   'words-formed': ['Words formed', ['Every word a player\u2019s moves made: the main word plus each crossing word through a new tile, then how many of those were two-letter words. Parallel plays form many at once.']],
   'power': ['Power tiles', ['How many of the J, Q, X and Z a player put on the board, and the total points of the moves that used them. Blanks standing in for these letters don\u2019t count.']],
   'streak': ['Best streak', ['The longest run of a player\u2019s consecutive moves graded Best (within 2 percentage points of the top analyzed option).']],
@@ -7055,6 +7066,30 @@ async function loadWordFrequency() {
   return wordFrequencyPromise;
 }
 
+// The larger list for words outside the top 25,000 (wordfreq-en-rare.txt, made by tools/wordfreq_rare.py):
+// lines of "<zipf> word word ...". Loaded only when a rarity is needed.
+let rareWordFrequencyPromise = null;
+function loadRareWordFrequency() {
+  if (!rareWordFrequencyPromise) {
+    rareWordFrequencyPromise = fetch('wordfreq-en-rare.txt', { cache: 'force-cache' }).then(response => {
+      if (!response.ok) throw new Error('Rare word list request failed (' + response.status + ').');
+      return response.text();
+    }).then(text => {
+      const map = new Map();
+      for (const line of text.split('\n')) {
+        if (!line || line[0] === '#') continue;
+        const [zipf, ...words] = line.trim().split(' ');
+        const value = Number(zipf);
+        if (Number.isFinite(value)) for (const word of words) if (!map.has(word)) map.set(word, value);
+      }
+      return map;
+    }).catch(error => { rareWordFrequencyPromise = null; throw error; });
+  }
+  return rareWordFrequencyPromise;
+}
+function formatPerBillion(value) {
+  return value >= 100 ? String(Math.round(value / 10) * 10) : value >= 10 ? String(Math.round(value)) : value >= 1 ? value.toFixed(1).replace(/\.0$/, '') : 'under 1';
+}
 function wordFrequencyLabel(word, frequencies) {
   const zipf = frequencies.get(String(word || '').toLowerCase());
   if (!Number.isFinite(zipf)) return { label: 'Not listed in top 25,000', zipf: null, band: 'missing' };
