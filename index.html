@@ -3576,6 +3576,20 @@ function summaryPlayers(review) {
   });
 }
 
+// The result sits between the two scores when it fits; otherwise it goes under them.
+// Each side's natural width is its avatar plus its score, measured whatever the layout.
+const fitScoreHeads = new ResizeObserver(entries => {
+  for (const { target: row } of entries) {
+    if (!row.isConnected || !row.clientWidth) continue;
+    const natural = side => [...side.children].reduce((sum, child) => sum + child.scrollWidth, 0) + (parseFloat(getComputedStyle(side).columnGap) || 0);
+    const sides = row.querySelectorAll('.score-side'), verdict = row.querySelector('.score-verdict');
+    if (sides.length !== 2 || !verdict) continue;
+    const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
+    const need = natural(sides[0]) + natural(sides[1]) + verdict.scrollWidth + 2 * gap + 8;
+    row.classList.toggle('score-head-stacked', need > row.clientWidth);
+  }
+});
+
 // Your record against this opponent over the finished games in the list, once you've played them twice.
 // Wins–losses, with draws added as a third number when there are any.
 function headToHead(review) {
@@ -3621,6 +3635,7 @@ function makeSummary(review) {
     return node;
   };
   row.append(side(true), makeElement('span', 'score-verdict', verdict), side(false));
+  fitScoreHeads.observe(row);
   if (record) {
     const box = makeElement('div', 'score-record');
     box.setAttribute('aria-label', 'Your record against ' + opponent + ': ' + record.text);

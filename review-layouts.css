@@ -945,12 +945,15 @@ body.review-unified .luck-page { display: flex; flex-direction: column; gap: 12p
 .luck-rack-cell small { color: var(--muted); font-size: 10px; font-weight: 600; }
 .luck-stats-table .luck-rack { font-size: 12px; letter-spacing: .04em; }
 .score-race-you { stroke-width: 2.8; }
-/* Narrow phones: the score header stacks the verdict under the scores so nothing overlaps. */
+/* Narrow phones: smaller avatars and scores. If the result still doesn't fit between them
+   (fitScoreHeads in index.html), the header stacks it under the scores, with the record below. */
 @media (max-width: 380px) {
-  .score-head-row { grid-template-columns: 1fr 1fr; row-gap: 6px; }
-  .score-head-row .score-verdict { grid-column: 1 / -1; grid-row: 2; justify-self: center; }
   .score-big { font-size: 30px; }
   .score-side .player-avatar { width: 34px; height: 34px; font-size: 13px; }
+}
+.score-head-row.score-head-stacked { grid-template-columns: 1fr 1fr; row-gap: 6px; }
+.score-head-row.score-head-stacked .score-verdict { grid-column: 1 / -1; grid-row: 2; justify-self: center; }
+.score-head-row.score-head-stacked .score-record { grid-column: 1 / -1; grid-row: 3; }
 }
 /* Labels with an i can run long: let them wrap rather than cut off. */
 .summary-stats tbody th:has(.explain) { white-space: normal; line-height: 1.15; overflow-wrap: anywhere; }
@@ -1114,4 +1117,3 @@ button.option-pick-word { text-decoration: underline dotted 1.5px; text-underlin
 .score-record { grid-column: 2; grid-row: 2; justify-self: center; display: grid; justify-items: center; line-height: 1.1; }
 .score-record small { color: var(--muted); font-size: 9.5px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
 .score-record strong { color: var(--ink); font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
-@media (max-width: 380px) { .score-head-row .score-record { grid-column: 1 / -1; grid-row: 3; } }
