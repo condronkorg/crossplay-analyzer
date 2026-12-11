@@ -3627,7 +3627,7 @@ function makeMoveList(review) {
       if (index === undefined) { item.append(makeElement('span', 'move-cell move-cell-empty')); continue; }
       const turn = review.turns[index], point = qualityPointForTurn(index);
       const graded = point && Number.isFinite(point.loss) && ['best', 'inaccuracy', 'mistake', 'blunder'].includes(point.category);
-      const cell = makeElement('button', 'move-cell ' + (turn.mine ? 'mine ' : 'theirs ') + turnGradeClass(index) + (index === currentTurnIndex ? ' current' : ''));
+      const cell = makeElement('button', 'move-cell ' + (turn.mine ? 'mine ' : 'theirs ') + turnGradeClass(index) + (index === moveListPickIndex(review) ? ' current' : ''));
       cell.type = 'button';
       cell.dataset.turnIndex = index;
       const token = String(turn.action || '').trim().split(/\s+/);
@@ -3644,14 +3644,75 @@ function makeMoveList(review) {
       const lost = makeElement('span', 'move-cell-lost ' + turnGradeClass(index), graded ? (point.loss < .05 ? '0' : point.loss.toFixed(point.loss >= 10 ? 0 : 1)) : '·');
       cell.append(lost);
       cell.setAttribute('aria-label', 'Turn ' + (index + 1) + ', ' + (turn.mine ? you : opponent) + ', ' + word + ' for ' + (turn.score ?? 0)
-        + (graded ? ', ' + qualityLabel(point.category) + ', ' + point.loss.toFixed(1) + ' points of win chance lost' : '') + '. Open on the board.');
-      cell.addEventListener('click', () => { boardView = 'after'; selectTurn(index, '.turn-controls'); });
+        + (graded ? ', ' + qualityLabel(point.category) + ', ' + point.loss.toFixed(1) + ' points of win chance lost' : ''));
+      cell.setAttribute('aria-pressed', String(index === moveListPickIndex(review)));
+      cell.addEventListener('click', () => pickMoveListTurn(index));
       item.append(cell);
     }
     list.append(item);
   });
-  panel.append(head, list, makeElement('p', 'move-list-note', 'Lost = win chance lost against the best move, in points. Tap a move to open it on the board.'));
+  panel.append(head, list, makeMoveListPick(review, moveListPickIndex(review)));
   return panel;
+}
+
+// A tap on the Moves page picks a move and describes it under the list; Open on board goes there.
+const moveListPicks = new WeakMap();
+function moveListPickIndex(review) {
+  const picked = moveListPicks.get(review);
+  return Number.isInteger(picked) && picked >= 0 && picked < review.turns.length ? picked : currentTurnIndex;
+}
+function pickMoveListTurn(index) {
+  const review = currentReview;
+  if (!review) return;
+  moveListPicks.set(review, index);
+  const panel = byId('reviewPanel').querySelector('.move-list-panel');
+  if (!panel) return;
+  for (const cell of panel.querySelectorAll('.move-cell[data-turn-index]')) {
+    const on = cell.dataset.turnIndex === String(index);
+    cell.classList.toggle('current', on);
+    cell.setAttribute('aria-pressed', String(on));
+  }
+  panel.querySelector('.move-pick')?.replaceWith(makeMoveListPick(review, index));
+}
+function makeMoveListPick(review, index) {
+  const turn = review.turns[index];
+  const point = qualityPointForTurn(index);
+  const you = viewingSharedGame ? review.my_name || 'Player' : 'You';
+  const actor = turn.mine ? you : review.opponent || 'Opponent';
+  const card = makeElement('section', 'move-pick ' + (turn.mine ? 'mine' : 'theirs'));
+  card.dataset.turnIndex = index;
+  card.setAttribute('aria-live', 'polite');
+  card.setAttribute('aria-label', 'Picked move');
+  const token = String(turn.action || '').trim().split(/\s+/);
+  const word = actionWord(turn.action) || (/^(EXCH|SWAP)/i.test(token[0] || '') ? 'Swap' : 'Pass');
+  const top = makeElement('div', 'move-pick-top');
+  const text = makeElement('div', 'move-pick-text');
+  text.append(makeElement('small', '', 'Turn ' + (index + 1) + ' · ' + actor));
+  const line = makeElement('div', 'chart-pick-word');
+  line.append(makeElement('strong', '', word));
+  if (actionWord(turn.action) && token[1]) line.append(makeElement('span', 'chart-pick-pos', token[1]));
+  line.append(makeElement('span', 'chart-pick-score', (turn.score ?? 0) + ' pts'));
+  text.append(line);
+  const graded = point && Number.isFinite(point.loss) && point.category !== 'unrated';
+  const grade = makeElement('span', 'chart-pick-grade ' + (graded ? 'grade-' + point.category + (point.provisional ? ' grade-early' : ' grade-final') : 'grade-none'),
+    graded ? qualityLabel(point.category) + (point.loss >= .05 ? ' −' + point.loss.toFixed(1) : '') : point?.category === 'unrated' ? 'Unrated' : 'Grading…');
+  top.append(makePlayerMark(turn.mine, turnGradeClass(index)), text, grade);
+  const position = trendResults?.turns?.[index];
+  const before = position?.before?.mine, after = position?.move?.mine;
+  const detail = makeElement('p', 'move-pick-detail');
+  const parts = [];
+  if (Number.isFinite(before) && Number.isFinite(after)) parts.push((viewingSharedGame ? you + "'s" : 'Your') + ' win chance ' + Math.round(before) + '% → ' + Math.round(after) + '%');
+  const same = point?.bestMove && point.playedMove && point.bestMove.position === point.playedMove.position && point.bestMove.tiles === point.playedMove.tiles;
+  if (graded && point.bestMove && !same && point.loss >= .05) parts.push('Best: ' + point.bestMove.word + (point.bestMove.position ? ' ' + point.bestMove.position : '') + (Number.isFinite(point.bestMove.score) ? ' for ' + point.bestMove.score : ''));
+  else if (graded) parts.push('The best move');
+  detail.textContent = parts.join(' · ') || 'Analysis is still filling in.';
+  const open = makeElement('button', 'chart-pick-open move-pick-open', 'Open on board');
+  open.type = 'button';
+  open.dataset.turnIndex = index;
+  open.setAttribute('aria-label', 'Open turn ' + (index + 1) + ' on the board');
+  open.addEventListener('click', () => { boardView = 'after'; selectTurn(index, '.turn-controls'); });
+  card.append(top, detail, open);
+  return card;
 }
 
 // ---------- Racks above and below the board ----------

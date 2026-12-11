@@ -789,3 +789,24 @@ body[data-review-layout="phone"] .turn-panel .board-preview-note { display: none
 .move-list-cols { display: flex; flex: none; gap: 5px; color: var(--muted); font-size: 9.5px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; }
 .move-list-col-pts { text-align: right; }
 .move-list-col-lost { min-width: 28px; padding: 0 3px; text-align: center; }
+/* The move picked on the Moves page, under the list, with the way to the board. */
+.move-pick { display: grid; gap: 5px; margin-top: 8px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); }
+.move-pick-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.move-pick-top > .player-mark { width: 18px; height: 18px; margin: 0; border-width: 3px; }
+.move-pick-text { display: grid; flex: 1 1 auto; min-width: 0; }
+.move-pick-text small { color: var(--muted); font-size: 11px; font-weight: 600; }
+.move-pick-text .chart-pick-word strong { font-size: 17px; }
+.move-pick-detail { margin: 0; overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+/* New-tile marks read in every skin: a dot in the tile's own letter color, and drawn-tile chips on the
+   tile color (not gray with white letters, which washed out in Mono). */
+.rack-tile2.rack-drawn::after { width: 6px; height: 6px; background: var(--rack-tile-ink); box-shadow: 0 0 0 1.5px var(--rack-tile); }
+body.review-unified .inspector-draw .rack-tile { border-color: var(--rack-tile-edge); background: var(--rack-tile); color: var(--rack-tile-ink); text-shadow: none; }
+body.review-unified .inspector-draw .draw-new .rack-tile { box-shadow: 0 0 0 1.5px var(--ink); }
+body.review-unified .inspector-draw .draw-kept .rack-tile { opacity: .7; }
+/* Board page rhythm: 10px between the blocks (racks, board, controls, alternatives), 6px inside the
+   alternatives card, and the same 12px inset at the top and bottom of the page. */
+body[data-review-layout="phone"] .reel-page[data-page="board"] .reel-card { padding: 12px 10px; gap: 10px; }
+body[data-review-layout="phone"] .reel-page[data-page="board"] .reel-body { gap: 10px; }
+.reel-shell .turn-panel { gap: 10px; }
+body.review-unified .alt-card { display: grid; gap: 6px; padding: 0; }
+.alt-strip { padding: 0 1px; }

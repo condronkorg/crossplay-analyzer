@@ -35,7 +35,7 @@
   };
   // Choosing a move on the Game tab, or an alternative to preview on the Board tab, shows it on the board.
   const JUMPS = [
-    { from: 'game', selector: '.move-cell, .chart-pick-open, .key-moment, .luck-table button, .review-lesson button' },
+    { from: 'game', selector: '.chart-pick-open, .key-moment, .luck-table button, .review-lesson button' },
     { from: 'move', selector: '.previewable-move, .preview-best-move' }];
 
   const read = key => { try { return localStorage.getItem(key); } catch (_) { return null; } };
