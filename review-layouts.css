@@ -1026,6 +1026,10 @@ body[data-review-layout="phone"] .fun-feature { padding: 6px 10px; }
 body[data-review-layout="phone"] .fun-word, body[data-review-layout="phone"] .fun-word.define-word { font-size: 16px; }
 body[data-review-layout="phone"] .fun-stats tbody th, body[data-review-layout="phone"] .fun-stats td { padding-top: 2px; padding-bottom: 2px; height: 26px; }
 body[data-review-layout="phone"] .fun-stats tbody th small { font-size: 9px; }
+@media (max-height: 760px) {
+  body[data-review-layout="phone"] .fun-stats tbody th, body[data-review-layout="phone"] .fun-stats td { padding-top: 1px; padding-bottom: 1px; height: 23px; line-height: 1.1; }
+  body[data-review-layout="phone"] .fun-stats tbody th small { line-height: 1.05; }
+}
 /* Sweep flair: after the seven tiles land (7 x 105ms stagger + the .51s drop), they shine gold in turn,
    stars burst from the play, and a SWEEP badge pops and fades. */
 .cp-board.animate.sweep-flair .tile.last-play {
