@@ -700,6 +700,8 @@ body[data-review-layout="phone"] .move-list { grid-template-rows: repeat(var(--r
 .board-rack.player-winner { --rack-line: var(--winner); }
 .rack-who { display: flex; flex: 0 1 auto; align-items: center; gap: 7px; min-width: 0; }
 .board-rack .rack-avatar { width: 30px; height: 30px; border-width: 2px; font-size: 12px; }
+/* Circle = you, square = your opponent, as everywhere else. */
+.board-rack.rack-mine .rack-avatar { border-radius: 50%; }
 .board-rack .player-crown { position: absolute; top: -13px; left: 50%; color: var(--crown); font-size: 14px; transform: translateX(-50%); }
 .rack-text { display: grid; min-width: 0; line-height: 1.05; }
 .rack-score { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -890,11 +892,12 @@ body[data-review-layout="phone"] .game-chart .mt-plot { height: clamp(100px, cal
 .board-stage { position: relative; }
 .board-event { position: absolute; left: 50%; top: 42%; z-index: 4; transform: translate(-50%, -50%); padding: 7px 14px; border-radius: 999px;
   background: color-mix(in srgb, var(--ink) 88%, transparent); color: var(--surface); font-size: 13px; font-weight: 750; letter-spacing: .02em;
-  white-space: nowrap; pointer-events: none; box-shadow: 0 4px 14px color-mix(in srgb, var(--shadow, #000) 25%, transparent); }
+  white-space: nowrap; max-width: calc(100% - 20px); overflow: hidden; text-overflow: ellipsis; pointer-events: none; box-shadow: 0 4px 14px color-mix(in srgb, var(--shadow, #000) 25%, transparent); }
 .board-event-fade { animation: board-event-fade calc(2.8s / var(--board-speed, 1)) ease calc(.15s / var(--board-speed, 1)) both; }
 @keyframes board-event-fade { 0% { opacity: 0; transform: translate(-50%, -40%); } 15% { opacity: 1; transform: translate(-50%, -50%); } 75% { opacity: 1; transform: translate(-50%, -50%); } 100% { opacity: 0; transform: translate(-50%, -55%); } }
 /* Fun stats: labels and values wrap instead of being cut off on narrow phones. */
 .fun-stats tbody th, .fun-stats td { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.2; padding-top: 4px; padding-bottom: 4px; overflow-wrap: anywhere; }
+.fun-stats td { overflow-wrap: normal; }
 .fun-stats tbody th small { display: block; margin-left: 0; line-height: 1.2; }
 /* Score after the picked move, at the top of the Win chance chart's cursor. */
 .mt-score { position: absolute; top: 3px; left: 50%; z-index: 3; display: flex; gap: 3px; transform: translateX(-50%); pointer-events: none; }

@@ -4380,11 +4380,12 @@ function makeFunStats(review) {
       const gain = (drawn - after) * (turn.mine ? 1 : -1);
       if (!side.swing || gain > side.swing.gain) side.swing = { gain, index };
     }
-    // Low point: each player's lowest win chance at any point (after a move or a refill).
+    // Low and high point: each player's lowest and highest win chance at any point (after a move or a refill).
     for (const value of [position?.before?.mine, position?.move?.mine, position?.draw?.mine]) {
       if (!Number.isFinite(value)) continue;
       for (const [at, chance] of [[0, value], [1, 100 - value]]) {
         if (!sides[at].low || chance < sides[at].low.chance) sides[at].low = { chance, index };
+        if (!sides[at].high || chance > sides[at].high.chance) sides[at].high = { chance, index };
       }
     }
     if (Number.isFinite(before) && Number.isFinite(after) && before >= 35 && before <= 65) {
@@ -4515,7 +4516,14 @@ function makeFunStats(review) {
   }));
   line('Best streak', sides.map(side => side.streak ? side.streak + (side.streak === 1 ? ' move' : ' moves') : '—'), 'Best in a row', 'streak');
   line('Luckiest draw', sides.map(side => side.swing && side.swing.gain > 0 ? '+' + side.swing.gain.toFixed(0) + ' pp · t' + (side.swing.index + 1) : '—'), 'one refill', 'swing');
-  line('Low point', sides.map(side => side.low ? Math.round(side.low.chance) + '% · t' + (side.low.index + 1) : '—'), 'lowest win chance', 'low-point');
+  // The winner's low point shows how far they came back; the loser's high point how close they came.
+  const kind = gameResult(review).kind;
+  const extreme = (side, which) => side[which] ? (which === 'low' ? '↓' : '↑') + Math.round(side[which].chance) + '%\u00a0·\u00a0t' + (side[which].index + 1) : '—';
+  line('Low / high point', sides.map((side, at) => {
+    const won = kind === 'win' ? at === 0 : kind === 'loss' ? at === 1 : null;
+    if (won === null) return side.low && side.high ? Math.round(side.low.chance) + '–' + Math.round(side.high.chance) + '%' : '—';
+    return extreme(side, won ? 'low' : 'high');
+  }), "winner's low · loser's high", 'low-point');
   line('Clutch', sides.map(side => side.clutchTurns ? side.clutch + ' of ' + side.clutchTurns : '—'), 'best on close turns', 'clutch');
   table.append(thead, body);
   panel.append(table);
@@ -4622,7 +4630,7 @@ const EXPLAIN = {
   'power': ['Power tiles', ['How many of the J, Q, X and Z a player put on the board, and the total points of the moves that used them. Blanks standing in for these letters don\u2019t count.']],
   'streak': ['Best streak', ['The longest run of a player\u2019s consecutive moves graded Best (within 2 percentage points of the top analyzed option).']],
   'swing': ['Luckiest draw', ['The most win chance a single refill added for the player who drew, on the win chance chart (both racks known): the position after the move against the position after the new tiles arrived. The opening rack isn\u2019t included.']],
-  'low-point': ['Low point', ['Each player\u2019s lowest win chance anywhere on the win chance chart, before or after a move or a refill, and the turn it happened. A winner\u2019s low point shows how far they came back.']],
+  'low-point': ['Low / high point', ['For the winner, their lowest win chance anywhere on the win chance chart, before or after a move or a refill, and the turn it happened: how far they came back. For the loser, their highest: how close they came. In a draw, each player\u2019s range from lowest to highest.']],
   'score-race': ['Score', ['Both players’ running scores after every move. Tap or drag across the chart to read both scores at any turn.', 'Biggest lead is the largest margin each player held after a move, and the turn it happened. Lead changes count how often the player ahead switched (ties don’t count as a change).']]
 };
 function closeExplain() { document.querySelector('.define-sheet')?.remove(); }
