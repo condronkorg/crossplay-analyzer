@@ -456,6 +456,28 @@
     animating.get(event.target.closest('.reel-pane'))?.();
   }, { passive: true });
 
+  // A list that scrolls inside its page (All options) hands the swipe on: at its top or bottom, a further
+  // swipe the same way goes to the previous or next page instead of doing nothing.
+  let edgeSwipe = null;
+  document.addEventListener('touchstart', event => {
+    const list = event.target.closest?.('.reel-page .moves-scroll');
+    edgeSwipe = null;
+    if (!list || event.touches.length !== 1 || layout() !== 'phone') return;
+    const atTop = list.scrollTop <= 1, atBottom = list.scrollTop + list.clientHeight >= list.scrollHeight - 1;
+    if (atTop || atBottom) edgeSwipe = { list, y: event.touches[0].clientY, atTop, atBottom, done: false };
+  }, { passive: true });
+  document.addEventListener('touchmove', event => {
+    const swipe = edgeSwipe;
+    if (!swipe || swipe.done || event.touches.length !== 1) return;
+    const dy = event.touches[0].clientY - swipe.y;
+    const step = swipe.atBottom && dy < -36 ? 1 : swipe.atTop && dy > 36 ? -1 : 0;
+    if (!step) return;
+    swipe.done = true;
+    const pane = swipe.list.closest('.reel-pane');
+    goPage(pane, currentPage(pane) + step, true);
+  }, { passive: true });
+  document.addEventListener('touchend', () => { edgeSwipe = null; }, { passive: true });
+
   // ---------- Keys ----------
   function onKeyDown(event) {
     const node = root();
