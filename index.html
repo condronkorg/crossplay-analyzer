@@ -2461,6 +2461,7 @@ function renderReview() {
   stage.append(winBar, boardNode);
   const event = boardEventNote(review, turn, animating);
   if (event) stage.append(event);
+  if (animating && boardView === 'after' && !previewCandidate && !previewBestMove && sweepForTurn(review, currentTurnIndex) === 'played') addSweepFlair(stage, boardNode);
   turnPanel.append(makeBoardRack(review, false, { animate: animating }), stage, makeBoardRack(review, true, { animate: animating }),
     legend, makeTurnScrubber(review), makeMoveTimeline(review), controls, makeBoardKey(review), ...extra);
   turnPanel.append(makeWalkthroughTools(review));
@@ -3778,6 +3779,41 @@ function makeRackTile(letter, className = '') {
   if (value !== null) tile.append(makeElement('small', '', String(value)));
   if (letter === '?') tile.setAttribute('aria-label', 'Blank');
   return tile;
+}
+// A sweep (all seven tiles) gets a little celebration once its tiles have landed: the new tiles shine
+// gold one after another, stars burst from the middle of the play, and a SWEEP badge pops up and fades.
+function addSweepFlair(stage, boardNode) {
+  const board = boardNode?.classList?.contains('cp-board') ? boardNode : boardNode?.querySelector?.('.cp-board');
+  if (!board) return;
+  board.classList.add('sweep-flair');
+  const burst = makeElement('div', 'sweep-burst');
+  burst.setAttribute('aria-hidden', 'true');
+  for (let i = 0; i < 14; i++) {
+    const star = makeElement('span', 'sweep-star', i % 3 ? '\u2605' : '\u2726');
+    const angle = (i / 14) * Math.PI * 2 + (i % 2 ? .18 : 0);
+    const reach = 46 + (i % 4) * 14;
+    star.style.setProperty('--dx', Math.round(Math.cos(angle) * reach) + 'px');
+    star.style.setProperty('--dy', Math.round(Math.sin(angle) * reach) + 'px');
+    star.style.setProperty('--spin', (i % 2 ? 1 : -1) * (90 + i * 17) + 'deg');
+    star.style.setProperty('--i', i % 5);
+    burst.append(star);
+  }
+  const badge = makeElement('span', 'sweep-badge', '\u2605 SWEEP');
+  burst.append(badge);
+  const note = makeElement('span', 'visually-hidden', 'Sweep: all seven tiles played');
+  note.setAttribute('role', 'status');
+  stage.append(burst, note);
+  // Centre the burst on the play once the board is laid out.
+  requestAnimationFrame(() => {
+    const tiles = [...board.querySelectorAll('.tile.last-play')];
+    if (!tiles.length) return;
+    const box = stage.getBoundingClientRect();
+    const rects = tiles.map(tile => tile.getBoundingClientRect());
+    const x = (Math.min(...rects.map(r => r.left)) + Math.max(...rects.map(r => r.right))) / 2 - box.left;
+    const y = (Math.min(...rects.map(r => r.top)) + Math.max(...rects.map(r => r.bottom))) / 2 - box.top;
+    burst.style.left = Math.max(60, Math.min(box.width - 60, x)) + 'px';
+    burst.style.top = Math.max(64, Math.min(box.height - 30, y)) + 'px';
+  });
 }
 // A swap or pass leaves the board unchanged, so a short note over it says what happened. It fades in,
 // stays long enough to read, then fades away.

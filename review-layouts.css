@@ -1019,3 +1019,35 @@ body[data-review-layout="phone"] .fun-feature { padding: 6px 10px; }
 body[data-review-layout="phone"] .fun-word, body[data-review-layout="phone"] .fun-word.define-word { font-size: 16px; }
 body[data-review-layout="phone"] .fun-stats tbody th, body[data-review-layout="phone"] .fun-stats td { padding-top: 2px; padding-bottom: 2px; height: 26px; }
 body[data-review-layout="phone"] .fun-stats tbody th small { font-size: 9px; }
+/* Sweep flair: after the seven tiles land (7 x 105ms stagger + the .51s drop), they shine gold in turn,
+   stars burst from the play, and a SWEEP badge pops and fades. */
+.cp-board.animate.sweep-flair .tile.last-play {
+  animation: cp-drop calc(.51s / var(--board-speed, 1)) cubic-bezier(.2, .9, .3, 1.25) both, sweep-shine calc(.7s / var(--board-speed, 1)) ease-out both;
+  animation-delay: calc(var(--drop-index, 0) * 105ms / var(--board-speed, 1)), calc((1.25s + var(--drop-index, 0) * 70ms) / var(--board-speed, 1));
+}
+@keyframes sweep-shine {
+  0% { filter: none; box-shadow: none; transform: translateY(-1px); }
+  40% { filter: brightness(1.25) saturate(1.2); box-shadow: 0 0 0 2px #f2c14e, 0 0 14px 3px rgba(242, 193, 78, .75); transform: translateY(-4px) scale(1.08); }
+  100% { filter: none; box-shadow: none; transform: translateY(-1px); }
+}
+.sweep-burst { position: absolute; left: 50%; top: 50%; z-index: 5; width: 0; height: 0; pointer-events: none; }
+.sweep-star { position: absolute; left: 0; top: 0; color: #f2c14e; font-size: 15px; line-height: 1; text-shadow: 0 1px 2px rgba(0, 0, 0, .35); opacity: 0;
+  animation: sweep-star calc(1.1s / var(--board-speed, 1)) cubic-bezier(.15, .8, .3, 1) calc((1.3s + var(--i) * 40ms) / var(--board-speed, 1)) both; }
+@keyframes sweep-star {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(.3) rotate(0); }
+  15% { opacity: 1; }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1) rotate(var(--spin)); }
+}
+.sweep-badge { position: absolute; left: 0; top: 0; padding: 5px 12px; border-radius: 999px; background: linear-gradient(135deg, #f7d774, #e0a526); color: #3a2706;
+  font-size: 14px; font-weight: 900; letter-spacing: .12em; white-space: nowrap; box-shadow: 0 4px 14px rgba(0, 0, 0, .3), inset 0 0 0 1px rgba(255, 255, 255, .5);
+  animation: sweep-badge calc(2.2s / var(--board-speed, 1)) cubic-bezier(.2, .9, .3, 1.3) calc(1.3s / var(--board-speed, 1)) both; }
+@keyframes sweep-badge {
+  0% { opacity: 0; transform: translate(-50%, calc(-50% - 10px)) scale(.4); }
+  18% { opacity: 1; transform: translate(-50%, calc(-50% - 34px)) scale(1.12); }
+  28% { transform: translate(-50%, calc(-50% - 34px)) scale(1); }
+  75% { opacity: 1; transform: translate(-50%, calc(-50% - 40px)) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, calc(-50% - 56px)) scale(.95); }
+}
+@media (prefers-reduced-motion: reduce) { .sweep-burst { display: none; } .cp-board.animate.sweep-flair .tile.last-play { animation: none; } }
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
