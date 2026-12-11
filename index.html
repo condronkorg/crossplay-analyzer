@@ -587,12 +587,12 @@
   .walkthrough-sidebar .turn-meta { margin-bottom: 0; }
   .walkthrough-sidebar .turn-list-panel { max-height: 340px; overflow: auto; }
 
-  .rack-tile { border-color: #6f776f; background: var(--cp-gray); color: #fff; text-shadow: var(--cp-mine-edge); }
-  .turn-rack.rack-theirs .rack-tile { color: var(--cp-theirs-letter); text-shadow: none; }
+  .rack-tile { border-color: #6f776f; background: var(--cp-gray); color: var(--cp-theirs-letter); text-shadow: none; }
+  .turn-rack.rack-theirs .rack-tile { color: #fff; text-shadow: var(--cp-mine-edge); }
   .draw-new { border-color: var(--cp-gray); background: var(--surface-2); }
   .draw-new .rack-tile { border-color: #6f776f; background: var(--cp-gray); color: #fff; }
-  .player-chip { display: inline-grid; place-items: center; width: 18px; height: 18px; margin: 0 5px; border-radius: 4px; background: var(--cp-gray); color: var(--cp-mine-letter); text-shadow: var(--cp-mine-edge); font-size: 11px; font-weight: 800; vertical-align: 2px; }
-  .player-theirs .player-chip { color: var(--cp-theirs-letter); text-shadow: none; }
+  .player-chip { display: inline-grid; place-items: center; width: 18px; height: 18px; margin: 0 5px; border-radius: 4px; background: var(--cp-gray); color: var(--cp-theirs-letter); text-shadow: none; font-size: 11px; font-weight: 800; vertical-align: 2px; }
+  .player-theirs .player-chip { color: var(--cp-mine-letter); text-shadow: var(--cp-mine-edge); }
   .board-key { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0 0 24px; color: var(--muted); font-size: 11px; }
   .board-key span { display: inline-flex; align-items: center; gap: 5px; }
   .board-key i { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 3px; background: var(--cp-gray); color: var(--cp-mine-letter); text-shadow: var(--cp-mine-edge); font-size: 10px; font-style: normal; font-weight: 800; }
@@ -2652,7 +2652,7 @@ function makePlayerHeader(review, turn) {
     const label = makeElement('span', 'player-name');
     const chip = makeElement('span', 'player-chip', 'A');
     chip.setAttribute('aria-hidden', 'true');
-    chip.title = mine ? 'White letters' : 'Black letters';
+    chip.title = mine ? 'Black letters' : 'White letters';
     const nameText = makeElement('span', 'player-name-text', name);
     if (mine) label.append(chip, nameText);
     else label.append(nameText, chip);

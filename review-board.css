@@ -57,8 +57,10 @@
 .cp-board .tile {
   --fill: var(--cp-gray);
   background: var(--fill);
-  color: var(--cp-mine-letter);
-  text-shadow: var(--cp-mine-edge);
+  /* Your letters are dark and your opponent's light, like the text on each player's score bar
+     (yours light with dark text, theirs dark with light text). */
+  color: var(--cp-theirs-letter);
+  text-shadow: var(--cp-theirs-edge);
   font-size: max(11px, 3.8cqw);
   font-weight: 800;
   box-shadow: inset 0 calc(-1 * max(1px, .35cqw)) var(--cp-shade);
@@ -78,7 +80,7 @@
   text-shadow: none;
 }
 /* White letters (with a dark edge) are your tiles; black letters are your opponent's. */
-.cp-board .tile.tile-theirs { color: var(--cp-theirs-letter); text-shadow: var(--cp-theirs-edge); }
+.cp-board .tile.tile-theirs { color: var(--cp-mine-letter); text-shadow: var(--cp-mine-edge); }
 .cp-board .tile.blank-tile { font-style: italic; }
 .cp-board .tile.selectable { cursor: pointer; }
 .cp-board .tile.selectable:hover { filter: brightness(1.08); }
