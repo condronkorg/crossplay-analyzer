@@ -2724,6 +2724,58 @@ function makeTurnScrubber(review) {
   return track;
 }
 
+// Drag along the turn scrubber to move through the game: the board follows the finger, and letting go
+// settles on that turn. A tap on a notch still selects it (its click handler).
+let turnScrubDrag = null;
+function scrubberTurnAt(clientX) {
+  const track = byId('reviewPanel')?.querySelector('.reel-page[data-page="board"] .turn-scrubber') || byId('reviewPanel')?.querySelector('.turn-scrubber');
+  const turns = currentReview?.turns.length || 0;
+  if (!track || !turns) return null;
+  const box = track.getBoundingClientRect();
+  return Math.max(0, Math.min(turns - 1, Math.floor((clientX - box.left) / Math.max(1, box.width) * turns)));
+}
+function markScrubber(index) {
+  for (const notch of byId('reviewPanel')?.querySelectorAll('.turn-scrubber .scrub-notch') || []) {
+    const on = notch.dataset.turnIndex === String(index);
+    notch.classList.toggle('current', on);
+    if (on) notch.setAttribute('aria-current', 'step'); else notch.removeAttribute('aria-current');
+  }
+}
+document.addEventListener('pointerdown', event => {
+  if (!event.isPrimary || event.button !== 0 || !event.target.closest?.('.reel-shell .turn-scrubber')) return;
+  turnScrubDrag = {id: event.pointerId, x: event.clientX, moved: false, frame: 0, index: null};
+});
+document.addEventListener('pointermove', event => {
+  const drag = turnScrubDrag;
+  if (!drag || event.pointerId !== drag.id) return;
+  if (!drag.moved && Math.abs(event.clientX - drag.x) < 6) return;
+  drag.moved = true;
+  drag.index = scrubberTurnAt(event.clientX);
+  if (!drag.frame) drag.frame = requestAnimationFrame(() => {
+    drag.frame = 0;
+    if (drag.index === null || drag.index === currentTurnIndex) return;
+    if (scrubPreview({index: drag.index, phase: 'before-draw'})) {
+      const panel = byId('reviewPanel');
+      const racks = panel.querySelectorAll('.turn-panel .board-rack');
+      if (racks.length === 2) { racks[0].replaceWith(makeBoardRack(currentReview, false)); racks[1].replaceWith(makeBoardRack(currentReview, true)); }
+      markScrubber(drag.index);
+    }
+  });
+});
+for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, event => {
+  const drag = turnScrubDrag;
+  if (!drag || event.pointerId !== drag.id) return;
+  turnScrubDrag = null;
+  cancelAnimationFrame(drag.frame);
+  if (!drag.moved) return;
+  const index = type === 'pointerup' ? scrubberTurnAt(event.clientX) ?? currentTurnIndex : currentTurnIndex;
+  // The click that follows a drag must not select the notch under the finger a second time.
+  const swallow = click => { click.stopPropagation(); click.preventDefault(); };
+  document.addEventListener('click', swallow, {capture: true, once: true});
+  setTimeout(() => document.removeEventListener('click', swallow, {capture: true}), 0);
+  selectTurn(index);
+});
+
 // Whether the turn played a sweep (all seven tiles) or left one on the table.
 function sweepForTurn(review, index) {
   const turn = review.turns[index], quality = qualityPointForTurn(index);
@@ -4061,6 +4113,14 @@ function makeAltCard(review) {
   const title = makeElement('span', 'alt-title');
   title.append(makeElement('span', 'alt-turn', 'Turn ' + (currentTurnIndex + 1) + '/' + review.turns.length + ' · '),
     document.createTextNode(actor + ' played '), makeElement('strong', '', word));
+  // The played word opens its definition, like the words on the Game tab.
+  if (actionWord(turn.action)) {
+    const strong = title.querySelector('strong'), button = makeElement('button', 'alt-word-define define-word', word);
+    button.type = 'button';
+    button.dataset.define = word;
+    button.title = 'Definition of ' + word;
+    strong.replaceChildren(button);
+  }
   if (turn.score) title.append(document.createTextNode(' · ' + turn.score));
   const graded = point && Number.isFinite(point.loss) && point.category !== 'unrated';
   const grade = makeElement('span', 'chart-pick-grade alt-grade ' + (graded ? 'grade-' + point.category + (isTopMove(point) ? ' grade-top' : '') + (point.provisional ? ' grade-early' : ' grade-final') : 'grade-none'),
@@ -7083,6 +7143,10 @@ function renderMoves(rawMoves, result, output, turn, perfectResult = null, perfe
   table.append(head);
   const body = document.createElement('tbody');
   const playedIndex = egg.shift(CrossplayReview.playedCandidateIndex(turn, rawMoves));
+  // On phones a tap on a row picks it: its numbers and definition show under the list, and only
+  // "Show on board" goes to the board. Elsewhere a tap previews it on the board straight away.
+  const picking = window.CrossplayLayouts?.current === 'phone';
+  const pickedKey = picking && optionPick?.turnIndex === currentTurnIndex ? optionPick.key : null;
   for (const [index, move] of moves.entries()) {
     const row = makeElement('tr', index === playedIndex ? 'played-move' : '');
     const tiles = String(move.tiles || '').replace(/\./g, '');
@@ -7099,7 +7163,7 @@ function renderMoves(rawMoves, result, output, turn, perfectResult = null, perfe
       row.classList.add('previewable-move');
       const selected = currentMovePreview(turn, qualityPointForTurn(currentTurnIndex));
       const active = Boolean(selected && candidateKey(selected.move) === candidateKey(move));
-      row.classList.toggle('selected-move', active);
+      row.classList.toggle('selected-move', picking ? candidateKey(move) === pickedKey : active);
       const button = makeElement('button', 'move-preview-button', play);
       button.type = 'button';
       button.dataset.moveKey = candidateKey(move);
@@ -7107,6 +7171,12 @@ function renderMoves(rawMoves, result, output, turn, perfectResult = null, perfe
       button.setAttribute('aria-pressed', String(active));
       row.firstElementChild.replaceChildren(button);
       row.addEventListener('click', () => {
+        if (picking) {
+          optionPick = {turnIndex: currentTurnIndex, key: candidateKey(move)};
+          for (const other of body.querySelectorAll('tr')) other.classList.toggle('selected-move', other === row);
+          output.querySelector('.option-pick')?.replaceWith(makeOptionPick(turn, moves, index, playedIndex, result, perfectWins));
+          return;
+        }
         stopContinuation();
         previewBestMove = false;
         previewCandidate = move;
@@ -7118,17 +7188,107 @@ function renderMoves(rawMoves, result, output, turn, perfectResult = null, perfe
         if (!root.classList.contains('reel-shell')) root.querySelector('.turn-panel .board-scroll')?.scrollIntoView({ block: 'center', behavior: 'instant' });
       });
     }
+    else if (index === playedIndex) {
+      // Not previewable (it is already on the board), but it can still be picked to see its numbers.
+      row.addEventListener('click', () => {
+        if (!picking) return;
+        optionPick = {turnIndex: currentTurnIndex, key: candidateKey(move)};
+        for (const other of body.querySelectorAll('tr')) other.classList.toggle('selected-move', other === row);
+        output.querySelector('.option-pick')?.replaceWith(makeOptionPick(turn, moves, index, playedIndex, result, perfectWins));
+      });
+    }
     if (index === playedIndex) row.firstElementChild.append(makeElement('span', 'played-move-label', 'Played'));
     body.append(row);
   }
   table.append(body);
-  output.append(table);
+  if (picking) {
+    const scroll = makeElement('div', 'moves-scroll');
+    scroll.append(table);
+    output.append(scroll);
+  } else output.append(table);
   const early = result.provisional || result.iterationsCompleted < CrossplayBagEmptying.fullIterations(Number(turn.bag_count));
   const count = result.searchedCandidateCount ?? result.candidateCount ?? moves.length;
   const note = result.simulated !== true ? 'Static · ' + count + ' moves'
     : (early ? 'Early · ' : '') + result.iterationsCompleted + ' samples · ' + count + ' moves';
   output.append(makeElement('p', 'analysis-counts', note));
+  if (picking) {
+    const at = pickedKey ? moves.findIndex(move => candidateKey(move) === pickedKey) : -1;
+    output.append(makeOptionPick(turn, moves, at, playedIndex, result, perfectWins));
+  }
   renderWordInsight(turn, rawMoves, output);
+}
+
+// The option picked in All options on a phone: the turn it belongs to and its move key.
+let optionPick = null;
+function makeOptionPick(turn, moves, index, playedIndex, result, perfectWins) {
+  const card = makeElement('section', 'option-pick');
+  const move = index >= 0 ? moves[index] : null;
+  if (!move) {
+    card.classList.add('option-pick-empty');
+    card.append(makeElement('p', 'option-pick-hint', 'Tap an option to see its numbers and definition here.'));
+    return card;
+  }
+  const played = index === playedIndex, playedMove = playedIndex >= 0 ? moves[playedIndex] : null;
+  const tiles = String(move.tiles || '').replace(/\./g, '');
+  const word = move.action === 'pass' ? '' : move.action === 'exchange' ? '' : move.word || candidateWord(turn, move) || tiles;
+  const name = move.action === 'pass' ? 'Pass' : move.action === 'exchange' ? 'Swap ' + tiles : word;
+  const top = topOptionIndices(moves, turn).filter(at => !moves[at]?.easter);
+  const rank = played ? 'Played' + (top.includes(index) ? ' · Best' : ' · #' + (index + 1)) : top.includes(index) ? 'Best' : '#' + (index + 1);
+  const head = makeElement('div', 'option-pick-head');
+  const title = makeElement('div', 'option-pick-title');
+  title.append(makeElement('small', 'option-pick-rank', rank));
+  const line = makeElement('div', 'option-pick-line');
+  if (word) {
+    const button = makeElement('button', 'option-pick-word define-word', name);
+    button.type = 'button';
+    button.dataset.define = word;
+    button.title = 'Definition of ' + word;
+    line.append(button);
+  } else line.append(makeElement('strong', 'option-pick-word', name));
+  line.append(makeElement('span', 'option-pick-where', [move.position, Number.isFinite(move.score) ? move.score + ' pts' : ''].filter(Boolean).join(' · ')));
+  title.append(line);
+  head.append(title);
+  const open = makeElement('button', 'chart-pick-open option-pick-open', 'Show on board');
+  open.type = 'button';
+  open.addEventListener('click', () => {
+    stopContinuation();
+    previewBestMove = false;
+    previewCandidate = played || !candidatePreview(turn, move) ? null : move;
+    renderReview();
+  });
+  head.append(open);
+  card.append(head);
+  const stats = makeElement('dl', 'option-pick-stats');
+  const stat = (label, value, extra) => {
+    const item = makeElement('div', 'option-pick-stat');
+    item.append(makeElement('dt', '', label));
+    const dd = makeElement('dd', '', value);
+    if (extra) dd.append(extra);
+    item.append(dd);
+    stats.append(item);
+  };
+  const win = Number.isFinite(move.win) ? move.win * 100 : null, playedWin = Number.isFinite(playedMove?.win) ? playedMove.win * 100 : null;
+  let change = null;
+  if (!played && win !== null && playedWin !== null) {
+    const delta = win - playedWin;
+    change = makeElement('em', delta > .05 ? 'change-up' : delta < -.05 ? 'change-down' : 'change-flat', ' ' + (delta >= 0 ? '+' : '−') + Math.abs(delta).toFixed(1));
+  }
+  if (result.simulated === true) stat('Win', win === null ? '—' : win.toFixed(1) + '%', change);
+  const perfect = perfectWins?.get(CrossplayPerfectInfo.moveKey(move.real || move));
+  if (Number.isFinite(perfect)) stat('Perfect info', (perfect * 100).toFixed(1) + '%');
+  stat('Equity', Number.isFinite(move.equity) ? move.equity.toFixed(1) : '—');
+  stat('Leave', move.leave || '—');
+  card.append(stats);
+  if (word) {
+    const definition = makeElement('p', 'option-pick-definition', 'Looking up ' + word + '…');
+    card.append(definition);
+    lookUpDefinition(word).then(found => {
+      const sense = found.senses[0];
+      if (!sense) { definition.textContent = 'No dictionary definition found for ' + word + '.'; return; }
+      definition.replaceChildren(...(sense.part ? [makeElement('em', '', sense.part + ' ')] : []), document.createTextNode(sense.text));
+    }).catch(() => { definition.textContent = 'Definition unavailable.'; });
+  }
+  return card;
 }
 
 async function loadWordFrequency() {

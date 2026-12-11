@@ -22,7 +22,7 @@
         { key: 'luck', title: 'Scores & luck', parts: ['.luck-page'] },
         { key: 'fun', title: 'Highlights', parts: ['.fun-panel'] }] },
       { key: 'move', label: 'Board', pages: [
-        { key: 'board', title: 'Board', bare: true, parts: ['.turn-panel', '.alt-card'] },
+        { key: 'board', title: 'Board', bare: true, parts: ['.turn-panel', '.alt-card', '.turn-scrubber'] },
         { key: 'options', title: 'All options', parts: ['.analysis-panel'] },
         { key: 'detail', title: 'Move details', parts: ['.turn-meta', '.move-stats', '.walkthrough-tools'] }] }
     ],
@@ -39,7 +39,9 @@
   // Choosing a move on the Game tab, or an alternative to preview on the Board tab, shows it on the board.
   const JUMPS = [
     { from: 'game', selector: '.chart-pick-open, .key-moment, .luck-table button, .review-lesson button' },
-    { from: 'move', selector: '.previewable-move, .preview-best-move' }];
+    { from: 'move', selector: '.option-pick-open, .preview-best-move' },
+    // Desktop shows the board beside the list, so a row there previews it at once.
+    { from: 'desk', selector: '.previewable-move' }];
 
   const read = key => { try { return localStorage.getItem(key); } catch (_) { return null; } };
   const write = (key, value) => { try { localStorage.setItem(key, value); } catch (_) { /* private mode */ } };
@@ -191,7 +193,7 @@
           }
           for (const selector of selectors) {
             // A part may sit inside a section already placed (the flagged-move tools are inside the board panel).
-            const part = holder.querySelector(selector) || element.querySelector(selector) || track.querySelector(selector);
+            const part = holder.querySelector(selector) || section.querySelector(selector) || element.querySelector(selector) || track.querySelector(selector);
             if (part) target.append(part);
           }
         }
@@ -367,10 +369,12 @@
           // padding. The stage is a little wider than tall (the win bar sits beside the board), so the
           // width it may take is the height left plus that difference.
           const panel = body.querySelector('.turn-panel');
-          const blocks = [...body.querySelectorAll('.turn-panel > *, .alt-card')].filter(node => node !== stage && node.offsetParent);
+          const blocks = [...body.querySelectorAll('.turn-panel > *, .alt-card, .reel-body > .turn-scrubber')].filter(node => node !== stage && node.offsetParent);
           const others = blocks.reduce((sum, node) => {
             const css = getComputedStyle(node);
-            return sum + node.getBoundingClientRect().height + parseFloat(css.marginTop) + parseFloat(css.marginBottom);
+            // The scrubber's top margin is the spare space that pins it to the bottom, not space it needs.
+            const top = node.classList.contains('turn-scrubber') ? 0 : parseFloat(css.marginTop);
+            return sum + node.getBoundingClientRect().height + top + parseFloat(css.marginBottom);
           }, 0);
           const gapOf = node => node ? parseFloat(getComputedStyle(node).rowGap) || 0 : 0;
           const shown = [...body.querySelectorAll('.turn-panel > *')].filter(node => node.offsetParent).length;

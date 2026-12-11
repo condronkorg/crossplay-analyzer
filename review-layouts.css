@@ -1068,3 +1068,45 @@ body[data-review-layout="phone"] .fun-stats tbody th small { font-size: 9px; }
 .fun-tied-item .player-mark { transform: scale(.8); }
 .fun-tied-word.define-word { font-size: 14.5px; font-weight: 800; letter-spacing: .04em; }
 .fun-tied-item small { color: var(--muted); font-size: 10.5px; font-weight: 650; }
+/* The played word on the Board page opens its definition. */
+.alt-word-define, .alt-word-define:hover:not(:disabled) { padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-decoration: underline dotted 1.5px; text-underline-offset: 3px; cursor: pointer; }
+/* Turn scrubber pinned at the bottom of the Board page: one notch per turn in its grade color, inset from
+   the screen edges so the first and last turns are easy to reach. Drag along it to move through the game. */
+body[data-review-layout="phone"] .reel-page[data-page="board"] .reel-body > .turn-scrubber {
+  flex: none; display: flex; align-items: center; gap: 2px; height: 30px; margin: auto 18px 0; padding: 0 2px; touch-action: none;
+  -webkit-user-select: none; user-select: none;
+}
+body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber .scrub-notch {
+  height: 14px; border-radius: 4px; transition: height .12s;
+}
+body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber .scrub-notch.notch-theirs { border-radius: 2px; }
+body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber .scrub-notch.current { height: 24px; outline: 2px solid var(--ink); outline-offset: 1px; }
+body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber .scrub-notch.grade-top { --notch: var(--cp-top, #7d58d2); }
+/* All options on phones: the list scrolls inside the page, and the picked option sits under it. */
+body[data-review-layout="phone"] .reel-page[data-page="options"] .reel-body { min-height: 0; }
+body[data-review-layout="phone"] .reel-page[data-page="options"] .analysis-panel { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+body[data-review-layout="phone"] .reel-page[data-page="options"] .position-output { flex: 1 1 auto; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.moves-scroll { flex: 1 1 auto; min-height: 60px; overflow-y: auto; overscroll-behavior-y: contain; }
+.moves-scroll thead th { position: sticky; top: 0; z-index: 1; background: var(--surface); }
+.moves-scroll + .analysis-counts { margin: 0; }
+.option-pick { flex: none; display: grid; gap: 6px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); }
+.option-pick-empty { padding: 7px 11px; }
+.option-pick-hint { margin: 0; color: var(--muted); font-size: 12px; }
+.option-pick-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+.option-pick-title { display: grid; min-width: 0; }
+.option-pick-rank { color: var(--muted); font-size: 10px; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; }
+.option-pick-line { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.option-pick-word, .option-pick-word:hover:not(:disabled) { padding: 0; border: 0; background: none; color: var(--ink); font-size: 18px; font-weight: 800; letter-spacing: .05em; white-space: nowrap; }
+button.option-pick-word { text-decoration: underline dotted 1.5px; text-underline-offset: 4px; cursor: pointer; }
+.option-pick-where { color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.option-pick-open, .option-pick-open:hover:not(:disabled) { flex: none; width: auto; height: 32px; padding: 0 12px; font-size: 12.5px; }
+.option-pick-stats { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; }
+.option-pick-stat { display: grid; gap: 0; }
+.option-pick-stat dt { color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.option-pick-stat dd { margin: 0; font-size: 14px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.option-pick-stat em { font-style: normal; font-size: 12px; } .option-pick-stat .change-up { color: var(--up-ink); } .option-pick-stat .change-down { color: var(--down-ink); } .option-pick-stat .change-flat { color: var(--muted); }
+.option-pick-definition { display: -webkit-box; overflow: hidden; margin: 0; color: var(--ink); font-size: 12.5px; line-height: 1.35; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.option-pick-definition em { color: var(--muted); font-style: italic; }
+.turn-scrubber .scrub-notch:hover:not(:disabled) { border: 0; background: var(--cp-gray); }
+.turn-scrubber .scrub-notch.grade-final:hover:not(:disabled) { background: var(--notch); }
+.turn-scrubber .scrub-notch.grade-early:hover:not(:disabled) { background: linear-gradient(to top, var(--notch) 0 50%, var(--cp-gray) 50%); }
