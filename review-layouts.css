@@ -2,7 +2,11 @@
    pages. Wider screens: move log | board | this move, on the same stacked pages. The classic layout
    (?layout=classic) uses none of this. */
 
-:root { --sweep: #6f47c2; --reel-radius: 18px; }
+:root { --sweep: #b98200; --reel-radius: 18px; }
+/* Quackle's top move (Best) is purple everywhere a grade is colored; Excellent keeps the green. */
+:root { --cp-top: #7448c8; }
+html[data-theme="dark"] { --cp-top: #8e63e6; }
+.grade-top { --cp-best: var(--cp-top); }
 
 /* ---------- Sections only the phone and desktop layouts show ---------- */
 .game-hero, .key-moments, .game-chart, .move-table-panel, .move-timeline, .move-stats { display: none; }
@@ -644,7 +648,7 @@ body:not(.review-unified) .board-rack { display: none; }
 .grade-count-mark { display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 3px; border-radius: 5px; background: var(--g); color: var(--on-grade); text-shadow: var(--on-grade-edge); font-size: 10px; font-style: normal; font-weight: 800; }
 .grade-count.grade-best { --g: var(--cp-best); } .grade-count.grade-inaccuracy { --g: var(--cp-inaccuracy); }
 /* The Summary marks Quackle's top move (Best) in purple; Excellent keeps the green. */
-.grade-count.grade-top { --g: var(--sweep); }
+.grade-count.grade-top { --g: var(--cp-top); }
 .grade-count.grade-mistake { --g: var(--cp-mistake); } .grade-count.grade-blunder { --g: var(--cp-blunder); }
 .grade-count b { min-width: 16px; font-size: 15px; }
 .grade-count.grade-zero { opacity: .45; }

@@ -117,7 +117,7 @@ class TimelineDrawsBrowserTest(unittest.TestCase):
         self.open_draw_history()
         chart = self.show_chart()
         legend = self.page.locator('.game-chart .mt-legend')
-        expect(legend.locator('.mt-legend-grades .mt-key')).to_have_text(['Excellent', 'Inaccuracy', 'Mistake', 'Blunder', 'Early estimate'])
+        expect(legend.locator('.mt-legend-grades .mt-key')).to_have_text(['Best', 'Excellent', 'Inaccuracy', 'Mistake', 'Blunder', 'Early estimate'])
         expect(self.marker(chart, 3, 'before-draw')).to_have_class(re.compile(r'\bgrade-inaccuracy\b'))
         for index, label in [(0, 'Best'), (1, 'Blunder'), (2, 'Mistake'), (3, 'Inaccuracy')]:
             self.marker(chart, index, 'before-draw').click()

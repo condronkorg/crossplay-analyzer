@@ -105,6 +105,7 @@
               cell.classList.add(info.mine ? 'tile-mine' : 'tile-theirs');
               if (info.category && GRADE_SYMBOLS[info.category]) {
                 cell.classList.add('grade-' + info.category, info.provisional ? 'grade-early' : 'grade-final');
+                if (info.top) cell.classList.add('grade-top');
               }
             }
             if (owner === options.selectedTurn) cell.classList.add('selected-play');
