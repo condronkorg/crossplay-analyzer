@@ -307,7 +307,7 @@ body.game-open #reviewPanel.reel-shell {
 .move-timeline .mt-legend :is(.mt-key-mine, .mt-key-theirs, .grade-early-key) { display: none; }
 .game-chart .mt-legend { gap: 5px; margin-top: 10px; font-size: 10.5px; }
 .game-chart :is(.mt-legend-row, .mt-legend-group) { column-gap: 10px; }
-@media (max-width: 380px) {
+@media (max-width: 430px) {
   .game-chart .mt-legend { font-size: 9.5px; letter-spacing: -.01em; }
   .game-chart :is(.mt-legend-row, .mt-legend-group) { column-gap: 5px; }
 }
