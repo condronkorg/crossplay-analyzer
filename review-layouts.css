@@ -308,8 +308,8 @@ body.game-open #reviewPanel.reel-shell {
 .game-chart .mt-legend { gap: 5px; margin-top: 10px; font-size: 10.5px; }
 .game-chart :is(.mt-legend-row, .mt-legend-group) { column-gap: 10px; }
 @media (max-width: 380px) {
-  .game-chart .mt-legend { font-size: 10px; }
-  .game-chart :is(.mt-legend-row, .mt-legend-group) { column-gap: 7px; }
+  .game-chart .mt-legend { font-size: 9.5px; letter-spacing: -.01em; }
+  .game-chart :is(.mt-legend-row, .mt-legend-group) { column-gap: 5px; }
 }
 
 /* The move the chart is pointing at, described under it. Its height never changes, so the page stays still. */
@@ -643,6 +643,8 @@ body:not(.review-unified) .board-rack { display: none; }
 .grade-count { --g: var(--cp-gray); display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; }
 .grade-count-mark { display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 3px; border-radius: 5px; background: var(--g); color: var(--on-grade); text-shadow: var(--on-grade-edge); font-size: 10px; font-style: normal; font-weight: 800; }
 .grade-count.grade-best { --g: var(--cp-best); } .grade-count.grade-inaccuracy { --g: var(--cp-inaccuracy); }
+/* The Summary marks Quackle's top move (Best) in purple; Excellent keeps the green. */
+.grade-count.grade-top { --g: var(--sweep); }
 .grade-count.grade-mistake { --g: var(--cp-mistake); } .grade-count.grade-blunder { --g: var(--cp-blunder); }
 .grade-count b { min-width: 16px; font-size: 15px; }
 .grade-count.grade-zero { opacity: .45; }

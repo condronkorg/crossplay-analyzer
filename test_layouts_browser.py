@@ -379,7 +379,7 @@ class ReviewLayoutsTest(unittest.TestCase):
         # The key has two fixed rows: grades and early estimates, then players and sweeps side by side.
         self.page.evaluate('CrossplayLayouts.showPage(1, "game")')
         legend = self.page.locator('.game-chart .mt-legend')
-        expect(legend.locator('.mt-legend-row').nth(0).locator('.mt-key')).to_have_text(['Best', 'Inaccuracy', 'Mistake', 'Blunder', 'Early estimate'])
+        expect(legend.locator('.mt-legend-row').nth(0).locator('.mt-key')).to_have_text(['Excellent', 'Inaccuracy', 'Mistake', 'Blunder', 'Early estimate'])
         expect(legend.locator('.mt-legend-row').nth(1).locator('.mt-key')).to_have_text(['You', 'Demo Cedar', 'Sweep', 'Missed sweep', 'Draw'])
         tops = legend.locator('.mt-key').evaluate_all('keys => keys.map(key => Math.round(key.getBoundingClientRect().top))')
         self.assertEqual(len(set(tops[:5])), 1, 'Fills share the first line')

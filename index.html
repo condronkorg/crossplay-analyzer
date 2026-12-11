@@ -3135,7 +3135,7 @@ function makeGradeLegend(review) {
     return node;
   };
   const grades = makeElement('div', 'mt-legend-row mt-legend-grades');
-  grades.append(key('grade-best', 'Best'), key('grade-inaccuracy', 'Inaccuracy'), key('grade-mistake', 'Mistake'), key('grade-blunder', 'Blunder'),
+  grades.append(key('grade-best', 'Excellent'), key('grade-inaccuracy', 'Inaccuracy'), key('grade-mistake', 'Mistake'), key('grade-blunder', 'Blunder'),
     key('grade-early-key', 'Early estimate'));
   const marks = makeElement('div', 'mt-legend-row mt-legend-marks');
   marks.append(group(key('mt-key-mine', you), key('mt-key-theirs', review.opponent || 'Opponent')),
@@ -3604,13 +3604,13 @@ function makeSummary(review) {
   };
   const graded = players.some(player => player.rated.length);
   group('Move grades', 'grades');
-  const symbols = { best: '!', excellent: '✓', inaccuracy: '●', mistake: '?', blunder: '??' };
+  const symbols = { best: '!!', excellent: '!', inaccuracy: '●', mistake: '?', blunder: '??' };
   for (const category of ['best', 'excellent', 'inaccuracy', 'mistake', 'blunder']) {
     line('', players.map(player => {
       // Best and Excellent share the green band; Best is the top option itself.
       const count = category === 'best' ? player.rated.filter(isTopMove).length
         : category === 'excellent' ? player.counts.best - player.rated.filter(isTopMove).length : player.counts[category];
-      const chip = makeElement('span', 'grade-count grade-' + (category === 'excellent' ? 'best grade-excellent' : category) + (count ? '' : ' grade-zero'));
+      const chip = makeElement('span', 'grade-count grade-' + (category === 'excellent' ? 'best grade-excellent' : category === 'best' ? 'best grade-top' : category) + (count ? '' : ' grade-zero'));
       chip.append(makeElement('i', 'grade-count-mark', symbols[category]), makeElement('b', '', graded ? String(count) : '—'));
       return chip;
     }));
