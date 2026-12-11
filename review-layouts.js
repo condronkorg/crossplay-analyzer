@@ -16,28 +16,26 @@
   const PANES = {
     phone: [
       { key: 'game', label: 'Game', pages: [
-        { key: 'players', title: 'Players', parts: ['.overview-metrics'] },
-        { key: 'summary', title: 'Summary', parts: ['.game-hero', '.key-moments'] },
+        { key: 'summary', title: 'Summary', parts: ['.summary-panel'] },
         { key: 'chart', title: 'Win chance', parts: ['.game-chart'] },
-        { key: 'moves', title: 'All moves', parts: ['.move-table-panel'] },
-        { key: 'stats', title: 'Scores & luck', parts: ['.score-panel', '.luck-panel'] }] },
+        { key: 'moves', title: 'Moves', parts: ['.move-list-panel'] }] },
       { key: 'move', label: 'Board', pages: [
-        { key: 'board', title: 'Board', bare: true, parts: ['.player-header', '.turn-panel'] },
-        { key: 'detail', title: 'This move', parts: ['.turn-meta', '.move-stats', '.walkthrough-tools'] },
-        { key: 'options', title: 'Alternatives', parts: ['.analysis-panel'] }] }
+        { key: 'board', title: 'Board', bare: true, parts: ['.turn-panel', '.alt-card'] },
+        { key: 'options', title: 'All options', parts: ['.analysis-panel'] },
+        { key: 'detail', title: 'Move details', parts: ['.turn-meta', '.move-stats', '.walkthrough-tools'] }] }
     ],
     desktop: [
       { key: 'desk', label: 'Review', pages: [
         { key: 'review', title: 'Moves', bare: true, columns: {
-          log: ['.move-table-panel'], center: ['.player-header', '.turn-panel'], side: ['.turn-meta', '.move-stats', '.analysis-panel'] } },
+          log: ['.move-list-panel'], center: ['.turn-panel', '.alt-card'], side: ['.turn-meta', '.move-stats', '.analysis-panel'] } },
         { key: 'game', title: 'Game', columns: {
-          left: ['.game-hero', '.key-moments'], right: ['.game-chart', '.overview-metrics'] } },
+          left: ['.summary-panel'], right: ['.game-chart'] } },
         { key: 'stats', title: 'Scores & luck', columns: { left: ['.score-panel'], right: ['.luck-panel'] } }] }
     ]
   };
   // Choosing a move on the Game tab, or an alternative to preview on the Board tab, shows it on the board.
   const JUMPS = [
-    { from: 'game', selector: '.move-table tbody tr, .chart-pick-open, .key-moment, .luck-table button, .review-lesson button' },
+    { from: 'game', selector: '.move-cell, .chart-pick-open, .key-moment, .luck-table button, .review-lesson button' },
     { from: 'move', selector: '.previewable-move, .preview-best-move' }];
 
   const read = key => { try { return localStorage.getItem(key); } catch (_) { return null; } };

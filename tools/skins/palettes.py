@@ -20,7 +20,8 @@ SAGE_LIGHT = dict(
     'cp-mine-edge': '0 0 1px #0d1512, 0 0 2px #0d1512, 0 1px 1px rgba(0, 0, 0, .45)', 'cp-theirs-edge': '0 0 2px rgba(255, 255, 255, .5)',
     'cp-best': '#3d8a57', 'cp-inaccuracy': '#d3a92b', 'cp-mistake': '#cf7330', 'cp-blunder': '#c4534f',
     'cp-preview': '#dce8c9', 'cp-preview-line': '#34805a', 'cp-preview-ink': '#20332d', 'cp-empty-ink': '#64735e', 'cp-coord': '#6b7e6a',
-    'cp-shade': 'rgba(0, 0, 0, .25)', 'cp-lift': 'rgba(16, 32, 24, .5)', 'cp-badge-bg': '#20332d', 'cp-badge-ink': '#fff'})
+    'cp-shade': 'rgba(0, 0, 0, .25)', 'cp-lift': 'rgba(16, 32, 24, .5)', 'cp-badge-bg': '#20332d', 'cp-badge-ink': '#fff',
+    'rack-tile': '#f3ecd8', 'rack-tile-ink': '#2b2a24', 'rack-tile-edge': '#cdbf98', 'board-frame': 'transparent', 'board-frame-pad': '0px'})
 
 def skin(base, **kw):
     d = dict(base); d.update({k.replace('_', '-'): v for k, v in kw.items()})
@@ -161,5 +162,35 @@ MONO_DARK = skin(MONO_LIGHT,
  cp_preview='#2a2a2a', cp_preview_line='#f2f2f2', cp_preview_ink='#f2f2f2', cp_empty_ink='#6b6b6b', cp_coord='#7a7a7a',
  cp_shade='rgba(0, 0, 0, .4)', cp_lift='rgba(0, 0, 0, .6)', cp_badge_bg='#f2f2f2', cp_badge_ink='#0b0b0b')
 
+CLASSIC_LIGHT = skin(WOOD_LIGHT,
+ paper='#f3e8d6', surface='#fffaf1', surface_2='#f7ecdb', surface_3='#efe0c9', hover='#f8eedf', selected='#f1dcc6',
+ line='#e5d2b6', line_soft='#efe0c9', line_strong='#b98e6c', ink='#4a1420', muted='#765446', on_ink='#fffaf1',
+ focus='#8c2234', shadow='#3d0f18',
+ you_fill='#f1dcae', you_ink='#3d1a0e', you_border='#cfae78', you_ring='#fff8ea', you_outline='#8a6a45',
+ opp_fill='#6e1a28', opp_ink='#fdf0dc', opp_border='#a8606b', opp_ring='#6e1a28', opp_halo='rgba(255, 250, 241, .9)',
+ winner='#c9a032', crown='#b8861a', band_up='#eef1f6', band_down='#f8ebe6', chart_mid='#c6ae95', mark_empty='#dccbb4',
+ winbar_you='#fffaf1', winbar_opp='#6e1a28', winbar_edge='#4a1420', winbar_mid='#a2836a', winbar_stripe='#dccbb4',
+ cp_square='#ead9b8', cp_3l_bg='#6f9ccc', cp_3l_ink='#0d2747', cp_2l_bg='#bfdcec', cp_2l_ink='#1f4b66',
+ cp_2w_bg='#f1b8ac', cp_2w_ink='#6e2219', cp_3w_bg='#ea8f7a', cp_3w_ink='#3d0805', cp_gray='#9a8a78',
+ cp_empty_ink='#7c6142', cp_coord='#f3dcc0', cp_badge_bg='#6e1a28', cp_badge_ink='#fffaf1',
+ rack_tile='#ecc98d', rack_tile_ink='#2e1a0a', rack_tile_edge='#b98d4f', board_frame='#6e1a28', board_frame_pad='5px')
+
+CLASSIC_DARK = skin(WOOD_DARK,
+ paper='#180a0d', surface='#251116', surface_2='#2f171d', surface_3='#3a1e25', hover='#33191f', selected='#4a2129',
+ line='#4a2830', line_soft='#351c22', line_strong='#82505a', ink='#f7e6d0', muted='#cfab98', on_ink='#180a0d',
+ focus='#e7a46a', shadow='#000',
+ you_fill='#e8cb94', you_ink='#2e1a0a', you_border='#8a6a45', you_ring='#fff3dc', you_outline='#c4a27a',
+ opp_fill='#5c0f1d', opp_ink='#f7e6d0', opp_border='#b0707a', opp_ring='#5c0f1d', opp_halo='rgba(247, 230, 208, .85)',
+ winner='#d6b04a', crown='#e8c25a', band_up='#172231', band_down='#331a1c', chart_mid='#6a4a4f', mark_empty='#56383d',
+ winbar_you='#f7e6d0', winbar_opp='#5c0f1d', winbar_edge='#b0707a', winbar_mid='#9a7a70', winbar_stripe='#c4a27a',
+ cp_square='#3c2b1e', cp_3l_bg='#28507a', cp_3l_ink='#c4e0fb', cp_2l_bg='#2e4c5d', cp_2l_ink='#c6e4f2',
+ cp_2w_bg='#6a3a35', cp_2w_ink='#f7cbc2', cp_3w_bg='#94342b', cp_3w_ink='#ffe0d8', cp_gray='#7d6e60',
+ cp_empty_ink='#b39a7c', cp_coord='#d9b9a0', cp_badge_bg='#f7e6d0', cp_badge_ink='#180a0d',
+ rack_tile='#d7b072', rack_tile_ink='#24140a', rack_tile_edge='#9a733e', board_frame='#4d0c18', board_frame_pad='5px')
+
 SKINS = {('sage', 'light'): SAGE_LIGHT, ('sage', 'dark'): SAGE_DARK, ('pastel', 'light'): PASTEL_LIGHT, ('pastel', 'dark'): PASTEL_DARK,
-         ('wood', 'light'): WOOD_LIGHT, ('wood', 'dark'): WOOD_DARK, ('mono', 'light'): MONO_LIGHT, ('mono', 'dark'): MONO_DARK}
+         ('wood', 'light'): WOOD_LIGHT, ('wood', 'dark'): WOOD_DARK, ('mono', 'light'): MONO_LIGHT, ('mono', 'dark'): MONO_DARK,
+         ('classic', 'light'): CLASSIC_LIGHT, ('classic', 'dark'): CLASSIC_DARK}
+for (_s, _m), _p in SKINS.items():
+    if _m == 'dark' and _s != 'classic':
+        _p.update({'rack-tile': '#d8cfb6', 'rack-tile-ink': '#1d1b15', 'rack-tile-edge': '#9f957a'})

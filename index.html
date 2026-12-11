@@ -2436,10 +2436,14 @@ function renderReview() {
   }
   const qualityPoint = qualityPointForTurn(currentTurnIndex);
   meta.append(makeTurnCoach(turn, qualityPoint), makeTurnWinMetrics(review, currentTurnIndex));
+  const animating = animateNextBoard;
   const [boardNode, legend, ...extra] = makeTurnBoard(turn, qualityPoint);
   const stage = makeElement('div', 'board-stage');
-  stage.append(makeBoardWinBar(review), boardNode);
-  turnPanel.append(stage, legend, makeTurnScrubber(review), makeMoveTimeline(review), controls, makeBoardKey(review), ...extra);
+  const winBar = makeBoardWinBar(review);
+  stageBoardWinBar(winBar, review, animating);
+  stage.append(winBar, boardNode);
+  turnPanel.append(makeBoardRack(review, false, { animate: animating }), stage, makeBoardRack(review, true, { animate: animating }),
+    legend, makeTurnScrubber(review), makeMoveTimeline(review), controls, makeBoardKey(review), ...extra);
   turnPanel.append(makeWalkthroughTools(review));
 
   const analysis = makeElement('section', 'panel analysis-panel');
@@ -2485,7 +2489,7 @@ function renderReview() {
   }), (type, payload, options) => workerRequest(type, payload, {
     ...options, priority: ANALYSIS_PRIORITY.view + ++viewRequestSequence
   }));
-  body.append(turnPanel);
+  body.append(turnPanel, makeAltCard(review));
 
   const sidebar = makeElement('div', 'walkthrough-sidebar');
   sidebar.append(meta, analysis, makeTrendPanel(review), makeTurnList(review));
@@ -2506,7 +2510,7 @@ function renderReview() {
   statistics.append(dashboard);
   root.append(statistics);
   // Used by the phone and desktop layouts (review-layouts.js); hidden in the classic layout.
-  root.append(makeGameHero(review), makeKeyMoments(review), makeMoveTimeline(review, 'game'), makeMoveTable(review), makeMoveStats(review));
+  root.append(makeSummary(review), makeMoveList(review), makeGameHero(review), makeKeyMoments(review), makeMoveTimeline(review, 'game'), makeMoveTable(review), makeMoveStats(review));
   restoreReviewChartScroll();
 }
 
@@ -2828,11 +2832,14 @@ function makeMoveTimeline(review, variant = 'board') {
     const isMove = phase === 'before-draw';
     const sweep = isMove ? sweepForTurn(review, index) : null;
     const selected = index === shown && phase === shownPhase;
-    const button = makeElement('button', 'mt-point ' + (phase === 'opening' ? '' : turn.mine ? 'mt-mine ' : 'mt-theirs ') +
+    // On the Game tab's chart the draws are drawn but can't be picked; the card under it covers both.
+    const passive = large && !isMove;
+    const button = makeElement('button', (passive ? 'mt-passive ' : '') + 'mt-point ' + (phase === 'opening' ? '' : turn.mine ? 'mt-mine ' : 'mt-theirs ') +
       (isMove ? turnGradeClass(index) : 'mt-draw-point' + (phase === 'opening' ? ' mt-opening-point' : '') + (early ? ' mt-early' : '')) +
       (value === null ? ' mt-unknown' : '') + (selected ? ' current' : ''));
     button.type = 'button';
-    button.tabIndex = selected ? 0 : -1;
+    button.tabIndex = selected && !passive ? 0 : -1;
+    if (passive) button.setAttribute('aria-hidden', 'true');
     button.dataset.turnIndex = index;
     button.dataset.phase = phase;
     button.style.left = left(index, phase);
@@ -2863,7 +2870,7 @@ function makeMoveTimeline(review, variant = 'board') {
     if (event.detail === 0 || timelineClickCancelled || !event.target.closest('.mt-point')) return;
     const box = area.getBoundingClientRect();
     let nearest = null, distance = Infinity;
-    for (const point of area.querySelectorAll('.mt-point')) {
+    for (const point of area.querySelectorAll('.mt-point:not(.mt-passive)')) {
       const dx = event.clientX - box.left - parseFloat(point.style.left) / 100 * box.width;
       const dy = event.clientY - box.top - parseFloat(point.style.top) / 100 * box.height;
       const squared = dx * dx + dy * dy;
@@ -2903,13 +2910,13 @@ function chartPickIndex(review) {
   if (Number.isInteger(picked) && picked >= 0 && picked < review.turns.length) return picked;
   return biggestSwing(review)?.index ?? review.turns.length - 1;
 }
-function chartPickPhase(review) {
-  return timelinePhase(review, chartPickIndex(review), chartPicks.get(review)?.phase);
+function chartPickPhase() {
+  return 'before-draw';
 }
 function pickChartTurn(index, phase = 'before-draw') {
   const review = currentReview;
   if (!review || !Number.isInteger(index) || index < 0 || index >= review.turns.length) return;
-  phase = timelinePhase(review, index, phase);
+  phase = 'before-draw';
   chartPicks.set(review, {index, phase});
   const chart = byId('reviewPanel').querySelector('.game-chart');
   const card = chart?.querySelector('.chart-pick');
@@ -2938,31 +2945,20 @@ function makeChartPhaseControls(review, index, phase) {
     const button = makeElement('button', '', step < 0 ? '‹' : '›');
     button.type = 'button'; button.dataset.phaseControl = key; button.setAttribute('aria-label', label);
     const opening = phase === 'opening';
-    const nextIndex = step > 0 && opening ? 0 : index + step;
-    const nextPhase = step < 0 && index === 0 ? 'opening' : opening ? 'before-draw' : phase;
-    button.disabled = step < 0 ? opening : nextIndex >= review.turns.length;
+    const nextIndex = index + step;
+    const nextPhase = 'before-draw';
+    button.disabled = step < 0 ? index === 0 : nextIndex >= review.turns.length;
     button.addEventListener('click', () => choose(Math.max(0, nextIndex), nextPhase, key));
     controls.append(button);
   }
   const select = makeElement('select');
   select.dataset.phaseControl = 'turn'; select.setAttribute('aria-label', 'Chart turn');
-  for (const [value, label] of [['opening', 'Initial draw'], ...review.turns.map((_, at) => [String(at), 'Turn ' + (at + 1)])]) {
+  for (const [value, label] of review.turns.map((turn, at) => [String(at), 'Turn ' + (at + 1) + ' · ' + (actionWord(turn.action) || 'Pass')])) {
     const option = makeElement('option', '', label); option.value = value; select.append(option);
   }
   select.value = phase === 'opening' ? 'opening' : String(index);
-  select.addEventListener('change', () => choose(select.value === 'opening' ? 0 : Number(select.value), select.value === 'opening' ? 'opening' : phase === 'opening' ? 'before-draw' : phase, 'turn'));
+  select.addEventListener('change', () => choose(Number(select.value), 'before-draw', 'turn'));
   controls.insertBefore(select, controls.lastChild);
-  const phases = makeElement('div', 'chart-phase-buttons');
-  for (const [value, label, text] of [['before-draw', 'Inspect recorded move', 'Move'], ['after-draw', 'Inspect rack draw', 'Draw']]) {
-    const button = makeElement('button', '', text); button.type = 'button';
-    button.dataset.phaseControl = value; button.setAttribute('aria-label', label);
-    button.setAttribute('aria-pressed', String(phase === value));
-    button.disabled = value === 'after-draw' && !timelineHasDraw(review, index);
-    if (button.disabled) button.textContent = 'No draw';
-    button.addEventListener('click', () => choose(index, value, value));
-    phases.append(button);
-  }
-  controls.append(phases);
   return controls;
 }
 
@@ -2984,7 +2980,7 @@ function makeChartPick(review, index, phase = 'before-draw') {
 
   const head = makeElement('div', 'chart-pick-head');
   const label = opening ? 'Initial rack draw' : drawing ? 'Rack draw' : swing?.index === index ? (Math.abs(swing.after - swing.before) >= 10 ? 'Turning point' : 'Biggest swing') : 'Selected move';
-  head.append(makeElement('span', 'chart-pick-label', label), makeElement('span', 'chart-pick-hint', 'Tap or drag the chart'));
+  head.append(makeElement('span', 'chart-pick-label', label), makeElement('span', 'chart-pick-hint', 'Tap or drag the chart to pick a move'));
 
   const play = makeElement('div', 'chart-pick-play');
   const token = String(turn.action || '').trim().split(/\s+/);
@@ -3037,12 +3033,25 @@ function makeChartPick(review, index, phase = 'before-draw') {
   const bestLine = drawing && !opening ? makeInspectorDraw(turn) : makeElement('span', 'chart-pick-best', opening ? 'Starting rack: ' + (turn.rack || '—') : best);
   bestLine.classList.add('chart-pick-best');
   if (!drawing) bestLine.title = best;
+  // The draw that followed the play: the tiles, and how they moved the win chance.
+  const drawRow = makeElement('div', 'chart-pick-draw');
+  const drawHead = makeElement('div', 'chart-pick-draw-head');
+  drawHead.append(makeElement('span', 'chart-pick-win-label', 'Then drew'));
+  const drawBefore = position?.move?.mine, drawAfter = position?.hasDraw ? position?.draw?.mine : null;
+  if (timelineHasDraw(review, index) && Number.isFinite(drawBefore) && Number.isFinite(drawAfter)) {
+    const values = makeElement('span', 'chart-pick-win-values');
+    values.append(makeElement('b', '', percent(drawBefore)), document.createTextNode(' → '), makeElement('b', '', percent(drawAfter)));
+    const change = drawAfter - drawBefore;
+    drawHead.append(values, makeElement('span', 'chart-pick-change ' + (Math.abs(change) < .5 ? 'change-flat' : change > 0 ? 'change-up' : 'change-down'),
+      Math.abs(change) < .5 ? '±0' : (change > 0 ? '+' : '−') + Math.abs(change).toFixed(0)));
+  }
+  drawRow.append(drawHead, makeInspectorDraw(turn));
   const open = makeElement('button', 'chart-pick-open', 'Open on board');
   open.type = 'button';
   open.dataset.turnIndex = index;
   open.setAttribute('aria-label', 'Open turn ' + (index + 1) + ' on the board');
   open.addEventListener('click', () => selectTimelineTurn(index, phase));
-  card.append(head, play, win, bestLine, makeChartPhaseControls(review, index, phase), open);
+  card.append(head, play, win, bestLine, drawRow, makeChartPhaseControls(review, index, phase), open);
   return card;
 }
 
@@ -3164,6 +3173,7 @@ function timelineSelectionAt(chart, clientX) {
   if (!box?.width || !review) return null;
   const turn = Math.max(0, Math.min(review.turns.length - .001, (clientX - box.left) / box.width * review.turns.length));
   const index = Math.floor(turn), offset = turn - index;
+  if (chart === '.game-chart') return {index, phase: 'before-draw'};
   const phase = index === 0 && offset < .3 ? 'opening' : offset >= .675 ? 'after-draw' : 'before-draw';
   return {index, phase: timelinePhase(review, index, phase)};
 }
@@ -3192,7 +3202,7 @@ function scrubPreview(selection) {
   boardView = phase === 'opening' ? 'before' : 'after';
   const turn = review.turns[index];
   if (changed || viewChanged) board.replaceWith(makeTurnBoard(turn, qualityPointForTurn(index))[0]);
-  panel.querySelector('.board-winbar')?.replaceWith(makeBoardWinBar(review));
+  panel.querySelector('.board-winbar')?.replaceWith(makeRestingWinBar(review));
   panel.querySelector('.win-change')?.replaceWith(makeWinChangeLine(review));
   panel.querySelector('.player-header')?.replaceWith(makePlayerHeader(review, turn));
   const timeline = panel.querySelector('.move-timeline');
@@ -3414,6 +3424,429 @@ function makeGameHero(review) {
   table.append(head, body);
   hero.append(table);
   return hero;
+}
+
+// ---------- Summary page: a compact score header, then both players' numbers side by side ----------
+function summaryPlayers(review) {
+  const points = new Map((moveQualityResults?.points || []).map(point => [point.turnIndex, point]));
+  const categories = ['best', 'inaccuracy', 'mistake', 'blunder'];
+  let breakdown = null;
+  try { breakdown = CrossplayReview.wpaBreakdown(review, moveQualityResults, trendResults, openingDrawForReview(review)); } catch (_) { breakdown = null; }
+  return [true, false].map((mine, playerIndex) => {
+    const turns = review.turns.map((turn, index) => ({ turn, index, point: points.get(index) })).filter(item => Boolean(item.turn.mine) === mine);
+    const rated = turns.map(item => item.point).filter(point => point && Number.isFinite(point.loss) && categories.includes(point.category));
+    const counts = Object.fromEntries(categories.map(category => [category, rated.filter(point => point.category === category).length]));
+    const lost = rated.reduce((sum, point) => sum + Math.max(0, point.loss), 0);
+    let top = null, sweeps = 0, missed = 0, points_ = 0, bestGain = null;
+    for (const { turn, index } of turns) {
+      points_ += Number(turn.score) || 0;
+      if (!top || turn.score > top.score) top = turn;
+      const sweep = sweepForTurn(review, index);
+      if (sweep === 'played') sweeps++;
+      if (sweep === 'missed') missed++;
+      const position = trendResults?.turns?.[index];
+      const before = position?.before?.mine, after = position?.move?.mine;
+      if (Number.isFinite(before) && Number.isFinite(after)) {
+        const gain = (after - before) * (mine ? 1 : -1);
+        if (!bestGain || gain > bestGain.gain) bestGain = { gain, turn, index };
+      }
+    }
+    const side = breakdown?.players?.[playerIndex] || {};
+    return { mine, turns: turns.length, rated, counts, lost, top, sweeps, missed, points: points_, bestGain,
+      pending: turns.length - turns.filter(item => item.point).length, early: rated.filter(point => point.provisional).length,
+      drawWpa: side.drawWpa || null, hiddenWpa: side.hiddenWpa || null,
+      decision: rated.length ? -lost / rated.length : null };
+  });
+}
+
+function makeSummary(review) {
+  const result = gameResult(review);
+  const you = viewingSharedGame ? review.my_name || 'Player' : 'You';
+  const opponent = review.opponent || 'Opponent';
+  const panel = makeElement('section', 'summary-panel summary-' + result.kind);
+  panel.setAttribute('aria-label', 'Game summary');
+
+  const head = makeElement('div', 'score-head');
+  const margin = Number.isFinite(review.my_score) && Number.isFinite(review.opponent_score) ? Math.abs(review.my_score - review.opponent_score) : null;
+  const verdict = result.kind === 'win' ? you + (you === 'You' ? ' won' : ' won') + (margin !== null ? ' by ' + margin : '')
+    : result.kind === 'loss' ? opponent + ' won' + (margin !== null ? ' by ' + margin : '') : result.kind === 'draw' ? 'Tie game' : 'Game complete';
+  head.append(makeElement('p', 'score-head-meta', formatDate(review.timestamp) + ' · ' + review.turns.length + ' turns'));
+  const row = makeElement('div', 'score-head-row');
+  const side = mine => {
+    const winner = result.kind === (mine ? 'win' : 'loss');
+    const node = makeElement('div', 'score-side ' + (mine ? 'player-mine' : 'player-theirs') + (winner ? ' player-winner' : ''));
+    const badge = makeElement('div', 'score-badge-wrap');
+    if (winner) {
+      const crown = makeElement('span', 'score-crown', '♛');
+      crown.setAttribute('aria-label', 'Winner');
+      badge.append(crown);
+    }
+    const avatar = makeElement('span', 'player-avatar', playerInitials(mine ? (viewingSharedGame ? you : review.my_name || you) : opponent));
+    avatar.setAttribute('aria-hidden', 'true');
+    badge.append(avatar);
+    const text = makeElement('div', 'score-text');
+    text.append(makeElement('strong', 'score-big', (mine ? review.my_score : review.opponent_score) ?? '—'), makeElement('span', 'score-name', mine ? you : opponent));
+    node.append(badge, text);
+    return node;
+  };
+  row.append(side(true), makeElement('span', 'score-verdict', verdict), side(false));
+  head.append(row);
+  panel.append(head);
+
+  const players = summaryPlayers(review);
+  const table = makeElement('table', 'summary-stats');
+  table.setAttribute('aria-label', 'Statistics for both players');
+  const thead = makeElement('thead');
+  const names = makeElement('tr');
+  names.append(makeElement('th', ''));
+  for (const player of players) {
+    const th = makeElement('th', '');
+    th.scope = 'col';
+    th.append(makePlayerMark(player.mine), document.createTextNode(player.mine ? you : opponent));
+    names.append(th);
+  }
+  thead.append(names);
+  const body = makeElement('tbody');
+  const group = title => {
+    const tr = makeElement('tr', 'summary-group');
+    const th = makeElement('th', '', title);
+    th.colSpan = 3;
+    tr.append(th);
+    body.append(tr);
+  };
+  const line = (title, values, note = '') => {
+    const tr = makeElement('tr');
+    const th = makeElement('th', '', title);
+    th.scope = 'row';
+    if (note) th.append(makeElement('small', '', note));
+    tr.append(th, ...values.map(value => {
+      const td = makeElement('td');
+      td.append(value instanceof Node ? value : document.createTextNode(String(value)));
+      return td;
+    }));
+    body.append(tr);
+  };
+  const signed = (value, digits = 1) => value === null || !Number.isFinite(value) ? '—'
+    : Math.abs(value) < .05 ? '0.0' : (value > 0 ? '+' : '−') + Math.abs(value).toFixed(digits);
+  const wpa = value => value ? signed(value.total) : '—';
+  const graded = players.some(player => player.rated.length);
+  group('Move grades');
+  const symbols = { best: '!', inaccuracy: '●', mistake: '?', blunder: '??' };
+  for (const category of ['best', 'inaccuracy', 'mistake', 'blunder']) {
+    line('', players.map(player => {
+      const chip = makeElement('span', 'grade-count grade-' + category + (player.counts[category] ? '' : ' grade-zero'));
+      chip.append(makeElement('i', 'grade-count-mark', symbols[category]), makeElement('b', '', graded ? String(player.counts[category]) : '—'));
+      return chip;
+    }));
+    body.lastChild.firstChild.append(makeElement('span', 'summary-grade-label', qualityLabel(category)));
+  }
+  line('Best-move rate', players.map(player => player.rated.length ? Math.round(player.counts.best / player.rated.length * 100) + '%' : '—'));
+  line('Win chance lost', players.map(player => player.rated.length ? player.lost.toFixed(1) + ' pp' : '—'));
+  group('Luck');
+  line('Draw luck', players.map(player => wpa(player.drawWpa)), 'pp');
+  line('Hidden-rack impact', players.map(player => wpa(player.hiddenWpa)), 'pp');
+  group('Scoring');
+  line('Points per turn', players.map(player => player.turns ? (player.points / player.turns).toFixed(1) : '—'));
+  line('Top play', players.map(player => player.top ? (actionWord(player.top.action) || 'Play') + ' ' + player.top.score : '—'));
+  line('Sweeps', players.map(player => player.sweeps + (player.missed ? ' · ' + player.missed + ' missed' : '')));
+  table.append(thead, body);
+  panel.append(table);
+  const pending = players.reduce((sum, player) => sum + player.pending, 0);
+  const early = players.reduce((sum, player) => sum + player.early, 0);
+  panel.append(makeElement('p', 'summary-status', pending ? pending + ' moves still being analyzed. Numbers fill in as they finish.'
+    : early ? early + ' early estimates; grades can still change.' : 'All moves checked.'));
+  return panel;
+}
+
+// ---------- Moves page: every play in two columns, like a chess score sheet ----------
+function makeMoveList(review) {
+  const you = viewingSharedGame ? review.my_name || 'Player' : 'You';
+  const opponent = review.opponent || 'Opponent';
+  const panel = makeElement('section', 'move-list-panel');
+  panel.setAttribute('aria-label', 'Every move');
+  const firstMine = Boolean(review.turns[0]?.mine);
+  const head = makeElement('div', 'move-list-head');
+  head.append(makeElement('span', 'move-list-no', '#'));
+  for (const mine of [firstMine, !firstMine]) {
+    const cell = makeElement('span', 'move-list-who');
+    cell.append(makePlayerMark(mine), document.createTextNode(mine ? you : opponent));
+    head.append(cell);
+  }
+  head.append(makeElement('span', 'move-list-unit', 'pts · lost'));
+  const rows = [];
+  for (const [index, turn] of review.turns.entries()) {
+    const column = Boolean(turn.mine) === firstMine ? 0 : 1;
+    let row = rows[rows.length - 1];
+    if (!row || row[column] !== undefined || (column === 0 && row[1] !== undefined)) { row = []; rows.push(row); }
+    row[column] = index;
+  }
+  const list = makeElement('ol', 'move-list');
+  list.style.setProperty('--rows', rows.length);
+  rows.forEach((row, at) => {
+    const item = makeElement('li', 'move-list-row');
+    item.append(makeElement('span', 'move-list-no', String(at + 1)));
+    for (const column of [0, 1]) {
+      const index = row[column];
+      if (index === undefined) { item.append(makeElement('span', 'move-cell move-cell-empty')); continue; }
+      const turn = review.turns[index], point = qualityPointForTurn(index);
+      const graded = point && Number.isFinite(point.loss) && ['best', 'inaccuracy', 'mistake', 'blunder'].includes(point.category);
+      const cell = makeElement('button', 'move-cell ' + (turn.mine ? 'mine ' : 'theirs ') + turnGradeClass(index) + (index === currentTurnIndex ? ' current' : ''));
+      cell.type = 'button';
+      cell.dataset.turnIndex = index;
+      const token = String(turn.action || '').trim().split(/\s+/);
+      const word = actionWord(turn.action) || (/^(EXCH|SWAP)/i.test(token[0] || '') ? 'Swap' : 'Pass');
+      const wordNode = makeElement('span', 'move-cell-word', word);
+      cell.append(makePlayerMark(turn.mine, turnGradeClass(index)), wordNode);
+      const sweep = sweepForTurn(review, index);
+      if (sweep === 'played') {
+        const star = makeElement('span', 'move-cell-sweep');
+        star.append(makeSweepIcon('played'));
+        cell.append(star);
+      }
+      cell.append(makeElement('span', 'move-cell-pts', String(turn.score ?? 0)));
+      const lost = makeElement('span', 'move-cell-lost ' + turnGradeClass(index), graded ? (point.loss < .05 ? '0' : point.loss.toFixed(point.loss >= 10 ? 0 : 1)) : '·');
+      cell.append(lost);
+      cell.setAttribute('aria-label', 'Turn ' + (index + 1) + ', ' + (turn.mine ? you : opponent) + ', ' + word + ' for ' + (turn.score ?? 0)
+        + (graded ? ', ' + qualityLabel(point.category) + ', ' + point.loss.toFixed(1) + ' points of win chance lost' : '') + '. Open on the board.');
+      cell.addEventListener('click', () => { boardView = 'after'; selectTurn(index, '.turn-controls'); });
+      item.append(cell);
+    }
+    list.append(item);
+  });
+  panel.append(head, list, makeElement('p', 'move-list-note', 'Lost = win chance lost against the best move, in points. Tap a move to open it on the board.'));
+  return panel;
+}
+
+// ---------- Racks above and below the board ----------
+// Opponent above, you below, each in the player's colors with name and score. Stepping forward plays
+// the tiles out of the mover's rack, then refills it from the bag.
+function rackLetters(text) { return Array.from(String(text || '')); }
+function minusTiles(from, take) {
+  const pool = rackLetters(from);
+  for (const tile of rackLetters(take)) {
+    const at = pool.indexOf(tile);
+    if (at >= 0) pool.splice(at, 1);
+  }
+  return pool;
+}
+function makeRackTile(letter, className = '') {
+  const tile = makeElement('span', 'rack-tile2 ' + className);
+  tile.append(makeElement('b', '', letter === '?' ? '' : letter));
+  const value = letter === '?' ? 0 : (window.CrossplayBoard?.TILE_VALUES?.[letter] ?? null);
+  if (value !== null) tile.append(makeElement('small', '', String(value)));
+  if (letter === '?') tile.setAttribute('aria-label', 'Blank');
+  return tile;
+}
+function makeBoardRack(review, mine, { animate = false } = {}) {
+  const turn = review.turns[currentTurnIndex];
+  const shown = shownPosition(review, currentTurnIndex);
+  const you = viewingSharedGame ? review.my_name || 'Player' : 'You';
+  const name = mine ? you : review.opponent || 'Opponent';
+  const mover = Boolean(turn.mine) === mine;
+  const after = boardView === 'after';
+  const result = gameResult(review);
+  const finished = currentTurnIndex === review.turns.length - 1 && after;
+  const winner = finished && result.kind === (mine ? 'win' : 'loss');
+  const strip = makeElement('section', 'board-rack ' + (mine ? 'rack-mine' : 'rack-theirs') + (mover ? ' rack-mover' : '') + (winner ? ' player-winner' : ''));
+  strip.setAttribute('aria-label', name + ': ' + (mine ? shown.mine : shown.theirs) + ' points');
+  const who = makeElement('div', 'rack-who');
+  const avatar = makeElement('span', 'player-avatar rack-avatar', playerInitials(mine ? (viewingSharedGame ? you : review.my_name || you) : name));
+  avatar.setAttribute('aria-hidden', 'true');
+  if (winner) avatar.append(makeElement('span', 'player-crown', '♛'));
+  const text = makeElement('div', 'rack-text');
+  text.append(makeElement('strong', 'rack-score', String((mine ? shown.mine : shown.theirs) ?? '—')), makeElement('span', 'rack-name', name));
+  who.append(avatar, text);
+  const tiles = makeElement('div', 'rack-tiles');
+  if (mover) {
+    let draw = null;
+    try { draw = CrossplayReview.rackDraw(turn); } catch (_) { draw = null; }
+    if (!after) {
+      // Before the move: the full rack, with the tiles about to be played lifted.
+      const played = draw ? minusTiles(turn.rack, draw.retained.join ? draw.retained.join('') : draw.retained) : [];
+      const pool = [...played];
+      for (const letter of rackLetters(turn.rack)) {
+        const at = pool.indexOf(letter);
+        if (at >= 0) pool.splice(at, 1);
+        tiles.append(makeRackTile(letter, at >= 0 ? 'rack-to-play' : ''));
+      }
+    } else if (draw) {
+      const retained = rackLetters(draw.retained), drawn = rackLetters(draw.drawn);
+      const played = minusTiles(turn.rack, retained.join(''));
+      for (const letter of retained) tiles.append(makeRackTile(letter));
+      if (animate) for (const letter of played) tiles.append(makeRackTile(letter, 'rack-leaving'));
+      for (const letter of drawn) tiles.append(makeRackTile(letter, 'rack-drawn' + (animate ? ' rack-arriving' : '')));
+      strip.dataset.drawn = drawn.join('');
+    } else for (const letter of rackLetters(turn.rack_after)) tiles.append(makeRackTile(letter));
+  } else {
+    for (const letter of rackLetters(turn.opponent_rack)) tiles.append(makeRackTile(letter));
+  }
+  if (!tiles.childElementCount) tiles.append(makeElement('span', 'rack-empty', finished ? 'Out' : 'Empty'));
+  strip.append(who, tiles);
+  if (animate && mover && after) {
+    // The score counts up when the play lands, and the bag drops when the rack refills.
+    const scoreNode = text.querySelector('.rack-score');
+    const speed = Number(getComputedStyle(document.documentElement).getPropertyValue('--board-speed')) || 1;
+    const final = scoreNode.textContent;
+    scoreNode.textContent = String(turn.mover_score ?? final);
+    setTimeout(() => { scoreNode.textContent = final; scoreNode.classList.add('rack-score-bump'); }, 650 / speed);
+  }
+  if (!mine) {
+    const bag = makeElement('span', 'rack-bag', String(shown.bag ?? '—'));
+    if (animate && after && Number.isFinite(turn.bag_count)) {
+      const speed = Number(getComputedStyle(document.documentElement).getPropertyValue('--board-speed')) || 1;
+      const final = bag.textContent;
+      bag.textContent = String(turn.bag_count);
+      setTimeout(() => { bag.textContent = final; }, 1100 / speed);
+    }
+    bag.title = (shown.bag ?? 0) + ' tiles in the bag';
+    bag.setAttribute('aria-label', bag.title);
+    strip.append(bag);
+  }
+  return strip;
+}
+
+// The win bar steps with the animation: before the move, after the play, then after the refill.
+function stageBoardWinBar(bar, review, animate) {
+  const position = trendResults?.turns?.[currentTurnIndex];
+  if (!bar || boardView !== 'after' || previewCandidate || previewBestMove || !position) return;
+  const clamp = value => Math.max(0, Math.min(100, value));
+  const fill = bar.querySelector('.board-winbar-fill'), label = bar.querySelector('.board-winbar-label');
+  const final = currentTurnIndex === review.turns.length - 1 && gameResult(review).kind !== 'complete';
+  const before = position.before?.mine, move = position.move?.mine;
+  const draw = position.hasDraw && Number.isFinite(position.draw?.mine) && !final ? position.draw.mine : null;
+  if (!fill) return;
+  if (draw !== null) {
+    // At rest the bar shows the position after the refill, matching the racks.
+    fill.style.height = clamp(draw) + '%';
+    if (label) label.textContent = String(Math.round(clamp(draw)));
+    bar.title += ' · after the draw ' + clamp(draw).toFixed(1) + '%';
+  }
+  if (!animate || !Number.isFinite(before)) return;
+  const speed = Number(getComputedStyle(document.documentElement).getPropertyValue('--board-speed')) || 1;
+  const steps = [[0, before], [80, Number.isFinite(move) ? move : null], [1150 / speed, draw]];
+  bar.classList.add('winbar-staged');
+  for (const [at, value] of steps) {
+    if (value === null) continue;
+    const apply = () => {
+      fill.style.height = clamp(value) + '%';
+      if (label) label.textContent = String(Math.round(clamp(value)));
+    };
+    if (!at) apply(); else setTimeout(apply, at);
+  }
+}
+
+// ---------- Alternatives card under the board ----------
+const altStripScroll = new Map();
+function altCandidates(turn) {
+  const result = positionCache?.get(turn, 'review') || positionCache?.get(turn, 'preview') || positionCache?.get(turn, 'candidates');
+  return result ? { result, moves: result.moves || [] } : null;
+}
+function makeAltCard(review) {
+  const turn = review.turns[currentTurnIndex];
+  const point = qualityPointForTurn(currentTurnIndex);
+  const you = viewingSharedGame ? review.my_name || 'Player' : 'You';
+  const actor = turn.mine ? you : review.opponent || 'Opponent';
+  const card = makeElement('section', 'alt-card');
+  card.dataset.turnIndex = currentTurnIndex;
+  card.setAttribute('aria-label', 'This move and the better options');
+  const head = makeElement('div', 'alt-head');
+  const token = String(turn.action || '').trim().split(/\s+/);
+  const word = actionWord(turn.action) || (/^(EXCH|SWAP)/i.test(token[0] || '') ? 'a swap' : 'a pass');
+  const title = makeElement('span', 'alt-title');
+  title.append(makeElement('span', 'alt-turn', 'Turn ' + (currentTurnIndex + 1) + '/' + review.turns.length + ' · '),
+    document.createTextNode(actor + ' played '), makeElement('strong', '', word));
+  if (turn.score) title.append(document.createTextNode(' · ' + turn.score));
+  const graded = point && Number.isFinite(point.loss) && point.category !== 'unrated';
+  const grade = makeElement('span', 'chart-pick-grade alt-grade ' + (graded ? 'grade-' + point.category + (point.provisional ? ' grade-early' : ' grade-final') : 'grade-none'),
+    graded ? qualityLabel(point.category) + (point.loss >= .05 ? ' −' + point.loss.toFixed(1) : '') : point?.category === 'unrated' ? 'Unrated' : 'Grading…');
+  head.append(title, grade);
+  card.append(head);
+  const strip = makeElement('div', 'alt-strip');
+  strip.setAttribute('role', 'group');
+  strip.setAttribute('aria-label', 'Options for this turn: tap one to see it on the board');
+  const data = altCandidates(turn);
+  if (!data || !data.moves.length) {
+    strip.append(makeElement('p', 'alt-wait', moveQualityResults?.state === 'stopped' ? 'Analysis is paused.' : 'Finding the options for this turn…'));
+    card.append(strip);
+    return card;
+  }
+  const { moves, result } = data;
+  const playedIndex = CrossplayReview.playedCandidateIndex(turn, moves);
+  const playedMove = playedIndex >= 0 ? moves[playedIndex] : null;
+  const shown = moves.slice(0, 5);
+  const options = [];
+  options.push({ move: playedMove, played: true, rank: playedIndex >= 0 ? playedIndex + 1 : null });
+  shown.forEach((move, at) => { if (at !== playedIndex) options.push({ move, played: false, rank: at + 1 }); });
+  const simulated = result.simulated === true;
+  const playedWin = Number.isFinite(playedMove?.win) ? playedMove.win * 100 : null;
+  const selected = previewCandidate ? candidateKey(previewCandidate) : null;
+  for (const option of options) {
+    const { move, played } = option;
+    const key = move ? candidateKey(move) : null;
+    const active = played ? !selected && !previewBestMove : Boolean(key && key === selected);
+    const button = makeElement('button', 'alt-option' + (played ? ' alt-played' : '') + (active ? ' selected' : ''));
+    button.type = 'button';
+    button.setAttribute('aria-pressed', String(active));
+    const label = played ? 'Played' + (option.rank ? ' · #' + option.rank : '') : option.rank === 1 ? 'Best' : '#' + option.rank;
+    button.append(makeElement('small', 'alt-rank', label));
+    let name = word, where = token[1] || '', score = turn.score;
+    if (move) {
+      name = move.action === 'pass' ? 'Pass' : move.action === 'exchange' ? 'Swap ' + String(move.tiles || '') : move.word || candidateWord(turn, move) || String(move.tiles || '').replace(/\./g, '');
+      where = move.position || '';
+      score = move.score;
+    }
+    button.append(makeElement('strong', 'alt-word', name));
+    button.append(makeElement('span', 'alt-where', [where, Number.isFinite(score) ? score + ' pts' : ''].filter(Boolean).join(' · ')));
+    const win = Number.isFinite(move?.win) ? move.win * 100 : null;
+    const value = makeElement('span', 'alt-win');
+    if (simulated && win !== null) {
+      value.append(document.createTextNode(win.toFixed(1) + '%'));
+      if (!played && playedWin !== null) {
+        const delta = win - playedWin;
+        value.append(makeElement('em', delta > .05 ? 'change-up' : delta < -.05 ? 'change-down' : 'change-flat', (delta >= 0 ? '+' : '−') + Math.abs(delta).toFixed(1)));
+      }
+    } else value.textContent = Number.isFinite(move?.equity) ? 'eq ' + move.equity.toFixed(1) : '—';
+    button.append(value);
+    if (move && !played && candidatePreview(turn, move)) {
+      button.addEventListener('click', () => {
+        altStripScroll.set(currentTurnIndex, strip.scrollLeft);
+        stopContinuation();
+        previewBestMove = false;
+        previewCandidate = active ? null : move;
+        renderReview();
+      });
+    } else if (played) {
+      button.addEventListener('click', () => {
+        if (!selected && !previewBestMove) return;
+        altStripScroll.set(currentTurnIndex, strip.scrollLeft);
+        previewBestMove = false;
+        previewCandidate = null;
+        stopContinuation();
+        renderReview();
+      });
+    } else button.disabled = true;
+    strip.append(button);
+  }
+  card.append(strip);
+  const saved = altStripScroll.get(currentTurnIndex);
+  if (saved) requestAnimationFrame(() => { strip.scrollLeft = saved; });
+  const note = makeElement('p', 'alt-note', (simulated ? (result.provisional ? 'Early estimate · ' : '') + 'Win chance for ' + actor.replace(/^You$/, 'you') : 'Quick estimate') + ' · tap an option to see it on the board');
+  card.append(note);
+  return card;
+}
+
+function makeRestingWinBar(review) {
+  const bar = makeBoardWinBar(review);
+  stageBoardWinBar(bar, review, false);
+  return bar;
+}
+
+function refreshAltCard() {
+  const current = byId('reviewPanel')?.querySelector('.alt-card');
+  if (!current || !currentReview) return;
+  const strip = current.querySelector('.alt-strip');
+  if (strip) altStripScroll.set(currentTurnIndex, strip.scrollLeft);
+  current.replaceWith(makeAltCard(currentReview));
 }
 
 let autoplayTimer = null, autoplayStep = null;
@@ -4167,7 +4600,7 @@ function refreshMoveQualityPanel() {
       if (previewBestMove || previewCandidate) byId('reviewPanel').querySelector('.board-legend')?.replaceWith(legend);
     }
     byId('reviewPanel').querySelector('.turn-scrubber')?.replaceWith(makeTurnScrubber(currentReview));
-    byId('reviewPanel').querySelector('.board-winbar')?.replaceWith(makeBoardWinBar(currentReview));
+    byId('reviewPanel').querySelector('.board-winbar')?.replaceWith(makeRestingWinBar(currentReview));
     byId('reviewPanel').querySelector('.win-change')?.replaceWith(makeWinChangeLine(currentReview));
     byId('reviewPanel').querySelector('.luck-panel')?.replaceWith(makeLuckPanel(currentReview));
     refreshLayoutParts();
@@ -4185,7 +4618,7 @@ function refreshMoveQualityPanel() {
 function refreshLayoutParts() {
   if (!firstInPanelBatch('layout')) return;
   const parts = [['.move-timeline', review => makeMoveTimeline(review), true], ['.game-chart', review => makeMoveTimeline(review, 'game'), true],
-    ['.move-table-panel', makeMoveTable], ['.game-hero', makeGameHero], ['.key-moments', makeKeyMoments], ['.move-stats', makeMoveStats]];
+    ['.move-table-panel', makeMoveTable], ['.summary-panel', makeSummary], ['.move-list-panel', makeMoveList], ['.game-hero', makeGameHero], ['.key-moments', makeKeyMoments], ['.move-stats', makeMoveStats]];
   for (const [selector, make, inPlace] of parts) {
     const current = byId('reviewPanel').querySelector(selector);
     if (!current) continue;
@@ -4238,7 +4671,7 @@ function refreshTrendPanel() {
       row.querySelector('.turn-wp-metrics')?.replaceWith(makeTurnWinMetrics(currentReview, index));
     }
     byId('reviewPanel').querySelector('.turn-meta .turn-wp-metrics')?.replaceWith(makeTurnWinMetrics(currentReview, currentTurnIndex));
-    byId('reviewPanel').querySelector('.board-winbar')?.replaceWith(makeBoardWinBar(currentReview));
+    byId('reviewPanel').querySelector('.board-winbar')?.replaceWith(makeRestingWinBar(currentReview));
     byId('reviewPanel').querySelector('.win-change')?.replaceWith(makeWinChangeLine(currentReview));
     refreshLayoutParts();
   }
@@ -5602,6 +6035,7 @@ function refreshPositionPanel() {
   const focusedKey = panel?.contains(document.activeElement) ? document.activeElement.dataset.moveKey : null;
   if (panel && turn) renderPositionAnalysis(turn, panel.querySelector('.analysis-button'),
     panel.querySelector('.analysis-status'), panel.querySelector('.position-output'));
+  refreshAltCard();
   if (focusedKey) [...panel.querySelectorAll('.move-preview-button')]
     .find(button => button.dataset.moveKey === focusedKey)?.focus({ preventScroll: true });
 }
