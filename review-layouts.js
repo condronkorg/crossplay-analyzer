@@ -20,7 +20,7 @@
         { key: 'chart', title: 'Win chance', explain: 'win-chance', parts: ['.game-chart'] },
         { key: 'moves', title: 'Moves', parts: ['.move-list-panel'] },
         { key: 'luck', title: 'Scores & luck', parts: ['.luck-page'] },
-        { key: 'fun', title: 'Fun stats', parts: ['.fun-panel'] }] },
+        { key: 'fun', title: 'Highlights', parts: ['.fun-panel'] }] },
       { key: 'move', label: 'Board', pages: [
         { key: 'board', title: 'Board', bare: true, parts: ['.turn-panel', '.alt-card'] },
         { key: 'options', title: 'All options', parts: ['.analysis-panel'] },
@@ -32,7 +32,7 @@
           log: ['.move-list-panel'], center: ['.turn-panel', '.alt-card'], side: ['.turn-meta', '.move-stats', '.analysis-panel'] } },
         { key: 'game', title: 'Game', columns: {
           left: ['.summary-panel'], right: ['.game-chart'] } },
-        { key: 'fun', title: 'Fun stats', columns: { left: ['.fun-panel'] } },
+        { key: 'fun', title: 'Highlights', columns: { left: ['.fun-panel'] } },
         { key: 'stats', title: 'Scores & luck', columns: { left: ['.luck-page'], right: ['.luck-panel'] } }] }
     ]
   };

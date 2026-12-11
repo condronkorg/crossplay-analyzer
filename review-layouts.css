@@ -891,8 +891,8 @@ body[data-review-layout="phone"] .game-chart .mt-plot { height: clamp(100px, cal
 .board-event { position: absolute; left: 50%; top: 42%; z-index: 4; transform: translate(-50%, -50%); padding: 7px 14px; border-radius: 999px;
   background: color-mix(in srgb, var(--ink) 88%, transparent); color: var(--surface); font-size: 13px; font-weight: 750; letter-spacing: .02em;
   white-space: nowrap; pointer-events: none; box-shadow: 0 4px 14px color-mix(in srgb, var(--shadow, #000) 25%, transparent); }
-.board-event-fade { animation: board-event-fade calc(.5s / var(--board-speed, 1)) ease calc(.2s / var(--board-speed, 1)) both; }
-@keyframes board-event-fade { from { opacity: 0; transform: translate(-50%, -40%); } to { opacity: 1; transform: translate(-50%, -50%); } }
+.board-event-fade { animation: board-event-fade calc(2.8s / var(--board-speed, 1)) ease calc(.15s / var(--board-speed, 1)) both; }
+@keyframes board-event-fade { 0% { opacity: 0; transform: translate(-50%, -40%); } 15% { opacity: 1; transform: translate(-50%, -50%); } 75% { opacity: 1; transform: translate(-50%, -50%); } 100% { opacity: 0; transform: translate(-50%, -55%); } }
 /* Fun stats: labels and values wrap instead of being cut off on narrow phones. */
 .fun-stats tbody th, .fun-stats td { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.2; padding-top: 4px; padding-bottom: 4px; overflow-wrap: anywhere; }
 .fun-stats tbody th small { display: block; margin-left: 0; line-height: 1.2; }
@@ -1004,3 +1004,18 @@ body[data-review-layout="phone"] .rack-tiles { --rack-tile-w: 26px; }
 .rack-tile2.rack-arriving::after { animation: rack-dot-in calc(.4s / var(--board-speed, 1)) ease calc(1.5s / var(--board-speed, 1)) both; }
 @keyframes rack-dot-in { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .rack-tile2.rack-leaving { display: none; } .rack-tile2.rack-arriving, .rack-tile2.rack-arriving::after { animation: none; } }
+/* Bag sheet: the tiles left, with counts. */
+.reel-shell .turn-controls .rack-bag { cursor: pointer; font: inherit; font-size: 13px; font-weight: 800; }
+.bag-grid { display: flex; flex-wrap: wrap; gap: 8px 10px; margin: 4px 0 10px; }
+.bag-item { display: inline-flex; align-items: center; gap: 3px; }
+.bag-item .rack-tile2 { width: 26px; height: 28px; }
+.bag-item small { color: var(--muted); font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.bag-summary { font-weight: 650; }
+.bag-note { color: var(--muted); font-size: 12px; }
+/* Highlights page: tighter so ten rows and three cards fit one phone screen. */
+body[data-review-layout="phone"] .fun-panel { gap: 8px; }
+body[data-review-layout="phone"] .fun-features { gap: 5px; }
+body[data-review-layout="phone"] .fun-feature { padding: 6px 10px; }
+body[data-review-layout="phone"] .fun-word, body[data-review-layout="phone"] .fun-word.define-word { font-size: 16px; }
+body[data-review-layout="phone"] .fun-stats tbody th, body[data-review-layout="phone"] .fun-stats td { padding-top: 2px; padding-bottom: 2px; height: 26px; }
+body[data-review-layout="phone"] .fun-stats tbody th small { font-size: 9px; }

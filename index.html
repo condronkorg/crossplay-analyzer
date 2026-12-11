@@ -3779,8 +3779,8 @@ function makeRackTile(letter, className = '') {
   if (letter === '?') tile.setAttribute('aria-label', 'Blank');
   return tile;
 }
-// A swap or pass leaves the board unchanged, so a short note over it says what happened. It fades in
-// with the play's animation and then stays.
+// A swap or pass leaves the board unchanged, so a short note over it says what happened. It fades in,
+// stays long enough to read, then fades away.
 function boardEventNote(review, turn, animate) {
   if (boardView !== 'after' || previewCandidate || previewBestMove) return null;
   const token = String(turn.action || '').trim().split(/\s+/)[0].toUpperCase();
@@ -3795,7 +3795,7 @@ function boardEventNote(review, turn, animate) {
     text = actor + ' swapped ' + (count ? count + (count === 1 ? ' tile' : ' tiles') : 'tiles');
     if (tiles) text += ' · ' + tiles.split('').join(' ');
   }
-  const note = makeElement('div', 'board-event' + (animate ? ' board-event-fade' : ''), text);
+  const note = makeElement('div', 'board-event board-event-fade', text);
   note.setAttribute('role', 'status');
   return note;
 }
@@ -3804,7 +3804,9 @@ function boardEventNote(review, turn, animate) {
 function makeBagChip(review, animate) {
   const shown = shownPosition(review, currentTurnIndex);
   const turn = review.turns[currentTurnIndex];
-  const bag = makeElement('span', 'rack-bag');
+  const bag = makeElement('button', 'rack-bag');
+  bag.type = 'button';
+  bag.addEventListener('click', () => openBagSheet(review));
   const count = makeElement('b', '', String(shown.bag ?? '—'));
   bag.append(makeElement('span', 'rack-bag-label', 'Bag'), count);
   if (animate && boardView === 'after' && Number.isFinite(turn?.bag_count)) {
@@ -3813,10 +3815,65 @@ function makeBagChip(review, animate) {
     count.textContent = String(turn.bag_count);
     setTimeout(() => { count.textContent = final; }, 1100 / speed);
   }
-  bag.title = (shown.bag ?? 0) + ' tiles in the bag';
-  bag.setAttribute('role', 'img');
+  bag.title = (shown.bag ?? 0) + ' tiles in the bag · tap to see them';
   bag.setAttribute('aria-label', bag.title);
   return bag;
+}
+// What is in the bag at the shown position: every tile minus the board and both racks (the review knows
+// both racks). Blanks on the board are lowercase letters.
+function bagContents(review) {
+  const turn = review.turns[currentTurnIndex];
+  if (!turn) return null;
+  const after = boardView === 'after';
+  const grid = after ? turn.grid_after : turn.grid;
+  const racks = [after ? turn.rack_after : turn.rack, turn.opponent_rack];
+  if (!Array.isArray(grid) || racks.some(rack => typeof rack !== 'string')) return null;
+  const left = { ...CrossplayLuck.TILE_COUNTS };
+  const take = tile => { if (!(tile in left)) return false; left[tile]--; return left[tile] >= 0; };
+  for (const tile of grid.join('')) {
+    if (tile === '.') continue;
+    if (!take(tile === tile.toLowerCase() ? '?' : tile)) return null;
+  }
+  for (const rack of racks) for (const tile of rack.toUpperCase()) if (!take(tile)) return null;
+  return { left };
+}
+function openBagSheet(review) {
+  closeExplain();
+  const contents = bagContents(review);
+  const total = contents ? Object.values(contents.left).reduce((sum, n) => sum + n, 0) : 0;
+  const sheet = makeElement('div', 'define-sheet bag-sheet');
+  sheet.setAttribute('role', 'dialog');
+  sheet.setAttribute('aria-label', 'Tiles in the bag');
+  const card = makeElement('div', 'define-card');
+  const head = makeElement('div', 'define-head');
+  const close = makeElement('button', 'define-close', '\u00d7');
+  close.type = 'button';
+  close.setAttribute('aria-label', 'Close');
+  close.addEventListener('click', closeExplain);
+  head.append(makeElement('strong', 'explain-title', 'Bag · ' + (contents ? total + (total === 1 ? ' tile' : ' tiles') : '—')), close);
+  const body = makeElement('div', 'define-body');
+  if (!contents) body.append(makeElement('p', 'explain-text', 'The bag can\u2019t be worked out for this turn.'));
+  else if (!total) body.append(makeElement('p', 'explain-text', 'The bag is empty.'));
+  else {
+    const grid = makeElement('div', 'bag-grid');
+    for (const [letter, count] of Object.entries(contents.left)) {
+      if (!count) continue;
+      const item = makeElement('span', 'bag-item');
+      item.append(makeRackTile(letter), makeElement('small', '', '\u00d7' + count));
+      grid.append(item);
+    }
+    body.append(grid);
+    const tiles = Object.entries(contents.left);
+    const vowels = tiles.filter(([letter]) => 'AEIOU'.includes(letter)).reduce((sum, [, n]) => sum + n, 0);
+    const blanks = contents.left['?'] || 0;
+    body.append(makeElement('p', 'explain-text bag-summary', vowels + ' vowels · ' + (total - vowels - blanks) + ' consonants' + (blanks ? ' · ' + blanks + (blanks === 1 ? ' blank' : ' blanks') : '')));
+  }
+  body.append(makeElement('p', 'explain-text bag-note', 'All 100 tiles minus the board and both racks at the position shown. During the game a player only sees the bag and the opponent\u2019s rack together, as unseen tiles.'));
+  card.append(head, body);
+  sheet.append(card);
+  sheet.addEventListener('click', event => { if (event.target === sheet) closeExplain(); });
+  document.body.append(sheet);
+  close.focus({ preventScroll: true });
 }
 function makeBoardRack(review, mine, { animate = false } = {}) {
   const turn = review.turns[currentTurnIndex];
@@ -4243,7 +4300,8 @@ function makeFunStats(review) {
   const columns = 'ABCDEFGHIJKLMNO';
   const premiums = window.CrossplayBoard?.PREMIUMS || new Map();
   const sides = [true, false].map(mine => ({ mine, scores: [], tiles: 0, plays: 0, wordSquares: 0, letterSquares: 0,
-    blankS: 0, blankSPlays: 0, longest: null, clutch: 0, clutchTurns: 0 }));
+    blankS: 0, blankSPlays: 0, longest: null, clutch: 0, clutchTurns: 0, words: 0, twos: 0, power: 0, powerPts: 0,
+    streak: 0, run: 0, swing: null, low: null }));
   let topPossible = null, overlap = null;
   const played = [];
   review.turns.forEach((turn, index) => {
@@ -4266,12 +4324,33 @@ function makeFunStats(review) {
       if (!side.longest || word.length > side.longest.word.length) side.longest = { word, index };
       // Words formed: the main word plus every crossing word a new tile makes (parallel plays make many).
       const formed = wordsFormed(turn, cells);
+      side.words += formed.length;
+      side.twos += formed.filter(formedWord => formedWord.length === 2).length;
+      const power = cells.filter(cell => 'JQXZ'.includes(cell.letter)).length;
+      if (power) { side.power += power; side.powerPts += Number(turn.score) || 0; }
       if (formed.length && (!overlap || formed.length > overlap.formed.length || (formed.length === overlap.formed.length && Number(turn.score) > Number(overlap.turn.score)))) overlap = { formed, word, index, turn };
       played.push({ word, index, turn });
     }
+    // Best streak: consecutive Best moves by this player.
+    const grade = qualityPointForTurn(index)?.category;
+    side.run = grade === 'best' ? side.run + 1 : 0;
+    side.streak = Math.max(side.streak, side.run);
     // Clutch: win chance the mover added on turns that started close (35–65%).
     const position = trendResults?.turns?.[index];
     const before = position?.before?.mine, after = position?.move?.mine;
+    // Luckiest draw: the most win chance one refill added for the player who drew.
+    const drawn = position?.draw?.mine;
+    if (position?.hasDraw && Number.isFinite(after) && Number.isFinite(drawn)) {
+      const gain = (drawn - after) * (turn.mine ? 1 : -1);
+      if (!side.swing || gain > side.swing.gain) side.swing = { gain, index };
+    }
+    // Low point: each player's lowest win chance at any point (after a move or a refill).
+    for (const value of [position?.before?.mine, position?.move?.mine, position?.draw?.mine]) {
+      if (!Number.isFinite(value)) continue;
+      for (const [at, chance] of [[0, value], [1, 100 - value]]) {
+        if (!sides[at].low || chance < sides[at].low.chance) sides[at].low = { chance, index };
+      }
+    }
     if (Number.isFinite(before) && Number.isFinite(after) && before >= 35 && before <= 65) {
       side.clutchTurns++;
       if (qualityPointForTurn(index)?.category === 'best') side.clutch++;
@@ -4360,8 +4439,9 @@ function makeFunStats(review) {
     return '±' + Math.sqrt(scores.reduce((sum, s) => sum + (s - mean) ** 2, 0) / scores.length).toFixed(1);
   };
   line('Scoring spread', sides.map(side => spread(side.scores)), 'std dev', 'spread');
-  line('Tiles per play', sides.map(side => side.plays ? (side.tiles / side.plays).toFixed(1) : '—'));
+  line('Words formed', sides.map(side => side.words ? side.words + ' · ' + side.twos : '—'), 'all · two-letter', 'words-formed');
   line('Word squares hit', sides.map(side => side.wordSquares + ' · ' + side.letterSquares + ' letter'), '2W/3W', 'word-squares');
+  line('Power tiles', sides.map(side => side.power ? side.power + ' · ' + side.powerPts + ' pts' : '—'), 'J Q X Z · pts', 'power');
   line('Blank & S plays', sides.map(side => side.blankSPlays ? side.blankS + ' pts · ' + side.blankSPlays : '—'), 'pts · plays', 'blank-s');
   line('Longest word', sides.map(side => {
     if (!side.longest) return '—';
@@ -4370,10 +4450,12 @@ function makeFunStats(review) {
     button.dataset.define = side.longest.word;
     return button;
   }));
+  line('Best streak', sides.map(side => side.streak ? side.streak + (side.streak === 1 ? ' move' : ' moves') : '—'), 'Best in a row', 'streak');
+  line('Luckiest draw', sides.map(side => side.swing && side.swing.gain > 0 ? '+' + side.swing.gain.toFixed(0) + ' pp · t' + (side.swing.index + 1) : '—'), 'one refill', 'swing');
+  line('Low point', sides.map(side => side.low ? Math.round(side.low.chance) + '% · t' + (side.low.index + 1) : '—'), 'lowest win chance', 'low-point');
   line('Clutch', sides.map(side => side.clutchTurns ? side.clutch + ' of ' + side.clutchTurns : '—'), 'best on close turns', 'clutch');
   table.append(thead, body);
   panel.append(table);
-  panel.append(makeElement('p', 'summary-status', 'Tap an underlined word for its definition. Clutch counts best moves on turns that started with a 35–65% win chance.'));
   return panel;
 }
 
@@ -4472,6 +4554,11 @@ const EXPLAIN = {
   'word-squares': ['Word squares hit', ['Premium squares a player’s tiles landed on: double and triple word squares (2W/3W) first, then double and triple letter squares.']],
   'blank-s': ['Blank & S plays', ['Moves that used a blank or an S from the rack: their total points, then how many there were.']],
   'clutch': ['Clutch', ['Best moves on close turns: turns that began with the mover’s win chance between 35% and 65%. Shown as best moves out of close turns.']],
+  'words-formed': ['Words formed', ['Every word a player\u2019s moves made: the main word plus each crossing word through a new tile, then how many of those were two-letter words. Parallel plays form many at once.']],
+  'power': ['Power tiles', ['How many of the J, Q, X and Z a player put on the board, and the total points of the moves that used them. Blanks standing in for these letters don\u2019t count.']],
+  'streak': ['Best streak', ['The longest run of a player\u2019s consecutive moves graded Best (within 2 percentage points of the top analyzed option).']],
+  'swing': ['Luckiest draw', ['The most win chance a single refill added for the player who drew, on the win chance chart (both racks known): the position after the move against the position after the new tiles arrived. The opening rack isn\u2019t included.']],
+  'low-point': ['Low point', ['Each player\u2019s lowest win chance anywhere on the win chance chart, before or after a move or a refill, and the turn it happened. A winner\u2019s low point shows how far they came back.']],
   'score-race': ['Score', ['Both players’ running scores after every move. Tap or drag across the chart to read both scores at any turn.', 'Biggest lead is the largest margin each player held after a move, and the turn it happened. Lead changes count how often the player ahead switched (ties don’t count as a change).']]
 };
 function closeExplain() { document.querySelector('.define-sheet')?.remove(); }
