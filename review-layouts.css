@@ -831,3 +831,36 @@ body[data-review-layout="phone"] .reel-card { padding-bottom: 12px; }
 .summary-stats thead th:first-child { width: 54%; }
 .summary-stats thead th:first-child, .summary-stats tbody th { width: 47%; }
 .summary-stats td { font-size: 12.5px; letter-spacing: -.01em; }
+
+/* ---------- Fun stats ---------- */
+.fun-panel { display: none; }
+body.review-unified .fun-panel { display: flex; flex-direction: column; gap: 10px; }
+.fun-features { display: grid; gap: 6px; }
+.fun-feature { display: grid; gap: 1px; padding: 8px 11px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); min-width: 0; }
+.fun-label { color: var(--muted); font-size: 10px; font-weight: 750; letter-spacing: .07em; text-transform: uppercase; }
+.fun-main { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.fun-word { flex: none; font-size: 18px; font-weight: 800; letter-spacing: .04em; }
+.fun-sub { min-width: 0; overflow: hidden; color: var(--muted); font-size: 11.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.fun-stats thead th { height: 22px !important; font-size: 11.5px !important; line-height: normal; border-bottom: 1px solid var(--line) !important; }
+/* Words you can tap for a definition: dotted underline, no button chrome. */
+.define-word, .define-word:hover:not(:disabled) {
+  padding: 0; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer;
+  text-decoration: underline dotted color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 3px;
+}
+.chart-pick-word .define-word { font-size: 17px; font-weight: 800; letter-spacing: .05em; }
+.alt-define, .alt-define:hover:not(:disabled) { color: var(--ink); font-weight: 700; }
+.define-sheet { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-end; justify-content: center; background: color-mix(in srgb, var(--shadow) 35%, transparent); }
+.define-card { box-sizing: border-box; width: min(520px, 100%); max-height: 60vh; overflow: auto; padding: 14px 16px calc(16px + env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; background: var(--surface); color: var(--ink); box-shadow: 0 -8px 30px color-mix(in srgb, var(--shadow) 25%, transparent); }
+.define-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.define-word-title { font-size: 20px; letter-spacing: .06em; }
+.define-close, .define-close:hover:not(:disabled) { width: 34px; height: 34px; padding: 0; border-radius: 10px; font-size: 20px; line-height: 1; }
+.define-body { color: var(--ink); font-size: 14px; line-height: 1.45; }
+.define-list { margin: 0 0 8px; padding-left: 20px; }
+.define-list em { color: var(--muted); font-size: 12px; }
+.define-none { margin: 0 0 8px; color: var(--muted); }
+.define-link { color: var(--muted); font-size: 12px; font-weight: 650; }
+.board-winbar-change { transition: opacity calc(.25s / var(--board-speed, 1)); }
+.board-winbar .band-pending { opacity: 0 !important; }
+.fun-word.define-word { font-size: 18px; font-weight: 800; letter-spacing: .04em; }
+.fun-inline.define-word { font-weight: 700; }
+.alt-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

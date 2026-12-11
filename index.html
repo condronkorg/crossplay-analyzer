@@ -2528,7 +2528,7 @@ function renderReview() {
   statistics.append(dashboard);
   root.append(statistics);
   // Used by the phone and desktop layouts (review-layouts.js); hidden in the classic layout.
-  root.append(makeSummary(review), makeMoveList(review), makeGameHero(review), makeKeyMoments(review), makeMoveTimeline(review, 'game'), makeMoveTable(review), makeMoveStats(review));
+  root.append(makeSummary(review), makeMoveList(review), makeFunStats(review), makeGameHero(review), makeKeyMoments(review), makeMoveTimeline(review, 'game'), makeMoveTable(review), makeMoveStats(review));
   restoreReviewChartScroll();
 }
 
@@ -3689,7 +3689,9 @@ function makeMoveListPick(review, index) {
   const text = makeElement('div', 'move-pick-text');
   text.append(makeElement('small', '', 'Turn ' + (index + 1) + ' · ' + actor));
   const line = makeElement('div', 'chart-pick-word');
-  line.append(makeElement('strong', '', word));
+  const wordNode = makeElement(actionWord(turn.action) ? 'button' : 'strong', actionWord(turn.action) ? 'define-word move-pick-word' : '', word);
+  if (actionWord(turn.action)) { wordNode.type = 'button'; wordNode.dataset.define = word; wordNode.title = 'Definition of ' + word; }
+  line.append(wordNode);
   if (actionWord(turn.action) && token[1]) line.append(makeElement('span', 'chart-pick-pos', token[1]));
   line.append(makeElement('span', 'chart-pick-score', (turn.score ?? 0) + ' pts'));
   text.append(line);
@@ -3829,8 +3831,16 @@ function stageBoardWinBar(bar, review, animate) {
   }
   if (!animate || !Number.isFinite(before)) return;
   const speed = Number(getComputedStyle(document.documentElement).getPropertyValue('--board-speed')) || 1;
-  const steps = [[0, before], [80, Number.isFinite(move) ? move : null], [1150 / speed, draw]];
+  // The bar starts plain black and white at the old level; the play's band comes in as the tiles land,
+  // then the draw's hatching as the rack refills.
+  const landed = 550 / speed;
+  const steps = [[0, before], [landed, Number.isFinite(move) ? move : null], [1150 / speed, draw]];
   bar.classList.add('winbar-staged');
+  const moveBand = bar.querySelector('.board-winbar-change');
+  if (moveBand) {
+    moveBand.classList.add('band-pending');
+    setTimeout(() => moveBand.classList.remove('band-pending'), landed);
+  }
   if (drawBand) {
     drawBand.classList.add('draw-pending');
     setTimeout(() => drawBand.classList.remove('draw-pending'), 1150 / speed);
@@ -3942,7 +3952,16 @@ function makeAltCard(review) {
   card.append(strip);
   const saved = altStripScroll.get(currentTurnIndex);
   if (saved) requestAnimationFrame(() => { strip.scrollLeft = saved; });
-  const note = makeElement('p', 'alt-note', (simulated ? (result.provisional ? 'Early estimate · ' : '') + 'Win chance for ' + actor.replace(/^You$/, 'you') : 'Quick estimate') + ' · tap an option to see it on the board');
+  const note = makeElement('p', 'alt-note', (simulated ? (result.provisional ? 'Early estimate · ' : '') + 'Win chance for ' + actor.replace(/^You$/, 'you') : 'Quick estimate') + ' · tap an option to preview it');
+  // Define the word on the board: the previewed option, or the play that was made.
+  const shownMove = options.find(option => option.played ? !selected && !previewBestMove : option.move && candidateKey(option.move) === selected)?.move;
+  const shownWord = shownMove ? (shownMove.word || candidateWord(turn, shownMove)) : actionWord(turn.action);
+  if (shownWord && /^[A-Za-z]{2,15}$/.test(shownWord)) {
+    const define = makeElement('button', 'alt-define define-word', 'Define ' + shownWord.toUpperCase());
+    define.type = 'button';
+    define.dataset.define = shownWord;
+    note.prepend(define, document.createTextNode(' · '));
+  }
   card.append(note);
   return card;
 }
@@ -3960,6 +3979,246 @@ function refreshAltCard() {
   if (strip) altStripScroll.set(currentTurnIndex, strip.scrollLeft);
   current.replaceWith(makeAltCard(currentReview));
 }
+
+// ---------- Fun stats page ----------
+function playedPlacements(turn) {
+  // Squares this turn filled: [{row, col, letter}] from the board before and after.
+  const out = [];
+  if (!Array.isArray(turn.grid) || !Array.isArray(turn.grid_after)) return out;
+  for (let row = 0; row < 15; row++) for (let col = 0; col < 15; col++) {
+    const before = turn.grid[row]?.[col], after = turn.grid_after[row]?.[col];
+    if (before === '.' && after && after !== '.') out.push({ row, col, letter: after });
+  }
+  return out;
+}
+function makeFunStats(review) {
+  const you = viewingSharedGame ? review.my_name || 'Player' : 'You';
+  const opponent = review.opponent || 'Opponent';
+  const panel = makeElement('section', 'fun-panel');
+  panel.setAttribute('aria-label', 'Fun statistics');
+  const columns = 'ABCDEFGHIJKLMNO';
+  const premiums = window.CrossplayBoard?.PREMIUMS || new Map();
+  const sides = [true, false].map(mine => ({ mine, scores: [], tiles: 0, plays: 0, wordSquares: 0, letterSquares: 0,
+    blankS: 0, blankSPlays: 0, longest: null, clutch: 0, clutchTurns: 0 }));
+  let topPossible = null, overlap = null;
+  const played = [];
+  review.turns.forEach((turn, index) => {
+    const side = sides[turn.mine ? 0 : 1];
+    side.scores.push(Number(turn.score) || 0);
+    const word = actionWord(turn.action);
+    const cells = playedPlacements(turn);
+    if (word && cells.length) {
+      side.plays++;
+      side.tiles += cells.length;
+      for (const { row, col } of cells) {
+        const kind = premiums.get(columns[col] + (row + 1));
+        if (kind === '2W' || kind === '3W') side.wordSquares++;
+        else if (kind) side.letterSquares++;
+      }
+      if (cells.some(cell => cell.letter === cell.letter.toLowerCase() || cell.letter.toUpperCase() === 'S')) {
+        side.blankS += Number(turn.score) || 0;
+        side.blankSPlays++;
+      }
+      if (!side.longest || word.length > side.longest.word.length) side.longest = { word, index };
+      // Tiles already on the board inside the main word: the letters in brackets.
+      const shared = (String(turn.action).split(/\s+/)[0].match(/\(([^)]*)\)/g) || []).join('').replace(/[()]/g, '').length;
+      if (!overlap || shared > overlap.shared || (shared === overlap.shared && word.length > overlap.word.length)) overlap = { shared, word, index, turn };
+      played.push({ word, index, turn });
+    }
+    // Clutch: win chance the mover added on turns that started close (35–65%).
+    const position = trendResults?.turns?.[index];
+    const before = position?.before?.mine, after = position?.move?.mine;
+    if (Number.isFinite(before) && Number.isFinite(after) && before >= 35 && before <= 65) {
+      side.clutchTurns++;
+      if (qualityPointForTurn(index)?.category === 'best') side.clutch++;
+    }
+    for (const kind of ['review', 'preview', 'candidates']) {
+      for (const move of positionCache?.get(turn, kind)?.moves || []) {
+        if (Number.isFinite(move.score) && (!topPossible || move.score > topPossible.move.score)) topPossible = { move, index, turn };
+      }
+    }
+  });
+
+  const features = makeElement('div', 'fun-features');
+  const feature = (label, main, sub, index, word) => {
+    const item = makeElement('div', 'fun-feature');
+    item.append(makeElement('small', 'fun-label', label));
+    const line = makeElement('div', 'fun-main');
+    const strong = makeElement(word ? 'button' : 'strong', word ? 'fun-word define-word' : 'fun-word', main);
+    if (word) { strong.type = 'button'; strong.dataset.define = word; strong.title = 'Definition of ' + word; }
+    line.append(strong);
+    if (sub) line.append(makeElement('span', 'fun-sub', sub));
+    item.append(line);
+    features.append(item);
+    return item;
+  };
+  const who = turn => turn.mine ? you : opponent;
+  if (topPossible) {
+    const move = topPossible.move, turn = topPossible.turn;
+    const name = move.word || candidateWord(turn, move) || String(move.tiles || '').replace(/\./g, '');
+    const playedIt = CrossplayReview.playedCandidateIndex(turn, [move]) === 0;
+    feature('Highest-scoring play on offer', name, (move.position || '') + ' · ' + move.score + ' pts · turn ' + (topPossible.index + 1) + ', ' + who(turn)
+      + (playedIt ? ' · played it' : ' · played ' + (actionWord(turn.action) || 'something else') + ' for ' + turn.score), topPossible.index, name);
+  } else feature('Highest-scoring play on offer', '—', 'Fills in as the analysis finishes');
+  if (overlap) feature('Biggest overlap', overlap.word, overlap.shared + ' of ' + overlap.word.length + ' letters already on the board · turn ' + (overlap.index + 1) + ', ' + who(overlap.turn), overlap.index, overlap.word);
+  const rare = feature('Rarest word played', '…', 'Checking word lists');
+  panel.append(features);
+  // Rarity from the bundled word-frequency list (top 25,000 English words); filled in when it loads.
+  loadWordFrequency().then(frequencies => {
+    let pick = null;
+    for (const item of played) {
+      const zipf = frequencies.get(item.word.toLowerCase());
+      const score = Number.isFinite(zipf) ? zipf : -1 - item.word.length / 100;
+      if (!pick || score < pick.score) pick = { ...item, zipf, score };
+    }
+    if (!pick) return;
+    const line = rare.querySelector('.fun-main');
+    const button = makeElement('button', 'fun-word define-word', pick.word);
+    button.type = 'button';
+    button.dataset.define = pick.word;
+    line.replaceChildren(button, makeElement('span', 'fun-sub', (Number.isFinite(pick.zipf) ? wordFrequencyLabel(pick.word, frequencies).label.toLowerCase() : 'not in the 25,000 most common words')
+      + ' · turn ' + (pick.index + 1) + ', ' + who(pick.turn)));
+  }).catch(() => { rare.querySelector('.fun-main').replaceChildren(makeElement('span', 'fun-sub', 'Word list unavailable')); });
+
+  const table = makeElement('table', 'summary-stats fun-stats');
+  const thead = makeElement('thead');
+  const head = makeElement('tr');
+  head.append(makeElement('th', ''), makeElement('th', '', you), makeElement('th', '', opponent));
+  thead.append(head);
+  const body = makeElement('tbody');
+  const line = (title, values, note) => {
+    const tr = makeElement('tr');
+    const th = makeElement('th', '', title);
+    th.scope = 'row';
+    if (note) th.append(makeElement('small', '', note));
+    tr.append(th, ...values.map(value => {
+      const td = makeElement('td');
+      td.append(value instanceof Node ? value : document.createTextNode(String(value)));
+      return td;
+    }));
+    body.append(tr);
+  };
+  const spread = scores => {
+    if (scores.length < 2) return '—';
+    const mean = scores.reduce((a, b) => a + b, 0) / scores.length;
+    return '±' + Math.sqrt(scores.reduce((sum, s) => sum + (s - mean) ** 2, 0) / scores.length).toFixed(1);
+  };
+  line('Scoring spread', sides.map(side => spread(side.scores)), 'std dev');
+  line('Tiles per play', sides.map(side => side.plays ? (side.tiles / side.plays).toFixed(1) : '—'));
+  line('Word squares hit', sides.map(side => side.wordSquares + ' · ' + side.letterSquares + ' letter'), '2W/3W');
+  line('Blank & S plays', sides.map(side => side.blankSPlays ? side.blankS + ' pts · ' + side.blankSPlays : '—'), 'pts · plays');
+  line('Longest word', sides.map(side => {
+    if (!side.longest) return '—';
+    const button = makeElement('button', 'define-word fun-inline', side.longest.word);
+    button.type = 'button';
+    button.dataset.define = side.longest.word;
+    return button;
+  }));
+  line('Clutch', sides.map(side => side.clutchTurns ? side.clutch + ' of ' + side.clutchTurns : '—'), 'best on close turns');
+  table.append(thead, body);
+  panel.append(table);
+  panel.append(makeElement('p', 'summary-status', 'Tap an underlined word for its definition. Clutch counts best moves on turns that started with a 35–65% win chance.'));
+  return panel;
+}
+
+// ---------- Word definitions ----------
+// Looked up only when a word is tapped, and only the word is sent. Sources are tried in order; a Collins
+// source can be added by pointing CROSSPLAY_DEFINITION_PROXY at a server route that holds the API key.
+const definitionCache = new Map();
+const DEFINITION_SOURCES = [
+  {
+    name: 'Collins',
+    enabled: () => Boolean(window.CROSSPLAY_DEFINITION_PROXY),
+    url: word => window.CROSSPLAY_DEFINITION_PROXY + '?word=' + encodeURIComponent(word),
+    parse: data => (data?.senses || []).map(sense => ({ part: sense.part || '', text: sense.text })).filter(item => item.text),
+    link: word => 'https://www.collinsdictionary.com/dictionary/english/' + encodeURIComponent(word)
+  },
+  {
+    name: 'Free Dictionary',
+    enabled: () => true,
+    url: word => 'https://api.dictionaryapi.dev/api/v2/entries/en/' + encodeURIComponent(word),
+    parse: data => (Array.isArray(data) ? data : []).flatMap(entry => (entry.meanings || []).flatMap(meaning =>
+      (meaning.definitions || []).slice(0, 2).map(item => ({ part: meaning.partOfSpeech || '', text: item.definition })))),
+    link: word => 'https://en.wiktionary.org/wiki/' + encodeURIComponent(word)
+  },
+  {
+    name: 'Wiktionary',
+    enabled: () => true,
+    url: word => 'https://en.wiktionary.org/api/rest_v1/page/definition/' + encodeURIComponent(word),
+    parse: data => (data?.en || []).flatMap(entry => (entry.definitions || []).slice(0, 2).map(item => ({
+      part: entry.partOfSpeech || '', text: String(item.definition || '').replace(/<[^>]+>/g, '').trim() }))).filter(item => item.text),
+    link: word => 'https://en.wiktionary.org/wiki/' + encodeURIComponent(word)
+  }
+];
+async function lookUpDefinition(word) {
+  const key = word.toLowerCase();
+  if (definitionCache.has(key)) return definitionCache.get(key);
+  const work = (async () => {
+    for (const source of DEFINITION_SOURCES.filter(item => item.enabled())) {
+      try {
+        const response = await fetch(source.url(key), { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout?.(6000) });
+        if (!response.ok) continue;
+        const senses = source.parse(await response.json()).slice(0, 3);
+        if (senses.length) return { word, senses, source: source.name, link: source.link(key) };
+      } catch (_) { /* try the next source */ }
+    }
+    return { word, senses: [], source: null, link: 'https://en.wiktionary.org/wiki/' + encodeURIComponent(key) };
+  })();
+  definitionCache.set(key, work);
+  work.then(result => { if (!result.senses.length) definitionCache.delete(key); });
+  return work;
+}
+function closeDefinition() {
+  document.querySelector('.define-sheet')?.remove();
+}
+async function openDefinition(word) {
+  closeDefinition();
+  const sheet = makeElement('div', 'define-sheet');
+  sheet.setAttribute('role', 'dialog');
+  sheet.setAttribute('aria-label', 'Definition of ' + word);
+  const card = makeElement('div', 'define-card');
+  const head = makeElement('div', 'define-head');
+  head.append(makeElement('strong', 'define-word-title', word.toUpperCase()));
+  const close = makeElement('button', 'define-close', '×');
+  close.type = 'button';
+  close.setAttribute('aria-label', 'Close');
+  close.addEventListener('click', closeDefinition);
+  head.append(close);
+  const body = makeElement('div', 'define-body', 'Looking it up…');
+  card.append(head, body);
+  sheet.append(card);
+  sheet.addEventListener('click', event => { if (event.target === sheet) closeDefinition(); });
+  document.body.append(sheet);
+  close.focus({ preventScroll: true });
+  const result = await lookUpDefinition(word);
+  if (!sheet.isConnected) return;
+  body.replaceChildren();
+  if (!result.senses.length) {
+    body.append(makeElement('p', 'define-none', 'No definition found. Many words that are only valid in word games aren’t in the free dictionaries.'));
+  } else {
+    const list = makeElement('ol', 'define-list');
+    for (const sense of result.senses) {
+      const item = makeElement('li');
+      if (sense.part) item.append(makeElement('em', '', sense.part + ' '));
+      item.append(document.createTextNode(sense.text));
+      list.append(item);
+    }
+    body.append(list);
+  }
+  const link = makeElement('a', 'define-link', result.source ? 'From ' + result.source + ' · more ↗' : 'Search Wiktionary ↗');
+  link.href = result.link;
+  link.target = '_blank';
+  link.rel = 'noopener';
+  body.append(link);
+}
+document.addEventListener('click', event => {
+  const target = event.target.closest?.('[data-define]');
+  if (!target) return;
+  event.preventDefault();
+  event.stopPropagation();
+  openDefinition(target.dataset.define);
+}, true);
+document.addEventListener('keydown', event => { if (event.key === 'Escape') closeDefinition(); });
 
 let autoplayTimer = null, autoplayStep = null;
 // Board speed: how fast plays drop onto the board and Play steps through the game. 1x is the
@@ -4730,7 +4989,7 @@ function refreshMoveQualityPanel() {
 function refreshLayoutParts() {
   if (!firstInPanelBatch('layout')) return;
   const parts = [['.move-timeline', review => makeMoveTimeline(review), true], ['.game-chart', review => makeMoveTimeline(review, 'game'), true],
-    ['.move-table-panel', makeMoveTable], ['.summary-panel', makeSummary], ['.move-list-panel', makeMoveList], ['.game-hero', makeGameHero], ['.key-moments', makeKeyMoments], ['.move-stats', makeMoveStats]];
+    ['.move-table-panel', makeMoveTable], ['.summary-panel', makeSummary], ['.move-list-panel', makeMoveList], ['.fun-panel', makeFunStats], ['.game-hero', makeGameHero], ['.key-moments', makeKeyMoments], ['.move-stats', makeMoveStats]];
   for (const [selector, make, inPlace] of parts) {
     const current = byId('reviewPanel').querySelector(selector);
     if (!current) continue;
