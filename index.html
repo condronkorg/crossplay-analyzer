@@ -4450,14 +4450,31 @@ function makeFunStats(review) {
     }
     if (!pick) return;
     const line = rare.querySelector('.fun-main');
-    const button = makeElement('button', 'fun-word define-word', pick.word);
-    button.type = 'button';
-    button.dataset.define = pick.word;
-    const unlisted = ranked.filter(item => item.zipf === null && item !== pick).length;
-    const how = pick.zipf === null ? 'not in a 288,000-word English frequency list' + (unlisted ? ' · ' + unlisted + ' other unlisted word' + (unlisted === 1 ? '' : 's') : '')
+    // Every word tied for rarest (all the unlisted ones, or the same Zipf), in game order.
+    const ties = ranked.filter(item => item.zipf === pick.zipf).sort((x, y) => x.index - y.index);
+    const how = pick.zipf === null ? 'not in a 288,000-word English frequency list'
       : pick.zipf >= 3 ? wordFrequencyLabel(pick.word, frequencies).label.toLowerCase()
       : 'about ' + formatPerBillion(10 ** pick.zipf) + ' uses per billion words';
-    line.replaceChildren(button, makeElement('span', 'fun-sub', how + ' · turn ' + (pick.index + 1) + ', ' + who(pick.turn)));
+    const wordButton = (item, cls) => {
+      const button = makeElement('button', cls + ' define-word', item.word);
+      button.type = 'button';
+      button.dataset.define = item.word;
+      button.title = 'Definition of ' + item.word;
+      return button;
+    };
+    if (ties.length === 1) {
+      line.replaceChildren(wordButton(pick, 'fun-word'), makeElement('span', 'fun-sub', how + ' · turn ' + (pick.index + 1) + ', ' + who(pick.turn)));
+      return;
+    }
+    rare.querySelector('.fun-label').firstChild.textContent = ties.length + ' words tied for rarest';
+    const list = makeElement('div', 'fun-tied');
+    for (const item of ties) {
+      const entry = makeElement('span', 'fun-tied-item');
+      entry.append(makePlayerMark(Boolean(item.turn.mine)), wordButton(item, 'fun-tied-word'), makeElement('small', '', 't' + (item.index + 1)));
+      list.append(entry);
+    }
+    line.replaceChildren(list);
+    rare.append(makeElement('span', 'fun-sub fun-tied-note', how));
   }).catch(() => { rare.querySelector('.fun-main').replaceChildren(makeElement('span', 'fun-sub', 'Word list unavailable')); });
 
   const table = makeElement('table', 'summary-stats fun-stats');

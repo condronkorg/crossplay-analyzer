@@ -1051,3 +1051,9 @@ body[data-review-layout="phone"] .fun-stats tbody th small { font-size: 9px; }
 }
 @media (prefers-reduced-motion: reduce) { .sweep-burst { display: none; } .cp-board.animate.sweep-flair .tile.last-play { animation: none; } }
 .visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* Rarest words, when several tie: each with its player's mark and turn. */
+.fun-tied { display: flex; flex-wrap: wrap; gap: 3px 12px; }
+.fun-tied-item { display: inline-flex; align-items: center; gap: 4px; }
+.fun-tied-item .player-mark { transform: scale(.8); }
+.fun-tied-word.define-word { font-size: 14.5px; font-weight: 800; letter-spacing: .04em; }
+.fun-tied-item small { color: var(--muted); font-size: 10.5px; font-weight: 650; }
