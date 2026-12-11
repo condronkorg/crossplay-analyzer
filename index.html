@@ -2719,6 +2719,8 @@ function makeTurnScrubber(review) {
     notch.setAttribute('aria-label', notch.title);
     if (index === currentTurnIndex) notch.setAttribute('aria-current', 'step');
     notch.addEventListener('click', () => selectTurn(index, '.scrub-notch.current'));
+    // The phone Board page shows each turn as its player's mark (round = you, square = opponent) in the grade color.
+    notch.append(makePlayerMark(turn.mine, turnGradeClass(index)));
     track.append(notch);
   });
   return track;
