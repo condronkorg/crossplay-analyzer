@@ -3603,10 +3603,13 @@ function makeMoveList(review) {
   head.append(makeElement('span', 'move-list-no', '#'));
   for (const mine of [firstMine, !firstMine]) {
     const cell = makeElement('span', 'move-list-who');
-    cell.append(makePlayerMark(mine), document.createTextNode(mine ? you : opponent));
+    // Small column labels over the numbers, lined up with each move's points and loss.
+    const cols = makeElement('span', 'move-list-cols');
+    cols.setAttribute('aria-hidden', 'true');
+    cols.append(makeElement('span', 'move-list-col-pts', 'pts'), makeElement('span', 'move-list-col-lost', 'lost'));
+    cell.append(makePlayerMark(mine), makeElement('span', 'move-list-name', mine ? you : opponent), cols);
     head.append(cell);
   }
-  head.append(makeElement('span', 'move-list-unit', 'pts · lost'));
   const rows = [];
   for (const [index, turn] of review.turns.entries()) {
     const column = Boolean(turn.mine) === firstMine ? 0 : 1;

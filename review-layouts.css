@@ -782,3 +782,10 @@ body[data-review-layout="phone"] .turn-panel .board-preview-note { display: none
 /* Classic boards: the board sits on a grid-line color inside the frame, so a tile dropping in shows that,
    not the maroon frame. */
 .board-scroll .cp-board { background: var(--board-under); border-radius: 4px; }
+/* Moves header: the whole mark shows, the name alone is cut short, and pts / lost sit over their columns. */
+.move-list-who { gap: 5px; overflow: visible; padding: 0 5px 0 6px; }
+.move-list-who .player-mark { margin: 0; }
+.move-list-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.move-list-cols { display: flex; flex: none; gap: 5px; color: var(--muted); font-size: 9.5px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; }
+.move-list-col-pts { text-align: right; }
+.move-list-col-lost { min-width: 28px; padding: 0 3px; text-align: center; }
