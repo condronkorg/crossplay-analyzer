@@ -3579,14 +3579,14 @@ function summaryPlayers(review) {
 // Your record against this opponent over the finished games in the list, once you've played them twice.
 // Wins–losses, with draws added as a third number when there are any.
 function headToHead(review) {
-  if (viewingSharedGame || !review?.opponent) return '';
+  if (viewingSharedGame || !review?.opponent) return null;
   const name = String(review.opponent).toLowerCase();
   const played = games.filter(game => game.status === 'completed' && String(game.opponent || '').toLowerCase() === name);
   if (!played.some(game => game.id === review.id)) played.push(review);
-  if (played.length < 2) return '';
+  if (played.length < 2) return null;
   const tally = { win: 0, loss: 0, draw: 0 };
   for (const game of played) { const kind = gameResult(game).kind; if (kind in tally) tally[kind]++; }
-  return 'Record ' + tally.win + '–' + tally.loss + (tally.draw ? '–' + tally.draw : '') + ' vs ' + review.opponent;
+  return { text: tally.win + '–' + tally.loss + (tally.draw ? '–' + tally.draw : ''), games: played.length };
 }
 
 function makeSummary(review) {
@@ -3601,9 +3601,7 @@ function makeSummary(review) {
   const verdict = result.kind === 'win' ? you + (you === 'You' ? ' won' : ' won') + (margin !== null ? ' by ' + margin : '')
     : result.kind === 'loss' ? opponent + ' won' + (margin !== null ? ' by ' + margin : '') : result.kind === 'draw' ? 'Tie game' : 'Game complete';
   const record = headToHead(review);
-  const meta = makeElement('p', 'score-head-meta', formatDate(review.timestamp) + ' · ' + review.turns.length + ' turns');
-  if (record) meta.append(document.createTextNode(' · '), makeElement('span', 'score-head-record', record));
-  head.append(meta);
+  head.append(makeElement('p', 'score-head-meta', formatDate(review.timestamp) + ' · ' + review.turns.length + ' turns'));
   const row = makeElement('div', 'score-head-row');
   const side = mine => {
     const winner = result.kind === (mine ? 'win' : 'loss');
@@ -3623,6 +3621,12 @@ function makeSummary(review) {
     return node;
   };
   row.append(side(true), makeElement('span', 'score-verdict', verdict), side(false));
+  if (record) {
+    const box = makeElement('div', 'score-record');
+    box.setAttribute('aria-label', 'Your record against ' + opponent + ': ' + record.text);
+    box.append(makeElement('small', '', 'Record'), makeElement('strong', '', record.text));
+    row.append(box);
+  }
   head.append(row);
   panel.append(head);
 

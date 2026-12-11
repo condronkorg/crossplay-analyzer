@@ -1110,4 +1110,8 @@ button.option-pick-word { text-decoration: underline dotted 1.5px; text-underlin
 .turn-scrubber .scrub-notch:hover:not(:disabled) { border: 0; background: var(--cp-gray); }
 .turn-scrubber .scrub-notch.grade-final:hover:not(:disabled) { background: var(--notch); }
 .turn-scrubber .scrub-notch.grade-early:hover:not(:disabled) { background: linear-gradient(to top, var(--notch) 0 50%, var(--cp-gray) 50%); }
-.score-head-record { color: var(--ink); white-space: nowrap; }
+/* Your record against this opponent, centered under the result. */
+.score-record { grid-column: 2; grid-row: 2; justify-self: center; display: grid; justify-items: center; line-height: 1.1; }
+.score-record small { color: var(--muted); font-size: 9.5px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
+.score-record strong { color: var(--ink); font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
+@media (max-width: 380px) { .score-head-row .score-record { grid-column: 1 / -1; grid-row: 3; } }
