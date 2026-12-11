@@ -959,3 +959,28 @@ body.review-unified .luck-page { display: flex; flex-direction: column; gap: 12p
 body[data-review-layout="phone"] .moves-table { min-width: 0; }
 body[data-review-layout="phone"] .moves-table th, body[data-review-layout="phone"] .moves-table td { padding-left: 2px; padding-right: 2px; }
 body[data-review-layout="phone"] .moves-table th { overflow-wrap: normal; word-break: normal; }
+/* Board page, phones: keep the board full width by trimming the space around it. The hint under the
+   options goes (the alternatives explain themselves), racks are a little slimmer, gaps tighter. */
+body[data-review-layout="phone"] .reel-page[data-page="board"] .alt-note { display: none; }
+body[data-review-layout="phone"] .reel-page[data-page="board"] .reel-card { padding: 10px 10px; gap: 7px; }
+body[data-review-layout="phone"] .reel-page[data-page="board"] .reel-body { gap: 7px; }
+body[data-review-layout="phone"] .reel-shell .turn-panel { gap: 7px; }
+body[data-review-layout="phone"] .board-rack { padding: 3px 7px 3px 4px; gap: 6px; }
+body[data-review-layout="phone"] .board-rack .rack-avatar { width: 26px; height: 26px; font-size: 11px; }
+body[data-review-layout="phone"] .rack-score { font-size: 18px; }
+body[data-review-layout="phone"] .rack-tile2 { width: 26px; height: 28px; }
+body[data-review-layout="phone"] .rack-tile2 b { font-size: 15.5px; }
+/* Seven tiles never run over the score and name: the tiles shrink first. */
+.rack-who { flex: 0 0 auto; }
+.rack-tiles { overflow: visible; }
+.rack-tiles .rack-tile2 { flex: 0 1 auto; min-width: 18px; }
+.rack-name { max-width: 70px; }
+/* Bag count, now in the controls row. */
+.reel-shell .turn-controls .rack-bag { flex: none; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; height: 36px; min-width: 34px; padding: 0 6px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); color: var(--ink); font-size: 13px; line-height: 1; }
+.reel-shell .turn-controls .rack-bag::before { content: none; }
+.rack-bag-label { font-size: 8.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+body[data-review-layout="phone"] .reel-shell .turn-controls > button, body[data-review-layout="phone"] .reel-shell .turn-controls select, body[data-review-layout="phone"] .reel-shell .turn-controls .rack-bag { height: 34px; }
+.fun-words { color: var(--muted); font-size: 12px; font-weight: 650; line-height: 1.35; letter-spacing: .03em; overflow-wrap: anywhere; }
+.fun-words .define-word { color: var(--ink); }
+.turn-meta .turn-coach .define-word { padding: 0; font-size: inherit; font-weight: inherit; }
+.turn-meta .comparison-words .define-word { color: var(--ink); font-weight: 700; letter-spacing: .03em; }

@@ -363,11 +363,22 @@
       if (page.dataset.page === 'board') {
         const stage = body.querySelector('.board-stage');
         if (stage) {
-          const others = [...body.querySelectorAll('.turn-panel > *, .alt-card')].filter(node => node !== stage && node.offsetParent)
-            .reduce((sum, node) => sum + node.getBoundingClientRect().height, 0);
-          const gaps = 10 * ([...body.querySelectorAll('.turn-panel > *')].filter(node => node.offsetParent).length + 1);
+          // Everything but the board: the other blocks with their margins, the gaps between them and the card's
+          // padding. The stage is a little wider than tall (the win bar sits beside the board), so the
+          // width it may take is the height left plus that difference.
+          const panel = body.querySelector('.turn-panel');
+          const blocks = [...body.querySelectorAll('.turn-panel > *, .alt-card')].filter(node => node !== stage && node.offsetParent);
+          const others = blocks.reduce((sum, node) => {
+            const css = getComputedStyle(node);
+            return sum + node.getBoundingClientRect().height + parseFloat(css.marginTop) + parseFloat(css.marginBottom);
+          }, 0);
+          const gapOf = node => node ? parseFloat(getComputedStyle(node).rowGap) || 0 : 0;
+          const shown = [...body.querySelectorAll('.turn-panel > *')].filter(node => node.offsetParent).length;
+          const gaps = gapOf(panel) * Math.max(0, shown - 1) + gapOf(body) * Math.max(0, [...body.children].filter(node => node.offsetParent).length - 1);
           const style = getComputedStyle(card);
-          card.style.setProperty('--board-chrome', Math.ceil(others + gaps + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) - 22) + 'px');
+          const box = stage.getBoundingClientRect();
+          const wider = Math.max(0, Math.min(40, box.width - box.height));
+          card.style.setProperty('--board-chrome', Math.ceil(others + gaps + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) - wider + 1) + 'px');
         }
       }
       body.style.zoom = '';

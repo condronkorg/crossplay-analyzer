@@ -2429,7 +2429,7 @@ function renderReview() {
   speed.type = 'button';
   setSpeedButton(speed);
   speed.addEventListener('click', () => setBoardSpeed(BOARD_SPEEDS[(BOARD_SPEEDS.indexOf(boardSpeed) + 1) % BOARD_SPEEDS.length]));
-  controls.append(first, previous, autoplay, next, last, speed, select, boardToggle);
+  controls.append(first, previous, autoplay, next, last, speed, select, makeBagChip(review, animateNextBoard), boardToggle);
 
   const actor = turn.mine ? (review.my_name || 'You') : (review.opponent || 'Opponent');
   const meta = makeElement('div', 'turn-meta');
@@ -3800,6 +3800,24 @@ function boardEventNote(review, turn, animate) {
   return note;
 }
 
+// Tiles left in the bag, in the controls row under the board. It drops when the rack refills.
+function makeBagChip(review, animate) {
+  const shown = shownPosition(review, currentTurnIndex);
+  const turn = review.turns[currentTurnIndex];
+  const bag = makeElement('span', 'rack-bag');
+  const count = makeElement('b', '', String(shown.bag ?? '—'));
+  bag.append(makeElement('span', 'rack-bag-label', 'Bag'), count);
+  if (animate && boardView === 'after' && Number.isFinite(turn?.bag_count)) {
+    const speed = Number(getComputedStyle(document.documentElement).getPropertyValue('--board-speed')) || 1;
+    const final = count.textContent;
+    count.textContent = String(turn.bag_count);
+    setTimeout(() => { count.textContent = final; }, 1100 / speed);
+  }
+  bag.title = (shown.bag ?? 0) + ' tiles in the bag';
+  bag.setAttribute('role', 'img');
+  bag.setAttribute('aria-label', bag.title);
+  return bag;
+}
 function makeBoardRack(review, mine, { animate = false } = {}) {
   const turn = review.turns[currentTurnIndex];
   const shown = shownPosition(review, currentTurnIndex);
@@ -3852,18 +3870,6 @@ function makeBoardRack(review, mine, { animate = false } = {}) {
     const final = scoreNode.textContent;
     scoreNode.textContent = String(turn.mover_score ?? final);
     setTimeout(() => { scoreNode.textContent = final; scoreNode.classList.add('rack-score-bump'); }, 650 / speed);
-  }
-  if (!mine) {
-    const bag = makeElement('span', 'rack-bag', String(shown.bag ?? '—'));
-    if (animate && after && Number.isFinite(turn.bag_count)) {
-      const speed = Number(getComputedStyle(document.documentElement).getPropertyValue('--board-speed')) || 1;
-      const final = bag.textContent;
-      bag.textContent = String(turn.bag_count);
-      setTimeout(() => { bag.textContent = final; }, 1100 / speed);
-    }
-    bag.title = (shown.bag ?? 0) + ' tiles in the bag';
-    bag.setAttribute('aria-label', bag.title);
-    strip.append(bag);
   }
   return strip;
 }
@@ -4026,15 +4032,6 @@ function makeAltCard(review) {
   const saved = altStripScroll.get(currentTurnIndex);
   if (saved) requestAnimationFrame(() => { strip.scrollLeft = saved; });
   const note = makeElement('p', 'alt-note', (simulated ? (result.provisional ? 'Early estimate · ' : '') + 'Win chance for ' + actor.replace(/^You$/, 'you') : 'Quick estimate') + ' · tap an option to preview it');
-  // Define the word on the board: the previewed option, or the play that was made.
-  const shownMove = options.find(option => option.played ? !selected && !previewBestMove : option.move && candidateKey(option.move) === selected)?.move;
-  const shownWord = shownMove ? (shownMove.word || candidateWord(turn, shownMove)) : actionWord(turn.action);
-  if (shownWord && /^[A-Za-z]{2,15}$/.test(shownWord)) {
-    const define = makeElement('button', 'alt-define define-word', 'Define ' + shownWord.toUpperCase());
-    define.type = 'button';
-    define.dataset.define = shownWord;
-    note.prepend(define, document.createTextNode(' · '));
-  }
   card.append(note);
   return card;
 }
@@ -4207,6 +4204,29 @@ function playedPlacements(turn) {
   }
   return out;
 }
+// Every word a play formed: the word along the play, then each crossing word through a new tile.
+function wordsFormed(turn, cells = playedPlacements(turn)) {
+  const grid = turn.grid_after;
+  if (!Array.isArray(grid) || !cells.length) return [];
+  const at = (r, c) => (r >= 0 && r < 15 && c >= 0 && c < 15 && grid[r][c] && grid[r][c] !== '.' ? grid[r][c].toUpperCase() : '');
+  const position = String(turn.action || '').trim().split(/\s+/)[1] || '';
+  const across = /^\d/.test(position) || (cells.length > 1 && cells.every(cell => cell.row === cells[0].row));
+  const wordThrough = (row, col, dr, dc) => {
+    let r = row, c = col;
+    while (at(r - dr, c - dc)) { r -= dr; c -= dc; }
+    let word = '';
+    while (at(r, c)) { word += at(r, c); r += dr; c += dc; }
+    return word.length > 1 ? word : '';
+  };
+  const words = [];
+  const main = across ? wordThrough(cells[0].row, cells[0].col, 0, 1) : wordThrough(cells[0].row, cells[0].col, 1, 0);
+  if (main) words.push(main);
+  for (const cell of cells) {
+    const cross = across ? wordThrough(cell.row, cell.col, 1, 0) : wordThrough(cell.row, cell.col, 0, 1);
+    if (cross) words.push(cross);
+  }
+  return words;
+}
 function makeFunStats(review) {
   const you = viewingSharedGame ? review.my_name || 'Player' : 'You';
   const opponent = review.opponent || 'Opponent';
@@ -4236,9 +4256,9 @@ function makeFunStats(review) {
         side.blankSPlays++;
       }
       if (!side.longest || word.length > side.longest.word.length) side.longest = { word, index };
-      // Tiles already on the board inside the main word: the letters in brackets.
-      const shared = (String(turn.action).split(/\s+/)[0].match(/\(([^)]*)\)/g) || []).join('').replace(/[()]/g, '').length;
-      if (!overlap || shared > overlap.shared || (shared === overlap.shared && word.length > overlap.word.length)) overlap = { shared, word, index, turn };
+      // Words formed: the main word plus every crossing word a new tile makes (parallel plays make many).
+      const formed = wordsFormed(turn, cells);
+      if (formed.length && (!overlap || formed.length > overlap.formed.length || (formed.length === overlap.formed.length && Number(turn.score) > Number(overlap.turn.score)))) overlap = { formed, word, index, turn };
       played.push({ word, index, turn });
     }
     // Clutch: win chance the mover added on turns that started close (35–65%).
@@ -4276,7 +4296,18 @@ function makeFunStats(review) {
     feature('Highest-scoring play on offer', name, (move.position || '') + ' · ' + move.score + ' pts · turn ' + (topPossible.index + 1) + ', ' + who(turn)
       + (playedIt ? ' · played it' : ' · played ' + (actionWord(turn.action) || 'something else') + ' for ' + turn.score), topPossible.index, name);
   } else feature('Highest-scoring play on offer', '—', 'Fills in as the analysis finishes');
-  if (overlap) feature('Biggest overlap', overlap.word, overlap.shared + ' of ' + overlap.word.length + ' letters already on the board · turn ' + (overlap.index + 1) + ', ' + who(overlap.turn), overlap.index, overlap.word);
+  if (overlap) {
+    const item = feature('Most words in one play', overlap.formed.length + ' words', overlap.turn.score + ' pts · turn ' + (overlap.index + 1) + ', ' + who(overlap.turn));
+    const list = makeElement('div', 'fun-words');
+    overlap.formed.forEach((formed, at) => {
+      const button = makeElement('button', 'fun-inline define-word', formed);
+      button.type = 'button';
+      button.dataset.define = formed;
+      if (at) list.append(document.createTextNode(' · '));
+      list.append(button);
+    });
+    item.append(list);
+  }
   const rare = feature('Rarest word played', '…', 'Checking word lists');
   panel.append(features);
   // Rarity from the bundled word-frequency list (top 25,000 English words); filled in when it loads.
@@ -4864,9 +4895,34 @@ function makeTurnCoach(turn, point) {
       ['Best', point.bestMove, point.bestMove.word, point.bestMove.score]
     ]) {
       const row = makeElement('div', 'comparison-move');
-      row.append(makeElement('span', '', label), makeElement('strong', '', word + (move?.position ? ' · ' + move.position : '')),
+      // The word is tappable for its definition; the played move also lists every word it formed.
+      const strong = makeElement('strong', '');
+      if (/^[A-Za-z]{2,15}$/.test(String(word || ''))) {
+        const define = makeElement('button', 'define-word', word);
+        define.type = 'button';
+        define.dataset.define = word;
+        define.title = 'Definition of ' + word;
+        strong.append(define);
+      } else strong.append(document.createTextNode(word || '—'));
+      if (move?.position) strong.append(document.createTextNode(' · ' + move.position));
+      row.append(makeElement('span', '', label), strong,
         makeElement('small', '', (score ?? '—') + ' points · tiles left: ' + (move?.leave || '—') +
           (Number.isFinite(move?.win) ? ' · ' + (move.win * 100).toFixed(1) + '% win' : '')));
+      if (label === 'Played') {
+        const formed = wordsFormed(turn);
+        if (formed.length > 1) {
+          const list = makeElement('small', 'comparison-words');
+          list.append(document.createTextNode('Words formed: '));
+          formed.forEach((formedWord, at) => {
+            const button = makeElement('button', 'define-word', formedWord);
+            button.type = 'button';
+            button.dataset.define = formedWord;
+            if (at) list.append(document.createTextNode(' · '));
+            list.append(button);
+          });
+          row.append(list);
+        }
+      }
       comparison.append(row);
     }
     panel.append(comparison);
