@@ -549,7 +549,7 @@ class WinBarBrowserTest(unittest.TestCase):
         self.set_points([self.point(4, 0.4), self.point(3, 0.65), self.point(5, 0.1)])
         chart = self.page.locator('.win-history')
         chart.locator('[data-turn-index="4"][data-phase="before-draw"]').click()
-        expect(self.page.locator('.turn-subtitle')).to_contain_text('PASS')
+        expect(self.page.locator('.turn-subtitle')).to_contain_text('Pass')
         expect(self.page.locator('.turn-action')).to_contain_text('+0')
         board_before = self.page.locator('.turn-panel .cp-board').inner_text()
         score_before = self.page.locator('.turn-subtitle').inner_text()
@@ -560,7 +560,7 @@ class WinBarBrowserTest(unittest.TestCase):
         expect(chart.locator('[data-turn-index="4"][data-phase="before-draw"]')).to_have_attribute('aria-pressed', 'true')
         chart.locator('[data-turn-index="3"][data-phase="before-draw"]').focus()
         self.page.keyboard.press('Enter')
-        expect(self.page.locator('.turn-subtitle')).to_contain_text('SWAP')
+        expect(self.page.locator('.turn-subtitle')).to_contain_text('Swap')
         expect(self.page.locator('.win-you strong')).to_have_text('35.0%')
         expect(chart.locator('[data-turn-index="3"][data-phase="before-draw"]')).to_be_focused()
         chart.locator('[data-turn-index="5"][data-phase="before-draw"]').click()
@@ -669,7 +669,7 @@ class WinBarBrowserTest(unittest.TestCase):
             {action: 'place', position: '8G', tiles: 'CAT', score: 5, win: .6}
           ], {simulated: false}, output, currentReview.turns[0]);
         }''')
-        expect(self.page.locator('.moves-table tbody tr td:first-child')).to_have_text(['Pass', 'Exchange AE?', '8G CATPlayed'])
+        expect(self.page.locator('.moves-table tbody tr td:first-child')).to_have_text(['Pass', 'Swap AE?', '8G CATPlayed'])
 
     def test_position_details_use_early_results_then_prefer_full_results(self):
         self.open_game()

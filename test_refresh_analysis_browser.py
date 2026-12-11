@@ -73,7 +73,10 @@ class RefreshAnalysisBrowserTest(unittest.TestCase):
             equity: 10, staticEquity: 10, win: .6};
           ensurePositionAnalysis = async () => ({selected, best: selected,
             bestStaticEquity: 10, moves: [selected], staticMoves: [selected], iterationsCompleted: 277});
-          loadWordFrequency = () => new Promise(resolve => {window.finishFrequency = resolve;});
+          // Other panels (Highlights) may ask for the list too; finishing the lookup answers every caller.
+          const waiting = [];
+          window.finishFrequency = value => waiting.splice(0).forEach(resolve => resolve(value));
+          loadWordFrequency = () => new Promise(resolve => waiting.push(resolve));
           window.oldAnalysisResult = null;
           analyzeReviewTurn(context, 0).then(() => {oldAnalysisResult = 'applied';},
             error => {oldAnalysisResult = error.name;});

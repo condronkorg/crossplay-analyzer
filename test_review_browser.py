@@ -616,7 +616,7 @@ class ReviewBrowserTest(unittest.TestCase):
         expect(self.page.locator('.win-you strong')).to_have_text('70.0%')
         expect(self.page.locator('.win-estimate-state')).to_have_text('Move analysis')
         # Native buttons also support keyboard activation for passes/exchanges.
-        for index, label in [(2, 'Pass'), (3, 'Exchange E')]:
+        for index, label in [(2, 'Pass'), (3, 'Swap E')]:
             rows.nth(index).locator('button').focus()
             self.page.keyboard.press('Enter')
             expect(self.page.locator('.board-preview-note')).to_contain_text(label)

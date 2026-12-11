@@ -64,7 +64,7 @@ class TimelineDrawsBrowserTest(unittest.TestCase):
         return marker
 
     def show_chart(self):
-        self.page.evaluate('CrossplayLayouts.showPage(2, "game")')
+        self.page.evaluate('CrossplayLayouts.showPage(1, "game")')
         return self.page.locator('.game-chart')
 
     def test_both_timelines_plot_move_and_refill_position_odds(self):
@@ -77,41 +77,25 @@ class TimelineDrawsBrowserTest(unittest.TestCase):
                     marker = self.marker(chart, index, phase)
                     self.assertEqual(marker.evaluate('node => node.style.top'), top)
 
-    def test_draw_card_uses_actual_tiles_and_large_phase_controls(self):
+    def test_move_card_shows_the_refill_and_draw_markers_are_passive(self):
         self.open_draw_history()
         chart = self.show_chart()
-        self.marker(chart, 0, 'after-draw').click()
+        self.marker(chart, 0, 'before-draw').click()
         card = chart.locator('.chart-pick')
-        expect(card).to_have_attribute('data-phase', 'after-draw')
-        expect(card).to_contain_text('Rack draw')
-        expect(card.locator('.chart-pick-win-values')).to_have_text('31% → 73%')
+        expect(card).to_have_attribute('data-turn-index', '0')
+        expect(card).to_have_attribute('data-phase', 'before-draw')
+        expect(card.locator('.chart-pick-win-values').first).to_have_text('54% → 31%')
+        # The card shows what the player drew next, from the actual rack.
+        expect(card.locator('.chart-pick-draw')).to_contain_text('Then drew')
         expect(card.locator('.draw-new .rack-tile')).to_have_text(['I', 'N', 'G'])
         expect(card.locator('.draw-kept .rack-tile')).to_have_text(['E', 'R', 'S', '?'])
-        for name in ('Inspect recorded move', 'Inspect rack draw'):
-            button = chart.get_by_role('button', name=name, exact=True)
-            expect(button).to_be_visible()
-            box = button.bounding_box()
-            self.assertGreaterEqual(box['width'], 44)
-            self.assertGreaterEqual(box['height'], 44)
-        chart.get_by_role('button', name='Inspect recorded move', exact=True).click()
-        expect(card).to_have_attribute('data-phase', 'before-draw')
-        expect(card.locator('.chart-pick-win-values')).to_have_text('54% → 31%')
-        chart.get_by_role('button', name='Inspect rack draw', exact=True).click()
-        expect(card).to_have_attribute('data-phase', 'after-draw')
-
-    def test_board_draw_selection_pins_phase_and_survives_refresh(self):
-        self.open_draw_history()
-        self.page.get_by_role('tab', name='Board', exact=True).click()
-        chart = self.page.locator('.move-timeline')
-        self.marker(chart, 1, 'after-draw').click()
-        self.assertEqual(self.page.evaluate('currentTurnIndex'), 1)
-        self.assertEqual(self.page.evaluate('reviewChartPins.get(currentReview)'), {'x': 1, 'phase': 'after-draw'})
-        expect(chart.locator('.mt-point.current')).to_have_attribute('data-phase', 'after-draw')
-        expect(self.page.locator('.board-winbar')).to_have_attribute('aria-label', re.compile(r'Win chance for You: 58%'))
-        self.page.evaluate('refreshMoveQualityPanel(); refreshTrendPanel(); renderReview()')
-        expect(chart.locator('.mt-point.current')).to_have_attribute('data-phase', 'after-draw')
-        expect(self.page.locator('.board-winbar')).to_have_attribute('aria-label', re.compile(r'Win chance for You: 58%'))
-
+        # Refill markers are drawn but cannot be picked.
+        draw = self.marker(chart, 1, 'after-draw')
+        expect(draw).to_have_class(re.compile(r'\bmt-passive\b'))
+        for name in ('Previous chart turn', 'Next chart turn'):
+            box = chart.get_by_role('button', name=name, exact=True).bounding_box()
+            self.assertGreaterEqual(box['width'], 36)
+            self.assertGreaterEqual(box['height'], 36)
     def test_pending_physical_refills_never_reuse_move_or_private_odds(self):
         self.open_draw_history()
         chart = self.show_chart()
@@ -119,10 +103,6 @@ class TimelineDrawsBrowserTest(unittest.TestCase):
             with self.subTest(turn=index):
                 for selector in ('.game-chart', '.move-timeline'):
                     expect(self.marker(self.page.locator(selector), index, 'after-draw')).to_have_class(re.compile(r'\bmt-unknown\b'))
-                self.marker(chart, index, 'after-draw').click()
-                card = chart.locator('.chart-pick')
-                expect(card).to_have_attribute('data-phase', 'after-draw')
-                expect(card.locator('.chart-pick-win-values')).not_to_contain_text('%')
 
     def test_passes_have_no_refill_marker_despite_private_or_stale_metadata(self):
         self.open_draw_history()
@@ -151,27 +131,7 @@ class TimelineDrawsBrowserTest(unittest.TestCase):
             self.marker(chart, index, 'before-draw').click()
             expect(chart.locator('.chart-pick-grade')).to_have_text(label)
 
-    def test_initial_draw_and_same_turn_scrubbing_keep_the_board_phase(self):
-        self.open_draw_history()
-        chart = self.show_chart()
-        self.marker(chart, 0, 'opening').click()
-        expect(chart.locator('.chart-pick')).to_have_attribute('data-phase', 'opening')
-        expect(chart.locator('.chart-pick-win-values')).to_have_text('— → 54%')
-        chart.locator('.chart-pick-open').click()
-        expect(self.page.locator('.board-winbar')).to_have_attribute('aria-label', re.compile(r'Win chance for You: 54%'))
-        expect(self.page.locator('.turn-panel .cp-board .tile')).to_have_count(0)
-        self.page.wait_for_function("Math.abs(document.querySelector('.reel-track').scrollLeft - document.querySelector('.reel-track').clientWidth) < 1")
-        box = self.page.locator('.move-timeline .mt-plot').bounding_box()
-        y = box['y'] + box['height'] / 2
-        self.page.mouse.move(box['x'] + box['width'] * .1 / 6, y)
-        self.page.mouse.down()
-        self.page.mouse.move(box['x'] + box['width'] * .5 / 6, y, steps=8)
-        self.page.wait_for_function("reviewChartPins.get(currentReview)?.phase === 'before-draw'")
-        self.assertGreater(self.page.locator('.turn-panel .cp-board .tile').count(), 0,
-                           'The board must follow a same-turn opening-to-move drag before release')
-        self.page.mouse.up()
-
-    def test_keyboard_selection_works_after_drag_and_draw_selection_survives_redraw(self):
+    def test_keyboard_selection_works_after_drag_and_the_pick_survives_redraw(self):
         self.open_draw_history()
         chart = self.show_chart()
         box = chart.locator('.mt-plot').bounding_box()
@@ -180,14 +140,14 @@ class TimelineDrawsBrowserTest(unittest.TestCase):
         self.page.mouse.down()
         self.page.mouse.move(box['x'] + box['width'] * 1.85 / 6, y, steps=10)
         self.page.mouse.up()
-        expect(chart.locator('.chart-pick')).to_have_attribute('data-phase', 'after-draw')
+        # Drags pick moves only, never the refill between them.
+        expect(chart.locator('.chart-pick')).to_have_attribute('data-turn-index', '1')
+        expect(chart.locator('.chart-pick')).to_have_attribute('data-phase', 'before-draw')
         self.marker(chart, 0, 'before-draw').press('Enter')
         expect(chart.locator('.chart-pick')).to_have_attribute('data-turn-index', '0')
-        chart.get_by_role('button', name='Inspect rack draw', exact=True).click()
         self.page.evaluate('refreshMoveQualityPanel(); refreshTrendPanel(); renderReview()')
-        expect(chart.locator('.chart-pick')).to_have_attribute('data-phase', 'after-draw')
-        expect(chart.locator('.chart-pick-win-values')).to_have_text('31% → 73%')
-
+        expect(chart.locator('.chart-pick')).to_have_attribute('data-turn-index', '0')
+        expect(chart.locator('.chart-pick-win-values').first).to_have_text('54% → 31%')
     def test_alternative_preview_overrides_draw_labels_then_restores_the_draw(self):
         self.use_saved_analysis()
         self.open_game()
@@ -199,27 +159,25 @@ class TimelineDrawsBrowserTest(unittest.TestCase):
         self.page.locator('.preview-best-move').click()
         expect(levels.locator('.level-after small')).to_have_text('After draw')
 
-    def test_chart_turn_arrows_reach_the_initial_draw_and_first_move(self):
+    def test_chart_turn_arrows_step_through_moves(self):
         self.open_draw_history()
         chart = self.show_chart()
         selector = chart.get_by_role('combobox', name='Chart turn', exact=True)
-        selector.select_option('opening')
+        selector.select_option('0')
+        expect(chart.get_by_role('button', name='Previous chart turn', exact=True)).to_be_disabled()
         chart.get_by_role('button', name='Next chart turn', exact=True).click()
-        expect(selector).to_have_value('0')
+        expect(selector).to_have_value('1')
         expect(chart.locator('.chart-pick')).to_have_attribute('data-phase', 'before-draw')
         chart.get_by_role('button', name='Previous chart turn', exact=True).click()
-        expect(selector).to_have_value('opening')
-        expect(chart.get_by_role('button', name='Previous chart turn', exact=True)).to_be_disabled()
-
-    def test_phase_control_focus_survives_an_analysis_update(self):
+        expect(selector).to_have_value('0')
+    def test_chart_control_focus_survives_an_analysis_update(self):
         self.open_draw_history()
         chart = self.show_chart()
         self.marker(chart, 0, 'before-draw').click()
-        control = chart.get_by_role('button', name='Inspect rack draw', exact=True)
+        control = chart.get_by_role('button', name='Next chart turn', exact=True)
         control.focus()
         self.page.evaluate("moveQualityResults.points[0].category = 'inaccuracy'; refreshMoveQualityPanel()")
         expect(control).to_be_focused()
-
     def test_dense_timeline_center_clicks_select_the_nearest_turn_and_phase(self):
         self.open_draw_history()
         self.page.set_viewport_size({'width': 320, 'height': 900})
@@ -233,42 +191,27 @@ class TimelineDrawsBrowserTest(unittest.TestCase):
         }""")
         chart = self.show_chart()
         for index in (20, 40, 60):
-            for phase in ('before-draw', 'after-draw'):
+            for phase in ('before-draw',):
                 with self.subTest(turn=index, phase=phase):
                     box = self.marker(chart, index, phase).bounding_box()
                     self.page.mouse.click(box['x'] + box['width']/2, box['y'] + box['height']/2)
                     expect(chart.locator('.chart-pick')).to_have_attribute('data-turn-index', str(index))
                     expect(chart.locator('.chart-pick')).to_have_attribute('data-phase', phase)
 
-    def test_same_turn_drag_leaves_the_manual_before_view_before_release(self):
-        self.open_draw_history()
-        self.page.evaluate("selectTimelineTurn(0); CrossplayLayouts.showTab('move')")
-        self.page.locator('.turn-controls .board-view-button').click()
-        expect(self.page.locator('.turn-panel .cp-board .tile')).to_have_count(0)
-        box = self.page.locator('.move-timeline .mt-plot').bounding_box()
-        y = box['y'] + box['height']/2
-        self.page.mouse.move(box['x'] + box['width'] * .35/6, y)
-        self.page.mouse.down()
-        self.page.mouse.move(box['x'] + box['width'] * .6/6, y, steps=8)
-        self.page.wait_for_function("timelineDrag?.selection?.phase === 'before-draw' && timelineDrag.frame === 0")
-        self.assertGreater(self.page.locator('.turn-panel .cp-board .tile').count(), 0)
-        self.page.mouse.up()
-
-    def test_chart_arrow_boundaries_keep_focus_on_the_turn_selector(self):
+    def test_chart_arrows_keep_focus_on_the_turn_selector(self):
         self.open_draw_history()
         chart = self.show_chart()
         selector = chart.get_by_role('combobox', name='Chart turn', exact=True)
-        selector.select_option('0')
+        selector.select_option('1')
         chart.get_by_role('button', name='Previous chart turn', exact=True).focus()
         self.page.keyboard.press('Enter')
-        expect(selector).to_have_value('opening')
+        expect(selector).to_have_value('0')
         expect(selector).to_be_focused()
         selector.select_option('4')
         chart.get_by_role('button', name='Next chart turn', exact=True).focus()
         self.page.keyboard.press('Enter')
         expect(selector).to_have_value('5')
         expect(selector).to_be_focused()
-
 
 if __name__ == '__main__':
     unittest.main()
