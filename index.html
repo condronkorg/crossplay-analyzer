@@ -3853,8 +3853,16 @@ function makeBoardRack(review, mine, { animate = false } = {}) {
     } else if (draw) {
       const retained = rackLetters(draw.retained), drawn = rackLetters(draw.drawn);
       const played = minusTiles(turn.rack, retained.join(''));
-      for (const letter of retained) tiles.append(makeRackTile(letter));
-      if (animate) for (const letter of played) tiles.append(makeRackTile(letter, 'rack-leaving'));
+      if (animate) {
+        // The rack starts as it was, the played tiles in their places with the before view's ring. They lift
+        // away, their gaps close so the kept tiles slide together, then the new tiles slide in at the end.
+        const pool = [...played];
+        for (const letter of rackLetters(turn.rack)) {
+          const at = pool.indexOf(letter);
+          if (at >= 0) pool.splice(at, 1);
+          tiles.append(makeRackTile(letter, at >= 0 ? 'rack-leaving' : ''));
+        }
+      } else for (const letter of retained) tiles.append(makeRackTile(letter));
       for (const letter of drawn) tiles.append(makeRackTile(letter, 'rack-drawn' + (animate ? ' rack-arriving' : '')));
       strip.dataset.drawn = drawn.join('');
     } else for (const letter of rackLetters(turn.rack_after)) tiles.append(makeRackTile(letter));

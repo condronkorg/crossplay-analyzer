@@ -712,15 +712,11 @@ body[data-review-layout="phone"] .move-list { grid-template-rows: repeat(var(--r
 .rack-tile2 b { font-size: 17px; font-weight: 750; line-height: 1; }
 .rack-tile2 small { position: absolute; right: 3px; bottom: 3px; font-size: 7.5px; font-weight: 700; opacity: .75; }
 .rack-tile2.rack-drawn::after { content: ''; position: absolute; top: 3px; left: 3px; width: 5px; height: 5px; border-radius: 50%; background: var(--green); }
-.rack-tile2.rack-to-play { transform: translateY(-4px); box-shadow: inset 0 -2.5px 0 var(--rack-tile-edge), 0 0 0 2px var(--ink); }
+.rack-tile2.rack-to-play { transform: translateY(-4px); box-shadow: inset 0 -2.5px 0 var(--rack-tile-edge), 0 0 0 2px var(--rack-ink); }
 .rack-empty { font-size: 12px; font-weight: 650; opacity: .7; }
 .rack-bag { flex: none; display: grid; place-items: center; min-width: 26px; height: 22px; padding: 0 5px; border-radius: 6px; background: color-mix(in srgb, var(--rack-ink) 16%, transparent); font-size: 11px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .rack-bag::before { content: 'Bag '; margin-right: 3px; font-size: 9px; font-weight: 650; opacity: .8; }
 /* Stepping forward: the played tiles leave as the play drops, then the refill arrives. */
-@keyframes rack-leave { 0% { opacity: 1; transform: none; } 60% { opacity: 0; transform: translateY(-14px) scale(.8); } 100% { opacity: 0; width: 0; margin-left: -3px; transform: translateY(-14px) scale(.8); } }
-@keyframes rack-arrive { 0% { opacity: 0; width: 0; margin-left: -3px; transform: translateY(14px) scale(.6); } 40% { width: 29px; margin-left: 0; opacity: 0; transform: translateY(14px) scale(.6); } 100% { opacity: 1; width: 29px; transform: none; } }
-.rack-tile2.rack-leaving { animation: rack-leave calc(.6s / var(--board-speed, 1)) ease-in calc(.1s / var(--board-speed, 1)) both; }
-.rack-tile2.rack-arriving { animation: rack-arrive calc(.7s / var(--board-speed, 1)) cubic-bezier(.2, .9, .3, 1.2) calc(1.1s / var(--board-speed, 1)) both; }
 .board-winbar.winbar-staged .board-winbar-fill { transition: height calc(.55s / var(--board-speed, 1)) ease-in-out; }
 @media (prefers-reduced-motion: reduce) { .rack-tile2.rack-leaving { display: none; } .rack-tile2.rack-arriving { animation: none; } }
 .reel-shell .turn-panel { display: flex; flex-direction: column; gap: 6px; }
@@ -968,7 +964,7 @@ body[data-review-layout="phone"] .reel-shell .turn-panel { gap: 7px; }
 body[data-review-layout="phone"] .board-rack { padding: 3px 7px 3px 4px; gap: 6px; }
 body[data-review-layout="phone"] .board-rack .rack-avatar { width: 26px; height: 26px; font-size: 11px; }
 body[data-review-layout="phone"] .rack-score { font-size: 18px; }
-body[data-review-layout="phone"] .rack-tile2 { width: 26px; height: 28px; }
+body[data-review-layout="phone"] .rack-tile2 { width: var(--rack-tile-w, 26px); height: 28px; }
 body[data-review-layout="phone"] .rack-tile2 b { font-size: 15.5px; }
 /* Seven tiles never run over the score and name: the tiles shrink first. */
 .rack-who { flex: 0 0 auto; }
@@ -984,3 +980,27 @@ body[data-review-layout="phone"] .reel-shell .turn-controls > button, body[data-
 .fun-words .define-word { color: var(--ink); }
 .turn-meta .turn-coach .define-word { padding: 0; font-size: inherit; font-weight: inherit; }
 .turn-meta .comparison-words .define-word { color: var(--ink); font-weight: 700; letter-spacing: .03em; }
+/* Rack after a move, smoothed (Ed, Dec 11): played tiles keep their places with the ring from the before
+   view, the ring fades as they lift away, then their slots close so the kept tiles glide together. The new
+   tiles slide in from the right as their slots open, with a ring that fades in and back out to the dot. */
+.rack-tiles { --rack-tile-w: 29px; --rack-gap: 3px; }
+body[data-review-layout="phone"] .rack-tiles { --rack-tile-w: 26px; }
+.rack-tile2.rack-leaving { animation: rack-leave2 calc(1s / var(--board-speed, 1)) cubic-bezier(.4, 0, .2, 1) calc(.05s / var(--board-speed, 1)) both; }
+@keyframes rack-leave2 {
+  0% { opacity: 1; transform: translateY(-4px); box-shadow: inset 0 -2.5px 0 var(--rack-tile-edge), 0 0 0 2px var(--rack-ink); width: var(--rack-tile-w); margin-left: 0; }
+  35% { opacity: .9; transform: translateY(-9px); box-shadow: inset 0 -2.5px 0 var(--rack-tile-edge), 0 0 0 2px transparent; width: var(--rack-tile-w); margin-left: 0; }
+  60% { opacity: 0; transform: translateY(-16px) scale(.85); width: var(--rack-tile-w); margin-left: 0; }
+  100% { opacity: 0; transform: translateY(-16px) scale(.85); width: 0; min-width: 0; margin-left: calc(-1 * var(--rack-gap)); }
+}
+.rack-tile2.rack-arriving { animation: rack-arrive2 calc(1s / var(--board-speed, 1)) cubic-bezier(.4, 0, .2, 1) calc(.65s / var(--board-speed, 1)) both; }
+@keyframes rack-arrive2 {
+  0% { opacity: 0; width: 0; min-width: 0; margin-left: calc(-1 * var(--rack-gap)); transform: translateX(18px); box-shadow: inset 0 -2.5px 0 var(--rack-tile-edge), 0 0 0 2px transparent; }
+  40% { opacity: 0; width: var(--rack-tile-w); margin-left: 0; transform: translateX(14px); }
+  65% { opacity: 1; width: var(--rack-tile-w); margin-left: 0; transform: none; box-shadow: inset 0 -2.5px 0 var(--rack-tile-edge), 0 0 0 2px var(--rack-ink); }
+  70% { box-shadow: inset 0 -2.5px 0 var(--rack-tile-edge), 0 0 0 2px var(--rack-ink); }
+  100% { opacity: 1; width: var(--rack-tile-w); margin-left: 0; transform: none; box-shadow: inset 0 -2.5px 0 var(--rack-tile-edge), 0 0 0 2px transparent; }
+}
+/* The new-tile dot fades in as the ring fades out. */
+.rack-tile2.rack-arriving::after { animation: rack-dot-in calc(.4s / var(--board-speed, 1)) ease calc(1.5s / var(--board-speed, 1)) both; }
+@keyframes rack-dot-in { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .rack-tile2.rack-leaving { display: none; } .rack-tile2.rack-arriving, .rack-tile2.rack-arriving::after { animation: none; } }
