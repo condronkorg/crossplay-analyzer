@@ -28,8 +28,8 @@ TEXT = [('ink','paper'),('ink','surface'),('ink','surface-2'),('muted','surface'
         ('g-inaccuracy-ink','g-inaccuracy-soft'),('g-mistake-ink','g-mistake-soft'),('g-blunder-ink','g-blunder-soft'),
         ('you-ink','you-fill'),('opp-ink','opp-fill'),('cp-badge-ink','cp-badge-bg'),('on-accent','green'),('green','surface'),
         ('cp-3l-ink','cp-3l-bg'),('cp-2l-ink','cp-2l-bg'),('cp-2w-ink','cp-2w-bg'),('cp-3w-ink','cp-3w-bg'),('cp-empty-ink','cp-square'),
-        ('cp-theirs-letter','cp-best'),('cp-theirs-letter','cp-inaccuracy'),('cp-theirs-letter','cp-mistake'),('cp-theirs-letter','cp-blunder'),('cp-theirs-letter','cp-gray')]
-GR = ['cp-best','cp-inaccuracy','cp-mistake','cp-blunder','cp-gray']
+        ('cp-theirs-letter','cp-best'),('cp-theirs-letter','cp-top'),('cp-theirs-letter','cp-inaccuracy'),('cp-theirs-letter','cp-mistake'),('cp-theirs-letter','cp-blunder'),('cp-theirs-letter','cp-gray')]
+GR = ['cp-top', 'cp-best','cp-inaccuracy','cp-mistake','cp-blunder','cp-gray']
 PREM = ['cp-3l-bg','cp-2l-bg','cp-2w-bg','cp-3w-bg','cp-square']
 bad = 0
 for (s, m), p in SKINS.items():

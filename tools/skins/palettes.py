@@ -18,7 +18,7 @@ SAGE_LIGHT = dict(
     'cp-2w-bg': '#cedfe5', 'cp-2w-ink': '#496e79', 'cp-3w-bg': '#e2d5e8', 'cp-3w-ink': '#775985', 'cp-gray': '#8d958e',
     'cp-mine-letter': '#fff', 'cp-theirs-letter': '#101814',
     'cp-mine-edge': '0 0 1px #0d1512, 0 0 2px #0d1512, 0 1px 1px rgba(0, 0, 0, .45)', 'cp-theirs-edge': '0 0 2px rgba(255, 255, 255, .5)',
-    'cp-best': '#3d8a57', 'cp-inaccuracy': '#d3a92b', 'cp-mistake': '#cf7330', 'cp-blunder': '#c4534f',
+    'cp-best': '#3d8a57', 'cp-top': '#7d58d2', 'cp-inaccuracy': '#d3a92b', 'cp-mistake': '#cf7330', 'cp-blunder': '#c4534f',
     'cp-preview': '#dce8c9', 'cp-preview-line': '#34805a', 'cp-preview-ink': '#20332d', 'cp-empty-ink': '#64735e', 'cp-coord': '#6b7e6a',
     'cp-shade': 'rgba(0, 0, 0, .25)', 'cp-lift': 'rgba(16, 32, 24, .5)', 'cp-badge-bg': '#20332d', 'cp-badge-ink': '#fff',
     'rack-tile': '#f3ecd8', 'rack-tile-ink': '#2b2a24', 'rack-tile-edge': '#cdbf98', 'board-frame': 'transparent', 'board-frame-pad': '0px', 'board-under': 'transparent'})
@@ -43,7 +43,7 @@ SAGE_DARK = skin(SAGE_LIGHT,
  winbar_up='#4fb064', winbar_up_edge='#8fe0a0', winbar_down='#e0615b', winbar_down_edge='#ff9f99', cp_gray_edge='#56625b',
  cp_square='#212c27', cp_3l_bg='#2d4733', cp_3l_ink='#a9d6a0', cp_2l_bg='#4a4126', cp_2l_ink='#ead08a',
  cp_2w_bg='#23404a', cp_2w_ink='#9fd0df', cp_3w_bg='#3e2f48', cp_3w_ink='#d6b6e6', cp_gray='#6e7a73',
- cp_theirs_letter='#0b0f0d', cp_best='#41985e', cp_inaccuracy='#d8b032', cp_mistake='#d8783a', cp_blunder='#d65e58',
+ cp_theirs_letter='#0b0f0d', cp_best='#41985e', cp_top='#8659d9', cp_inaccuracy='#d8b032', cp_mistake='#d8783a', cp_blunder='#d65e58',
  cp_preview='#2d4228', cp_preview_line='#7cc79f', cp_preview_ink='#e4ede7', cp_empty_ink='#7d8f84', cp_coord='#7f9287',
  cp_shade='rgba(0, 0, 0, .35)', cp_lift='rgba(0, 0, 0, .6)', cp_badge_bg='#e4ede7', cp_badge_ink='#0f1613')
 
@@ -63,7 +63,7 @@ PASTEL_LIGHT = skin(SAGE_LIGHT,
  cp_square='#f3eff6', cp_3l_bg='#cdeedd', cp_3l_ink='#2f6b52', cp_2l_bg='#fdf0c8', cp_2l_ink='#7f631a',
  cp_2w_bg='#d6e7fa', cp_2w_ink='#3d6590', cp_3w_bg='#f7d7e6', cp_3w_ink='#8e3f66', cp_gray='#beb7c9',
  cp_mine_edge='0 0 1px #2e2a3b, 0 0 1.5px #2e2a3b, 0 1px 1px rgba(0, 0, 0, .5)',
- cp_theirs_letter='#231f2e', cp_best='#7fcf9c', cp_inaccuracy='#f3cf63', cp_mistake='#f7a868', cp_blunder='#e46f86',
+ cp_theirs_letter='#231f2e', cp_best='#7fcf9c', cp_top='#b79cf0', cp_inaccuracy='#f3cf63', cp_mistake='#f7a868', cp_blunder='#e46f86',
  cp_preview='#e6f4dc', cp_preview_line='#3f8a6a', cp_preview_ink='#2e2a3b', cp_empty_ink='#7d7690', cp_coord='#857e9a',
  cp_shade='rgba(60, 40, 90, .18)', cp_lift='rgba(60, 40, 90, .35)', cp_badge_bg='#3b3346', cp_badge_ink='#fff')
 
@@ -101,7 +101,7 @@ WOOD_LIGHT = skin(SAGE_LIGHT,
  cp_square='#e8dcc4', cp_3l_bg='#9ec3d9', cp_3l_ink='#1f4e6a', cp_2l_bg='#cfe2ec', cp_2l_ink='#35596b',
  cp_2w_bg='#f0cdbf', cp_2w_ink='#83402f', cp_3w_bg='#e5a493', cp_3w_ink='#6e2416', cp_gray='#9a8e7d',
  cp_mine_edge='0 0 1px #24180e, 0 0 2px #24180e, 0 1px 1px rgba(0, 0, 0, .45)',
- cp_theirs_letter='#1c130b', cp_best='#4a8c52', cp_inaccuracy='#d4a828', cp_mistake='#cf6f26', cp_blunder='#b23a36',
+ cp_theirs_letter='#1c130b', cp_best='#4a8c52', cp_top='#7d5cbc', cp_inaccuracy='#d4a828', cp_mistake='#cf6f26', cp_blunder='#b23a36',
  cp_preview='#e5ecd2', cp_preview_line='#2f6b4f', cp_preview_ink='#33261a', cp_empty_ink='#86745a', cp_coord='#86705a',
  cp_shade='rgba(60, 35, 10, .3)', cp_lift='rgba(40, 25, 10, .45)', cp_badge_bg='#33261a', cp_badge_ink='#fffcf6')
 
@@ -120,7 +120,7 @@ WOOD_DARK = skin(WOOD_LIGHT,
  winbar_up='#5fb468', winbar_up_edge='#a3e6aa', winbar_down='#e06a55', winbar_down_edge='#ffb3a3', cp_gray_edge='#5a4a39',
  cp_square='#33281d', cp_3l_bg='#1f4357', cp_3l_ink='#a9d3ec', cp_2l_bg='#2c4450', cp_2l_ink='#bcdcea',
  cp_2w_bg='#573a30', cp_2w_ink='#efc5b6', cp_3w_bg='#6e2f24', cp_3w_ink='#f4b3a3', cp_gray='#7d7062',
- cp_theirs_letter='#0f0a06', cp_best='#4f9a58', cp_inaccuracy='#d9b136', cp_mistake='#d8772f', cp_blunder='#c8483f',
+ cp_theirs_letter='#0f0a06', cp_best='#4f9a58', cp_top='#8462c4', cp_inaccuracy='#d9b136', cp_mistake='#d8772f', cp_blunder='#c8483f',
  cp_preview='#2c3a26', cp_preview_line='#9bd4b3', cp_preview_ink='#f3e8d8', cp_empty_ink='#9c8768', cp_coord='#9c8768',
  cp_shade='rgba(0, 0, 0, .4)', cp_lift='rgba(0, 0, 0, .6)', cp_badge_bg='#f3e8d8', cp_badge_ink='#15100c')
 
@@ -140,7 +140,7 @@ MONO_LIGHT = skin(SAGE_LIGHT,
  cp_square='#ececec', cp_3l_bg='#cfcfcf', cp_3l_ink='#1f1f1f', cp_2l_bg='#e2e2e2', cp_2l_ink='#3d3d3d',
  cp_2w_bg='#d9d9d9', cp_2w_ink='#262626', cp_3w_bg='#bdbdbd', cp_3w_ink='#111', cp_gray='#a3a3a3',
  cp_mine_edge='0 0 1px #000, 0 0 2px #000, 0 1px 1px rgba(0, 0, 0, .5)',
- cp_theirs_letter='#000', cp_best='#2db36a', cp_inaccuracy='#f0b400', cp_mistake='#f07018', cp_blunder='#b3163c',
+ cp_theirs_letter='#000', cp_best='#2db36a', cp_top='#7c3aed', cp_inaccuracy='#f0b400', cp_mistake='#f07018', cp_blunder='#b3163c',
  cp_preview='#e6e6e6', cp_preview_line='#141414', cp_preview_ink='#141414', cp_empty_ink='#7a7a7a', cp_coord='#7a7a7a',
  cp_shade='rgba(0, 0, 0, .25)', cp_lift='rgba(0, 0, 0, .45)', cp_badge_bg='#141414', cp_badge_ink='#fff')
 
@@ -158,7 +158,7 @@ MONO_DARK = skin(MONO_LIGHT,
  winbar_you='#f2f2f2', winbar_opp='#000', winbar_edge='#8a8a8a', winbar_mid='#8a8a8a', winbar_stripe='#a6a6a6',
  winbar_up='#22c55e', winbar_up_edge='#86efac', winbar_down='#ef4444', winbar_down_edge='#fca5a5', cp_gray_edge='#5c5c5c',
  cp_square='#1e1e1e', cp_3l_bg='#404040', cp_3l_ink='#e5e5e5', cp_2l_bg='#2d2d2d', cp_2l_ink='#bdbdbd',
- cp_2w_bg='#363636', cp_2w_ink='#d4d4d4', cp_3w_bg='#4a4a4a', cp_3w_ink='#f2f2f2', cp_gray='#6b6b6b', cp_blunder='#e0304f', cp_best='#35be72',
+ cp_2w_bg='#363636', cp_2w_ink='#d4d4d4', cp_3w_bg='#4a4a4a', cp_3w_ink='#f2f2f2', cp_gray='#6b6b6b', cp_blunder='#e0304f', cp_best='#35be72', cp_top='#9a6cf2',
  cp_preview='#2a2a2a', cp_preview_line='#f2f2f2', cp_preview_ink='#f2f2f2', cp_empty_ink='#6b6b6b', cp_coord='#7a7a7a',
  cp_shade='rgba(0, 0, 0, .4)', cp_lift='rgba(0, 0, 0, .6)', cp_badge_bg='#f2f2f2', cp_badge_ink='#0b0b0b')
 

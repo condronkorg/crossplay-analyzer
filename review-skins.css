@@ -20,7 +20,7 @@
   --cp-2w-bg: #cedfe5; --cp-2w-ink: #496e79; --cp-3w-bg: #e2d5e8; --cp-3w-ink: #775985; --cp-gray: #8d958e;
   --cp-mine-letter: #fff; --cp-theirs-letter: #101814;
   --cp-mine-edge: 0 0 1px #0d1512, 0 0 2px #0d1512, 0 1px 1px rgba(0, 0, 0, .45);
-  --cp-theirs-edge: 0 0 2px rgba(255, 255, 255, .5); --cp-best: #3d8a57; --cp-inaccuracy: #d3a92b;
+  --cp-theirs-edge: 0 0 2px rgba(255, 255, 255, .5); --cp-best: #3d8a57; --cp-top: #7d58d2; --cp-inaccuracy: #d3a92b;
   --cp-mistake: #cf7330; --cp-blunder: #c4534f; --cp-preview: #dce8c9; --cp-preview-line: #34805a;
   --cp-preview-ink: #20332d; --cp-empty-ink: #64735e; --cp-coord: #6b7e6a; --cp-shade: rgba(0, 0, 0, .25);
   --cp-lift: rgba(16, 32, 24, .5); --cp-badge-bg: #20332d; --cp-badge-ink: #fff; --rack-tile: #f3ecd8;
@@ -45,11 +45,11 @@
   --winbar-stripe: #9aa59e; --winbar-up: #4fb064; --winbar-up-edge: #8fe0a0; --winbar-down-edge: #ff9f99;
   --cp-gray-edge: #56625b; --cp-square: #212c27; --cp-3l-bg: #2d4733; --cp-3l-ink: #a9d6a0; --cp-2l-bg: #4a4126;
   --cp-2l-ink: #ead08a; --cp-2w-bg: #23404a; --cp-2w-ink: #9fd0df; --cp-3w-bg: #3e2f48; --cp-3w-ink: #d6b6e6;
-  --cp-gray: #6e7a73; --cp-theirs-letter: #0b0f0d; --cp-best: #41985e; --cp-inaccuracy: #d8b032; --cp-mistake: #d8783a;
-  --cp-blunder: #d65e58; --cp-preview: #2d4228; --cp-preview-line: #7cc79f; --cp-preview-ink: #e4ede7;
-  --cp-empty-ink: #7d8f84; --cp-coord: #7f9287; --cp-shade: rgba(0, 0, 0, .35); --cp-lift: rgba(0, 0, 0, .6);
-  --cp-badge-bg: #e4ede7; --cp-badge-ink: #0f1613; --rack-tile: #d8cfb6; --rack-tile-ink: #1d1b15;
-  --rack-tile-edge: #9f957a;
+  --cp-gray: #6e7a73; --cp-theirs-letter: #0b0f0d; --cp-best: #41985e; --cp-top: #8659d9; --cp-inaccuracy: #d8b032;
+  --cp-mistake: #d8783a; --cp-blunder: #d65e58; --cp-preview: #2d4228; --cp-preview-line: #7cc79f;
+  --cp-preview-ink: #e4ede7; --cp-empty-ink: #7d8f84; --cp-coord: #7f9287; --cp-shade: rgba(0, 0, 0, .35);
+  --cp-lift: rgba(0, 0, 0, .6); --cp-badge-bg: #e4ede7; --cp-badge-ink: #0f1613; --rack-tile: #d8cfb6;
+  --rack-tile-ink: #1d1b15; --rack-tile-edge: #9f957a;
 }
 
 /* Pastel: soft tile tints, light */
@@ -69,9 +69,9 @@
   --cp-square: #f3eff6; --cp-3l-bg: #cdeedd; --cp-3l-ink: #2f6b52; --cp-2l-bg: #fdf0c8; --cp-2l-ink: #7f631a;
   --cp-2w-bg: #d6e7fa; --cp-2w-ink: #3d6590; --cp-3w-bg: #f7d7e6; --cp-3w-ink: #8e3f66; --cp-gray: #beb7c9;
   --cp-theirs-letter: #231f2e; --cp-mine-edge: 0 0 1px #2e2a3b, 0 0 1.5px #2e2a3b, 0 1px 1px rgba(0, 0, 0, .5);
-  --cp-best: #7fcf9c; --cp-inaccuracy: #f3cf63; --cp-mistake: #f7a868; --cp-blunder: #e46f86; --cp-preview: #e6f4dc;
-  --cp-preview-line: #3f8a6a; --cp-preview-ink: #2e2a3b; --cp-empty-ink: #7d7690; --cp-coord: #857e9a;
-  --cp-shade: rgba(60, 40, 90, .18); --cp-lift: rgba(60, 40, 90, .35); --cp-badge-bg: #3b3346;
+  --cp-best: #7fcf9c; --cp-top: #b79cf0; --cp-inaccuracy: #f3cf63; --cp-mistake: #f7a868; --cp-blunder: #e46f86;
+  --cp-preview: #e6f4dc; --cp-preview-line: #3f8a6a; --cp-preview-ink: #2e2a3b; --cp-empty-ink: #7d7690;
+  --cp-coord: #857e9a; --cp-shade: rgba(60, 40, 90, .18); --cp-lift: rgba(60, 40, 90, .35); --cp-badge-bg: #3b3346;
 }
 
 /* Pastel: soft tile tints, dark */
@@ -93,7 +93,7 @@
   --cp-3l-bg: #24443a; --cp-3l-ink: #a6e3c8; --cp-2l-bg: #4a4128; --cp-2l-ink: #f6dc96; --cp-2w-bg: #253a52;
   --cp-2w-ink: #a9cdf5; --cp-3w-bg: #4a2b3d; --cp-3w-ink: #f3b6d2; --cp-gray: #6f6880; --cp-theirs-letter: #231f2e;
   --cp-mine-edge: 0 0 1px #2e2a3b, 0 0 1.5px #2e2a3b, 0 1px 1px rgba(0, 0, 0, .5); --cp-best: #7fcf9c;
-  --cp-inaccuracy: #f3cf63; --cp-mistake: #f7a868; --cp-blunder: #e46f86; --cp-preview: #2c3d2b;
+  --cp-top: #b79cf0; --cp-inaccuracy: #f3cf63; --cp-mistake: #f7a868; --cp-blunder: #e46f86; --cp-preview: #2c3d2b;
   --cp-preview-line: #8fd1b0; --cp-preview-ink: #ede8f5; --cp-empty-ink: #827a95; --cp-coord: #8f87a3;
   --cp-shade: rgba(0, 0, 0, .3); --cp-lift: rgba(0, 0, 0, .55); --cp-badge-bg: #ede8f5; --cp-badge-ink: #17151d;
   --rack-tile: #d8cfb6; --rack-tile-ink: #1d1b15; --rack-tile-edge: #9f957a;
@@ -116,7 +116,7 @@
   --winbar-down: #d9634f; --winbar-down-edge: #a2402f; --cp-gray-edge: #7d6a55; --cp-square: #e8dcc4;
   --cp-3l-bg: #9ec3d9; --cp-3l-ink: #1f4e6a; --cp-2l-bg: #cfe2ec; --cp-2l-ink: #35596b; --cp-2w-bg: #f0cdbf;
   --cp-2w-ink: #83402f; --cp-3w-bg: #e5a493; --cp-3w-ink: #6e2416; --cp-gray: #9a8e7d; --cp-theirs-letter: #1c130b;
-  --cp-mine-edge: 0 0 1px #24180e, 0 0 2px #24180e, 0 1px 1px rgba(0, 0, 0, .45); --cp-best: #4a8c52;
+  --cp-mine-edge: 0 0 1px #24180e, 0 0 2px #24180e, 0 1px 1px rgba(0, 0, 0, .45); --cp-best: #4a8c52; --cp-top: #7d5cbc;
   --cp-inaccuracy: #d4a828; --cp-mistake: #cf6f26; --cp-blunder: #b23a36; --cp-preview: #e5ecd2;
   --cp-preview-line: #2f6b4f; --cp-preview-ink: #33261a; --cp-empty-ink: #86745a; --cp-coord: #86705a;
   --cp-shade: rgba(60, 35, 10, .3); --cp-lift: rgba(40, 25, 10, .45); --cp-badge-bg: #33261a; --cp-badge-ink: #fffcf6;
@@ -141,10 +141,10 @@
   --cp-square: #33281d; --cp-3l-bg: #1f4357; --cp-3l-ink: #a9d3ec; --cp-2l-bg: #2c4450; --cp-2l-ink: #bcdcea;
   --cp-2w-bg: #573a30; --cp-2w-ink: #efc5b6; --cp-3w-bg: #6e2f24; --cp-3w-ink: #f4b3a3; --cp-gray: #7d7062;
   --cp-theirs-letter: #0f0a06; --cp-mine-edge: 0 0 1px #24180e, 0 0 2px #24180e, 0 1px 1px rgba(0, 0, 0, .45);
-  --cp-best: #4f9a58; --cp-inaccuracy: #d9b136; --cp-mistake: #d8772f; --cp-blunder: #c8483f; --cp-preview: #2c3a26;
-  --cp-preview-line: #9bd4b3; --cp-preview-ink: #f3e8d8; --cp-empty-ink: #9c8768; --cp-coord: #9c8768;
-  --cp-shade: rgba(0, 0, 0, .4); --cp-lift: rgba(0, 0, 0, .6); --cp-badge-bg: #f3e8d8; --cp-badge-ink: #15100c;
-  --rack-tile: #d8cfb6; --rack-tile-ink: #1d1b15; --rack-tile-edge: #9f957a;
+  --cp-best: #4f9a58; --cp-top: #8462c4; --cp-inaccuracy: #d9b136; --cp-mistake: #d8772f; --cp-blunder: #c8483f;
+  --cp-preview: #2c3a26; --cp-preview-line: #9bd4b3; --cp-preview-ink: #f3e8d8; --cp-empty-ink: #9c8768;
+  --cp-coord: #9c8768; --cp-shade: rgba(0, 0, 0, .4); --cp-lift: rgba(0, 0, 0, .6); --cp-badge-bg: #f3e8d8;
+  --cp-badge-ink: #15100c; --rack-tile: #d8cfb6; --rack-tile-ink: #1d1b15; --rack-tile-edge: #9f957a;
 }
 
 /* Mono: grays, with only the grades in color, light */
@@ -164,7 +164,7 @@
   --cp-square: #ececec; --cp-3l-bg: #cfcfcf; --cp-3l-ink: #1f1f1f; --cp-2l-bg: #e2e2e2; --cp-2l-ink: #3d3d3d;
   --cp-2w-bg: #d9d9d9; --cp-2w-ink: #262626; --cp-3w-bg: #bdbdbd; --cp-3w-ink: #111; --cp-gray: #a3a3a3;
   --cp-theirs-letter: #000; --cp-mine-edge: 0 0 1px #000, 0 0 2px #000, 0 1px 1px rgba(0, 0, 0, .5); --cp-best: #2db36a;
-  --cp-inaccuracy: #f0b400; --cp-mistake: #f07018; --cp-blunder: #b3163c; --cp-preview: #e6e6e6;
+  --cp-top: #7c3aed; --cp-inaccuracy: #f0b400; --cp-mistake: #f07018; --cp-blunder: #b3163c; --cp-preview: #e6e6e6;
   --cp-preview-line: #141414; --cp-preview-ink: #141414; --cp-empty-ink: #7a7a7a; --cp-coord: #7a7a7a;
   --cp-lift: rgba(0, 0, 0, .45); --cp-badge-bg: #141414;
 }
@@ -187,11 +187,11 @@
   --winbar-down-edge: #fca5a5; --cp-gray-edge: #5c5c5c; --cp-square: #1e1e1e; --cp-3l-bg: #404040; --cp-3l-ink: #e5e5e5;
   --cp-2l-bg: #2d2d2d; --cp-2l-ink: #bdbdbd; --cp-2w-bg: #363636; --cp-2w-ink: #d4d4d4; --cp-3w-bg: #4a4a4a;
   --cp-3w-ink: #f2f2f2; --cp-gray: #6b6b6b; --cp-theirs-letter: #000;
-  --cp-mine-edge: 0 0 1px #000, 0 0 2px #000, 0 1px 1px rgba(0, 0, 0, .5); --cp-best: #35be72; --cp-inaccuracy: #f0b400;
-  --cp-mistake: #f07018; --cp-blunder: #e0304f; --cp-preview: #2a2a2a; --cp-preview-line: #f2f2f2;
-  --cp-preview-ink: #f2f2f2; --cp-empty-ink: #6b6b6b; --cp-coord: #7a7a7a; --cp-shade: rgba(0, 0, 0, .4);
-  --cp-lift: rgba(0, 0, 0, .6); --cp-badge-bg: #f2f2f2; --cp-badge-ink: #0b0b0b; --rack-tile: #d8cfb6;
-  --rack-tile-ink: #1d1b15; --rack-tile-edge: #9f957a;
+  --cp-mine-edge: 0 0 1px #000, 0 0 2px #000, 0 1px 1px rgba(0, 0, 0, .5); --cp-best: #35be72; --cp-top: #9a6cf2;
+  --cp-inaccuracy: #f0b400; --cp-mistake: #f07018; --cp-blunder: #e0304f; --cp-preview: #2a2a2a;
+  --cp-preview-line: #f2f2f2; --cp-preview-ink: #f2f2f2; --cp-empty-ink: #6b6b6b; --cp-coord: #7a7a7a;
+  --cp-shade: rgba(0, 0, 0, .4); --cp-lift: rgba(0, 0, 0, .6); --cp-badge-bg: #f2f2f2; --cp-badge-ink: #0b0b0b;
+  --rack-tile: #d8cfb6; --rack-tile-ink: #1d1b15; --rack-tile-edge: #9f957a;
 }
 
 /* Classic: maroon and wood, like an old-school board, light */
@@ -212,11 +212,11 @@
   --cp-square: #ead9b8; --cp-3l-bg: #6f9ccc; --cp-3l-ink: #0d2747; --cp-2l-bg: #bfdcec; --cp-2l-ink: #1f4b66;
   --cp-2w-bg: #f1b8ac; --cp-2w-ink: #6e2219; --cp-3w-bg: #ea8f7a; --cp-3w-ink: #3d0805; --cp-gray: #9a8a78;
   --cp-theirs-letter: #1c130b; --cp-mine-edge: 0 0 1px #24180e, 0 0 2px #24180e, 0 1px 1px rgba(0, 0, 0, .45);
-  --cp-best: #4a8c52; --cp-inaccuracy: #d4a828; --cp-mistake: #cf6f26; --cp-blunder: #b23a36; --cp-preview: #e5ecd2;
-  --cp-preview-line: #2f6b4f; --cp-preview-ink: #33261a; --cp-empty-ink: #7c6142; --cp-coord: #6e1a28;
-  --cp-shade: rgba(60, 35, 10, .3); --cp-lift: rgba(40, 25, 10, .45); --cp-badge-bg: #6e1a28; --cp-badge-ink: #fffaf1;
-  --rack-tile: #ecc98d; --rack-tile-ink: #2e1a0a; --rack-tile-edge: #b98d4f; --board-frame: #6e1a28;
-  --board-frame-pad: 5px; --board-under: #dfc9a3;
+  --cp-best: #4a8c52; --cp-top: #7d5cbc; --cp-inaccuracy: #d4a828; --cp-mistake: #cf6f26; --cp-blunder: #b23a36;
+  --cp-preview: #e5ecd2; --cp-preview-line: #2f6b4f; --cp-preview-ink: #33261a; --cp-empty-ink: #7c6142;
+  --cp-coord: #6e1a28; --cp-shade: rgba(60, 35, 10, .3); --cp-lift: rgba(40, 25, 10, .45); --cp-badge-bg: #6e1a28;
+  --cp-badge-ink: #fffaf1; --rack-tile: #ecc98d; --rack-tile-ink: #2e1a0a; --rack-tile-edge: #b98d4f;
+  --board-frame: #6e1a28; --board-frame-pad: 5px; --board-under: #dfc9a3;
 }
 
 /* Classic: maroon and wood, like an old-school board, dark */
@@ -238,11 +238,11 @@
   --cp-square: #3c2b1e; --cp-3l-bg: #28507a; --cp-3l-ink: #c4e0fb; --cp-2l-bg: #2e4c5d; --cp-2l-ink: #c6e4f2;
   --cp-2w-bg: #6a3a35; --cp-2w-ink: #f7cbc2; --cp-3w-bg: #94342b; --cp-3w-ink: #ffe0d8; --cp-gray: #7d6e60;
   --cp-theirs-letter: #0f0a06; --cp-mine-edge: 0 0 1px #24180e, 0 0 2px #24180e, 0 1px 1px rgba(0, 0, 0, .45);
-  --cp-best: #4f9a58; --cp-inaccuracy: #d9b136; --cp-mistake: #d8772f; --cp-blunder: #c8483f; --cp-preview: #2c3a26;
-  --cp-preview-line: #9bd4b3; --cp-preview-ink: #f3e8d8; --cp-empty-ink: #b39a7c; --cp-coord: #d9b9a0;
-  --cp-shade: rgba(0, 0, 0, .4); --cp-lift: rgba(0, 0, 0, .6); --cp-badge-bg: #f7e6d0; --cp-badge-ink: #180a0d;
-  --rack-tile: #d7b072; --rack-tile-ink: #24140a; --rack-tile-edge: #9a733e; --board-frame: #4d0c18;
-  --board-frame-pad: 5px; --board-under: #2a1d14;
+  --cp-best: #4f9a58; --cp-top: #8462c4; --cp-inaccuracy: #d9b136; --cp-mistake: #d8772f; --cp-blunder: #c8483f;
+  --cp-preview: #2c3a26; --cp-preview-line: #9bd4b3; --cp-preview-ink: #f3e8d8; --cp-empty-ink: #b39a7c;
+  --cp-coord: #d9b9a0; --cp-shade: rgba(0, 0, 0, .4); --cp-lift: rgba(0, 0, 0, .6); --cp-badge-bg: #f7e6d0;
+  --cp-badge-ink: #180a0d; --rack-tile: #d7b072; --rack-tile-ink: #24140a; --rack-tile-edge: #9a733e;
+  --board-frame: #4d0c18; --board-frame-pad: 5px; --board-under: #2a1d14;
 }
 
 /* Dark modes: a dark square on a dark page gets a light halo, like the chart markers, so the opponent's mark still reads. */
