@@ -1110,3 +1110,4 @@ button.option-pick-word { text-decoration: underline dotted 1.5px; text-underlin
 .turn-scrubber .scrub-notch:hover:not(:disabled) { border: 0; background: var(--cp-gray); }
 .turn-scrubber .scrub-notch.grade-final:hover:not(:disabled) { background: var(--notch); }
 .turn-scrubber .scrub-notch.grade-early:hover:not(:disabled) { background: linear-gradient(to top, var(--notch) 0 50%, var(--cp-gray) 50%); }
+.score-head-record { color: var(--ink); white-space: nowrap; }

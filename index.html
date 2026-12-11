@@ -3576,6 +3576,19 @@ function summaryPlayers(review) {
   });
 }
 
+// Your record against this opponent over the finished games in the list, once you've played them twice.
+// Wins–losses, with draws added as a third number when there are any.
+function headToHead(review) {
+  if (viewingSharedGame || !review?.opponent) return '';
+  const name = String(review.opponent).toLowerCase();
+  const played = games.filter(game => game.status === 'completed' && String(game.opponent || '').toLowerCase() === name);
+  if (!played.some(game => game.id === review.id)) played.push(review);
+  if (played.length < 2) return '';
+  const tally = { win: 0, loss: 0, draw: 0 };
+  for (const game of played) { const kind = gameResult(game).kind; if (kind in tally) tally[kind]++; }
+  return 'Record ' + tally.win + '–' + tally.loss + (tally.draw ? '–' + tally.draw : '') + ' vs ' + review.opponent;
+}
+
 function makeSummary(review) {
   const result = gameResult(review);
   const you = viewingSharedGame ? review.my_name || 'Player' : 'You';
@@ -3587,7 +3600,10 @@ function makeSummary(review) {
   const margin = Number.isFinite(review.my_score) && Number.isFinite(review.opponent_score) ? Math.abs(review.my_score - review.opponent_score) : null;
   const verdict = result.kind === 'win' ? you + (you === 'You' ? ' won' : ' won') + (margin !== null ? ' by ' + margin : '')
     : result.kind === 'loss' ? opponent + ' won' + (margin !== null ? ' by ' + margin : '') : result.kind === 'draw' ? 'Tie game' : 'Game complete';
-  head.append(makeElement('p', 'score-head-meta', formatDate(review.timestamp) + ' · ' + review.turns.length + ' turns'));
+  const record = headToHead(review);
+  const meta = makeElement('p', 'score-head-meta', formatDate(review.timestamp) + ' · ' + review.turns.length + ' turns');
+  if (record) meta.append(document.createTextNode(' · '), makeElement('span', 'score-head-record', record));
+  head.append(meta);
   const row = makeElement('div', 'score-head-row');
   const side = mine => {
     const winner = result.kind === (mine ? 'win' : 'loss');
