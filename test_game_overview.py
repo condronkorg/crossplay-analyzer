@@ -69,7 +69,7 @@ class GameOverviewTest(unittest.TestCase):
         expect(self.page.locator('.overview-method, .win-history-help')).to_have_count(0)
         self.page.get_by_role('button', name='Start Review', exact=True).click()
         expect(self.page.get_by_role('combobox', name='Select game turn')).to_have_value('0')
-        expect(self.page.locator('.turn-coach')).to_contain_text('Best · 0.5 percentage points lost')
+        expect(self.page.locator('.turn-coach')).to_contain_text('Excellent · 0.5 percentage points lost')
         self.page.locator('.review-statistics > summary').click()
         expect(self.page.locator('.luck-stat')).to_have_count(3)
         expect(self.page.locator('.coach-details, [data-review-disclosure="quality-method"], '

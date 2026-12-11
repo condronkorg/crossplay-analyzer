@@ -453,7 +453,7 @@ class ReviewBrowserTest(unittest.TestCase):
         self.page.get_by_role('button', name='Start walkthrough', exact=True).click()
         turns = self.page.get_by_role('combobox', name='Select game turn')
         expect(turns).to_have_value('0')
-        expect(self.page.locator('.turn-coach')).to_contain_text('Best · 0.4 percentage points lost')
+        expect(self.page.locator('.turn-coach')).to_contain_text('Excellent · 0.4 percentage points lost')
         expect(self.page.get_by_role('button', name='← Previous flagged move')).to_be_disabled()
         self.page.get_by_role('button', name='Next flagged move →').click()
         expect(turns).to_have_value('2')

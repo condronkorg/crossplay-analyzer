@@ -2869,7 +2869,7 @@ function makeMoveTimeline(review, variant = 'board') {
       : turnWord(turn);
     const labelled = isMove && quality && Number.isFinite(quality.loss) && ['best', 'mistake', 'blunder'].includes(quality.category);
     button.title = (phase === 'opening' ? 'Opening' : 'Turn ' + (index + 1)) + ' · ' + (turn.mine ? you : opponent) + ' · ' + word +
-      (labelled ? ' · ' + qualityLabel(quality.category) + (quality.provisional ? ' (early)' : '') : '') +
+      (labelled ? ' · ' + gradeLabel(quality) + (quality.provisional ? ' (early)' : '') : '') +
       (sweep === 'played' ? ' · Sweep' : sweep === 'missed' ? ' · Missed sweep' : '') +
       (value === null ? ' · Estimate pending' : ' · ' + (viewingSharedGame ? you + "'s" : 'Your') + ' win chance ' + value.toFixed(1) + '%' + (early ? ' · Early estimate' : ''));
     button.setAttribute('aria-label', button.title);
@@ -3053,7 +3053,7 @@ function makeChartPick(review, index, phase = 'before-draw') {
   text.append(line);
   const graded = point && Number.isFinite(point.loss) && point.category !== 'unrated';
   const grade = makeElement('span', 'chart-pick-grade ' + (graded ? 'grade-' + point.category + (point.provisional ? ' grade-early' : ' grade-final') : 'grade-none'),
-    graded ? qualityLabel(point.category) : point?.category === 'unrated' ? 'Unrated' : 'Not graded');
+    graded ? gradeLabel(point) : point?.category === 'unrated' ? 'Unrated' : 'Not graded');
   if (graded && point.provisional) grade.title = 'Early estimate';
   play.append(makePlayerMark(turn.mine, drawing ? 'plain' : turnGradeClass(index)), text);
   if (!drawing) play.append(grade);
@@ -3175,11 +3175,11 @@ function makeKeyMoments(review) {
     entry.tags.push({ text: label, kind: item.point.category });
     entry.notes.push(item.point.loss.toFixed(1) + ' pp lost' + best(item.point));
     entry.value = { text: item.point.loss.toFixed(1), kind: 'grade-' + item.point.category + (item.point.provisional ? ' grade-early' : ' grade-final'),
-      title: qualityLabel(item.point.category) + ': percentage points lost' + (item.point.provisional ? ' (early estimate)' : '') };
+      title: gradeLabel(item.point) + ': percentage points lost' + (item.point.provisional ? ' (early estimate)' : '') };
   };
-  misses.filter(item => item.turn.mine).slice(0, 2).forEach(item => add(item, qualityLabel(item.point.category)));
+  misses.filter(item => item.turn.mine).slice(0, 2).forEach(item => add(item, gradeLabel(item.point)));
   misses.filter(item => !item.turn.mine && item.point.loss >= 5).slice(0, 1)
-    .forEach(item => add(item, opponent + "'s " + qualityLabel(item.point.category).toLowerCase()));
+    .forEach(item => add(item, opponent + "'s " + gradeLabel(item.point).toLowerCase()));
   // A sweep you passed up counts when it cost you (the move graded Inaccuracy or worse).
   review.turns.forEach((turn, index) => {
     const point = qualityPointForTurn(index);
@@ -3337,7 +3337,7 @@ function makeMoveStats(review) {
     grid.append(item);
   };
   const graded = point && Number.isFinite(point.loss) && point.category !== 'unrated';
-  add('Decision', graded ? signed(-point.loss) + ' pp' : '—', graded ? qualityLabel(point.category) + early(point) : point?.category === 'unrated' ? 'Unrated' : 'Waiting for analysis',
+  add('Decision', graded ? signed(-point.loss) + ' pp' : '—', graded ? gradeLabel(point) + early(point) : point?.category === 'unrated' ? 'Unrated' : 'Waiting for analysis',
     graded ? 'grade-' + point.category : '');
   const equity = value => Number.isFinite(value) ? value.toFixed(1) : '—';
   add('Equity', point && Number.isFinite(point.playedEquity) ? equity(point.playedEquity) : '—',
@@ -3409,7 +3409,7 @@ function makeMoveTable(review) {
     const graded = point && Number.isFinite(point.loss) && point.category !== 'unrated';
     const lost = makeElement('td', 'mt-lost ' + turnGradeClass(index));
     const lostValue = makeElement('span', 'mt-lost-value', graded ? Math.max(0, point.loss).toFixed(1) : point?.category === 'unrated' ? 'n/a' : '…');
-    if (graded) lostValue.title = qualityLabel(point.category) + (point.provisional ? ' · early estimate' : '');
+    if (graded) lostValue.title = gradeLabel(point) + (point.provisional ? ' · early estimate' : '');
     lost.append(lostValue);
     const wpa = CrossplayReview.turnWpa(turn, point, position);
     const draw = makeElement('td', 'mt-draw', wpa?.draw ? signed(wpa.draw.wpa) : !wpa?.hasDraw ? '·' : '—');
@@ -3604,14 +3604,17 @@ function makeSummary(review) {
   };
   const graded = players.some(player => player.rated.length);
   group('Move grades', 'grades');
-  const symbols = { best: '!', inaccuracy: '●', mistake: '?', blunder: '??' };
-  for (const category of ['best', 'inaccuracy', 'mistake', 'blunder']) {
+  const symbols = { best: '!', excellent: '✓', inaccuracy: '●', mistake: '?', blunder: '??' };
+  for (const category of ['best', 'excellent', 'inaccuracy', 'mistake', 'blunder']) {
     line('', players.map(player => {
-      const chip = makeElement('span', 'grade-count grade-' + category + (player.counts[category] ? '' : ' grade-zero'));
-      chip.append(makeElement('i', 'grade-count-mark', symbols[category]), makeElement('b', '', graded ? String(player.counts[category]) : '—'));
+      // Best and Excellent share the green band; Best is the top option itself.
+      const count = category === 'best' ? player.rated.filter(isTopMove).length
+        : category === 'excellent' ? player.counts.best - player.rated.filter(isTopMove).length : player.counts[category];
+      const chip = makeElement('span', 'grade-count grade-' + (category === 'excellent' ? 'best grade-excellent' : category) + (count ? '' : ' grade-zero'));
+      chip.append(makeElement('i', 'grade-count-mark', symbols[category]), makeElement('b', '', graded ? String(count) : '—'));
       return chip;
     }));
-    body.lastChild.firstChild.append(makeElement('span', 'summary-grade-label', qualityLabel(category)));
+    body.lastChild.firstChild.append(makeElement('span', 'summary-grade-label', category === 'excellent' ? 'Excellent' : qualityLabel(category)));
   }
   line('Best-move rate', players.map(player => player.rated.length ? Math.round(player.counts.best / player.rated.length * 100) + '%' : '—'), '', 'best-rate');
   group('Win chance · pp per move (total)', 'pp');
@@ -3687,7 +3690,7 @@ function makeMoveList(review) {
       const lost = makeElement('span', 'move-cell-lost ' + turnGradeClass(index), graded ? (point.loss < .05 ? '0' : point.loss.toFixed(point.loss >= 10 ? 0 : 1)) : '·');
       cell.append(lost);
       cell.setAttribute('aria-label', 'Turn ' + (index + 1) + ', ' + (turn.mine ? you : opponent) + ', ' + word + ' for ' + (turn.score ?? 0)
-        + (graded ? ', ' + qualityLabel(point.category) + ', ' + point.loss.toFixed(1) + ' points of win chance lost' : ''));
+        + (graded ? ', ' + gradeLabel(point) + ', ' + point.loss.toFixed(1) + ' points of win chance lost' : ''));
       cell.setAttribute('aria-pressed', String(index === moveListPickIndex(review)));
       cell.addEventListener('click', () => pickMoveListTurn(index));
       item.append(cell);
@@ -3740,7 +3743,7 @@ function makeMoveListPick(review, index) {
   text.append(line);
   const graded = point && Number.isFinite(point.loss) && point.category !== 'unrated';
   const grade = makeElement('span', 'chart-pick-grade ' + (graded ? 'grade-' + point.category + (point.provisional ? ' grade-early' : ' grade-final') : 'grade-none'),
-    graded ? qualityLabel(point.category) + (point.loss >= .05 ? ' −' + point.loss.toFixed(1) : '') : point?.category === 'unrated' ? 'Unrated' : 'Grading…');
+    graded ? gradeLabel(point) + (point.loss >= .05 ? ' −' + point.loss.toFixed(1) : '') : point?.category === 'unrated' ? 'Unrated' : 'Grading…');
   top.append(makePlayerMark(turn.mine, turnGradeClass(index)), text, grade);
   const position = trendResults?.turns?.[index];
   const before = position?.before?.mine, after = position?.move?.mine;
@@ -4058,7 +4061,7 @@ function makeAltCard(review) {
   if (turn.score) title.append(document.createTextNode(' · ' + turn.score));
   const graded = point && Number.isFinite(point.loss) && point.category !== 'unrated';
   const grade = makeElement('span', 'chart-pick-grade alt-grade ' + (graded ? 'grade-' + point.category + (point.provisional ? ' grade-early' : ' grade-final') : 'grade-none'),
-    graded ? qualityLabel(point.category) + (point.loss >= .05 ? ' −' + point.loss.toFixed(1) : '') : point?.category === 'unrated' ? 'Unrated' : 'Grading…');
+    graded ? gradeLabel(point) + (point.loss >= .05 ? ' −' + point.loss.toFixed(1) : '') : point?.category === 'unrated' ? 'Unrated' : 'Grading…');
   head.append(title, grade);
   card.append(head);
   const strip = makeElement('div', 'alt-strip');
@@ -4587,9 +4590,10 @@ const EXPLAIN = {
     'Big markers are the position right after a move; small draw markers are after the refill.']],
   'grades': ['Move grades', [
     'Every move, yours and your opponent’s, is compared with the best of Quackle’s analyzed options. Each option’s win chance is simulated from the mover’s point of view: they know their own rack, and the opponent’s rack and the bag are drawn at random from the unseen tiles.',
-    'The gap between the best option and the move played, in percentage points (pp), sets the grade: Best under 2, Inaccuracy 2 to 5, Mistake 5 to 10, Blunder 10 or more.',
+    'The gap between the best option and the move played, in percentage points (pp), sets the grade: under 2 is green, then Inaccuracy 2 to 5, Mistake 5 to 10, Blunder 10 or more.',
+    'Within the green band, Best means the move played was Quackle’s top option; Excellent means it was within 2 pp of it. Gaps that small are often sampling noise, so both are colored the same.',
     'Early estimates compare the top 5 options with 64 samples each. Full estimates compare the top 15 plus the move played, with up to 277 samples each, so a grade can still change until the full estimate is in.']],
-  'best-rate': ['Best-move rate', ['The share of a player’s graded moves that were Best: within 2 percentage points of the top analyzed option.']],
+  'best-rate': ['Best-move rate', ['The share of a player’s graded moves that were Best or Excellent: within 2 percentage points of the top analyzed option.']],
   'decision': ['Decision quality', [
     'How much win chance a move gave up against the best analyzed option, judged only on what the mover could know (their own rack). This is the same gap that sets the grade.',
     '0 is perfect. On the Summary, −3.0 means the average move cost 3 percentage points; the number in brackets is the total for the game.']],
@@ -5051,7 +5055,7 @@ function makeTurnCoach(turn, point) {
     panel.append(headline, makeElement('p', 'coach-reason', point.reason || 'Move unavailable.'));
   } else {
     headline.append(makeElement('span', 'quality-chip turn-quality quality-' + point.category,
-      qualityLabel(point.category) + ' · ' + point.loss.toFixed(1) + ' percentage points lost'));
+      gradeLabel(point) + ' · ' + point.loss.toFixed(1) + ' percentage points lost'));
     if (point.provisional) headline.append(makeElement('span', 'coach-early', 'Early estimate'));
     panel.append(headline);
   }
@@ -5358,7 +5362,7 @@ function makeInsightsPanel(review) {
       const button = makeElement('button', 'insight');
       button.type = 'button';
       const label = makeElement('span');
-      label.append(makeElement('strong', '', 'Turn ' + (point.turnIndex + 1) + ' · ' + (actionWord(point.action) || point.action)), makeElement('small', '', qualityLabel(point.category) + ' · Review this turn →'));
+      label.append(makeElement('strong', '', 'Turn ' + (point.turnIndex + 1) + ' · ' + (actionWord(point.action) || point.action)), makeElement('small', '', gradeLabel(point) + ' · Review this turn →'));
       button.append(label, makeElement('span', 'insight-loss', point.loss.toFixed(1) + ' pp'));
       button.addEventListener('click', () => {
         selectTurn(point.turnIndex);
@@ -5385,6 +5389,18 @@ function makeInsightsPanel(review) {
 
 function qualityBand(loss) { return CrossplayReview.qualityBand(loss); }
 
+// Best covers every move within 2 pp of Quackle's top option. Only the top option itself is called Best;
+// the rest of that green band is Excellent.
+function isTopMove(point) {
+  if (!point || point.category !== 'best') return false;
+  const best = point.bestMove, played = point.playedMove;
+  if (best && played && best.position === played.position && best.tiles === played.tiles) return true;
+  return Number.isFinite(point.loss) && point.loss < .05;
+}
+function gradeLabel(point) {
+  if (point?.category === 'best') return isTopMove(point) ? 'Best' : 'Excellent';
+  return qualityLabel(point?.category);
+}
 function qualityLabel(category) {
   return ({ best: 'Best', inaccuracy: 'Inaccuracy', mistake: 'Mistake', blunder: 'Blunder', unrated: 'Unrated' })[category] || 'Unrated';
 }
@@ -5491,11 +5507,11 @@ function drawEquityLossChart(points, totalTurns) {
   for (const point of points) {
     const group = svgElement('g', { class: 'quality-point', 'data-turn-index': point.turnIndex, tabindex: 0, role: 'button', 'aria-label': point.category === 'unrated'
       ? 'Turn ' + (point.turnIndex + 1) + ', unrated. Select to inspect.'
-      : 'Turn ' + (point.turnIndex + 1) + ', ' + qualityLabel(point.category) + ', ' + point.loss.toFixed(1) + ' percentage points lost. Select to inspect.' });
+      : 'Turn ' + (point.turnIndex + 1) + ', ' + gradeLabel(point) + ', ' + point.loss.toFixed(1) + ' percentage points lost. Select to inspect.' });
     const title = svgElement('title');
     title.textContent = point.category === 'unrated'
       ? 'Turn ' + (point.turnIndex + 1) + ' · Unrated · ' + (point.reason || 'No matching Quackle candidate') + ' · ' + (point.action || 'Pass')
-      : 'Turn ' + (point.turnIndex + 1) + ' · ' + qualityLabel(point.category) + ' · ' + point.loss.toFixed(1) + ' percentage points lost · ' + (point.action || 'Pass');
+      : 'Turn ' + (point.turnIndex + 1) + ' · ' + gradeLabel(point) + ' · ' + point.loss.toFixed(1) + ' percentage points lost · ' + (point.action || 'Pass');
     group.append(title);
     const centerX = x(point.turnIndex);
     if (Number.isFinite(point.loss)) {
