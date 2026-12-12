@@ -626,7 +626,7 @@ body:not(.review-unified) .board-rack { display: none; }
 .score-side.player-theirs { flex-direction: row-reverse; text-align: right; }
 .score-badge-wrap { position: relative; display: grid; justify-items: center; padding-top: 16px; }
 .score-side .player-avatar { width: 40px; height: 40px; font-size: 15px; }
-.score-crown { position: absolute; top: -3px; left: 50%; color: var(--crown); font-size: 20px; line-height: 1; transform: translateX(-50%); filter: drop-shadow(0 1px 0 color-mix(in srgb, var(--shadow) 25%, transparent)); }
+.score-crown { position: absolute; top: -13px; left: 50%; color: var(--crown); font-size: 20px; line-height: 1; transform: translateX(-50%); filter: drop-shadow(0 1px 0 color-mix(in srgb, var(--shadow) 25%, transparent)); }
 .score-text { display: grid; min-width: 0; }
 .score-big { font-size: 34px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
 .score-side:not(.player-winner) .score-big { color: var(--muted); }
