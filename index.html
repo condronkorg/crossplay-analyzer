@@ -4048,14 +4048,14 @@ function makeBoardRack(review, mine, { animate = false } = {}) {
   const text = makeElement('div', 'rack-text');
   const scoreLine = makeElement('div', 'rack-score-line');
   scoreLine.append(makeElement('strong', 'rack-score', String((mine ? shown.mine : shown.theirs) ?? '—')));
-  // The winner's crown sits to the right of their final score.
+  text.append(scoreLine, makeElement('span', 'rack-name', name));
+  who.append(avatar, text);
+  // The winner's crown sits to the right of the score and name, centered on the bar.
   if (winner) {
     const crown = makeElement('span', 'rack-crown', '♛');
     crown.setAttribute('aria-label', 'Winner');
-    scoreLine.append(crown);
+    who.append(crown);
   }
-  text.append(scoreLine, makeElement('span', 'rack-name', name));
-  who.append(avatar, text);
   const tiles = makeElement('div', 'rack-tiles');
   if (mover) {
     let draw = null;

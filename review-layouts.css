@@ -1147,7 +1147,7 @@ body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber .s
 .turn-scrubber.scrub-lens .scrub-thumb { bottom: -3px; width: 18px; height: 3px; margin-left: -9px; border-radius: 2px; background: var(--ink); }
 /* The winner's crown, right of the final score on the Board page. */
 .rack-score-line { display: flex; align-items: center; gap: 5px; line-height: 1; }
-.rack-crown { color: var(--crown); font-size: 17px; line-height: 1; }
+.rack-crown { align-self: center; color: var(--crown); font-size: 20px; line-height: 1; }
 /* The current turn's mark grows, lifts a little and sits in front of its neighbors, on a light ring with
    a soft shadow; it glides there as the turn changes. */
 body[data-review-layout="phone"] .reel-page[data-page="board"] .reel-body > .turn-scrubber.scrub-lift { height: 40px; padding-top: 8px; overflow: visible; }
