@@ -132,8 +132,10 @@ class ReviewLayoutsTest(unittest.TestCase):
         self.assertLessEqual(board, geometry[1]['height'] + 1, 'The board page fits on a 390 by 844 phone')
         self.assertTrue(self.page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
         # Sections the pages replace stay out of sight.
-        # The turn scrubber sits at the bottom of the Board page, one player mark per turn, and nowhere else.
-        expect(self.page.locator('#reviewPanel .reel-page[data-page="board"] .reel-body > .turn-scrubber')).to_have_count(1)
+        # The turn scrubber sits under your rack on the Board page, one player mark per turn, and nowhere else.
+        expect(self.page.locator('#reviewPanel .reel-page[data-page="board"] .turn-panel > .rack-mine + .turn-scrubber, '
+                                 '#reviewPanel .reel-page[data-page="board"] .turn-panel > .rack-mine + * + .turn-scrubber')).to_have_count(1)
+        expect(self.page.locator('#reviewPanel .turn-scrubber:visible')).to_have_count(1)
         self.assertEqual(self.page.locator('#reviewPanel .turn-scrubber .scrub-notch .player-mark').count(),
                          self.page.locator('#reviewPanel .turn-scrubber .scrub-notch').count())
         for selector in ['.board-key', '.stats-strip', '.trend-panel', '.turn-list-panel', '.start-review', '.overview-chart',
