@@ -652,7 +652,7 @@ body:not(.review-unified) .board-rack { display: none; }
 html:not([data-skin="classic"]):not([data-skin="deluxe"]) .grade-count-mark { font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', 'Segoe UI', Roboto, sans-serif; }
 /* The Inaccuracy dot is drawn, not typed: a ● glyph sits at a different height in every font. */
 .grade-inaccuracy .grade-count-mark { position: relative; font-size: 0 !important; padding: 0 !important; }
-.grade-inaccuracy .grade-count-mark::before { content: ''; position: absolute; inset: 0; margin: auto; width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: var(--on-grade-dot-edge, none); }
+.grade-inaccuracy .grade-count-mark::before { content: ''; position: absolute; inset: 0; margin: auto; width: 4.5px; height: 4.5px; border-radius: 50%; background: currentColor; box-shadow: var(--on-grade-dot-edge, none); }
 :root[data-theme="dark"] .grade-count-mark.mark-theirs { box-shadow: 0 0 0 1px var(--opp-halo); }
 .grade-count.grade-best { --g: var(--cp-best); } .grade-count.grade-inaccuracy { --g: var(--cp-inaccuracy); }
 /* The Summary marks Quackle's top move (Best) in purple; Excellent keeps the green. */
@@ -1194,3 +1194,5 @@ body[data-review-layout="phone"] .turn-scrubber.scrub-lift .player-mark[data-swa
 .game-chart .mt-plot:has(.mt-score) { margin-top: 22px; }
 /* All options: a grade dot before each option, in the mover's shape. */
 .moves-table .option-dot { width: 10px; height: 10px; margin-right: 5px; vertical-align: -0.5px; }
+/* Summary avatars sit level with the big score digits rather than the name line. */
+.score-side .player-avatar { position: relative; top: -7px; }
