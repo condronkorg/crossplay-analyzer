@@ -2728,8 +2728,9 @@ function makeTurnScrubber(review) {
     // The phone Board page shows each turn as its player's mark (round = you, square = opponent) in the grade color.
     notch.append(makePlayerMark(turn.mine, turnGradeClass(index)));
     // Dock-style magnification: the two turns either side of the current one swell a little too.
-    const near = Math.abs(index - currentTurnIndex);
-    if (near > 0 && near <= 2) notch.dataset.near = near;
+    // Signed so the wave can push its marks outward without moving the rest of the row.
+    const near = index - currentTurnIndex;
+    if (near && Math.abs(near) <= 2) notch.dataset.near = near;
     track.append(notch);
   });
   return track;
@@ -2750,8 +2751,8 @@ function markScrubber(index) {
   for (const notch of byId('reviewPanel')?.querySelectorAll('.turn-scrubber .scrub-notch') || []) {
     const on = notch.dataset.turnIndex === String(index);
     notch.classList.toggle('current', on);
-    const near = Math.abs(Number(notch.dataset.turnIndex) - index);
-    if (near > 0 && near <= 2) notch.dataset.near = near; else delete notch.dataset.near;
+    const near = Number(notch.dataset.turnIndex) - index;
+    if (near && Math.abs(near) <= 2) notch.dataset.near = near; else delete notch.dataset.near;
     if (on) notch.setAttribute('aria-current', 'step'); else notch.removeAttribute('aria-current');
   }
 }
