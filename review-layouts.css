@@ -272,7 +272,7 @@ body.game-open #reviewPanel.reel-shell {
 .mt-point.grade-unrated { --g: var(--surface); border-style: dashed; box-shadow: 0 0 0 1px var(--cp-gray); }
 .mt-point.mt-unknown { opacity: .55; }
 /* The selected move grows and gets a separate ring with a gap; its own edge keeps the player's color. */
-.mt-point.current { z-index: 2; width: 15px; height: 15px; margin: -7.5px 0 0 -7.5px; outline: 2px solid var(--ink); outline-offset: 2px; }
+.mt-point.current { z-index: 4; width: 15px; height: 15px; margin: -7.5px 0 0 -7.5px; outline: 2px solid var(--ink); outline-offset: 2px; }
 .mt-axis { position: relative; display: flex; justify-content: space-between; margin: 3px 0 0; color: var(--muted); font-size: 9.5px; }
 .mt-legend { display: grid; gap: 3px; margin-top: 6px; color: var(--muted); font-size: 10.5px; }
 /* Two fixed rows: grades and early estimates, then players and sweeps. A row may wrap on a very
