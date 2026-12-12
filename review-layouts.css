@@ -1162,3 +1162,11 @@ body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber.sc
 body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber .scrub-notch,
 body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber .scrub-notch:hover:not(:disabled) { filter: none; }
 body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber.scrub-lift .scrub-notch.current .player-mark.mine { border-width: 1px; }
+/* Dock-style wave: the neighbors of the current turn grow and lift a little, tapering off. */
+body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber.scrub-lift .scrub-notch[data-near="1"] .player-mark { transform: translateY(-3px) scale(1.4); z-index: 2; }
+body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber.scrub-lift .scrub-notch[data-near="2"] .player-mark { transform: translateY(-1px) scale(1.15); z-index: 1; }
+/* The magnified turns take more of the line, like Dock icons, so they don't pile onto each other. */
+body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber.scrub-lift .scrub-notch { transition: flex-grow .18s ease-out; }
+body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber.scrub-lift .scrub-notch.current { flex-grow: 2.1; }
+body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber.scrub-lift .scrub-notch[data-near="1"] { flex-grow: 1.55; }
+body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber.scrub-lift .scrub-notch[data-near="2"] { flex-grow: 1.2; }
