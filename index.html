@@ -4634,7 +4634,8 @@ function makeFunStats(review) {
   // Ties among unlisted words go to the longer word, then the higher-scoring play.
   Promise.all([loadWordFrequency(), loadRareWordFrequency().catch(() => new Map())]).then(([frequencies, rareWords]) => {
     let pick = null;
-    const ranked = played.map(item => {
+    // Two- and three-letter words are Scrabble staples, however rare in everyday English, so they never count.
+    const ranked = played.filter(item => item.word.length >= 4).map(item => {
       const key = item.word.toLowerCase();
       const zipf = frequencies.get(key) ?? rareWords.get(key);
       return { ...item, zipf: Number.isFinite(zipf) ? zipf : null };
@@ -4644,8 +4645,8 @@ function makeFunStats(review) {
         (item.word.length > pick.word.length || (item.word.length === pick.word.length && Number(item.turn.score) > Number(pick.turn.score))));
       if (better) pick = item;
     }
-    if (!pick) return;
     const line = rare.querySelector('.fun-main');
+    if (!pick) { line.textContent = 'No words of four or more letters'; window.CrossplayLayouts?.refit?.(); return; }
     // Every word tied for rarest (all the unlisted ones, or the same Zipf), in game order.
     const ties = ranked.filter(item => item.zipf === pick.zipf).sort((x, y) => x.index - y.index);
     const how = pick.zipf === null ? 'not in a 288,000-word English frequency list'
@@ -4820,7 +4821,7 @@ const EXPLAIN = {
   'word-squares': ['Word squares hit', ['Premium squares a player’s tiles landed on: double and triple word squares (2W/3W) first, then double and triple letter squares.']],
   'blank-s': ['Blank & S plays', ['Moves that used a blank or an S from the rack: their total points, then how many there were.']],
   'clutch': ['Clutch', ['Best moves on close turns: turns that began with the mover’s win chance between 35% and 65%. Shown as best moves out of close turns.']],
-  'rarest': ['Rarest word played', ['Each word a player made (the main word of each move) is looked up in English word-frequency lists from wordfreq: first the 25,000 most common words, then a larger list of about 260,000 more. The word with the fewest uses per billion words wins. Words in neither list count as rarest; among those, the longest wins.', 'This is everyday English usage, not how well Scrabble players know a word.']],
+  'rarest': ['Rarest word played', ['Each word a player made (the main word of each move) is looked up in English word-frequency lists from wordfreq: first the 25,000 most common words, then a larger list of about 260,000 more. Two- and three-letter words are left out, since they are everyday Scrabble words. The word with the fewest uses per billion words wins. Words in neither list count as rarest; among those, the longest wins.', 'This is everyday English usage, not how well Scrabble players know a word.']],
   'words-formed': ['Words formed', ['Every word a player\u2019s moves made: the main word plus each crossing word through a new tile, then how many of those were two-letter words. Parallel plays form many at once.']],
   'power': ['Power tiles', ['How many of the J, Q, X and Z a player put on the board, and the total points of the moves that used them. Blanks standing in for these letters don\u2019t count.']],
   'streak': ['Best streak', ['The longest run of a player\u2019s consecutive moves graded Best (within 2 percentage points of the top analyzed option).']],
