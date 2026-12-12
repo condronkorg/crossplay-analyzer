@@ -648,7 +648,8 @@ body:not(.review-unified) .board-rack { display: none; }
 .grade-count-mark.mark-theirs { border: 1.5px solid var(--opp-ring); border-radius: 3px; }
 /* Symbols centered the same in every skin: a fixed sans face, no line-box leading, and the glyph box
    itself centered (text-box trim where supported). The dot is drawn smaller so it sits mid-chip. */
-.grade-count-mark { font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', 'Segoe UI', Roboto, sans-serif !important; line-height: 1; text-box: trim-both cap alphabetic; }
+.grade-count-mark { line-height: 1; text-box: trim-both cap alphabetic; }
+html:not([data-skin="classic"]):not([data-skin="deluxe"]) .grade-count-mark { font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', 'Segoe UI', Roboto, sans-serif; }
 .grade-count-mark:is(.grade-inaccuracy *, .grade-inaccuracy) { font-size: 8px; }
 :root[data-theme="dark"] .grade-count-mark.mark-theirs { box-shadow: 0 0 0 1px var(--opp-halo); }
 .grade-count.grade-best { --g: var(--cp-best); } .grade-count.grade-inaccuracy { --g: var(--cp-inaccuracy); }
