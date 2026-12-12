@@ -409,6 +409,8 @@ class ReviewLayoutsTest(unittest.TestCase):
                 expect(self.page.locator(chart + ' .mt-events')).to_have_count(0)
                 expect(stars.locator('svg.sweep-icon')).to_have_count(4)
                 expect(stars.locator('svg.sweep-missed')).to_have_count(1)
+                # Let the selected point's pop animation settle before measuring.
+                self.page.evaluate('Promise.all(document.getAnimations().map(a => a.finished.catch(() => null)))')
                 found = stars.evaluate_all('''stars => stars.map(star => {
                   const point = star.closest('.mt-point'), box = star.getBoundingClientRect(), dot = point.getBoundingClientRect();
                   return {turn: Number(point.dataset.turnIndex), box: [box.left, box.top, box.right, box.bottom],

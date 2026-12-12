@@ -1199,3 +1199,26 @@ body[data-review-layout="phone"] .turn-scrubber.scrub-lift .player-mark[data-swa
 /* On the picked point the sweep star moves clear of the selection ring. */
 .mt-point.current .mt-sweep { top: -11px; right: -10px; }
 .game-chart .mt-point.current .mt-sweep { top: -11px; right: -11px; }
+/* Win chance chart: no blue tap flash or text selection on Android; the selection itself answers the touch. */
+.move-timeline, .move-timeline * { -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
+.move-timeline .mt-point:focus:not(:focus-visible) { outline: none; }
+.move-timeline .mt-point.current:focus:not(:focus-visible) { outline: 2px solid var(--ink); }
+/* "Bloopy" selection: the cursor band and score chips spring to the new turn, and the picked point
+   pops with a small overshoot, so sliding along the chart feels like the dot bounces from point to point. */
+.game-chart .mt-current { transition: left .32s cubic-bezier(.34, 1.56, .64, 1); }
+.game-chart .mt-point.current { animation: mt-bloop .42s cubic-bezier(.3, 1.6, .5, 1) both; }
+/* The diamond opening point keeps its rotation while it pops. */
+.game-chart .mt-point.mt-opening-point.current { animation-name: mt-bloop-diamond; }
+@keyframes mt-bloop-diamond {
+  0% { transform: rotate(45deg) scale(.6); }
+  45% { transform: rotate(45deg) scale(1.28); }
+  75% { transform: rotate(45deg) scale(.94); }
+  100% { transform: rotate(45deg) scale(1); }
+}
+@keyframes mt-bloop {
+  0% { transform: scale(.6); }
+  45% { transform: scale(1.28); }
+  75% { transform: scale(.94); }
+  100% { transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) { .game-chart .mt-current { transition: none; } .game-chart .mt-point.current { animation: none; } }
