@@ -179,7 +179,7 @@
   summary { cursor: pointer; width: fit-content; }
   .share-tools { display: flex; gap: 8px; flex-wrap: wrap; margin: 9px 0 5px; }
   .share-url { flex: 1; min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink); }
-  .share-note { font-size: 11px; }
+  .share-note { flex: 1 0 100%; margin: 0; font-size: 11px; }
   .shared-game .account, .shared-game .games-panel { display: none; }
   .shared-game .workspace { grid-template-columns: minmax(0, 1fr); }
   .shared-game .review { max-width: 1120px; width: 100%; margin: auto; }
@@ -2622,9 +2622,10 @@ function makeReviewTopbar(review) {
       shareNote.textContent = 'Copy the selected link to share this game.';
     }
   });
-  shareTools.append(shareUrl, copyButton);
+  // The note heads the pop-out box, above the link and Copy button, so it always sits inside it.
+  shareTools.append(shareNote, shareUrl, copyButton);
   const shareDetails = makeReviewDetails('share', 'share-details', 'Share ↗');
-  shareDetails.append(shareTools, shareNote);
+  shareDetails.append(shareTools);
   if (window.CrossplaySkins) bar.append(CrossplaySkins.fillPicker(makeReviewDetails('skin', 'skin-menu', '')));
   bar.append(shareDetails);
   return bar;

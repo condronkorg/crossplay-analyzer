@@ -67,10 +67,10 @@ body.game-open #reviewPanel.reel-shell {
   position: absolute; right: 0; top: 44px; z-index: 5; width: min(320px, calc(100vw - 20px));
 }
 .reel-shell > .review-topbar .share-details[open] .share-tools {
-  display: flex; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface);
+  display: flex; flex-wrap: wrap; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface);
   box-shadow: 0 8px 24px color-mix(in srgb, var(--shadow) 16%, transparent);
 }
-.reel-shell > .review-topbar .share-details[open] .share-note { top: 100px; padding: 0 10px; }
+.reel-shell > .review-topbar .share-details[open] .share-note { position: static; width: auto; padding: 0 2px; }
 
 /* The ◐ menu: skins and light or dark (review-skins.js). */
 .skin-menu { position: relative; flex: none; }
