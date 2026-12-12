@@ -1029,7 +1029,7 @@ body[data-review-layout="phone"] .rack-tiles { --rack-tile-w: 26px; }
 .bag-grid { display: flex; flex-wrap: wrap; gap: 8px 10px; margin: 4px 0 10px; }
 .bag-item { display: inline-flex; align-items: center; gap: 3px; }
 .bag-item .rack-tile2 { width: 26px; height: 28px; }
-.bag-item small { color: var(--muted); font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.bag-item > small { color: var(--muted); font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .bag-summary { font-weight: 650; }
 .bag-note { color: var(--muted); font-size: 12px; }
 /* Highlights page: tighter so ten rows and three cards fit one phone screen. */
