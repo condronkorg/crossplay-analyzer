@@ -25,7 +25,9 @@ Contributor guide for Crossplay Board Analyzer. It can review finished NYT Cross
 For frontend testing, use the `playwright-cli` skill against `npm run frontend`.
 This starts the local API with synthetic NYT data. Connect with the fake value
 `mock-nyt-cookie-for-local-testing`; no real credentials are needed. Use
-`npm test` for the full presubmit suite, `npm run test:api` for HTTP API checks,
+`npm test` for the full presubmit suite (Python tests run in parallel with pytest-xdist),
+`npm run test:quick` for the same suite without the 13 full-strength engine tests (marked `slow` in
+`conftest.py`; about 3 minutes, good after each commit), `npm run test:api` for HTTP API checks,
 or `npm run test:review` for Playwright game-review checks. Review tests manage
 their own server unless `CROSSPLAY_TEST_BASE_URL` points to a running mock server.
 See README.md for empty-account and error scenarios. Do not use real NYT cookies

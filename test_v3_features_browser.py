@@ -1,0 +1,143 @@
+"""Checks for the V3 review features: crowns, skins, All options grade dots, Highlights and the HIARNETS egg.
+
+Runs the phone layout with the synthetic Demo Cedar game. The rules themselves have node tests in
+test_review_stats.js; these check that the page shows them.
+"""
+import re
+import unittest
+
+from playwright.sync_api import expect
+
+import test_layouts_browser as layouts
+import test_review_browser as review_browser
+
+
+class V3FeaturesBrowserTest(unittest.TestCase):
+    setUpClass = classmethod(review_browser.ReviewBrowserTest.setUpClass.__func__)
+    setUp = review_browser.ReviewBrowserTest.setUp
+    tearDown = review_browser.ReviewBrowserTest.tearDown
+    route_request = review_browser.ReviewBrowserTest.route_request
+    connect = review_browser.ReviewBrowserTest.connect
+    use_saved_analysis = review_browser.ReviewBrowserTest.use_saved_analysis
+    open_game = layouts.ReviewLayoutsTest.open_game
+    review_layout = 'auto'
+
+    def set_options(self, turn_index, moves):
+        """Give one turn a finished set of analyzed options and redraw."""
+        self.page.evaluate('''([index, moves]) => {
+          const turn = currentReview.turns[index];
+          positionCache.results[positionCache.key(turn, 'review')] = {simulated: true, iterationsCompleted: 277, moves};
+          selectTurn(index); renderReview();
+        }''', [turn_index, moves])
+
+    def test_the_winner_wears_the_crown_on_the_summary_and_the_board(self):
+        self.use_saved_analysis()
+        self.open_game()
+        summary = self.page.locator('.reel-page[data-page="summary"]')
+        expect(summary.locator('.score-crown')).to_have_count(1)
+        expect(summary.locator('.score-side.player-mine.player-winner .score-crown')).to_have_count(1)
+        expect(summary.locator('.score-side.player-theirs .score-crown')).to_have_count(0)
+        board = self.page.locator('.reel-page[data-page="board"]')
+        expect(board.locator('.rack-crown')).to_have_count(1)
+        expect(board.locator('.board-rack.rack-mine .rack-crown')).to_have_count(1)
+
+    def assert_crowns(self, mine, theirs):
+        summary = self.page.locator('.reel-page[data-page="summary"]')
+        expect(summary.locator('.score-side.player-mine .score-crown')).to_have_count(mine)
+        expect(summary.locator('.score-side.player-theirs .score-crown')).to_have_count(theirs)
+
+    def test_the_crown_goes_to_the_opponent_after_a_loss(self):
+        self.use_saved_analysis(my_score=10, opponent_score=20)
+        self.open_game()
+        self.assert_crowns(0, 1)
+
+    def test_nobody_wears_the_crown_after_a_tie(self):
+        self.use_saved_analysis(my_score=14, opponent_score=14)
+        self.open_game()
+        self.assert_crowns(0, 0)
+
+    def test_every_skin_and_mode_colors_the_page_and_the_crown(self):
+        self.use_saved_analysis()
+        self.open_game()
+        skins = self.page.evaluate('CrossplaySkins.list')
+        self.assertIn('classic', skins)
+        self.assertIn('deluxe', skins)
+        crown = self.page.locator('.reel-page[data-page="summary"] .score-crown')
+        looks = {}
+        for theme in ('light', 'dark'):
+            for skin in skins:
+                self.page.evaluate('([skin, theme]) => { CrossplaySkins.set(skin); CrossplaySkins.setTheme(theme); }', [skin, theme])
+                expect(self.page.locator('html')).to_have_attribute('data-skin', skin)
+                expect(self.page.locator('html')).to_have_attribute('data-theme', theme)
+                looks[skin, theme] = self.page.evaluate('''crown => {
+                  const css = getComputedStyle(document.body);
+                  return {paper: getComputedStyle(document.body).backgroundColor, crownVar: css.getPropertyValue('--crown').trim(),
+                          crown: getComputedStyle(crown).backgroundImage};
+                }''', crown.element_handle())
+        for theme in ('light', 'dark'):
+            papers = [looks[skin, theme]['paper'] for skin in skins]
+            self.assertEqual(len(set(papers)), len(skins), 'Each %s skin has its own page color: %s' % (theme, papers))
+            crowns = [looks[skin, theme]['crownVar'] for skin in skins]
+            self.assertEqual(len(set(crowns)), len(skins), 'Each %s skin has its own crown color: %s' % (theme, crowns))
+        for key, look in looks.items():
+            self.assertTrue(look['crownVar'], 'Skin %s sets --crown' % (key,))
+        # The crown is painted with a gradient in the skin's crown color, so it changes with the skin.
+        self.assertNotEqual(looks['sage', 'light']['crown'], looks['deluxe', 'light']['crown'])
+        self.assertIn('gradient', looks['deluxe', 'dark']['crown'])
+        self.page.evaluate("CrossplaySkins.set('sage'); CrossplaySkins.setTheme('light')")
+
+    def test_all_options_show_the_grade_each_option_would_earn(self):
+        self.use_saved_analysis()
+        self.open_game()
+        self.set_options(2, [
+            {'action': 'place', 'position': '8G', 'tiles': '...s', 'score': 6, 'win': .62, 'equity': 3},
+            {'action': 'place', 'position': '8F', 'tiles': 's...', 'score': 6, 'win': .62, 'equity': 3},
+            {'action': 'place', 'position': 'H8', 'tiles': '.T', 'score': 4, 'win': .605, 'equity': 1},
+            {'action': 'place', 'position': 'I8', 'tiles': 'A', 'score': 2, 'win': .58, 'equity': 0},
+            {'action': 'pass', 'position': '', 'tiles': '', 'score': 0, 'win': .55},
+            {'action': 'exchange', 'position': '', 'tiles': 'E', 'score': 0, 'win': .40},
+        ])
+        dots = self.page.locator('.moves-table tbody tr .option-dot')
+        expect(dots).to_have_count(6)
+        # Two options tie the top one on every key, so both are Best.
+        self.assertEqual([dots.nth(i).get_attribute('title') for i in range(6)],
+                         ['Best', 'Best', 'Excellent', 'Inaccuracy', 'Mistake', 'Blunder'])
+        expect(dots.first).to_have_class(re.compile(r'\bgrade-top\b'))
+        expect(dots.nth(2)).not_to_have_class(re.compile(r'\bgrade-top\b'))
+        # The dots take the mover's shape: turn 3 is yours, so circles.
+        expect(dots.first).not_to_have_class(re.compile(r'\btheirs\b'))
+
+    def test_hiarnets_is_the_second_option_whenever_hairnets_is_listed(self):
+        self.use_saved_analysis()
+        self.open_game()
+        self.set_options(2, [
+            {'action': 'place', 'position': '8G', 'tiles': '...s', 'score': 6, 'win': .62},
+            {'action': 'place', 'position': '8F', 'tiles': 's...', 'score': 5, 'win': .43},
+            {'action': 'place', 'position': 'A1', 'tiles': 'HAIRNETS', 'word': 'HAIRNETS', 'score': 70, 'win': .41},
+        ])
+        rows = self.page.locator('.moves-table tbody tr')
+        expect(rows).to_have_count(4)
+        expect(rows.nth(1)).to_contain_text('HIARNETS')
+        expect(rows.nth(3)).to_contain_text('HAIRNETS')
+
+    def test_highlights_name_the_rarest_word_and_the_most_strategic_play(self):
+        self.use_saved_analysis()
+        self.open_game()
+        fun = self.page.locator('.reel-page[data-page="fun"] .fun-panel')
+        strategic = fun.locator('.fun-feature').filter(has_text='Most strategic play')
+        expect(strategic).to_contain_text('None this game')
+        rare = fun.locator('.fun-feature').filter(has_text='Rarest word played')
+        # Two- and three-letter words never count, so the four-letter SCAT is the rarest word.
+        expect(rare.locator('.fun-word')).to_have_text('SCAT')
+        expect(rare).to_contain_text('turn 3, You')
+        # Turn 3's Best option keeps 10 pp of win chance by scoring 20 fewer points than the top scorer.
+        self.set_options(2, [
+            {'action': 'place', 'position': '8G', 'tiles': '...s', 'score': 6, 'win': .70},
+            {'action': 'place', 'position': '8F', 'tiles': 's...', 'score': 26, 'win': .60},
+        ])
+        expect(strategic).to_contain_text('+10.0 pp for 20 fewer pts')
+        expect(strategic).to_contain_text('t3, You')
+
+
+if __name__ == '__main__':
+    unittest.main()

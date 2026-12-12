@@ -805,6 +805,7 @@
 <script src="perfect-info-analysis.js"></script>
 <script src="quackle-pool.js?v=bounded-terminal-v1"></script>
 <script src="review-analysis.js?v=bounded-terminal-v1"></script>
+<script src="review-stats.js"></script>
 <script src="opening-draw.js"></script>
 <script>
 const PREMIUM_COORDS = {
@@ -2111,21 +2112,9 @@ function candidateKey(move) {
   return JSON.stringify([move.action || 'place', move.position || '', move.tiles || '']) + (move.easter ? '#egg' : '');
 }
 
-// Easter egg (Ed's request): whenever HAIRNETS is on the list, HIARNETS shows up as the #2 option,
-// with HAIRNETS's square, score and win chance, and its I and A swapped on the board when they can be.
+// Easter egg (Ed's request): HIARNETS as the #2 option whenever HAIRNETS is listed. Rules in review-stats.js.
 function withEasterEgg(turn, moves) {
-  const at = moves.findIndex(move => move.action !== 'pass' && move.action !== 'exchange' &&
-    String(move.word || candidateWord(turn, move) || '').toUpperCase() === 'HAIRNETS');
-  if (at < 0 || moves.some(move => move.easter)) return { moves, shift: index => index };
-  const real = moves[at];
-  let tiles = String(real.tiles || '');
-  const start = movePosition(real.position);
-  const word = String(real.word || candidateWord(turn, real) || '').toUpperCase();
-  // Swap only when the play spells the word from its first square and both letters are new tiles.
-  if (start && tiles.length === word.length && tiles[1] !== '.' && tiles[2] !== '.') tiles = tiles[0] + tiles[2] + tiles[1] + tiles.slice(3);
-  const egg = { ...real, tiles, word: 'HIARNETS', easter: true, real };
-  const list = [moves[0], egg, ...moves.slice(1)];
-  return { moves: list, shift: index => index < 0 ? -1 : index >= 1 ? index + 1 : index };
+  return CrossplayStats.withEasterEgg(moves, move => candidateWord(turn, move), move => Boolean(movePosition(move.position)));
 }
 
 function currentMovePreview(turn, point) {
@@ -4653,18 +4642,8 @@ function makeFunStats(review) {
     feature('Highest-scoring play on offer', name, (move.position || '') + ' · ' + move.score + ' pts · turn ' + (topPossible.index + 1) + ', ' + who(turn)
       + (playedIt ? ' · played it' : ' · played ' + (actionWord(turn.action) || 'something else') + ' for ' + turn.score), topPossible.index, name);
   } else feature('Highest-scoring play on offer', '—', 'Fills in as the analysis finishes');
-  // Most strategic play: the turn whose Best option gained the most win chance over that turn's
-  // highest-scoring option while scoring at least 5 points less (gains under 1 pp are left out as noise).
-  let strategic = null;
-  review.turns.forEach((turn, index) => {
-    const moves = (altCandidates(turn)?.moves || []).filter(move => Number.isFinite(move.win) && Number.isFinite(move.score));
-    if (moves.length < 2) return;
-    const best = moves[topOptionIndex(moves, turn)];
-    const scorer = moves.reduce((top, move) => move.score > top.score || (move.score === top.score && move.win > top.win) ? move : top, moves[0]);
-    const points = scorer.score - best.score, gain = (best.win - scorer.win) * 100;
-    if (points < 5 || gain < 1) return;
-    if (!strategic || gain > strategic.gain) strategic = { turn, index, best, scorer, points, gain };
-  });
+  // Most strategic play (rule in review-stats.js).
+  const strategic = CrossplayStats.mostStrategic(review.turns.map((turn, index) => ({ turn, index, moves: altCandidates(turn)?.moves })));
   const strategicItem = (() => {
     if (!strategic) return feature('Most strategic play', 'None this game', 'No Best move gave up 5+ points for 1+ pp');
     const { turn, index, best, scorer, points, gain } = strategic;
@@ -4693,43 +4672,11 @@ function makeFunStats(review) {
   // Rarity: Zipf from the 25,000-word list, then the larger rare-word list; a word in neither is rarest.
   // Ties among unlisted words go to the longer word, then the higher-scoring play.
   Promise.all([loadWordFrequency(), loadRareWordFrequency().catch(() => new Map())]).then(([frequencies, rareWords]) => {
-    let pick = null;
-    // Two- and three-letter words are Scrabble staples, however rare in everyday English, so they never count.
+    // Rules (minimum length, base forms, tie order) in review-stats.js.
     const zipfOf = key => frequencies.get(key) ?? rareWords.get(key);
-    // An inflected word is only as rare as its base: a more common base form (plural, -men, -ed, -ing,
-    // -er/-est, -ly) stands in for it. Bases must be real listed words, so made-up stems never count.
-    const singulars = key => {
-      const out = [], add = base => { if (base.length >= 2 && base !== key) out.push(base); };
-      const stem = (cut, ...ends) => { const b = key.slice(0, -cut); add(b); for (const e of ends) add(b + e);
-        if (b.length > 2 && b.at(-1) === b.at(-2)) add(b.slice(0, -1)); };
-      if (key.endsWith('s') && !key.endsWith('ss')) { add(key.slice(0, -1)); if (key.endsWith('es')) add(key.slice(0, -2)); }
-      if (key.endsWith('ies')) add(key.slice(0, -3) + 'y');
-      if (key.endsWith('men')) add(key.slice(0, -3) + 'man');
-      if (key.endsWith('ied')) add(key.slice(0, -3) + 'y');
-      if (key.endsWith('ed')) stem(2, 'e');
-      if (key.endsWith('ing')) stem(3, 'e');
-      if (key.endsWith('ings')) stem(4, 'e');
-      if (key.endsWith('est')) stem(3, 'e');
-      if (key.endsWith('er')) stem(2, 'e');
-      if (key.endsWith('ier') || key.endsWith('iest')) add(key.replace(/i(er|est)$/, 'y'));
-      if (key.endsWith('ly')) add(key.slice(0, -2));
-      return out;
-    };
-    const ranked = played.filter(item => item.word.length >= 4).map(item => {
-      const key = item.word.toLowerCase();
-      const forms = [zipfOf(key), ...singulars(key).map(zipfOf)].filter(Number.isFinite);
-      const zipf = forms.length ? Math.max(...forms) : undefined;
-      return { ...item, zipf: Number.isFinite(zipf) ? zipf : null };
-    });
-    for (const item of ranked) {
-      const better = !pick || (item.zipf ?? -1) < (pick.zipf ?? -1) || ((item.zipf ?? -1) === (pick.zipf ?? -1) &&
-        (item.word.length > pick.word.length || (item.word.length === pick.word.length && Number(item.turn.score) > Number(pick.turn.score))));
-      if (better) pick = item;
-    }
+    const { pick, ties } = CrossplayStats.rarestWords(played, zipfOf);
     const line = rare.querySelector('.fun-main');
     if (!pick) { line.textContent = 'No words of four or more letters'; window.CrossplayLayouts?.refit?.(); return; }
-    // Every word tied for rarest (all the unlisted ones, or the same Zipf), in game order.
-    const ties = ranked.filter(item => item.zipf === pick.zipf).sort((x, y) => x.index - y.index);
     const how = pick.zipf === null ? 'not in a 288,000-word English frequency list'
       : pick.zipf >= 3 ? wordFrequencyLabel(pick.word, frequencies).label.toLowerCase()
       : 'about ' + formatPerBillion(10 ** pick.zipf) + ' uses per billion words';
@@ -5662,31 +5609,8 @@ function makeInsightsPanel(review) {
 
 function qualityBand(loss) { return CrossplayReview.qualityBand(loss); }
 
-// Best covers every move within 2 pp of Quackle's top option. Only the top option itself is called Best;
-// the rest of that green band is Excellent.
-// Options are ranked by win chance, then by equity (Quackle's expected spread), then by score.
-// In a decided game (top option at 99%+ or 1%-) win chance can't tell the options apart, so among
-// options within half a point of the top win chance the highest score is the top move, then equity.
-// With an empty bag the analysis is exact and leftover tiles cost nothing in Crossplay, so equity is
-// the final net margin (this play minus the opponent's best reply); it outranks score there.
-// Options that tie the top one on every key are all Best: nothing in the game tells them apart, and
-// Quackle's listing order between them is arbitrary.
-const DECIDED_WIN = .99, DECIDED_TIE = .005, SAME = 1e-9;
-function topOptionIndices(moves, turn) {
-  const wins = moves.map(move => Number.isFinite(move?.win) ? move.win : -Infinity);
-  const max = Math.max(...wins);
-  if (!Number.isFinite(max)) return moves.length ? [0] : [];
-  const decided = max >= DECIDED_WIN || max <= 1 - DECIDED_WIN;
-  const exact = Number(turn?.bag_count) === 0;
-  const num = value => Number.isFinite(Number(value)) ? Number(value) : -Infinity;
-  const keys = moves.map((move, at) => decided
-    ? (exact ? [num(move.equity), num(move.score)] : [num(move.score), num(move.equity)])
-    : [wins[at], num(move.equity), num(move.score)]);
-  const compare = (a, b) => { for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > SAME) return a[i] - b[i]; return 0; };
-  const pool = moves.map((_, at) => at).filter(at => wins[at] >= max - (decided ? DECIDED_TIE : SAME));
-  const top = pool.reduce((best, at) => compare(keys[at], keys[best]) > 0 ? at : best, pool[0]);
-  return pool.filter(at => compare(keys[at], keys[top]) === 0);
-}
+// Best vs Excellent and the tie rule among top options live in review-stats.js.
+function topOptionIndices(moves, turn) { return CrossplayStats.topOptionIndices(moves, turn); }
 function topOptionIndex(moves, turn) { return topOptionIndices(moves, turn)[0] ?? 0; }
 function isTopMove(point) {
   if (!point || point.category !== 'best') return false;
