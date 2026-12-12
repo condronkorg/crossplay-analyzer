@@ -1152,10 +1152,11 @@ body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber .s
    a soft shadow; it glides there as the turn changes. */
 body[data-review-layout="phone"] .reel-page[data-page="board"] .reel-body > .turn-scrubber.scrub-lift { height: 40px; padding-top: 8px; overflow: visible; }
 body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber.scrub-lift .scrub-notch { position: static; }
-body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber.scrub-lift .scrub-notch .player-mark { transition: transform .18s cubic-bezier(.3, 1.4, .5, 1), box-shadow .18s; }
+body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber.scrub-lift .scrub-notch .player-mark { transition: transform .18s cubic-bezier(.3, 1.4, .5, 1); }
 body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber.scrub-lift .scrub-notch.current .player-mark {
   transform: translateY(-5px) scale(1.85); z-index: 3;
-  box-shadow: 0 0 0 1px var(--surface), 0 2px 5px color-mix(in srgb, var(--shadow) 35%, transparent);
+  /* The mark keeps its own outline (box-shadow); the lift shadow is a filter so it never replaces it. */
+  filter: drop-shadow(0 1.5px 2px color-mix(in srgb, var(--shadow) 40%, transparent));
 }
 .turn-scrubber.scrub-lift .scrub-thumb { display: none !important; }
 /* A hover filter would make each notch its own layer and put the enlarged mark behind its neighbors. */
