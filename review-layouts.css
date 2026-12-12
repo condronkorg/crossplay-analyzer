@@ -1170,3 +1170,6 @@ body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber.sc
 body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber.scrub-lift .scrub-notch.current { flex-grow: 2.1; }
 body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber.scrub-lift .scrub-notch[data-near="1"] { flex-grow: 1.55; }
 body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber.scrub-lift .scrub-notch[data-near="2"] { flex-grow: 1.2; }
+/* Scores & luck groups its rows under small headings. */
+.luck-stats-table tr.luck-group th { height: auto !important; padding: 10px 0 2px !important; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 10px !important; font-weight: 750; letter-spacing: .07em; text-align: left; text-transform: uppercase; }
+.luck-stats-table tbody tr.luck-group:first-child th { padding-top: 4px !important; }
