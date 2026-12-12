@@ -1148,9 +1148,17 @@ body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber .s
 /* The winner's crown, right of the final score on the Board page. */
 .rack-score-line { display: flex; align-items: center; gap: 5px; line-height: 1; }
 .rack-crown { color: var(--crown); font-size: 17px; line-height: 1; }
-/* Pin (default): the current turn's mark lifts above the row, enlarged, with a pointer tucked under it
-   pointing down at its place in the line. */
-body[data-review-layout="phone"] .reel-page[data-page="board"] .reel-body > .turn-scrubber.scrub-pin { height: 44px; padding-top: 14px; overflow: visible; }
-body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber.scrub-pin .scrub-notch.current .player-mark { transform: translateY(-12px) scale(1.7); z-index: 3; }
-.turn-scrubber.scrub-pin .scrub-thumb { top: 24px; z-index: 0; width: 0; height: 0; margin-left: -7px; border: 7px solid transparent; border-top: 12px solid var(--ink); border-bottom: 0; }
-body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber.scrub-pin .scrub-notch { position: static; }
+/* The current turn's mark grows, lifts a little and sits in front of its neighbors, on a light ring with
+   a soft shadow; it glides there as the turn changes. */
+body[data-review-layout="phone"] .reel-page[data-page="board"] .reel-body > .turn-scrubber.scrub-lift { height: 40px; padding-top: 8px; overflow: visible; }
+body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber.scrub-lift .scrub-notch { position: static; }
+body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber.scrub-lift .scrub-notch .player-mark { transition: transform .18s cubic-bezier(.3, 1.4, .5, 1), box-shadow .18s; }
+body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber.scrub-lift .scrub-notch.current .player-mark {
+  transform: translateY(-5px) scale(1.85); z-index: 3;
+  box-shadow: 0 0 0 1px var(--surface), 0 2px 5px color-mix(in srgb, var(--shadow) 35%, transparent);
+}
+.turn-scrubber.scrub-lift .scrub-thumb { display: none !important; }
+/* A hover filter would make each notch its own layer and put the enlarged mark behind its neighbors. */
+body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber .scrub-notch,
+body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber .scrub-notch:hover:not(:disabled) { filter: none; }
+body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber.scrub-lift .scrub-notch.current .player-mark.mine { border-width: 1px; }
