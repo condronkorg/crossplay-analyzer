@@ -913,8 +913,8 @@ body[data-review-layout="phone"] .game-chart .mt-plot { height: clamp(100px, cal
 .fun-stats tbody th, .fun-stats td { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.2; padding-top: 4px; padding-bottom: 4px; overflow-wrap: anywhere; }
 .fun-stats td { overflow-wrap: normal; }
 .fun-stats tbody th small { display: block; margin-left: 0; line-height: 1.2; }
-/* Score after the picked move, at the top of the Win chance chart's cursor. */
-.mt-score { position: absolute; top: 3px; left: 50%; z-index: 3; display: flex; gap: 3px; transform: translateX(-50%); pointer-events: none; }
+/* Score after the picked move, in a strip above the Win chance plot that follows the cursor, so it never covers the dots. */
+.mt-score { position: absolute; top: -21px; left: 50%; z-index: 3; display: flex; gap: 3px; transform: translateX(-50%); pointer-events: none; }
 .mt-score-start { left: 0; transform: none; }
 .mt-score-end { left: auto; right: 0; transform: none; }
 .mt-score span { min-width: 22px; padding: 1px 5px; border-radius: 6px; font-size: 11px; font-weight: 800; line-height: 15px; text-align: center; font-variant-numeric: tabular-nums; }
@@ -1190,3 +1190,5 @@ body[data-review-layout="phone"] .turn-scrubber.scrub-lift .player-mark[data-swa
 @media (prefers-reduced-motion: reduce) {
   body[data-review-layout="phone"] .turn-scrubber.scrub-lift .player-mark { animation: none !important; transition: none !important; }
 }
+/* Room above the Win chance plot for the score chips. */
+.game-chart .mt-plot:has(.mt-score) { margin-top: 22px; }
