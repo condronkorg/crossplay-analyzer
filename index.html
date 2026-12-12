@@ -3739,12 +3739,13 @@ function makeSummary(review) {
   group('Move grades', 'grades');
   const symbols = { best: '!!', excellent: '!', inaccuracy: '●', mistake: '?', blunder: '??' };
   for (const category of ['best', 'excellent', 'inaccuracy', 'mistake', 'blunder']) {
-    line('', players.map(player => {
+    line('', players.map((player, playerIndex) => {
       // Best and Excellent share the green band; Best is the top option itself.
       const count = category === 'best' ? player.rated.filter(isTopMove).length
         : category === 'excellent' ? player.counts.best - player.rated.filter(isTopMove).length : player.counts[category];
       const chip = makeElement('span', 'grade-count grade-' + (category === 'excellent' ? 'best grade-excellent' : category === 'best' ? 'best grade-top' : category) + (count ? '' : ' grade-zero'));
-      chip.append(makeElement('i', 'grade-count-mark', symbols[category]), makeElement('b', '', graded ? String(count) : '—'));
+      // Same shapes as the player marks everywhere else: round = you, square = opponent.
+      chip.append(makeElement('i', 'grade-count-mark ' + (playerIndex === 0 ? 'mark-mine' : 'mark-theirs'), symbols[category]), makeElement('b', '', graded ? String(count) : '—'));
       return chip;
     }));
     body.lastChild.firstChild.append(makeElement('span', 'summary-grade-label', category === 'excellent' ? 'Excellent' : qualityLabel(category)));

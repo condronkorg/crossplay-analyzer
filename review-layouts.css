@@ -643,7 +643,10 @@ body:not(.review-unified) .board-rack { display: none; }
 .summary-stats .summary-group th { height: 22px; padding-top: 6px; border-bottom: 0; color: var(--muted); font-size: 10px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; vertical-align: bottom; }
 .summary-grade-label { font-weight: 600; }
 .grade-count { --g: var(--cp-gray); display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; }
-.grade-count-mark { display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 3px; border-radius: 5px; background: var(--g); color: var(--on-grade); text-shadow: var(--on-grade-edge); font-size: 10px; font-style: normal; font-weight: 800; }
+.grade-count-mark { display: grid; place-items: center; box-sizing: border-box; width: 19px; height: 19px; padding: 0; border-radius: 3px; letter-spacing: -.04em; background: var(--g); color: var(--on-grade); text-shadow: var(--on-grade-edge); font-size: 10px; font-style: normal; font-weight: 800; }
+.grade-count-mark.mark-mine { border: 1.5px solid var(--you-ring); border-radius: 50%; box-shadow: 0 0 0 1px var(--you-outline); }
+.grade-count-mark.mark-theirs { border: 1.5px solid var(--opp-ring); border-radius: 3px; }
+:root[data-theme="dark"] .grade-count-mark.mark-theirs { box-shadow: 0 0 0 1px var(--opp-halo); }
 .grade-count.grade-best { --g: var(--cp-best); } .grade-count.grade-inaccuracy { --g: var(--cp-inaccuracy); }
 /* The Summary marks Quackle's top move (Best) in purple; Excellent keeps the green. */
 .grade-count.grade-top { --g: var(--cp-top, #7d58d2); }
