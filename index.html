@@ -2760,6 +2760,17 @@ document.addEventListener('pointermove', event => {
       const panel = byId('reviewPanel');
       const racks = panel.querySelectorAll('.turn-panel .board-rack');
       if (racks.length === 2) { racks[0].replaceWith(makeBoardRack(currentReview, false)); racks[1].replaceWith(makeBoardRack(currentReview, true)); }
+      // Everything between the board and the scrubber follows too: the step buttons, the bag and the options card.
+      const controls = panel.querySelector('.turn-controls');
+      if (controls) {
+        const last = currentReview.turns.length - 1;
+        for (const [selector, off] of [['.first-turn', drag.index === 0], ['.previous-turn', drag.index === 0], ['.next-turn', drag.index >= last], ['.last-turn', drag.index >= last]])
+          { const button = controls.querySelector(selector); if (button) button.disabled = off; }
+        controls.querySelector('.rack-bag')?.replaceWith(makeBagChip(currentReview, false));
+        const autoplay = controls.querySelector('.autoplay-button');
+        if (autoplay) setAutoplayButton(autoplay);
+      }
+      refreshAltCard();
       markScrubber(drag.index);
     }
   });
