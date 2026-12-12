@@ -4139,7 +4139,12 @@ function makeBoardRack(review, mine, { animate = false } = {}) {
 }
 
 // The win bar steps with the animation: before the move, after the play, then after the refill.
+// The bands the win bar showed at rest after the last turn, so the next animated turn can let them melt
+// into its bar instead of vanishing at once.
+let restingWinBarBands = null;
 function stageBoardWinBar(bar, review, animate) {
+  const carried = restingWinBarBands;
+  restingWinBarBands = null;
   const position = trendResults?.turns?.[currentTurnIndex];
   if (!bar || boardView !== 'after' || previewCandidate || previewBestMove || !position) return;
   const clamp = value => Math.max(0, Math.min(100, value));
@@ -4172,8 +4177,26 @@ function stageBoardWinBar(bar, review, animate) {
       bar.append(drawBand);
     }
   }
+  restingWinBarBands = {turn: currentTurnIndex, review, bands: [...bar.querySelectorAll('.board-winbar-change, .board-winbar-draw')]
+    .map(node => ({className: node.className.replace(/\b(band-pending|draw-pending)\b/g, ''), bottom: node.style.bottom, height: node.style.height}))};
   if (!animate || !Number.isFinite(before)) return;
   const speed = Number(getComputedStyle(document.documentElement).getPropertyValue('--board-speed')) || 1;
+  // Coming straight from the previous turn: its move and draw bands stay a moment, then shrink into the
+  // bar's edge and fade while this play's tiles fly in, so the bar slides from one turn to the next.
+  if (carried && carried.review === review && carried.turn === currentTurnIndex - 1) {
+    const edge = Number.isFinite(before) ? clamp(before) : null;
+    for (const item of carried.bands) {
+      const ghost = makeElement('div', item.className + ' winbar-ghost');
+      ghost.style.bottom = item.bottom;
+      ghost.style.height = item.height;
+      bar.append(ghost);
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (edge !== null) { ghost.style.bottom = edge + '%'; ghost.style.height = '0%'; }
+        ghost.classList.add('winbar-ghost-out');
+      }));
+      setTimeout(() => ghost.remove(), 700 / speed);
+    }
+  }
   // The bar starts plain black and white at the old level; the play's band comes in as the tiles land,
   // then the draw's hatching as the rack refills.
   const landed = 550 / speed;

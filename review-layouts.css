@@ -1240,3 +1240,7 @@ body[data-review-layout="phone"] .turn-scrubber.scrub-lift .player-mark[data-swa
 /* Sweep stars keep one size while their point swells in the wave. */
 .game-chart .mt-point[data-near="-1"] .mt-sweep, .game-chart .mt-point[data-near="1"] .mt-sweep { transform: scale(.82); transform-origin: 0 100%; }
 .game-chart .mt-point[data-near="-2"] .mt-sweep, .game-chart .mt-point[data-near="2"] .mt-sweep { transform: scale(.926); transform-origin: 0 100%; }
+/* Previous turn's win bar bands melt into the bar as the next play starts. */
+.board-winbar .winbar-ghost { transition: bottom calc(.45s / var(--board-speed, 1)) ease-in-out, height calc(.45s / var(--board-speed, 1)) ease-in-out, opacity calc(.45s / var(--board-speed, 1)) ease-in calc(.1s / var(--board-speed, 1)); }
+.board-winbar .winbar-ghost.winbar-ghost-out { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .board-winbar .winbar-ghost { display: none; } }
