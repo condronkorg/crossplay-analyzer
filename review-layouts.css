@@ -1083,7 +1083,6 @@ body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber .s
   height: 14px; border-radius: 4px; transition: height .12s;
 }
 body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber .scrub-notch.notch-theirs { border-radius: 2px; }
-body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber .scrub-notch.current { height: 24px; outline: 2px solid var(--ink); outline-offset: 1px; }
 body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber .scrub-notch.grade-top { --notch: var(--cp-top, #7d58d2); }
 /* All options on phones: the list scrolls inside the page, and the picked option sits under it. */
 body[data-review-layout="phone"] .reel-page[data-page="options"] .reel-body { min-height: 0; }
@@ -1126,6 +1125,26 @@ body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber .s
 body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber .scrub-notch .player-mark {
   display: block; width: min(13px, 100%); height: auto; aspect-ratio: 1; margin: 0; transition: transform .12s;
 }
-body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber .scrub-notch.current .player-mark {
-  transform: scale(1.45); box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--ink);
+/* Round (you) marks get a thinner light ring, so the grade color reads as clearly as in the squares. */
+.player-mark.mine { border-width: 1.5px; }
+.chart-pick-play > .player-mark.mine, .move-pick-top > .player-mark.mine { border-width: 2px; }
+.mt-point.mt-mine { border-width: 1px; }
+/* Scrubber: just the marks. The current turn's mark is larger, and a pointer slides above it (or, with
+   ?scrub=lens, a soft lens slides behind it). --i and --n place it over the current notch. */
+body[data-review-layout="phone"] .reel-page[data-page="board"] .reel-body > .turn-scrubber { position: relative; height: 34px; padding-top: 4px; }
+body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber .scrub-notch,
+body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber .scrub-notch.current,
+body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber .scrub-notch:hover:not(:disabled) { outline: 0; background: none; box-shadow: none; }
+body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber .scrub-notch .player-mark { position: relative; z-index: 1; transition: transform .15s ease-out; }
+body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber .scrub-notch.current .player-mark { transform: scale(1.6); }
+.scrub-thumb { display: none; }
+body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber .scrub-thumb {
+  --w: calc((100% - 4px - (var(--n) - 1) * 2px) / var(--n));
+  display: block; position: absolute; left: calc(2px + var(--i) * (var(--w) + 2px) + var(--w) / 2); pointer-events: none;
+  transition: left .15s ease-out;
 }
+.turn-scrubber.scrub-pointer .scrub-thumb { top: -5px; width: 0; height: 0; margin-left: -6px; border: 6px solid transparent; border-top: 7px solid var(--ink); border-bottom: 0; }
+.turn-scrubber.scrub-lens .scrub-thumb { bottom: -3px; width: 18px; height: 3px; margin-left: -9px; border-radius: 2px; background: var(--ink); }
+/* The winner's crown, right of the final score on the Board page. */
+.rack-score-line { display: flex; align-items: center; gap: 5px; line-height: 1; }
+.rack-crown { color: var(--crown); font-size: 17px; line-height: 1; }

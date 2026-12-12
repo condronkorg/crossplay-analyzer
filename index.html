@@ -2703,7 +2703,13 @@ function makeBoardKey(review) {
 
 // One notch per turn, colored by grade. Dashed notches are early estimates.
 function makeTurnScrubber(review) {
-  const track = makeElement('div', 'turn-scrubber');
+  const style = new URL(location.href).searchParams.get('scrub') === 'lens' ? 'lens' : 'pointer';
+  const track = makeElement('div', 'turn-scrubber scrub-' + style);
+  track.style.setProperty('--n', review.turns.length);
+  track.style.setProperty('--i', currentTurnIndex);
+  const thumb = makeElement('span', 'scrub-thumb');
+  thumb.setAttribute('aria-hidden', 'true');
+  track.append(thumb);
   track.setAttribute('role', 'group');
   track.setAttribute('aria-label', 'Turns');
   review.turns.forEach((turn, index) => {
@@ -2737,6 +2743,7 @@ function scrubberTurnAt(clientX) {
   return Math.max(0, Math.min(turns - 1, Math.floor((clientX - box.left) / Math.max(1, box.width) * turns)));
 }
 function markScrubber(index) {
+  for (const track of byId('reviewPanel')?.querySelectorAll('.turn-scrubber') || []) track.style.setProperty('--i', index);
   for (const notch of byId('reviewPanel')?.querySelectorAll('.turn-scrubber .scrub-notch') || []) {
     const on = notch.dataset.turnIndex === String(index);
     notch.classList.toggle('current', on);
@@ -4032,9 +4039,16 @@ function makeBoardRack(review, mine, { animate = false } = {}) {
   const who = makeElement('div', 'rack-who');
   const avatar = makeElement('span', 'player-avatar rack-avatar', playerInitials(mine ? (viewingSharedGame ? you : review.my_name || you) : name));
   avatar.setAttribute('aria-hidden', 'true');
-  if (winner) avatar.append(makeElement('span', 'player-crown', '♛'));
   const text = makeElement('div', 'rack-text');
-  text.append(makeElement('strong', 'rack-score', String((mine ? shown.mine : shown.theirs) ?? '—')), makeElement('span', 'rack-name', name));
+  const scoreLine = makeElement('div', 'rack-score-line');
+  scoreLine.append(makeElement('strong', 'rack-score', String((mine ? shown.mine : shown.theirs) ?? '—')));
+  // The winner's crown sits to the right of their final score.
+  if (winner) {
+    const crown = makeElement('span', 'rack-crown', '♛');
+    crown.setAttribute('aria-label', 'Winner');
+    scoreLine.append(crown);
+  }
+  text.append(scoreLine, makeElement('span', 'rack-name', name));
   who.append(avatar, text);
   const tiles = makeElement('div', 'rack-tiles');
   if (mover) {
@@ -4538,6 +4552,28 @@ function makeFunStats(review) {
     feature('Highest-scoring play on offer', name, (move.position || '') + ' · ' + move.score + ' pts · turn ' + (topPossible.index + 1) + ', ' + who(turn)
       + (playedIt ? ' · played it' : ' · played ' + (actionWord(turn.action) || 'something else') + ' for ' + turn.score), topPossible.index, name);
   } else feature('Highest-scoring play on offer', '—', 'Fills in as the analysis finishes');
+  // Most strategic play: the turn whose Best option gained the most win chance over that turn's
+  // highest-scoring option while scoring at least 5 points less (gains under 1 pp are left out as noise).
+  let strategic = null;
+  review.turns.forEach((turn, index) => {
+    const moves = (altCandidates(turn)?.moves || []).filter(move => Number.isFinite(move.win) && Number.isFinite(move.score));
+    if (moves.length < 2) return;
+    const best = moves[topOptionIndex(moves, turn)];
+    const scorer = moves.reduce((top, move) => move.score > top.score || (move.score === top.score && move.win > top.win) ? move : top, moves[0]);
+    const points = scorer.score - best.score, gain = (best.win - scorer.win) * 100;
+    if (points < 5 || gain < 1) return;
+    if (!strategic || gain > strategic.gain) strategic = { turn, index, best, scorer, points, gain };
+  });
+  const strategicItem = (() => {
+    if (!strategic) return feature('Most strategic play', 'None this game', 'No Best move gave up 5+ points for 1+ pp');
+    const { turn, index, best, scorer, points, gain } = strategic;
+    const name = best.action === 'exchange' ? 'Swap ' + String(best.tiles || '') : best.action === 'pass' ? 'Pass' : best.word || candidateWord(turn, best) || String(best.tiles || '').replace(/\./g, '');
+    const scorerName = scorer.word || candidateWord(turn, scorer) || String(scorer.tiles || '').replace(/\./g, '');
+    const playedIt = CrossplayReview.playedCandidateIndex(turn, [best]) === 0;
+    return feature('Most strategic play', name, '+' + gain.toFixed(1) + ' pp for ' + points + ' fewer pts than ' + scorerName + ' · t' + (index + 1) + ', ' + who(turn)
+      + (playedIt ? ' · played' : ' · missed'), index, best.action === 'place' ? name : null);
+  })();
+  explainable(strategicItem.querySelector('.fun-label'), 'strategic');
   if (overlap) {
     const item = feature('Most words in one play', overlap.formed.length + ' words', overlap.turn.score + ' pts · turn ' + (overlap.index + 1) + ', ' + who(overlap.turn));
     const list = makeElement('div', 'fun-words');
@@ -4583,6 +4619,7 @@ function makeFunStats(review) {
     };
     if (ties.length === 1) {
       line.replaceChildren(wordButton(pick, 'fun-word'), makeElement('span', 'fun-sub', how + ' · turn ' + (pick.index + 1) + ', ' + who(pick.turn)));
+      window.CrossplayLayouts?.refit?.();
       return;
     }
     rare.querySelector('.fun-label').firstChild.textContent = ties.length + ' words tied for rarest';
@@ -4594,6 +4631,7 @@ function makeFunStats(review) {
     }
     line.replaceChildren(list);
     rare.append(makeElement('span', 'fun-sub fun-tied-note', how));
+    window.CrossplayLayouts?.refit?.();
   }).catch(() => { rare.querySelector('.fun-main').replaceChildren(makeElement('span', 'fun-sub', 'Word list unavailable')); });
 
   const table = makeElement('table', 'summary-stats fun-stats');
@@ -4711,6 +4749,7 @@ const EXPLAIN = {
     'Once a game is decided (the top option is at 99% or more, or 1% or less), win chance can’t tell the options apart, so among options within half a point of the top win chance the highest-scoring one counts as the top option.',
     'With the bag empty the review is exact and leftover tiles cost nothing, so among options with the same win chance the top one has the best final net: its points minus the opponent’s best reply, ahead of raw score. Options that tie on win chance, score and that net are all Best, since nothing in the game tells them apart.',
     'Early estimates compare the top 5 options with 64 samples each. Full estimates compare the top 15 plus the move played, with up to 277 samples each, so a grade can still change until the full estimate is in.']],
+  'strategic': ['Most strategic play', ['Each turn’s Best option compared with that turn’s highest-scoring option. The pick is the turn where Best gave up at least 5 points to the top scorer and gained the most win chance over it, at least 1 percentage point (smaller gains can be simulation noise). It can be a move played or one missed.']],
   'per-word': ['Points per word', ['Each player’s average score per word played: total points from placements divided by the number of placements. Passes and swaps are left out.']],
   'best-rate': ['Best-move rate', ['The share of a player’s graded moves that were Best or Excellent: within 2 percentage points of the top analyzed option.']],
   'decision': ['Decision quality', [

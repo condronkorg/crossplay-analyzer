@@ -574,6 +574,8 @@
       reRender();
     },
     showTab(key) { goTab(key, false); },
+    // Content that fills in later (the rarest word) can push a page past the screen: fit it again.
+    refit() { fitPages(); },
     showPage(index, key = tab) {
       if (key !== tab) goTab(key, false);
       goPage(root()?.querySelector('.reel-pane[data-pane="' + key + '"]'), index, false);
