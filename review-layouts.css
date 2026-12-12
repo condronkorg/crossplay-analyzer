@@ -1200,7 +1200,7 @@ body[data-review-layout="phone"] .turn-scrubber.scrub-lift .player-mark[data-swa
 .mt-point.current .mt-sweep { top: -11px; right: -10px; }
 .game-chart .mt-point.current .mt-sweep { top: -11px; right: -11px; }
 /* Win chance chart: no blue tap flash or text selection on Android; the selection itself answers the touch. */
-:is(.game-chart, .move-timeline) :is(.mt-body, .mt-body *) { -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+:is(.game-chart, .move-timeline), :is(.game-chart, .move-timeline) * { -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 :is(.game-chart, .move-timeline) .mt-point:focus:not(:focus-visible) { outline: none; }
 :is(.game-chart, .move-timeline) .mt-point.current:focus:not(:focus-visible) { outline: 2px solid var(--ink); }
 /* "Bloopy" selection: the cursor band and score chips spring to the new turn, and the picked point
