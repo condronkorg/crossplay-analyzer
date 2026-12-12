@@ -245,5 +245,56 @@
   --board-frame: #4d0c18; --board-frame-pad: 5px; --board-under: #2a1d14;
 }
 
+/* Deluxe: walnut, navy and gold, like a modern deluxe board, light */
+:root[data-skin="deluxe"]:not([data-theme="dark"]) body:not([data-review-layout="classic"]) {
+  --paper: #ece6dc; --surface: #fffdf8; --surface-2: #f5f1e8; --surface-3: #ebe4d6; --hover: #f6f1e6;
+  --selected: #e7e0cf; --line: #ddd4c2; --line-soft: #ebe4d6; --line-strong: #a39272; --ink: #14233f; --muted: #55607a;
+  --on-ink: #fffdf8; --green: #2f6b4f; --accent-soft: #eaf0e2; --accent-strong: #24563f; --focus: #2f5fa8;
+  --shadow: #0b1426; --up-ink: #2f6b3a; --up-soft: #e2eed8; --down-ink: #9c3d2c; --down-soft: #f7e1d8;
+  --g-best-ink: #2f6e3c; --g-inaccuracy-ink: #83600f; --g-mistake-ink: #9e4f19; --g-blunder-ink: #9e2f2f;
+  --g-best-soft: #e3efda; --g-inaccuracy-soft: #f6ebc8; --g-mistake-soft: #f8e2cf; --g-blunder-soft: #f6d9d6;
+  --on-grade-edge: 0 0 1px rgba(36, 24, 14, .75), 0 0 2px rgba(36, 24, 14, .45); --you-fill: #f0dfb4;
+  --you-ink: #2a1c08; --you-border: #c6a65e; --you-ring: #fffaf0; --you-outline: #8a7448; --opp-fill: #14233f;
+  --opp-ink: #f3e7c8; --opp-border: #5d6c8c; --opp-ring: #14233f; --opp-halo: rgba(255, 253, 248, .9);
+  --winner: #c39a3a; --crown: #a87f22; --band-up: #eaf0f8; --band-down: #f6ece6; --chart-mid: #a8acb8;
+  --mark-empty: #d6d2c8; --highlight: #fbefc8; --highlight-strong: #efd890; --winbar-you: #fffdf8;
+  --winbar-opp: #14233f; --winbar-edge: #14233f; --winbar-mid: #8a8f9e; --winbar-stripe: #cfd3dc; --winbar-up: #5aa05c;
+  --winbar-up-edge: #3a7a3c; --winbar-down: #d9634f; --winbar-down-edge: #a2402f; --cp-gray-edge: #7d6a55;
+  --cp-square: #1f3359; --cp-3l-bg: #2a8fb8; --cp-3l-ink: #ffffff; --cp-2l-bg: #9ec0e6; --cp-2l-ink: #0f2547;
+  --cp-2w-bg: #ead39a; --cp-2w-ink: #4a3508; --cp-3w-bg: #7a5718; --cp-3w-ink: #f6dc8e; --cp-gray: #7d8597;
+  --cp-theirs-letter: #1c130b; --cp-mine-edge: 0 0 1px #24180e, 0 0 2px #24180e, 0 1px 1px rgba(0, 0, 0, .45);
+  --cp-best: #4a8c52; --cp-top: #7d5cbc; --cp-inaccuracy: #d4a828; --cp-mistake: #cf6f26; --cp-blunder: #b23a36;
+  --cp-preview: #e5ecd2; --cp-preview-line: #2f6b4f; --cp-preview-ink: #33261a; --cp-empty-ink: #8ea2c6;
+  --cp-coord: #d4b46a; --cp-shade: rgba(60, 35, 10, .3); --cp-lift: rgba(40, 25, 10, .45); --cp-badge-bg: #14233f;
+  --cp-badge-ink: #f3e7c8; --rack-tile: #f1dcaa; --rack-tile-ink: #22180a; --rack-tile-edge: #bf9c58;
+  --board-frame: #5a3a22; --board-frame-pad: 6px; --board-under: #16264a;
+}
+
+/* Deluxe: walnut, navy and gold, like a modern deluxe board, dark */
+:root[data-skin="deluxe"][data-theme="dark"] body:not([data-review-layout="classic"]) {
+  color-scheme: dark;
+  --paper: #0b1222; --surface: #121b2f; --surface-2: #18233b; --surface-3: #1f2c48; --hover: #1a2640;
+  --selected: #24335a; --line: #26355a; --line-soft: #1a2640; --line-strong: #53648f; --ink: #f1e8d4; --muted: #aab4c9;
+  --on-ink: #0b1222; --green: #7cc09a; --accent-soft: #1f2c22; --accent-strong: #9bd4b3; --on-accent: #10241a;
+  --focus: #e2bd62; --shadow: #000; --up-ink: #8fd19a; --up-soft: #1f3122; --down-ink: #f2a08a; --down-soft: #3b231a;
+  --g-best-ink: #8fd39d; --g-inaccuracy-ink: #ecc75c; --g-mistake-ink: #f3a468; --g-blunder-ink: #f2918a;
+  --g-best-soft: #1f3324; --g-inaccuracy-soft: #3a3017; --g-mistake-soft: #3d2816; --g-blunder-soft: #3e201c;
+  --on-grade: #15100c; --on-grade-edge: none; --you-fill: #ecd6a2; --you-ink: #22180a; --you-border: #8a7448;
+  --you-ring: #fff6e0; --you-outline: #c8ad74; --opp-fill: #0e1a33; --opp-ink: #f1e8d4; --opp-border: #6c7ca0;
+  --opp-ring: #0e1a33; --opp-halo: rgba(241, 232, 212, .85); --winner: #d9b45a; --crown: #e6c46a; --band-up: #16233a;
+  --band-down: #2c1d22; --chart-mid: #4c5a78; --sweep: #f2c14e; --sweep-soft: #3a3018; --mark-empty: #34415e;
+  --highlight: #3d3218; --highlight-strong: #5c4a22; --winbar-you: #f1e8d4; --winbar-opp: #0e1a33;
+  --winbar-edge: #6c7ca0; --winbar-mid: #7a849a; --winbar-stripe: #c8ad74; --winbar-up: #5fb468;
+  --winbar-up-edge: #a3e6aa; --winbar-down: #e06a55; --winbar-down-edge: #ffb3a3; --cp-gray-edge: #5a4a39;
+  --cp-square: #172743; --cp-3l-bg: #1f7aa3; --cp-3l-ink: #f2f7ff; --cp-2l-bg: #2c4c78; --cp-2l-ink: #d6e6fb;
+  --cp-2w-bg: #7a6230; --cp-2w-ink: #fbeac0; --cp-3w-bg: #6a4b14; --cp-3w-ink: #f6dc8e; --cp-gray: #6c7488;
+  --cp-theirs-letter: #0f0a06; --cp-mine-edge: 0 0 1px #24180e, 0 0 2px #24180e, 0 1px 1px rgba(0, 0, 0, .45);
+  --cp-best: #4f9a58; --cp-top: #8462c4; --cp-inaccuracy: #d9b136; --cp-mistake: #d8772f; --cp-blunder: #c8483f;
+  --cp-preview: #2c3a26; --cp-preview-line: #9bd4b3; --cp-preview-ink: #f3e8d8; --cp-empty-ink: #7e92b6;
+  --cp-coord: #d4b46a; --cp-shade: rgba(0, 0, 0, .4); --cp-lift: rgba(0, 0, 0, .6); --cp-badge-bg: #f1e8d4;
+  --cp-badge-ink: #0b1222; --rack-tile: #dcc08a; --rack-tile-ink: #1f160a; --rack-tile-edge: #9c7d44;
+  --board-frame: #3f2816; --board-frame-pad: 6px; --board-under: #0f1b33;
+}
+
 /* Dark modes: a dark square on a dark page gets a light halo, like the chart markers, so the opponent's mark still reads. */
 :root[data-theme="dark"] body:not([data-review-layout="classic"]) .player-mark.theirs { box-shadow: 0 0 0 1px var(--opp-halo); }

@@ -17,7 +17,8 @@ out = ['''/* Skins: every color in the review comes from these slots, so a skin 
 ''']
 out.append(block(':root', SAGE_LIGHT))
 names = {'sage': 'Sage: the original tool', 'pastel': 'Pastel: soft tile tints', 'wood': 'Wood: a warm tournament board',
-         'mono': 'Mono: grays, with only the grades in color', 'classic': 'Classic: maroon and wood, like an old-school board'}
+         'mono': 'Mono: grays, with only the grades in color', 'classic': 'Classic: maroon and wood, like an old-school board',
+         'deluxe': 'Deluxe: walnut, navy and gold, like a modern deluxe board'}
 for (s, m), p in SKINS.items():
     if (s, m) == ('sage', 'light'): continue
     diff = {k: v for k, v in p.items() if SAGE_LIGHT[k] != v}

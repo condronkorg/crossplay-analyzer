@@ -7,7 +7,8 @@
     { id: 'pastel', name: 'Pastel', note: 'Soft tile tints', square: '#f3eff6', ink: '#2e2a3b', tiles: ['#7fcf9c', '#f3cf63', '#f7a868', '#e46f86'] },
     { id: 'wood', name: 'Wood', note: 'Warm tournament board', square: '#e8dcc4', ink: '#33261a', tiles: ['#4a8c52', '#d4a828', '#cf6f26', '#b23a36'] },
     { id: 'mono', name: 'Mono', note: 'Grays; only grades in color', square: '#ececec', ink: '#141414', tiles: ['#2db36a', '#f0b400', '#f07018', '#b3163c'] },
-    { id: 'classic', name: 'Classic', note: 'Maroon and wood, old school', square: '#6e1a28', ink: '#fdf0dc', tiles: ['#4a8c52', '#d4a828', '#cf6f26', '#b23a36'] }
+    { id: 'classic', name: 'Classic', note: 'Maroon and wood, old school', square: '#6e1a28', ink: '#fdf0dc', tiles: ['#4a8c52', '#d4a828', '#cf6f26', '#b23a36'] },
+    { id: 'deluxe', name: 'Deluxe', note: 'Walnut, navy and gold', square: '#1f3359', ink: '#f3e7c8', tiles: ['#c99a36', '#3d74c4', '#9ec0e6', '#5a3a22'] }
   ];
   const MODES = [['light', 'Light'], ['dark', 'Dark'], ['auto', 'Auto']];
   const root = document.documentElement;
