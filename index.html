@@ -2703,7 +2703,7 @@ function makeBoardKey(review) {
 
 // One notch per turn, colored by grade. Dashed notches are early estimates.
 function makeTurnScrubber(review) {
-  const style = new URL(location.href).searchParams.get('scrub') === 'pointer' ? 'pointer' : 'lens';
+  const style = ({ pointer: 'pointer', lens: 'lens' })[new URL(location.href).searchParams.get('scrub')] || 'pin';
   const track = makeElement('div', 'turn-scrubber scrub-' + style);
   track.style.setProperty('--n', review.turns.length);
   track.style.setProperty('--i', currentTurnIndex);
