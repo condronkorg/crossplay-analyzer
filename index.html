@@ -430,7 +430,9 @@
   .moves-table th { color: var(--muted); font-weight: 500; }
   .moves-table .played-move td { background: var(--highlight); color: var(--green); font-weight: 700; }
   .moves-table .previewable-move { cursor: pointer; }
-  .moves-table .previewable-move:hover td, .moves-table .selected-move td { box-shadow: inset 0 -2px var(--green); }
+  .moves-table .selected-move td { background: color-mix(in srgb, var(--ink) 9%, transparent); }
+  .moves-table .selected-move td:first-child { box-shadow: inset 3px 0 var(--ink); }
+  @media (hover: hover) { .moves-table .previewable-move:not(.selected-move):hover td { background: color-mix(in srgb, var(--ink) 5%, transparent); } }
   .move-preview-button { padding: 0; border: 0; border-radius: 0; background: transparent; color: inherit; font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
   .move-preview-button:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
   .continuation-panel { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
@@ -7311,6 +7313,17 @@ function renderMoves(rawMoves, result, output, turn, perfectResult = null, perfe
   // "Show on board" goes to the board. Elsewhere a tap previews it on the board straight away.
   const picking = window.CrossplayLayouts?.current === 'phone';
   const pickedKey = picking && optionPick?.turnIndex === currentTurnIndex ? optionPick.key : null;
+  // Each option gets a dot in the grade it would earn if played: win chance given up against the
+  // top option, in the same bands as the played moves (Best = the top option itself).
+  const topIndices = topOptionIndices(moves, turn).filter(index => !moves[index]?.easter);
+  const topWin = moves[topIndices[0] ?? 0]?.win;
+  const optionGrade = (move, index) => {
+    if (!Number.isFinite(move.win) || !Number.isFinite(topWin)) return null;
+    const loss = Math.max(0, (topWin - move.win) * 100);
+    const category = loss < 2 ? 'best' : loss < 5 ? 'inaccuracy' : loss < 10 ? 'mistake' : 'blunder';
+    const top = topIndices.includes(index) || (move.easter && topIndices.includes(index - 1));
+    return { category, top, label: category === 'best' ? (top ? 'Best' : 'Excellent') : qualityLabel(category) };
+  };
   for (const [index, move] of moves.entries()) {
     const row = makeElement('tr', index === playedIndex ? 'played-move' : '');
     const tiles = String(move.tiles || '').replace(/\./g, '');
@@ -7360,6 +7373,13 @@ function renderMoves(rawMoves, result, output, turn, perfectResult = null, perfe
         for (const other of body.querySelectorAll('tr')) other.classList.toggle('selected-move', other === row);
         output.querySelector('.option-pick')?.replaceWith(makeOptionPick(turn, moves, index, playedIndex, result, perfectWins));
       });
+    }
+    const grade = optionGrade(move, index);
+    if (grade) {
+      const dot = makeElement('span', 'option-dot player-mark' + (turn.mine ? '' : ' theirs') + ' grade-' + grade.category + (grade.top ? ' grade-top' : ''));
+      dot.title = grade.label;
+      dot.setAttribute('aria-label', grade.label);
+      row.firstElementChild.prepend(dot);
     }
     if (index === playedIndex) row.firstElementChild.append(makeElement('span', 'played-move-label', 'Played'));
     body.append(row);

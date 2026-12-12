@@ -1192,3 +1192,5 @@ body[data-review-layout="phone"] .turn-scrubber.scrub-lift .player-mark[data-swa
 }
 /* Room above the Win chance plot for the score chips. */
 .game-chart .mt-plot:has(.mt-score) { margin-top: 22px; }
+/* All options: a grade dot before each option, in the mover's shape. */
+.moves-table .option-dot { width: 10px; height: 10px; margin-right: 5px; vertical-align: -0.5px; }
