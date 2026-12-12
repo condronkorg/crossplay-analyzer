@@ -650,7 +650,9 @@ body:not(.review-unified) .board-rack { display: none; }
    itself centered (text-box trim where supported). The dot is drawn smaller so it sits mid-chip. */
 .grade-count-mark { line-height: 1; text-box: trim-both cap alphabetic; }
 html:not([data-skin="classic"]):not([data-skin="deluxe"]) .grade-count-mark { font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', 'Segoe UI', Roboto, sans-serif; }
-.grade-count-mark:is(.grade-inaccuracy *, .grade-inaccuracy) { font-size: 8px; }
+/* The Inaccuracy dot is drawn, not typed: a ● glyph sits at a different height in every font. */
+.grade-inaccuracy .grade-count-mark { position: relative; font-size: 0 !important; padding: 0 !important; }
+.grade-inaccuracy .grade-count-mark::before { content: ''; position: absolute; inset: 0; margin: auto; width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: var(--on-grade-dot-edge, none); }
 :root[data-theme="dark"] .grade-count-mark.mark-theirs { box-shadow: 0 0 0 1px var(--opp-halo); }
 .grade-count.grade-best { --g: var(--cp-best); } .grade-count.grade-inaccuracy { --g: var(--cp-inaccuracy); }
 /* The Summary marks Quackle's top move (Best) in purple; Excellent keeps the green. */
