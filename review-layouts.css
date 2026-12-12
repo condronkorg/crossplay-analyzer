@@ -1196,3 +1196,6 @@ body[data-review-layout="phone"] .turn-scrubber.scrub-lift .player-mark[data-swa
 .moves-table .option-dot { width: 10px; height: 10px; margin-right: 5px; vertical-align: -0.5px; }
 /* Summary avatars sit level with the big score digits rather than the name line. */
 .score-side .player-avatar { position: relative; top: -7px; }
+/* On the picked point the sweep star moves clear of the selection ring. */
+.mt-point.current .mt-sweep { top: -11px; right: -10px; }
+.game-chart .mt-point.current .mt-sweep { top: -11px; right: -11px; }
