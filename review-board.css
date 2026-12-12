@@ -72,8 +72,9 @@
 .cp-board .tile::after {
   content: attr(data-value);
   position: absolute;
-  top: 8%;
+  bottom: 6%;
   right: 9%;
+  line-height: 1;
   font-size: max(6px, 1.3cqw);
   font-weight: 500;
   opacity: .55;
