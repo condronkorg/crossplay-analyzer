@@ -260,8 +260,8 @@
   --mark-empty: #d6d2c8; --highlight: #fbefc8; --highlight-strong: #efd890; --winbar-you: #fffdf8;
   --winbar-opp: #14233f; --winbar-edge: #14233f; --winbar-mid: #8a8f9e; --winbar-stripe: #cfd3dc; --winbar-up: #5aa05c;
   --winbar-up-edge: #3a7a3c; --winbar-down: #d9634f; --winbar-down-edge: #a2402f; --cp-gray-edge: #7d6a55;
-  --cp-square: #1f3359; --cp-3l-bg: #2a8fb8; --cp-3l-ink: #ffffff; --cp-2l-bg: #9ec0e6; --cp-2l-ink: #0f2547;
-  --cp-2w-bg: #ead39a; --cp-2w-ink: #4a3508; --cp-3w-bg: #7a5718; --cp-3w-ink: #f6dc8e; --cp-gray: #7d8597;
+  --cp-square: #1f3359; --cp-3l-bg: #2d5480; --cp-3l-ink: #c9dbef; --cp-2l-bg: #283f66; --cp-2l-ink: #9fb8db;
+  --cp-2w-bg: #4a4433; --cp-2w-ink: #d9c591; --cp-3w-bg: #5e4a20; --cp-3w-ink: #ead08a; --cp-gray: #7d8597;
   --cp-theirs-letter: #1c130b; --cp-mine-edge: 0 0 1px #24180e, 0 0 2px #24180e, 0 1px 1px rgba(0, 0, 0, .45);
   --cp-best: #4a8c52; --cp-top: #7d5cbc; --cp-inaccuracy: #d4a828; --cp-mistake: #cf6f26; --cp-blunder: #b23a36;
   --cp-preview: #e5ecd2; --cp-preview-line: #2f6b4f; --cp-preview-ink: #33261a; --cp-empty-ink: #8ea2c6;
@@ -286,8 +286,8 @@
   --highlight: #3d3218; --highlight-strong: #5c4a22; --winbar-you: #f1e8d4; --winbar-opp: #0e1a33;
   --winbar-edge: #6c7ca0; --winbar-mid: #7a849a; --winbar-stripe: #c8ad74; --winbar-up: #5fb468;
   --winbar-up-edge: #a3e6aa; --winbar-down: #e06a55; --winbar-down-edge: #ffb3a3; --cp-gray-edge: #5a4a39;
-  --cp-square: #172743; --cp-3l-bg: #1f7aa3; --cp-3l-ink: #f2f7ff; --cp-2l-bg: #2c4c78; --cp-2l-ink: #d6e6fb;
-  --cp-2w-bg: #7a6230; --cp-2w-ink: #fbeac0; --cp-3w-bg: #6a4b14; --cp-3w-ink: #f6dc8e; --cp-gray: #6c7488;
+  --cp-square: #172743; --cp-3l-bg: #24466c; --cp-3l-ink: #bcd2ea; --cp-2l-bg: #20365a; --cp-2l-ink: #93acd0;
+  --cp-2w-bg: #3e3a2d; --cp-2w-ink: #cfbb86; --cp-3w-bg: #4f3f1b; --cp-3w-ink: #e2c77f; --cp-gray: #6c7488;
   --cp-theirs-letter: #0f0a06; --cp-mine-edge: 0 0 1px #24180e, 0 0 2px #24180e, 0 1px 1px rgba(0, 0, 0, .45);
   --cp-best: #4f9a58; --cp-top: #8462c4; --cp-inaccuracy: #d9b136; --cp-mistake: #d8772f; --cp-blunder: #c8483f;
   --cp-preview: #2c3a26; --cp-preview-line: #9bd4b3; --cp-preview-ink: #f3e8d8; --cp-empty-ink: #7e92b6;
