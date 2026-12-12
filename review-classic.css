@@ -121,3 +121,13 @@ html[data-skin="deluxe"] body:not([data-review-layout="classic"]) .grade-count-m
 html[data-skin="deluxe"] body:not([data-review-layout="classic"]) :is(.grade-best:not(.grade-excellent)) .grade-count-mark { padding-top: 0; }
 /* Classic and Deluxe tile faces are already centered. */
 html:is([data-skin="classic"], [data-skin="deluxe"]) body:not([data-review-layout="classic"]) .cp-board .tile { padding-top: 0; }
+/* Classic and Deluxe sweep badge: a squared gold plaque with a fine inner keyline, the word in the skin's
+   type between two small diamonds, optically centered. */
+html:is([data-skin="classic"], [data-skin="deluxe"]) body:not([data-review-layout="classic"]) .sweep-badge {
+  gap: .55em; padding: 7px 14px 6px; border-radius: 2px; letter-spacing: .2em; font-size: 13px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .3), inset 0 0 0 1px rgba(255, 255, 255, .55), inset 0 0 0 3px #e0a526, inset 0 0 0 4px rgba(58, 39, 6, .45);
+}
+html:is([data-skin="classic"], [data-skin="deluxe"]) body:not([data-review-layout="classic"]) .sweep-badge-mark { font-size: 0; }
+html:is([data-skin="classic"], [data-skin="deluxe"]) body:not([data-review-layout="classic"]) .sweep-badge-mark::before { content: ''; display: block; width: 5px; height: 5px; background: currentColor; transform: rotate(45deg); }
+html:is([data-skin="classic"], [data-skin="deluxe"]) body:not([data-review-layout="classic"]) .sweep-badge-end { display: block; }
+html:is([data-skin="classic"], [data-skin="deluxe"]) body:not([data-review-layout="classic"]) .sweep-badge-word { margin-right: -.2em; }

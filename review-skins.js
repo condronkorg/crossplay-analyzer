@@ -18,23 +18,34 @@
   const pick = (key, fallback, valid) => [params.get(key), stored(key)].find(valid) || fallback;
   let skin = pick('skin', 'sage', value => SKINS.some(item => item.id === value));
   let mode = pick('theme', 'light', value => MODES.some(([id]) => id === value));
+  // Board tiles: 'graded' (colored by move grade) or 'clean' (plain tiles in the skin's rack color).
+  let board = pick('board', 'graded', value => value === 'graded' || value === 'clean');
   const media = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : { matches: false };
 
   function apply() {
     root.dataset.skin = skin;
     root.dataset.theme = mode === 'auto' ? (media.matches ? 'dark' : 'light') : mode;
+    root.dataset.board = board;
     document.querySelectorAll('.skin-menu').forEach(sync);
   }
 
   function sync(menu) {
     menu.querySelectorAll('[data-skin-choice]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.skinChoice === skin)));
     menu.querySelectorAll('[data-theme-choice]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.themeChoice === mode)));
+    menu.querySelectorAll('[data-board-choice]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.boardChoice === board)));
   }
 
   function set(next) {
     if (!SKINS.some(item => item.id === next)) return;
     skin = next;
     store('skin', skin);
+    apply();
+  }
+
+  function setBoard(next) {
+    if (next !== 'graded' && next !== 'clean') return;
+    board = next;
+    store('board', board);
     apply();
   }
 
@@ -93,7 +104,19 @@
       button.addEventListener('click', () => setTheme(id));
       modes.append(button);
     }
-    panel.append(heading, grid, modes);
+    const tiles = document.createElement('div');
+    tiles.className = 'skin-modes skin-tiles';
+    tiles.setAttribute('role', 'group');
+    tiles.setAttribute('aria-label', 'Board tiles');
+    for (const [id, label] of [['graded', 'Graded tiles'], ['clean', 'Clean board']]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.boardChoice = id;
+      button.textContent = label;
+      button.addEventListener('click', () => setBoard(id));
+      tiles.append(button);
+    }
+    panel.append(heading, grid, modes, tiles);
     details.append(panel);
     sync(details);
     return details;
@@ -112,7 +135,7 @@
     document.querySelector('.masthead')?.append(makePicker());
   });
 
-  window.CrossplaySkins = { list: SKINS.map(item => item.id), set, setTheme, fillPicker, makePicker,
-    get skin() { return skin; }, get theme() { return mode; } };
+  window.CrossplaySkins = { list: SKINS.map(item => item.id), set, setTheme, setBoard, fillPicker, makePicker,
+    get skin() { return skin; }, get theme() { return mode; }, get board() { return board; } };
   apply();
 })();

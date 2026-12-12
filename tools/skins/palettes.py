@@ -170,8 +170,8 @@ CLASSIC_LIGHT = skin(WOOD_LIGHT,
  opp_fill='#6e1a28', opp_ink='#fdf0dc', opp_border='#a8606b', opp_ring='#6e1a28', opp_halo='rgba(255, 250, 241, .9)',
  winner='#c9a032', crown='#b8861a', band_up='#eef1f6', band_down='#f8ebe6', chart_mid='#c6ae95', mark_empty='#dccbb4',
  winbar_you='#fffaf1', winbar_opp='#6e1a28', winbar_edge='#4a1420', winbar_mid='#a2836a', winbar_stripe='#dccbb4',
- cp_square='#ead9b8', cp_3l_bg='#6f9ccc', cp_3l_ink='#0d2747', cp_2l_bg='#bfdcec', cp_2l_ink='#1f4b66',
- cp_2w_bg='#f1b8ac', cp_2w_ink='#6e2219', cp_3w_bg='#ea8f7a', cp_3w_ink='#3d0805', cp_gray='#9a8a78',
+ cp_square='#ead9b8', cp_3l_bg='#94aec6', cp_3l_ink='#213b5a', cp_2l_bg='#ccdbdc', cp_2l_ink='#396178',
+ cp_2w_bg='#efc2b0', cp_2w_ink='#813a30', cp_3w_bg='#eaa58d', cp_3w_ink='#572019', cp_gray='#9a8a78',
  cp_empty_ink='#7c6142', cp_coord='#6e1a28', board_under='#dfc9a3', cp_badge_bg='#6e1a28', cp_badge_ink='#fffaf1',
  rack_tile='#ecc98d', rack_tile_ink='#2e1a0a', rack_tile_edge='#b98d4f', board_frame='#6e1a28', board_frame_pad='5px')
 
@@ -183,8 +183,8 @@ CLASSIC_DARK = skin(WOOD_DARK,
  opp_fill='#5c0f1d', opp_ink='#f7e6d0', opp_border='#b0707a', opp_ring='#5c0f1d', opp_halo='rgba(247, 230, 208, .85)',
  winner='#d6b04a', crown='#e8c25a', band_up='#172231', band_down='#331a1c', chart_mid='#6a4a4f', mark_empty='#56383d',
  winbar_you='#f7e6d0', winbar_opp='#5c0f1d', winbar_edge='#b0707a', winbar_mid='#9a7a70', winbar_stripe='#c4a27a',
- cp_square='#3c2b1e', cp_3l_bg='#28507a', cp_3l_ink='#c4e0fb', cp_2l_bg='#2e4c5d', cp_2l_ink='#c6e4f2',
- cp_2w_bg='#6a3a35', cp_2w_ink='#f7cbc2', cp_3w_bg='#94342b', cp_3w_ink='#ffe0d8', cp_gray='#7d6e60',
+ cp_square='#3c2b1e', cp_3l_bg='#2e455e', cp_3l_ink='#aec9e3', cp_2l_bg='#32424a', cp_2l_ink='#b0ccd9',
+ cp_2w_bg='#5c352e', cp_2w_ink='#e0b4ac', cp_3w_bg='#7a3127', cp_3w_ink='#ebc6bd', cp_gray='#7d6e60',
  cp_empty_ink='#b39a7c', cp_coord='#d9b9a0', board_under='#2a1d14', cp_badge_bg='#f7e6d0', cp_badge_ink='#180a0d',
  rack_tile='#d7b072', rack_tile_ink='#24140a', rack_tile_edge='#9a733e', board_frame='#4d0c18', board_frame_pad='5px')
 

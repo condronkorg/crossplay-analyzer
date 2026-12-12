@@ -293,7 +293,7 @@ class ReviewLayoutsTest(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(shapes[name][0][1], 'rgb(255, 255, 255)')
                 self.assertEqual(shapes[name][1][1], 'rgb(24, 34, 30)')
-        # Selecting a marker adds a ring with a gap around it and keeps the player's own edge, even on hover.
+        # Selecting a marker enlarges it on a soft shadow (like the Board scrubber) and keeps the player's own edge, even on hover.
         for index, edge in ((2, 'rgb(255, 255, 255)'), (3, 'rgb(24, 34, 30)')):
             for chart in ('.game-chart',):
                 with self.subTest(chart=chart, turn=index):
@@ -303,10 +303,10 @@ class ReviewLayoutsTest(unittest.TestCase):
                     point = self.page.locator(chart + ' .mt-point.current')
                     expect(point).to_have_attribute('data-turn-index', str(index))
                     point.hover(force=True)
-                    look = point.evaluate('node => { const style = getComputedStyle(node); return [style.borderTopColor, style.outlineStyle, parseFloat(style.outlineOffset)]; }')
+                    look = point.evaluate('node => { const style = getComputedStyle(node); return [style.borderTopColor, style.filter, node.getBoundingClientRect().width]; }')
                     self.assertEqual(look[0], edge)
-                    self.assertEqual(look[1], 'solid')
-                    self.assertGreater(look[2], 0)
+                    self.assertIn('drop-shadow', look[1])
+                    self.assertGreater(look[2], 15)
 
     def test_previewing_a_move_shows_it_on_the_board(self):
         self.use_saved_analysis()

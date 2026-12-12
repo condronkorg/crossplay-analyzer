@@ -162,3 +162,13 @@ table.board.cp-table tr td.tile {
 table.board.cp-table tr td.blank-tile { background: #eee0bb; color: #6f5532; font-style: italic; font-weight: 750; box-shadow: inset 0 -2px #d5c59e; }
 table.board.cp-table tr td.tile, table.board.cp-table tr td.blank-tile { position: relative; }
 table.board.cp-table td[data-value]::after { content: attr(data-value); position: absolute; top: 1px; right: 3px; font-size: 8px; font-style: normal; font-weight: 500; opacity: .6; }
+/* Clean board (themes menu): every tile is a plain tile in the skin's rack color with dark letters, like
+   the racks. Who played it still shows: your tiles are the light rack color, your opponent's a deeper
+   shade of it. Grades stay on the chart, the move list and the cards. */
+html[data-board="clean"] .cp-board .tile:not(.preview-tile) {
+  --fill: var(--rack-tile, #ecd9b0); background: var(--fill);
+  color: var(--rack-tile-ink, #2e1a0a); text-shadow: none;
+  /* Raised like a rack tile, so tiles stand off a board of a similar color. */
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rack-tile-edge, #b98d4f) 75%, transparent), inset 0 calc(-1 * max(2px, .5cqw)) var(--rack-tile-edge, #b98d4f), 0 1px 1.5px rgba(0, 0, 0, .25);
+}
+html[data-board="clean"] .cp-board .tile.tile-theirs:not(.preview-tile) { --fill: color-mix(in srgb, var(--rack-tile, #ecd9b0) 55%, var(--rack-tile-edge, #b98d4f)); }

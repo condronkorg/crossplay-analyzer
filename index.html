@@ -3020,7 +3020,10 @@ function makeMoveTimeline(review, variant = 'board') {
   } else axis.append(makeElement('span', '', 'Turn 1'), makeElement('span', '', 'Turn ' + count));
   body.append(plot, axis);
   panel.append(body, makeGradeLegend(review));
-  if (large) panel.append(makeChartPick(review, shown, shownPhase));
+  if (large) {
+    panel.append(makeChartPick(review, shown, shownPhase));
+    markChartNeighbors(panel, shown);
+  }
   return panel;
 }
 
@@ -3057,6 +3060,14 @@ function makeChartScore(review, index) {
   label.append(makeElement('span', 'mt-score-you', String(scores.mine)), makeElement('span', 'mt-score-opp', String(scores.theirs)));
   return label;
 }
+// Dock-style wave on the Win chance chart: the move points either side of the picked one grow a little.
+function markChartNeighbors(chart, index) {
+  for (const point of chart.querySelectorAll('.mt-point:not(.mt-passive)')) {
+    const near = Number(point.dataset.turnIndex) - index;
+    if (near && Math.abs(near) <= 2 && point.dataset.phase !== 'opening') point.dataset.near = near;
+    else delete point.dataset.near;
+  }
+}
 function pickChartTurn(index, phase = 'before-draw') {
   const review = currentReview;
   if (!review || !Number.isInteger(index) || index < 0 || index >= review.turns.length) return;
@@ -3075,6 +3086,7 @@ function pickChartTurn(index, phase = 'before-draw') {
     if (on) point.setAttribute('aria-current', 'true');
     else point.removeAttribute('aria-current');
   }
+  markChartNeighbors(chart, index);
   card?.replaceWith(makeChartPick(review, index, phase));
 }
 
@@ -3941,7 +3953,8 @@ function addSweepFlair(stage, boardNode) {
     star.style.setProperty('--i', i % 5);
     burst.append(star);
   }
-  const badge = makeElement('span', 'sweep-badge', '\u2605 SWEEP');
+  const badge = makeElement('span', 'sweep-badge');
+  badge.append(makeElement('i', 'sweep-badge-mark', '\u2605'), makeElement('b', 'sweep-badge-word', 'SWEEP'), makeElement('i', 'sweep-badge-mark sweep-badge-end', '\u2605'));
   burst.append(badge);
   const note = makeElement('span', 'visually-hidden', 'Sweep: all seven tiles played');
   note.setAttribute('role', 'status');
