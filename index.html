@@ -2727,13 +2727,38 @@ function makeTurnScrubber(review) {
     notch.addEventListener('click', () => selectTurn(index, '.scrub-notch.current'));
     // The phone Board page shows each turn as its player's mark (round = you, square = opponent) in the grade color.
     notch.append(makePlayerMark(turn.mine, turnGradeClass(index)));
-    // Dock-style magnification: the two turns either side of the current one swell a little too.
-    // Signed so the wave can push its marks outward without moving the rest of the row.
-    const near = index - currentTurnIndex;
-    if (near && Math.abs(near) <= 2) notch.dataset.near = near;
     track.append(notch);
   });
+  // The scrubber is rebuilt on every turn change. It is built showing the turn it showed before, then moved
+  // to the new turn a frame later, so the wave glides there (with a small sway) instead of jumping.
+  const from = lastScrubIndex != null && lastScrubIndex < review.turns.length ? lastScrubIndex : currentTurnIndex;
+  applyScrubState(track, from);
+  if (from !== currentTurnIndex) {
+    const to = currentTurnIndex;
+    requestAnimationFrame(() => requestAnimationFrame(() => applyScrubState(track, to, Math.sign(to - from))));
+  }
+  lastScrubIndex = currentTurnIndex;
   return track;
+}
+let lastScrubIndex = null;
+// Dock-style magnification: the two turns either side of the current one swell a little too. Signed so
+// the wave pushes its marks outward without moving the rest of the row. sway = step direction, or 0.
+function applyScrubState(track, index, sway = 0) {
+  track.style.setProperty('--i', index);
+  for (const notch of track.querySelectorAll('.scrub-notch')) {
+    const on = notch.dataset.turnIndex === String(index);
+    notch.classList.toggle('current', on);
+    const near = Number(notch.dataset.turnIndex) - index;
+    if (near && Math.abs(near) <= 2) notch.dataset.near = near; else delete notch.dataset.near;
+    if (on) notch.setAttribute('aria-current', 'step'); else notch.removeAttribute('aria-current');
+    const mark = notch.querySelector('.player-mark');
+    if (!mark) continue;
+    delete mark.dataset.sway;
+    if (on && sway) {
+      void mark.offsetWidth; // restart the sway when steps come quickly
+      mark.dataset.sway = sway > 0 ? 'right' : 'left';
+    }
+  }
 }
 
 // Drag along the turn scrubber to move through the game: the board follows the finger, and letting go
@@ -2747,14 +2772,8 @@ function scrubberTurnAt(clientX) {
   return Math.max(0, Math.min(turns - 1, Math.floor((clientX - box.left) / Math.max(1, box.width) * turns)));
 }
 function markScrubber(index) {
-  for (const track of byId('reviewPanel')?.querySelectorAll('.turn-scrubber') || []) track.style.setProperty('--i', index);
-  for (const notch of byId('reviewPanel')?.querySelectorAll('.turn-scrubber .scrub-notch') || []) {
-    const on = notch.dataset.turnIndex === String(index);
-    notch.classList.toggle('current', on);
-    const near = Number(notch.dataset.turnIndex) - index;
-    if (near && Math.abs(near) <= 2) notch.dataset.near = near; else delete notch.dataset.near;
-    if (on) notch.setAttribute('aria-current', 'step'); else notch.removeAttribute('aria-current');
-  }
+  for (const track of byId('reviewPanel')?.querySelectorAll('.turn-scrubber') || []) applyScrubState(track, index);
+  lastScrubIndex = index;
 }
 document.addEventListener('pointerdown', event => {
   if (!event.isPrimary || event.button !== 0 || !event.target.closest?.('.reel-shell .turn-scrubber')) return;

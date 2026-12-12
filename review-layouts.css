@@ -1152,7 +1152,7 @@ body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber .s
    a soft shadow; it glides there as the turn changes. */
 body[data-review-layout="phone"] .reel-page[data-page="board"] .reel-body > .turn-scrubber.scrub-lift { height: 40px; padding-top: 8px; overflow: visible; }
 body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber.scrub-lift .scrub-notch { position: static; }
-body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber.scrub-lift .scrub-notch .player-mark { transition: transform .18s cubic-bezier(.3, 1.4, .5, 1); }
+body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber.scrub-lift .scrub-notch .player-mark { transition: transform .32s cubic-bezier(.25, 1.25, .5, 1); }
 body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber.scrub-lift .scrub-notch.current .player-mark {
   transform: translateY(-5px) scale(1.85); z-index: 3;
   /* The mark keeps its own outline (box-shadow); the lift shadow is a filter so it never replaces it. */
@@ -1172,3 +1172,11 @@ body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber.sc
 /* Scores & luck groups its rows under small headings. */
 .luck-stats-table tr.luck-group th { height: auto !important; padding: 10px 0 2px !important; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 10px !important; font-weight: 750; letter-spacing: .07em; text-align: left; text-transform: uppercase; }
 .luck-stats-table tbody tr.luck-group:first-child th { padding-top: 4px !important; }
+/* Each step the new current mark sways a touch in the direction of travel, then settles. */
+@keyframes scrub-sway-right { 0% { translate: 0; rotate: 0deg; } 35% { translate: 1.5px 0; rotate: 7deg; } 70% { translate: -.5px 0; rotate: -3deg; } 100% { translate: 0; rotate: 0deg; } }
+@keyframes scrub-sway-left { 0% { translate: 0; rotate: 0deg; } 35% { translate: -1.5px 0; rotate: -7deg; } 70% { translate: .5px 0; rotate: 3deg; } 100% { translate: 0; rotate: 0deg; } }
+body[data-review-layout="phone"] .turn-scrubber.scrub-lift .player-mark[data-sway="right"] { animation: scrub-sway-right .5s ease-out; }
+body[data-review-layout="phone"] .turn-scrubber.scrub-lift .player-mark[data-sway="left"] { animation: scrub-sway-left .5s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  body[data-review-layout="phone"] .turn-scrubber.scrub-lift .player-mark { animation: none !important; transition: none !important; }
+}
