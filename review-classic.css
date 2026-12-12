@@ -119,3 +119,5 @@ html[data-skin="classic"] body:not([data-review-layout="classic"]) .grade-count-
 html[data-skin="classic"] body:not([data-review-layout="classic"]) .grade-top .grade-count-mark { padding-top: 0; }
 html[data-skin="deluxe"] body:not([data-review-layout="classic"]) .grade-count-mark { padding-top: .6px; }
 html[data-skin="deluxe"] body:not([data-review-layout="classic"]) :is(.grade-best:not(.grade-excellent)) .grade-count-mark { padding-top: 0; }
+/* Classic and Deluxe tile faces are already centered. */
+html:is([data-skin="classic"], [data-skin="deluxe"]) body:not([data-review-layout="classic"]) .cp-board .tile { padding-top: 0; }

@@ -64,6 +64,8 @@
   font-size: max(11px, 3.8cqw);
   font-weight: 800;
   box-shadow: inset 0 calc(-1 * max(1px, .35cqw)) var(--cp-shade);
+  /* The system face sits about a twentieth of a tile high; this centers its capitals. */
+  padding-top: 10%;
   z-index: 1;
   /* A grade that arrives while the tile is on screen fades in rather than snapping. */
   transition: background-color .35s ease;
