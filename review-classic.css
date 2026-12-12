@@ -12,3 +12,48 @@ html[data-skin="classic"] body:not([data-review-layout="classic"]) .rack-tile2 b
 html[data-skin="classic"] body:not([data-review-layout="classic"]) table.board.cp-table td { font-family: 'Classic Tile', 'Futura', 'Century Gothic', sans-serif; }
 html[data-skin="classic"] body:not([data-review-layout="classic"]) .cp-board .tile { font-weight: 600; }
 html[data-skin="classic"] body:not([data-review-layout="classic"]) .rack-tile2 b { font-weight: 600; }
+
+/* Classic ornament: quiet art deco touches. Squarer corners, gold keylines inside cards, a double rule under
+   page titles, small diamonds before section labels, wide-spaced capitals. Colors come from the skin
+   (--crown is the classic gold), so light and dark both work. */
+html[data-skin="classic"] body:not([data-review-layout="classic"]) {
+  --deco: color-mix(in srgb, var(--crown) 60%, transparent);
+  --deco-soft: color-mix(in srgb, var(--crown) 32%, transparent);
+}
+html[data-skin="classic"] body:not([data-review-layout="classic"]) .reel-card { border-radius: 8px; box-shadow: inset 0 0 0 3px var(--surface), inset 0 0 0 4px var(--deco-soft); }
+html[data-skin="classic"] body:not([data-review-layout="classic"]) .reel-tabs { border-radius: 6px; }
+html[data-skin="classic"] body:not([data-review-layout="classic"]) .reel-tab-indicator,
+html[data-skin="classic"] body:not([data-review-layout="classic"]) .reel-tabs [role="tab"] { border-radius: 3px; }
+html[data-skin="classic"] body:not([data-review-layout="classic"]) .reel-tab-indicator { box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 3px var(--deco); }
+html[data-skin="classic"] body:not([data-review-layout="classic"]) .reel-tabs [role="tab"],
+html[data-skin="classic"] body:not([data-review-layout="classic"]) .reel-tab-indicator * { letter-spacing: .12em; text-transform: uppercase; font-size: 13px; }
+/* Page titles: a double gold rule beneath. */
+html[data-skin="classic"] body:not([data-review-layout="classic"]) .reel-page-head { padding-bottom: 5px; border-bottom: 3px double var(--deco); }
+html[data-skin="classic"] body:not([data-review-layout="classic"]) .reel-page-head h2 { letter-spacing: .02em; }
+html[data-skin="classic"] body:not([data-review-layout="classic"]) .reel-eyebrow { letter-spacing: .16em; }
+/* Section labels get a small gold diamond and wider spacing. */
+html[data-skin="classic"] body:not([data-review-layout="classic"]) .summary-stats .summary-group th,
+html[data-skin="classic"] body:not([data-review-layout="classic"]) .luck-stats-table tr.luck-group th,
+html[data-skin="classic"] body:not([data-review-layout="classic"]) .fun-label { letter-spacing: .14em; }
+html[data-skin="classic"] body:not([data-review-layout="classic"]) .summary-stats .summary-group th::before,
+html[data-skin="classic"] body:not([data-review-layout="classic"]) .luck-stats-table tr.luck-group th::before,
+html[data-skin="classic"] body:not([data-review-layout="classic"]) .fun-label::before {
+  content: '\25C6'; margin-right: .5em; color: var(--crown); font-size: .8em; letter-spacing: 0; vertical-align: .08em;
+}
+/* Cards: square-ish corners with a thin gold keyline set inside the border. */
+html[data-skin="classic"] body:not([data-review-layout="classic"]) .score-head,
+html[data-skin="classic"] body:not([data-review-layout="classic"]) .fun-feature,
+html[data-skin="classic"] body:not([data-review-layout="classic"]) .alt-option:not(.selected) {
+  border-radius: 4px; box-shadow: inset 0 0 0 2px var(--surface-2), inset 0 0 0 3px var(--deco-soft);
+}
+html[data-skin="classic"] body:not([data-review-layout="classic"]) .alt-option.selected { border-radius: 4px; }
+/* Pills and buttons lose their round ends. */
+html[data-skin="classic"] body:not([data-review-layout="classic"]) .score-verdict,
+html[data-skin="classic"] body:not([data-review-layout="classic"]) .grade-pill,
+html[data-skin="classic"] body:not([data-review-layout="classic"]) .chart-pick-grade,
+html[data-skin="classic"] body:not([data-review-layout="classic"]) .review-topbar button,
+html[data-skin="classic"] body:not([data-review-layout="classic"]) .review-topbar select,
+html[data-skin="classic"] body:not([data-review-layout="classic"]) .reel-shell button:not(.scrub-notch):not([role="tab"]),
+html[data-skin="classic"] body:not([data-review-layout="classic"]) .reel-shell select { border-radius: 4px; }
+html[data-skin="classic"] body:not([data-review-layout="classic"]) .score-verdict { letter-spacing: .06em; box-shadow: inset 0 0 0 1px var(--deco); }
+html[data-skin="classic"] body:not([data-review-layout="classic"]) .board-rack { border-radius: 5px; }
