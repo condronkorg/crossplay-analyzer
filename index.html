@@ -4636,10 +4636,25 @@ function makeFunStats(review) {
     let pick = null;
     // Two- and three-letter words are Scrabble staples, however rare in everyday English, so they never count.
     const zipfOf = key => frequencies.get(key) ?? rareWords.get(key);
-    // A plural is only as rare as its singular: for a word ending in S, a more common singular
-    // (drop S, ES, or IES -> Y) stands in for it.
-    const singulars = key => !key.endsWith('s') || key.endsWith('ss') ? [] :
-      [key.slice(0, -1), ...(key.endsWith('es') ? [key.slice(0, -2)] : []), ...(key.endsWith('ies') ? [key.slice(0, -3) + 'y'] : [])];
+    // An inflected word is only as rare as its base: a more common base form (plural, -men, -ed, -ing,
+    // -er/-est, -ly) stands in for it. Bases must be real listed words, so made-up stems never count.
+    const singulars = key => {
+      const out = [], add = base => { if (base.length >= 2 && base !== key) out.push(base); };
+      const stem = (cut, ...ends) => { const b = key.slice(0, -cut); add(b); for (const e of ends) add(b + e);
+        if (b.length > 2 && b.at(-1) === b.at(-2)) add(b.slice(0, -1)); };
+      if (key.endsWith('s') && !key.endsWith('ss')) { add(key.slice(0, -1)); if (key.endsWith('es')) add(key.slice(0, -2)); }
+      if (key.endsWith('ies')) add(key.slice(0, -3) + 'y');
+      if (key.endsWith('men')) add(key.slice(0, -3) + 'man');
+      if (key.endsWith('ied')) add(key.slice(0, -3) + 'y');
+      if (key.endsWith('ed')) stem(2, 'e');
+      if (key.endsWith('ing')) stem(3, 'e');
+      if (key.endsWith('ings')) stem(4, 'e');
+      if (key.endsWith('est')) stem(3, 'e');
+      if (key.endsWith('er')) stem(2, 'e');
+      if (key.endsWith('ier') || key.endsWith('iest')) add(key.replace(/i(er|est)$/, 'y'));
+      if (key.endsWith('ly')) add(key.slice(0, -2));
+      return out;
+    };
     const ranked = played.filter(item => item.word.length >= 4).map(item => {
       const key = item.word.toLowerCase();
       const forms = [zipfOf(key), ...singulars(key).map(zipfOf)].filter(Number.isFinite);
@@ -4827,7 +4842,7 @@ const EXPLAIN = {
   'word-squares': ['Word squares hit', ['Premium squares a player’s tiles landed on: double and triple word squares (2W/3W) first, then double and triple letter squares.']],
   'blank-s': ['Blank & S plays', ['Moves that used a blank or an S from the rack: their total points, then how many there were.']],
   'clutch': ['Clutch', ['Best moves on close turns: turns that began with the mover’s win chance between 35% and 65%. Shown as best moves out of close turns.']],
-  'rarest': ['Rarest word played', ['Each word a player made (the main word of each move) is looked up in English word-frequency lists from wordfreq: first the 25,000 most common words, then a larger list of about 260,000 more. Two- and three-letter words are left out, since they are everyday Scrabble words. A word ending in S counts as common as its singular when the singular is more common. The word with the fewest uses per billion words wins. Words in neither list count as rarest; among those, the longest wins.', 'This is everyday English usage, not how well Scrabble players know a word.']],
+  'rarest': ['Rarest word played', ['Each word a player made (the main word of each move) is looked up in English word-frequency lists from wordfreq: first the 25,000 most common words, then a larger list of about 260,000 more. Two- and three-letter words are left out, since they are everyday Scrabble words. An inflected word counts as common as its base form when that is more common: plurals (S, ES, IES), -MEN, -ED, -ING, -ER, -EST and -LY are checked, and the base must itself be a listed word. The word with the fewest uses per billion words wins. Words in neither list count as rarest; among those, the longest wins.', 'This is everyday English usage, not how well Scrabble players know a word.']],
   'words-formed': ['Words formed', ['Every word a player\u2019s moves made: the main word plus each crossing word through a new tile, then how many of those were two-letter words. Parallel plays form many at once.']],
   'power': ['Power tiles', ['How many of the J, Q, X and Z a player put on the board, and the total points of the moves that used them. Blanks standing in for these letters don\u2019t count.']],
   'streak': ['Best streak', ['The longest run of a player\u2019s consecutive moves graded Best (within 2 percentage points of the top analyzed option).']],
