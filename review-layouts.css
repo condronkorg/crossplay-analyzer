@@ -1244,3 +1244,6 @@ body[data-review-layout="phone"] .turn-scrubber.scrub-lift .player-mark[data-swa
 .board-winbar .winbar-ghost { transition: bottom calc(.45s / var(--board-speed, 1)) ease-in-out, height calc(.45s / var(--board-speed, 1)) ease-in-out, opacity calc(.45s / var(--board-speed, 1)) ease-in calc(.1s / var(--board-speed, 1)); }
 .board-winbar .winbar-ghost.winbar-ghost-out { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .board-winbar .winbar-ghost { display: none; } }
+/* The picked turn's column uses the ink color, so it reads in dark themes too (a shadow tint vanished there). */
+.mt-current { background: color-mix(in srgb, var(--ink) 9%, transparent); }
+:root[data-theme="dark"] .mt-current { background: color-mix(in srgb, var(--ink) 15%, transparent); }
