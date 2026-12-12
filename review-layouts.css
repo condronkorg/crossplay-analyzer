@@ -1205,20 +1205,20 @@ body[data-review-layout="phone"] .turn-scrubber.scrub-lift .player-mark[data-swa
 .move-timeline .mt-point.current:focus:not(:focus-visible) { outline: 2px solid var(--ink); }
 /* "Bloopy" selection: the cursor band and score chips spring to the new turn, and the picked point
    pops with a small overshoot, so sliding along the chart feels like the dot bounces from point to point. */
-.game-chart .mt-current { transition: left .32s cubic-bezier(.34, 1.56, .64, 1); }
-.game-chart .mt-point.current { animation: mt-bloop .42s cubic-bezier(.3, 1.6, .5, 1) both; }
+.game-chart .mt-current { transition: left .26s cubic-bezier(.34, 1.25, .64, 1); }
+.game-chart .mt-point.current { animation: mt-bloop .34s cubic-bezier(.3, 1.3, .5, 1) both; }
 /* The diamond opening point keeps its rotation while it pops. */
 .game-chart .mt-point.mt-opening-point.current { animation-name: mt-bloop-diamond; }
 @keyframes mt-bloop-diamond {
-  0% { transform: rotate(45deg) scale(.6); }
-  45% { transform: rotate(45deg) scale(1.28); }
-  75% { transform: rotate(45deg) scale(.94); }
+  0% { transform: rotate(45deg) scale(.8); }
+  50% { transform: rotate(45deg) scale(1.12); }
+  78% { transform: rotate(45deg) scale(.98); }
   100% { transform: rotate(45deg) scale(1); }
 }
 @keyframes mt-bloop {
-  0% { transform: scale(.6); }
-  45% { transform: scale(1.28); }
-  75% { transform: scale(.94); }
+  0% { transform: scale(.8); }
+  50% { transform: scale(1.12); }
+  78% { transform: scale(.98); }
   100% { transform: scale(1); }
 }
 @media (prefers-reduced-motion: reduce) { .game-chart .mt-current { transition: none; } .game-chart .mt-point.current { animation: none; } }
