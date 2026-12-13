@@ -131,3 +131,6 @@ html:is([data-skin="classic"], [data-skin="deluxe"]) body:not([data-review-layou
 html:is([data-skin="classic"], [data-skin="deluxe"]) body:not([data-review-layout="classic"]) .sweep-badge-mark::before { content: ''; display: block; width: 5px; height: 5px; background: currentColor; transform: rotate(45deg); }
 html:is([data-skin="classic"], [data-skin="deluxe"]) body:not([data-review-layout="classic"]) .sweep-badge-end { display: block; }
 html:is([data-skin="classic"], [data-skin="deluxe"]) body:not([data-review-layout="classic"]) .sweep-badge-word { margin-right: -.2em; }
+/* Classic option cards are set a touch tighter so a good part of the next card still peeks in, as in
+   the other skins, instead of a thin sliver that looks cut off. */
+html[data-skin="classic"] body:not([data-review-layout="classic"]) .alt-word { font-size: 14px; letter-spacing: .01em; }

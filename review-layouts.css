@@ -1247,3 +1247,7 @@ body[data-review-layout="phone"] .turn-scrubber.scrub-lift .player-mark[data-swa
 /* The picked turn's column uses the ink color, so it reads in dark themes too (a shadow tint vanished there). */
 .mt-current { background: color-mix(in srgb, var(--ink) 9%, transparent); }
 :root[data-theme="dark"] .mt-current { background: color-mix(in srgb, var(--ink) 15%, transparent); }
+/* The themes menu keeps one size in every skin: it is set in the app's plain type, whatever the skin. */
+.skin-panel, .skin-panel :is(p, b, small, button) { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important; }
+.skin-panel :is(b, small, button) { letter-spacing: normal !important; text-transform: none !important; }
+.skin-panel button::before, .skin-panel p::before { content: none !important; }
