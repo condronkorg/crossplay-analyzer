@@ -1210,6 +1210,7 @@ body[data-review-layout="phone"] .turn-scrubber.scrub-lift .player-mark[data-swa
 .game-chart .mt-point.current { animation: mt-bloop .34s cubic-bezier(.3, 1.3, .5, 1) both; }
 /* The diamond opening point keeps its rotation while it pops. */
 .game-chart .mt-point.mt-opening-point.current { animation-name: mt-bloop-diamond; }
+.game-chart.mt-quiet .mt-point.current { animation: none; }
 @keyframes mt-bloop-diamond {
   0% { transform: rotate(45deg) scale(.8); }
   50% { transform: rotate(45deg) scale(1.12); }

@@ -2889,6 +2889,7 @@ function selectTimelineTurn(index, phase = 'before-draw') {
 function makeMoveTimeline(review, variant = 'board') {
   const large = variant === 'game';
   const panel = makeElement('div', large ? 'game-chart' : 'move-timeline');
+  if (performance.now() < quietChartUntil) panel.classList.add('mt-quiet');
   panel.setAttribute('role', 'group');
   panel.setAttribute('aria-label', 'Win chance after each move and rack draw');
   const count = review.turns.length;
@@ -3062,9 +3063,11 @@ function pickChartTurn(index, phase = 'before-draw') {
   if (!review || !Number.isInteger(index) || index < 0 || index >= review.turns.length) return;
   phase = 'before-draw';
   chartPicks.set(review, {index, phase});
+  queueBoardSync('chart');
   const chart = byId('reviewPanel').querySelector('.game-chart');
   const card = chart?.querySelector('.chart-pick');
   if (!chart || (card?.dataset.turnIndex === String(index) && card?.dataset.phase === phase)) return;
+  chart.classList.remove('mt-quiet');
   const cursor = chart.querySelector('.mt-current');
   cursor.style.left = index / review.turns.length * 100 + '%';
   cursor.querySelector('.mt-score')?.replaceWith(makeChartScore(review, index));
@@ -3847,23 +3850,57 @@ function moveListPickIndex(review) {
 }
 // Swiping from Win chance or Moves to the Board tab shows the turn picked there (review-layouts.js
 // sends this once the swipe has settled). Jumps made with Open on board have already moved the board.
-document.addEventListener('crossplay:board-entered', event => {
+// The Board tab follows the turn picked on Win chance or Moves. The board is brought to it quietly
+// soon after the pick, while the Game tab is still on screen, so it is already there when it slides in;
+// arriving on the Board catches anything the quiet sync hasn't done yet.
+function syncBoardToPick(from) {
   const review = currentReview;
   if (!review || reviewView === 'summary' && !review.turns.length) return;
-  const from = event.detail?.from;
   if (from === 'chart') {
     // The turn the Win chance card shows: the one tapped there, or the turning point it opens on.
     const index = chartPickIndex(review);
-    if (index !== currentTurnIndex) selectTimelineTurn(index, chartPicks.get(review)?.phase || 'before-draw');
+    if (!Number.isInteger(index) || index === currentTurnIndex) return;
+    const phase = timelinePhase(review, index, chartPicks.get(review)?.phase || 'before-draw');
+    reviewChartPins.set(review, {x: index, phase});
+    boardView = phase === 'opening' ? 'before' : 'after';
+    selectTurn(index, null, true);
   } else if (from === 'moves') {
     const index = moveListPicks.get(review);
     if (Number.isInteger(index) && index !== currentTurnIndex) { boardView = 'after'; selectTurn(index); }
   }
+}
+let boardSyncTimer = 0, boardSyncFrom = null, pointerHeld = false, quietChartUntil = 0;
+document.addEventListener('pointerdown', () => { pointerHeld = true; }, true);
+document.addEventListener('pointerup', () => { pointerHeld = false; if (boardSyncFrom) queueBoardSync(boardSyncFrom); }, true);
+document.addEventListener('pointercancel', () => { pointerHeld = false; }, true);
+function queueBoardSync(from) {
+  if (document.body.dataset.reviewLayout !== 'phone') return;
+  boardSyncFrom = from;
+  clearTimeout(boardSyncTimer);
+  // Wait out a drag along the chart, and let the pick's own animation play before the rebuild.
+  boardSyncTimer = setTimeout(() => {
+    if (pointerHeld) return;
+    // Mid-swipe, a rebuild would yank the track back: leave it to the arrival on the Board.
+    const track = byId('reviewPanel').querySelector('.reel-track');
+    if (track && Math.abs(track.scrollLeft) > 2) return;
+    const sync = boardSyncFrom;
+    boardSyncFrom = null;
+    // The Game tab is on screen: rebuild it without replaying the pick's bounce.
+    // (Later deferred redraws of the chart count too, hence a short window rather than a flag.)
+    quietChartUntil = performance.now() + 1500;
+    syncBoardToPick(sync);
+  }, 380);
+}
+document.addEventListener('crossplay:board-entered', event => {
+  clearTimeout(boardSyncTimer);
+  boardSyncFrom = null;
+  syncBoardToPick(event.detail?.from);
 });
 function pickMoveListTurn(index) {
   const review = currentReview;
   if (!review) return;
   moveListPicks.set(review, index);
+  queueBoardSync('moves');
   const panel = byId('reviewPanel').querySelector('.move-list-panel');
   if (!panel) return;
   for (const cell of panel.querySelectorAll('.move-cell[data-turn-index]')) {
@@ -4604,7 +4641,7 @@ function makeFunStats(review) {
       if (formed.length && (!overlap || formed.length > overlap.formed.length || (formed.length === overlap.formed.length && Number(turn.score) > Number(overlap.turn.score)))) overlap = { formed, word, index, turn };
       played.push({ word, index, turn });
     }
-    // Best streak: consecutive Best moves by this player.
+    // Excellent streak: consecutive moves graded Excellent or Best (the 'best' category, within 2 pp) by this player.
     const grade = qualityPointForTurn(index)?.category;
     side.run = grade === 'best' ? side.run + 1 : 0;
     side.streak = Math.max(side.streak, side.run);
@@ -4749,7 +4786,7 @@ function makeFunStats(review) {
     button.dataset.define = side.longest.word;
     return button;
   }));
-  line('Best streak', sides.map(side => side.streak ? side.streak + (side.streak === 1 ? ' move' : ' moves') : '—'), 'Best in a row', 'streak');
+  line('Excellent streak', sides.map(side => side.streak ? side.streak + (side.streak === 1 ? ' move' : ' moves') : '—'), 'Excellent in a row', 'streak');
   // The winner's low point shows how far they came back; the loser's high point how close they came.
   const kind = gameResult(review).kind;
   const extreme = (side, which) => side[which] ? (which === 'low' ? '↓' : '↑') + Math.round(side[which].chance) + '%\u00a0·\u00a0t' + (side[which].index + 1) : '—';
@@ -4867,7 +4904,7 @@ const EXPLAIN = {
   'rarest': ['Rarest word played', ['Each word a player made (the main word of each move) is looked up in English word-frequency lists from wordfreq: first the 25,000 most common words, then a larger list of about 260,000 more. Two- and three-letter words are left out, since they are everyday Scrabble words. An inflected word counts as common as its base form when that is more common: plurals (S, ES, IES), -MEN, -ED, -ING, -ER, -EST and -LY are checked, and the base must itself be a listed word. The word with the fewest uses per billion words wins. Words in neither list count as rarest; among those, the longest wins.', 'This is everyday English usage, not how well Scrabble players know a word.']],
   'words-formed': ['Words formed', ['Every word a player\u2019s moves made: the main word plus each crossing word through a new tile, then how many of those were two-letter words. Parallel plays form many at once.']],
   'power': ['Power tiles', ['How many of the J, Q, X and Z a player put on the board, and the total points of the moves that used them. Blanks standing in for these letters don\u2019t count.']],
-  'streak': ['Best streak', ['The longest run of a player\u2019s consecutive moves graded Best (within 2 percentage points of the top analyzed option).']],
+  'streak': ['Excellent streak', ['The longest run of a player\u2019s consecutive moves graded Excellent (within 2 percentage points of the top analyzed option).']],
   'swing': ['Luckiest draw', ['The most win chance a single refill added for the player who drew, on the win chance chart (both racks known): the position after the move against the position after the new tiles arrived. The opening rack isn\u2019t included.']],
   'low-point': ['Low / high point', ['For the winner, their lowest win chance anywhere on the win chance chart, before or after a move or a refill, and the turn it happened: how far they came back. For the loser, their highest: how close they came. In a draw, each player\u2019s range from lowest to highest.']],
   'score-race': ['Score', ['Both players’ running scores after every move. Tap or drag across the chart to read both scores at any turn.', 'Biggest lead is the largest margin each player held after a move, and the turn it happened. Lead changes count how often the player ahead switched (ties don’t count as a change).']]
