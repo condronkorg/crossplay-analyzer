@@ -268,13 +268,13 @@
 
   // ---------- Tabs ----------
   function setTab(key, dots = true, land = true) {
-    // Heading from the Game tab to the Board tab always lands on the board page itself, and the board
+    // Heading from the Game tab to the Board tab keeps whichever Board page was open, and the board
     // then shows the turn picked on Win chance or Moves (once the swipe has settled, see boardEntry).
     if (land && key === 'move' && tab === 'game' && layout() === 'phone') {
       const node = root();
       const game = node?.querySelector('.reel-pane[data-pane="game"]');
       const pages = game ? [...game.querySelectorAll(':scope > .reel-page')] : [];
-      boardEntry = { from: pages[currentPage(game)]?.dataset.page || null, land: true };
+      boardEntry = { from: pages[currentPage(game)]?.dataset.page || null };
     } else if (key !== tab) boardEntry = null;
     tab = key;
     const node = root();
@@ -284,12 +284,6 @@
       button.tabIndex = selected ? 0 : -1;
     });
     node?.querySelectorAll('.reel-pane').forEach(pane => pane.classList.toggle('active', pane.dataset.pane === key));
-    // Back to the board page only now that its pane is the active one, so the scroll lands on a laid-out pane.
-    if (boardEntry?.land) {
-      boardEntry.land = false;
-      const board = node?.querySelector('.reel-pane[data-pane="move"]');
-      if (board && board.scrollTop > 1) goPage(board, 0, false);
-    }
     if (dots) renderDots();
   }
 

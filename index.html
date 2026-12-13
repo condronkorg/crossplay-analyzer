@@ -5194,6 +5194,11 @@ function selectTurn(index, focusSelector, keepChartPin = false, fromAutoplay = f
   reviewView = 'walkthrough';
   animateNextBoard = index === currentTurnIndex + 1 && boardView === 'after';
   currentTurnIndex = index;
+  // Turns changed on the Board tab carry back to the Win chance and Moves picks, so the link works both ways.
+  if (window.CrossplayLayouts?.tab === 'move' && document.body.dataset.reviewLayout === 'phone') {
+    chartPicks.set(currentReview, {index, phase: 'before-draw'});
+    moveListPicks.set(currentReview, index);
+  }
   previewBestMove = false;
   previewCandidate = null;
   stopContinuation();

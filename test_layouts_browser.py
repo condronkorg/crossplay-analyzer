@@ -217,30 +217,37 @@ class ReviewLayoutsTest(unittest.TestCase):
         pick.get_by_role('button', name='Open turn 3 on the board').click()
         self.wait_for({'tab': 'move', 'panes': {'game': 2, 'move': 0}})
         expect(self.page.get_by_role('combobox', name='Select game turn')).to_have_value('2')
-    def test_going_to_the_board_tab_lands_on_the_board_at_the_picked_turn(self):
+    def test_board_tab_and_game_picks_follow_each_other(self):
         self.use_saved_analysis()
         self.open_game()
         # Leave the Board tab on a side page at turn 1.
         self.page.evaluate('selectTurn(0)')
         self.page.evaluate('CrossplayLayouts.showPage(1, "move")')
         self.wait_for({'tab': 'move', 'panes': {'game': 0, 'move': 1}})
-        # Pick a move on the Moves page, then tap the Board tab: the board page, at that turn.
+        # Pick a move on the Moves page, then tap the Board tab: the same Board page, at that turn.
         self.page.evaluate('CrossplayLayouts.showPage(2, "game")')
         self.page.locator('.move-list .move-cell').nth(3).click()
         self.page.locator('.reel-tabs [role="tab"][data-tab="move"]').click()
-        self.wait_for({'tab': 'move', 'panes': {'game': 2, 'move': 0}})
+        self.wait_for({'tab': 'move', 'panes': {'game': 2, 'move': 1}})
         expect(self.page.get_by_role('combobox', name='Select game turn')).to_have_value('3')
         # Pick a turn on Win chance, then swipe across: same again.
         self.page.evaluate('CrossplayLayouts.showPage(1, "game")')
         self.page.evaluate('pickChartTurn(1)')
         self.page.evaluate('(() => { const track = document.querySelector(".reel-track"); track.scrollLeft = track.clientWidth; })()')
         expect(self.page.get_by_role('combobox', name='Select game turn')).to_have_value('1')
+        self.wait_for({'tab': 'move', 'panes': {'game': 1, 'move': 1}})
+        # The other way: a turn picked on the Board shows on Win chance and Moves.
+        self.page.evaluate('selectTurn(5)')
+        self.page.evaluate('CrossplayLayouts.showPage(1, "game")')
+        expect(self.page.locator('.game-chart .chart-pick')).to_have_attribute('data-turn-index', '5')
+        expect(self.page.locator('.move-list .move-cell.current')).to_have_attribute('data-turn-index', '5')
         # The Summary page leaves the board where it was.
         self.page.evaluate('CrossplayLayouts.showPage(0, "game")')
         self.page.locator('.reel-tabs [role="tab"][data-tab="move"]').click()
-        self.wait_for({'tab': 'move', 'panes': {'game': 0, 'move': 0}})
+        self.wait_for({'tab': 'move', 'panes': {'game': 0, 'move': 1}})
         time.sleep(.4)
-        expect(self.page.get_by_role('combobox', name='Select game turn')).to_have_value('1')
+        expect(self.page.get_by_role('combobox', name='Select game turn')).to_have_value('5')
+
     def test_win_chance_page_describes_the_move_you_pick(self):
         self.open_game()
         mistake = self.point(2, 5.6, 'mistake')
