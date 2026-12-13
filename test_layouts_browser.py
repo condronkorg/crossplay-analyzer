@@ -257,7 +257,7 @@ class ReviewLayoutsTest(unittest.TestCase):
         expect(card).to_have_attribute('data-turn-index', str(swing))
         expect(chart.locator('.mt-point.current')).to_have_attribute('data-turn-index', str(swing))
         height = card.bounding_box()['height']
-        # Tapping a move describes it under the chart, without leaving the page or moving the board.
+        # Tapping a move describes it under the chart without leaving the page; the board quietly follows.
         chart.locator('.mt-point[data-turn-index="2"][data-phase="before-draw"]').click()
         expect(card).to_have_attribute('data-turn-index', '2')
         expect(card).to_contain_text('Turn 3 · You')
@@ -266,9 +266,10 @@ class ReviewLayoutsTest(unittest.TestCase):
         expect(card.locator('.chart-pick-win-values').first).to_contain_text('→')
         expect(card.locator('.player-mark')).to_have_class(re.compile(r'\bmine\b'))
         expect(chart.locator('.mt-point.current')).to_have_attribute('data-turn-index', '2')
-        time.sleep(.3)
+        # The board catches up to the pick shortly after, so it is ready before the Board tab slides in.
+        self.page.wait_for_function('currentTurnIndex === 2', timeout=3000)
         self.wait_for({'tab': 'game', 'panes': {'game': 1, 'move': 0}})
-        self.assertEqual(self.page.evaluate('currentTurnIndex'), 5, 'The board stays where it was')
+        expect(card).to_have_attribute('data-turn-index', '2')
         self.assertAlmostEqual(card.bounding_box()['height'], height, delta=.5)
         # Dragging across the chart moves the card along.
         box = chart.locator('.mt-plot').bounding_box()
