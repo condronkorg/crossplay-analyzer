@@ -1251,3 +1251,5 @@ body[data-review-layout="phone"] .turn-scrubber.scrub-lift .player-mark[data-swa
 .skin-panel, .skin-panel :is(p, b, small, button) { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important; }
 .skin-panel :is(b, small, button) { letter-spacing: normal !important; text-transform: none !important; }
 .skin-panel button::before, .skin-panel p::before { content: none !important; }
+/* The review top bar keeps the system font in every skin, so switching to Classic or Deluxe never nudges its buttons or the themes menu. */
+.review-topbar, .review-topbar :is(summary, button, select, span, b, small) { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important; letter-spacing: normal !important; }
