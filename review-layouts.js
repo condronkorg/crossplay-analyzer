@@ -203,6 +203,7 @@
       track.append(element);
     }
     track.addEventListener('scroll', onTrackScroll, { passive: true });
+    track.addEventListener('scrollend', () => settled(track), { passive: true });
     const dots = document.createElement('nav');
     dots.className = 'reel-dots';
     dots.setAttribute('aria-label', 'Pages');
@@ -267,6 +268,16 @@
 
   // ---------- Tabs ----------
   function setTab(key, dots = true) {
+    // Heading from the Game tab to the Board tab always lands on the board page itself, and the board
+    // then shows the turn picked on Win chance or Moves (once the swipe has settled, see boardEntry).
+    if (key === 'move' && tab === 'game' && layout() === 'phone') {
+      const node = root();
+      const game = node?.querySelector('.reel-pane[data-pane="game"]');
+      const pages = game ? [...game.querySelectorAll(':scope > .reel-page')] : [];
+      boardEntry = { from: pages[currentPage(game)]?.dataset.page || null };
+      const board = node?.querySelector('.reel-pane[data-pane="move"]');
+      if (board && currentPage(board)) goPage(board, 0, false);
+    } else if (key === 'game') boardEntry = null;
     tab = key;
     const node = root();
     node?.querySelectorAll('.reel-tabs [role="tab"]').forEach(button => {
@@ -298,6 +309,21 @@
     const progress = moveIndicator(track);
     const key = panesNow()[Math.round(progress)]?.key;
     if (key && key !== tab && !animating.has(track)) setTab(key);
+    // Browsers without scrollend: treat a short pause in scrolling as the swipe settling.
+    clearTimeout(settleTimer);
+    settleTimer = setTimeout(() => settled(track), 140);
+  }
+  // Once the track rests on the Board tab after coming from Game, tell the review which Game page we
+  // left, so it can move the board to the turn picked there. Waiting for the swipe to settle keeps the
+  // re-render from interrupting the finger or the snap.
+  let boardEntry = null, settleTimer = 0;
+  function settled(track) {
+    clearTimeout(settleTimer);
+    if (!boardEntry || tab !== 'move' || animating.has(track)) return;
+    if (Math.abs(track.scrollLeft - paneIndex('move') * track.clientWidth) > 2) return;
+    const entry = boardEntry;
+    boardEntry = null;
+    document.dispatchEvent(new CustomEvent('crossplay:board-entered', { detail: entry }));
   }
 
   // ---------- Page positions ----------
@@ -432,6 +458,7 @@
       cancelAnimationFrame(frame);
       animating.delete(element);
       element.classList.remove('reel-moving');
+      if (element.classList.contains('reel-track')) setTimeout(() => settled(element), 0);
     };
     animating.set(element, finish);
     // The clock starts at the first frame, so work done just before (a jump re-renders the review)

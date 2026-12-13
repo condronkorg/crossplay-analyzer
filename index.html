@@ -3845,6 +3845,21 @@ function moveListPickIndex(review) {
   const picked = moveListPicks.get(review);
   return Number.isInteger(picked) && picked >= 0 && picked < review.turns.length ? picked : currentTurnIndex;
 }
+// Swiping from Win chance or Moves to the Board tab shows the turn picked there (review-layouts.js
+// sends this once the swipe has settled). Jumps made with Open on board have already moved the board.
+document.addEventListener('crossplay:board-entered', event => {
+  const review = currentReview;
+  if (!review || reviewView === 'summary' && !review.turns.length) return;
+  const from = event.detail?.from;
+  if (from === 'chart') {
+    // The turn the Win chance card shows: the one tapped there, or the turning point it opens on.
+    const index = chartPickIndex(review);
+    if (index !== currentTurnIndex) selectTimelineTurn(index, chartPicks.get(review)?.phase || 'before-draw');
+  } else if (from === 'moves') {
+    const index = moveListPicks.get(review);
+    if (Number.isInteger(index) && index !== currentTurnIndex) { boardView = 'after'; selectTurn(index); }
+  }
+});
 function pickMoveListTurn(index) {
   const review = currentReview;
   if (!review) return;
