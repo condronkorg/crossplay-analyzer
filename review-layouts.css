@@ -1050,9 +1050,10 @@ body[data-review-layout="phone"] .fun-stats tbody th small { font-size: 9px; }
   animation-delay: calc(var(--drop-index, 0) * 105ms / var(--board-speed, 1)), calc((1.25s + var(--drop-index, 0) * 70ms) / var(--board-speed, 1));
 }
 @keyframes sweep-shine {
-  0% { filter: none; box-shadow: none; transform: translateY(-1px); }
-  40% { filter: brightness(1.25) saturate(1.2); box-shadow: 0 0 0 2px #f2c14e, 0 0 14px 3px rgba(242, 193, 78, .75); transform: translateY(-4px) scale(1.08); }
-  100% { filter: none; box-shadow: none; transform: translateY(-1px); }
+  /* Starts and ends on the lifted play's own drop shadow, like every other play. */
+  0% { filter: drop-shadow(0 max(2px, .45cqw) max(2px, .6cqw) var(--cp-lift)); box-shadow: none; transform: translateY(-1px); }
+  40% { filter: brightness(1.25) saturate(1.2) drop-shadow(0 max(2px, .45cqw) max(2px, .6cqw) var(--cp-lift)); box-shadow: 0 0 0 2px #f2c14e, 0 0 14px 3px rgba(242, 193, 78, .75); transform: translateY(-4px) scale(1.08); }
+  100% { filter: drop-shadow(0 max(2px, .45cqw) max(2px, .6cqw) var(--cp-lift)); box-shadow: none; transform: translateY(-1px); }
 }
 .sweep-burst { position: absolute; left: 50%; top: 50%; z-index: 5; width: 0; height: 0; pointer-events: none; }
 .sweep-star { position: absolute; left: 0; top: 0; color: #f2c14e; font-size: 15px; line-height: 1; text-shadow: 0 1px 2px rgba(0, 0, 0, .35); opacity: 0;
