@@ -267,17 +267,15 @@
   }
 
   // ---------- Tabs ----------
-  function setTab(key, dots = true) {
+  function setTab(key, dots = true, land = true) {
     // Heading from the Game tab to the Board tab always lands on the board page itself, and the board
     // then shows the turn picked on Win chance or Moves (once the swipe has settled, see boardEntry).
-    if (key === 'move' && tab === 'game' && layout() === 'phone') {
+    if (land && key === 'move' && tab === 'game' && layout() === 'phone') {
       const node = root();
       const game = node?.querySelector('.reel-pane[data-pane="game"]');
       const pages = game ? [...game.querySelectorAll(':scope > .reel-page')] : [];
-      boardEntry = { from: pages[currentPage(game)]?.dataset.page || null };
-      const board = node?.querySelector('.reel-pane[data-pane="move"]');
-      if (board && currentPage(board)) goPage(board, 0, false);
-    } else if (key === 'game') boardEntry = null;
+      boardEntry = { from: pages[currentPage(game)]?.dataset.page || null, land: true };
+    } else if (key !== tab) boardEntry = null;
     tab = key;
     const node = root();
     node?.querySelectorAll('.reel-tabs [role="tab"]').forEach(button => {
@@ -286,14 +284,21 @@
       button.tabIndex = selected ? 0 : -1;
     });
     node?.querySelectorAll('.reel-pane').forEach(pane => pane.classList.toggle('active', pane.dataset.pane === key));
+    // Back to the board page only now that its pane is the active one, so the scroll lands on a laid-out pane.
+    if (boardEntry?.land) {
+      boardEntry.land = false;
+      const board = node?.querySelector('.reel-pane[data-pane="move"]');
+      if (board && board.scrollTop > 1) goPage(board, 0, false);
+    }
     if (dots) renderDots();
   }
 
-  function goTab(key, smooth) {
+  // land = false when the caller picks the page itself (a jump or showPage), so the Board landing stays out of its way.
+  function goTab(key, smooth, land = true) {
     const track = root()?.querySelector('.reel-track');
     if (!track) return;
     const index = paneIndex(key);
-    setTab(panesNow()[index].key);
+    setTab(panesNow()[index].key, true, land);
     animate(track, 'scrollLeft', index * track.clientWidth, smooth ? TAB_SWITCH_MS : 0);
   }
 
@@ -308,7 +313,7 @@
     const track = event.currentTarget;
     const progress = moveIndicator(track);
     const key = panesNow()[Math.round(progress)]?.key;
-    if (key && key !== tab && !animating.has(track)) setTab(key);
+    if (key && key !== tab && !animating.has(track) && !restoring) setTab(key);
     // Browsers without scrollend: treat a short pause in scrolling as the swipe settling.
     clearTimeout(settleTimer);
     settleTimer = setTimeout(() => settled(track), 140);
@@ -316,7 +321,7 @@
   // Once the track rests on the Board tab after coming from Game, tell the review which Game page we
   // left, so it can move the board to the turn picked there. Waiting for the swipe to settle keeps the
   // re-render from interrupting the finger or the snap.
-  let boardEntry = null, settleTimer = 0;
+  let boardEntry = null, settleTimer = 0, restoring = false, restoreFrame = 0;
   function settled(track) {
     clearTimeout(settleTimer);
     if (!boardEntry || tab !== 'move' || animating.has(track)) return;
@@ -546,7 +551,7 @@
     if (!pane) return;
     if (target.tab !== tab) {
       goPage(pane, target.page, false);
-      goTab(target.tab, true);
+      goTab(target.tab, true, false);
     } else if (currentPage(pane) !== target.page) goPage(pane, target.page, true);
   }
 
@@ -558,6 +563,10 @@
       const saved = capture();
       const result = renderReviewFirst.apply(this, args);
       apply(saved);
+      // The rebuild can fire stray track scrolls; ignore them until it has painted.
+      restoring = true;
+      cancelAnimationFrame(restoreFrame);
+      restoreFrame = requestAnimationFrame(() => { restoreFrame = requestAnimationFrame(() => { restoring = false; }); });
       return result;
     };
   }
@@ -602,7 +611,7 @@
     // Content that fills in later (the rarest word) can push a page past the screen: fit it again.
     refit() { fitPages(); },
     showPage(index, key = tab) {
-      if (key !== tab) goTab(key, false);
+      if (key !== tab) goTab(key, false, false);
       goPage(root()?.querySelector('.reel-pane[data-pane="' + key + '"]'), index, false);
     }
   };
