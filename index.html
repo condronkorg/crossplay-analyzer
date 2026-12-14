@@ -3917,24 +3917,40 @@ function moveListPickIndex(review) {
 // The Board tab follows the turn picked on Win chance or Moves. The board is brought to it quietly
 // soon after the pick, while the Game tab is still on screen, so it is already there when it slides in;
 // arriving on the Board catches anything the quiet sync hasn't done yet.
-function syncBoardToPick(from) {
+// light = true while the Game tab is on screen: only the board page (board, racks, win bar, options
+// strip) follows, which is quick, so taps on the chart stay responsive and nothing under the finger is
+// rebuilt. The Board tab's other pages catch up when you arrive there.
+let boardPagesStale = false;
+function syncBoardToPick(from, light = false) {
   const review = currentReview;
   if (!review || reviewView === 'summary' && !review.turns.length) return;
+  let index = null, phase = 'before-draw';
   if (from === 'chart') {
     // The turn the Win chance card shows: the one tapped there, or the turning point it opens on.
-    const index = chartPickIndex(review);
-    if (!Number.isInteger(index) || index === currentTurnIndex) return;
-    const phase = timelinePhase(review, index, chartPicks.get(review)?.phase || 'before-draw');
-    reviewChartPins.set(review, {x: index, phase});
-    boardView = phase === 'opening' ? 'before' : 'after';
-    selectTurn(index, null, true);
-  } else if (from === 'moves') {
-    const index = moveListPicks.get(review);
-    if (Number.isInteger(index) && index !== currentTurnIndex) { boardView = 'after'; selectTurn(index); }
+    index = chartPickIndex(review);
+    phase = timelinePhase(review, index, chartPicks.get(review)?.phase || 'before-draw');
+  } else if (from === 'moves') index = moveListPicks.get(review);
+  if (!Number.isInteger(index) || index === currentTurnIndex) {
+    if (!light && boardPagesStale) { boardPagesStale = false; selectTurn(currentTurnIndex, null, true); }
+    return;
   }
+  if (from === 'chart') reviewChartPins.set(review, {x: index, phase});
+  else { reviewChartPins.delete(review); phase = 'before-draw'; }
+  boardView = phase === 'opening' ? 'before' : 'after';
+  if (light && reviewView === 'walkthrough' && !continuationExplorer) {
+    reviewOpeningSelections.delete(review);
+    stopContinuation();
+    if (scrubPreview({index, phase})) {
+      refreshAltCard();
+      boardPagesStale = true;
+      return;
+    }
+  }
+  boardPagesStale = false;
+  selectTurn(index, null, from === 'chart');
 }
-let boardSyncTimer = 0, boardSyncFrom = null, pointerHeld = false, quietChartUntil = 0;
-document.addEventListener('pointerdown', () => { pointerHeld = true; }, true);
+let boardSyncTimer = 0, boardSyncFrom = null, pointerHeld = false, quietChartUntil = 0, boardCatchUpTimer = 0, lastPointerAt = 0;
+document.addEventListener('pointerdown', () => { pointerHeld = true; lastPointerAt = performance.now(); }, true);
 document.addEventListener('pointerup', () => { pointerHeld = false; if (boardSyncFrom) queueBoardSync(boardSyncFrom); }, true);
 document.addEventListener('pointercancel', () => { pointerHeld = false; }, true);
 function queueBoardSync(from) {
@@ -3952,7 +3968,19 @@ function queueBoardSync(from) {
     // The Game tab is on screen: rebuild it without replaying the pick's bounce.
     // (Later deferred redraws of the chart count too, hence a short window rather than a flag.)
     quietChartUntil = performance.now() + 1500;
-    syncBoardToPick(sync);
+    syncBoardToPick(sync, true);
+    // Once the page has been left alone for a while, bring the Board tab's other pages up to date too.
+    clearTimeout(boardCatchUpTimer);
+    const catchUp = () => {
+      if (!boardPagesStale) return;
+      if (pointerHeld || performance.now() - lastPointerAt < 2000) { boardCatchUpTimer = setTimeout(catchUp, 1000); return; }
+      const track = byId('reviewPanel').querySelector('.reel-track');
+      if (track && Math.abs(track.scrollLeft) > 2) return;
+      quietChartUntil = performance.now() + 1500;
+      boardPagesStale = false;
+      selectTurn(currentTurnIndex, null, true);
+    };
+    boardCatchUpTimer = setTimeout(catchUp, 2500);
   }, 380);
 }
 document.addEventListener('crossplay:board-entered', event => {
