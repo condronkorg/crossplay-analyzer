@@ -2464,7 +2464,10 @@ function renderReview() {
   stage.append(winBar, boardNode);
   const event = boardEventNote(review, turn, animating);
   if (event) stage.append(event);
-  if (animating && boardView === 'after' && !previewCandidate && !previewBestMove && sweepForTurn(review, currentTurnIndex) === 'played') addSweepFlair(stage, boardNode);
+  const sweeping = animating && boardView === 'after' && !previewCandidate && !previewBestMove && sweepForTurn(review, currentTurnIndex) === 'played';
+  if (sweeping) addSweepFlair(stage, boardNode);
+  // Rebuilds of the board wait for a play to land (and a sweep's flair to finish) instead of cutting it short.
+  if (animating) boardAnimatingUntil = performance.now() + (sweeping ? 3700 : 1400) / boardSpeed;
   turnPanel.append(makeBoardRack(review, false, { animate: animating }), stage, makeBoardRack(review, true, { animate: animating }),
     legend, makeTurnScrubber(review), makeMoveTimeline(review), controls, makeBoardKey(review), ...extra);
   turnPanel.append(makeWalkthroughTools(review));
@@ -3922,7 +3925,7 @@ function moveListPickIndex(review) {
 // light = true while the Game tab is on screen: only the board page (board, racks, win bar, options
 // strip) follows, which is quick, so taps on the chart stay responsive and nothing under the finger is
 // rebuilt. The Board tab's other pages catch up when you arrive there.
-let boardPagesStale = false;
+let boardPagesStale = false, boardAnimatingUntil = 0;
 function syncBoardToPick(from, light = false) {
   const review = currentReview;
   if (!review || reviewView === 'summary' && !review.turns.length) return;
@@ -3976,6 +3979,8 @@ function queueBoardSync(from) {
     const catchUp = () => {
       if (!boardPagesStale) return;
       if (pointerHeld || performance.now() - lastPointerAt < 2000) { boardCatchUpTimer = setTimeout(catchUp, 1000); return; }
+      const busy = boardAnimatingUntil - performance.now();
+      if (busy > 0) { boardCatchUpTimer = setTimeout(catchUp, busy + 100); return; }
       const track = byId('reviewPanel').querySelector('.reel-track');
       if (track && Math.abs(track.scrollLeft) > 2) return;
       quietChartUntil = performance.now() + 1500;
@@ -5305,6 +5310,17 @@ function toggleAutoplay() {
   const last = review.turns.length - 1;
   const step = () => {
     if (currentReview !== review) { stopAutoplay(); return; }
+    // A sweep's flair runs longer than one step: let it finish, then carry on at the usual pace.
+    const busy = boardAnimatingUntil - performance.now();
+    if (busy > 50 && autoplayTimer) {
+      clearInterval(autoplayTimer);
+      autoplayTimer = setTimeout(() => {
+        if (!autoplayTimer) return;
+        autoplayTimer = setInterval(step, AUTOPLAY_DELAY / boardSpeed);
+        step();
+      }, busy);
+      return;
+    }
     if (boardView === 'before') {
       // The first step of a replay drops the first move's tiles onto the empty board.
       boardView = 'after';
@@ -5359,6 +5375,7 @@ function selectTurn(index, focusSelector, keepChartPin = false, fromAutoplay = f
   reviewView = 'walkthrough';
   animateNextBoard = index === currentTurnIndex + 1 && boardView === 'after';
   currentTurnIndex = index;
+  boardPagesStale = false;  // this full render brings the Board pages up to date
   // Turns changed on the Board tab carry back to the Win chance and Moves picks, so the link works both ways.
   if (window.CrossplayLayouts?.tab === 'move' && document.body.dataset.reviewLayout === 'phone') {
     chartPicks.set(currentReview, {index, phase: 'before-draw'});
@@ -6029,7 +6046,13 @@ function refreshMoveQualityPanel() {
       animateNextBoard = false;
       const hadFocus = currentBoard.contains(document.activeElement);
       const [board, legend] = makeTurnBoard(currentReview.turns[currentTurnIndex], qualityPointForTurn(currentTurnIndex));
-      if (!recolorBoardInPlace(currentBoard, board)) {
+      const busy = boardAnimatingUntil - performance.now();
+      if (recolorBoardInPlace(currentBoard, board)) { /* recolored in place */ }
+      else if (busy > 0) {
+        // A play is still landing: redraw the board once it has.
+        clearTimeout(refreshMoveQualityPanel.later);
+        refreshMoveQualityPanel.later = setTimeout(() => currentReview && refreshMoveQualityPanel(), busy + 100);
+      } else {
         currentBoard.replaceWith(board);
         if (hadFocus) board.querySelector('.selected-play')?.focus({ preventScroll: true });
       }
