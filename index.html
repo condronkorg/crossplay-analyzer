@@ -2936,8 +2936,11 @@ function makeMoveTimeline(review, variant = 'board') {
     to.set(sampleKey(sample), sample.value);
     if (Number.isFinite(old) && Math.abs(old - sample.value) >= .05) from.set(sampleKey(sample), old);
   }
-  const lineElements = {};
-  const drawLines = values => {
+  // Charts on the page are usually updated in place (updateInPlace copies this new chart's attributes
+  // onto the one showing), so the glide moves whichever chart is on the page, found again each frame.
+  const drawLines = (values, root = svg) => {
+    const box = root.matches?.('svg') ? root : root.querySelector('svg.mt-lines');
+    if (!box) return;
     const paths = {move: '', draw: ''};
     samples.forEach((sample, at) => {
       const previous = samples[at - 1];
@@ -2948,10 +2951,11 @@ function makeMoveTimeline(review, variant = 'board') {
         + ' L ' + (timelineX(review, sample.index, sample.phase) * 1000).toFixed(1) + ' ' + (100 - b).toFixed(2);
     });
     for (const [kind, path] of Object.entries(paths)) {
-      if (!path) { lineElements[kind]?.remove(); delete lineElements[kind]; continue; }
-      if (!lineElements[kind]) svg.append(lineElements[kind] = svgElement('path', {
+      let line = box.querySelector(kind === 'draw' ? 'path.mt-draw-line' : 'path.mt-line:not(.mt-draw-line)');
+      if (!path) { line?.remove(); continue; }
+      if (!line) box.append(line = svgElement('path', {
         class: 'mt-line' + (kind === 'draw' ? ' mt-draw-line' : ''), 'vector-effect': 'non-scaling-stroke'}));
-      lineElements[kind].setAttribute('d', path.trim());
+      line.setAttribute('d', path.trim());
     }
   };
   const startValues = new Map([...to].map(([key, value]) => [key, from.get(key) ?? value]));
@@ -3014,9 +3018,11 @@ function makeMoveTimeline(review, variant = 'board') {
   });
   if (from.size) {
     const started = performance.now(), duration = 700;
-    const points = new Map([...area.querySelectorAll('.mt-point')].map(point => [point.dataset.turnIndex + ':' + point.dataset.phase, point]));
     const frame = now => {
       if (chartGlides.get(memoryKey)?.shown !== shownNow) return;  // a newer chart took over
+      const live = byId('reviewPanel')?.querySelector(large ? '.game-chart' : '.move-timeline');
+      const root = live?.isConnected ? live : panel;
+      const points = new Map([...root.querySelectorAll('.mt-point')].map(point => [point.dataset.turnIndex + ':' + point.dataset.phase, point]));
       const t = Math.min(1, (now - started) / duration), eased = t < .5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
       for (const [key, target] of to) {
         const value = from.has(key) ? from.get(key) + (target - from.get(key)) * eased : target;
@@ -3024,7 +3030,7 @@ function makeMoveTimeline(review, variant = 'board') {
         const point = points.get(key);
         if (point) point.style.top = 100 - value + '%';
       }
-      drawLines(shownNow);
+      drawLines(shownNow, root);
       if (t < 1) requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
