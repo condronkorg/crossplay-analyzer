@@ -10,7 +10,8 @@
 // page uses stay in a hidden holder. ?layout=classic, or CrossplayLayouts.set('classic'), keeps the
 // classic single-page layout.
 (() => {
-  const PHONE = window.matchMedia('(max-width: 820px)');
+  // Touch tablets (no mouse hover) use the phone design in both orientations: Game first, swipeable pages.
+  const PHONE = window.matchMedia('(max-width: 820px), (hover: none) and (pointer: coarse) and (max-width: 1400px)');
   const LAYOUT_KEY = 'crossplay.reviewLayout';
   const LAYOUTS = ['auto', 'classic'];
   const PANES = {
@@ -394,14 +395,16 @@
           // padding. The stage is a little wider than tall (the win bar sits beside the board), so the
           // width it may take is the height left plus that difference.
           const panel = body.querySelector('.turn-panel');
-          const blocks = [...body.querySelectorAll('.turn-panel > *, .alt-card')].filter(node => node !== stage && node.offsetParent);
+          // On a landscape tablet the options sit beside the board (a grid), so only the board column counts.
+          const beside = getComputedStyle(body).display === 'grid';
+          const blocks = [...body.querySelectorAll(beside ? '.turn-panel > *' : '.turn-panel > *, .alt-card')].filter(node => node !== stage && node.offsetParent);
           const others = blocks.reduce((sum, node) => {
             const css = getComputedStyle(node);
             return sum + node.getBoundingClientRect().height + parseFloat(css.marginTop) + parseFloat(css.marginBottom);
           }, 0);
           const gapOf = node => node ? parseFloat(getComputedStyle(node).rowGap) || 0 : 0;
           const shown = [...body.querySelectorAll('.turn-panel > *')].filter(node => node.offsetParent).length;
-          const gaps = gapOf(panel) * Math.max(0, shown - 1) + gapOf(body) * Math.max(0, [...body.children].filter(node => node.offsetParent).length - 1);
+          const gaps = gapOf(panel) * Math.max(0, shown - 1) + (beside ? 0 : gapOf(body) * Math.max(0, [...body.children].filter(node => node.offsetParent).length - 1));
           const style = getComputedStyle(card);
           const box = stage.getBoundingClientRect();
           const wider = Math.max(0, Math.min(40, box.width - box.height));
