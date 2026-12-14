@@ -1272,3 +1272,4 @@ body[data-review-layout="phone"] .turn-scrubber.scrub-lift .player-mark[data-swa
   width: 22px; height: 22px; padding: 3px; border: 1px solid var(--line); border-radius: 50%; background: var(--surface);
   box-shadow: 0 1px 3px rgb(0 0 0 / .16); fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round;
 }
+.alt-strip-wrap.alt-settling .alt-scroll { transition: none; }

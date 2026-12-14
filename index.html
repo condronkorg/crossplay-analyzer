@@ -4445,7 +4445,9 @@ function makeAltCard(review) {
   }
   // Arrows over the row's ends show there are more options sideways; each appears only while the
   // row can scroll that way, and a tap moves the row by about two cards.
-  const wrap = makeElement('div', 'alt-strip-wrap');
+  // A redraw (new analysis arriving) keeps the arrows as they were, with no fade, so nothing flickers.
+  const last = altArrowState.get(currentTurnIndex);
+  const wrap = makeElement('div', 'alt-strip-wrap alt-settling' + (last?.left ? ' can-left' : '') + (last?.right ? ' can-right' : ''));
   const arrows = ['left', 'right'].map(side => {
     const arrow = makeElement('button', 'alt-scroll alt-scroll-' + side);
     arrow.type = 'button';
@@ -4461,20 +4463,29 @@ function makeAltCard(review) {
   });
   const showArrows = () => {
     const max = strip.scrollWidth - strip.clientWidth;
-    wrap.classList.toggle('can-left', max > 2 && strip.scrollLeft > 2);
-    wrap.classList.toggle('can-right', max > 2 && strip.scrollLeft < max - 2);
+    if (!strip.isConnected || !strip.clientWidth) return;
+    const left = max > 2 && strip.scrollLeft > 2, right = max > 2 && strip.scrollLeft < max - 2;
+    wrap.classList.toggle('can-left', left);
+    wrap.classList.toggle('can-right', right);
+    altArrowState.set(turnIndex, { left, right });
   };
+  const turnIndex = currentTurnIndex;
   strip.addEventListener('scroll', showArrows, { passive: true });
   if (typeof ResizeObserver === 'function') new ResizeObserver(showArrows).observe(strip);
   wrap.append(strip, ...arrows);
   card.append(wrap);
   const saved = altStripScroll.get(currentTurnIndex);
-  requestAnimationFrame(() => { if (saved) strip.scrollLeft = saved; showArrows(); });
+  requestAnimationFrame(() => {
+    if (saved) strip.scrollLeft = saved;
+    showArrows();
+    requestAnimationFrame(() => wrap.classList.remove('alt-settling'));
+  });
   const note = makeElement('p', 'alt-note', (simulated ? (result.provisional && !fullInfo ? 'Early estimate · ' : '') + 'Win chance for ' + actor.replace(/^You$/, 'you') + (fullInfo ? ' with both racks known' : '') : 'Quick estimate') + ' · tap an option to preview it');
   card.append(note);
   return card;
 }
 
+const altArrowState = new Map();
 function makeRestingWinBar(review) {
   const bar = makeBoardWinBar(review);
   stageBoardWinBar(bar, review, false);
