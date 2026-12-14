@@ -5310,6 +5310,8 @@ function toggleAutoplay() {
   const last = review.turns.length - 1;
   const step = () => {
     if (currentReview !== review) { stopAutoplay(); return; }
+    // Play pauses once the board is off screen; stepping then would redraw pages behind a swipe.
+    if (window.CrossplayLayouts && !window.CrossplayLayouts.boardInView) { stopAutoplay(); return; }
     // A sweep's flair runs longer than one step: let it finish, then carry on at the usual pace.
     const busy = boardAnimatingUntil - performance.now();
     if (busy > 50 && autoplayTimer) {
@@ -5340,6 +5342,20 @@ function toggleAutoplay() {
   boardView = 'after';
   autoplayTimer = setInterval(step, AUTOPLAY_DELAY / boardSpeed);
   step();
+}
+
+// A finger dragging the pages pauses Play at once, so a step can't pull the page back mid-swipe.
+{
+  let start = null;
+  document.addEventListener('touchstart', event => {
+    start = autoplayTimer && event.touches.length === 1 && event.target.closest?.('.reel-track') ? event.touches[0] : null;
+    if (start) start = { x: start.clientX, y: start.clientY };
+  }, { passive: true, capture: true });
+  document.addEventListener('touchmove', event => {
+    if (!start || !autoplayTimer) return;
+    const touch = event.touches[0];
+    if (Math.hypot(touch.clientX - start.x, touch.clientY - start.y) > 8) { start = null; stopAutoplay(); }
+  }, { passive: true, capture: true });
 }
 
 // Return to the start view: connection settings and the list of games.

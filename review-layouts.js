@@ -597,6 +597,13 @@
   window.CrossplayLayouts = {
     get current() { return layout(); },
     get tab() { return tab; },
+    // Whether the board is the page on screen (always, outside the phone layout).
+    get boardInView() {
+      if (layout() !== 'phone') return true;
+      const track = root()?.querySelector('.reel-track'), pane = root()?.querySelector('.reel-pane[data-pane="move"]');
+      if (!track || !pane || tab !== 'move') return false;
+      return Math.abs(track.scrollLeft - paneIndex('move') * track.clientWidth) <= 2 && currentPage(pane) === 0;
+    },
     set(next) {
       next = pick(next);
       if (!next || next === pinned) return;
