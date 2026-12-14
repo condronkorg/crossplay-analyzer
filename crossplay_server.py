@@ -61,6 +61,8 @@ MAX_SESSIONS = 256
 LIST_CACHE_SECONDS = 15
 ANALYSIS_VERSION = 'quackle-crossplay-v2'
 HINDSIGHT_POLICY = 'hindsight-state-v1/crossplay-endgame-v3/known-drain-v1'
+PRIVATE_BEST_MODEL = 'private-best-state-v1'
+PRIVATE_BEST_POLICY = PRIVATE_BEST_MODEL + '/crossplay-endgame-v3/terminal-v1'
 DAILY_REFRESH_SECONDS = 24 * 60 * 60
 TOTAL_TILES = 100
 # The bundled Quackle Crossplay alphabet, including three physical blanks.
@@ -779,14 +781,20 @@ class Handler(SimpleHTTPRequestHandler):
         quality_failed = bool(quality and quality.get('state') == 'error')
         trend_failed = bool(trend and trend.get('state') == 'error')
         hindsight_trend = bool(trend and trend.get('informationModel') == 'hindsight-state-v1')
+        private_best_trend = bool(trend and trend.get('informationModel') == PRIVATE_BEST_MODEL)
         trend_policy = trend.get('evaluation') if trend else None
-        if trend and ('informationModel' in trend or
-                      (isinstance(trend_policy, str) and trend_policy.startswith('hindsight-state-v1/'))):
-            if not hindsight_trend or trend_policy != HINDSIGHT_POLICY:
+        if trend and ('informationModel' in trend or 'policyId' in trend or
+                      (isinstance(trend_policy, str) and trend_policy.startswith(
+                          ('hindsight-state-v1/', PRIVATE_BEST_MODEL + '/')))):
+            valid_hindsight = hindsight_trend and trend_policy == HINDSIGHT_POLICY
+            valid_private_best = (private_best_trend and trend_policy == PRIVATE_BEST_POLICY
+                                  and isinstance(trend.get('policyId'), str)
+                                  and re.fullmatch(r'[0-9a-f]{32}', trend['policyId']))
+            if not valid_hindsight and not valid_private_best:
                 raise CrossplayError('Unsupported position timeline model.', 400)
-        # Legacy trend summaries share move-quality completion. Hindsight has
-        # its own work and retry state; either summary may also save alone.
-        if (quality is not None and trend is not None and not hindsight_trend
+        # Position timelines have their own work and retry state. Either
+        # summary may save alone or finish before move quality.
+        if (quality is not None and trend is not None and not (hindsight_trend or private_best_trend)
                 and quality_failed != trend_failed):
             raise CrossplayError('Failed move quality and win trend must be saved together.', 400)
         if trend_failed and any(not isinstance(point, dict) or point.get('actual') is True for point in trend['points']):
@@ -809,6 +817,10 @@ class Handler(SimpleHTTPRequestHandler):
                                and identity[0] == 'perfect-info-move-v1')
             if is_perfect_info or result.get('informationModel') == 'perfect-info-move-v1':
                 Handler.validate_perfect_info_result(identity, result)
+                continue
+            is_private_best = isinstance(identity, list) and bool(identity) and identity[0] == PRIVATE_BEST_MODEL
+            if is_private_best or result.get('informationModel') == PRIVATE_BEST_MODEL:
+                Handler.validate_private_best_result(identity, result)
                 continue
             is_hindsight = isinstance(identity, list) and bool(identity) and identity[0] == 'hindsight-state-v1'
             if is_hindsight or result.get('informationModel') == 'hindsight-state-v1':
@@ -837,13 +849,26 @@ class Handler(SimpleHTTPRequestHandler):
 
     @staticmethod
     def validate_hindsight_result(identity, result):
-        def invalid():
-            raise CrossplayError('Invalid hindsight position result.', 400)
+        Handler.validate_position_result(identity, result, 'hindsight-state-v1', HINDSIGHT_POLICY)
 
-        policy = HINDSIGHT_POLICY
-        if (not isinstance(identity, list) or len(identity) != 4
-                or identity[0] != 'hindsight-state-v1' or identity[3] != policy
+    @staticmethod
+    def validate_private_best_result(identity, result):
+        Handler.validate_position_result(identity, result, PRIVATE_BEST_MODEL, PRIVATE_BEST_POLICY,
+                                         full_terminal=True)
+
+    @staticmethod
+    def validate_position_result(identity, result, model, policy, full_terminal=False):
+        def invalid():
+            label = 'Private Best' if full_terminal else 'hindsight'
+            raise CrossplayError('Invalid ' + label + ' position result.', 400)
+
+        if (not isinstance(result, dict) or not isinstance(identity, list) or len(identity) != (5 if full_terminal else 4)
+                or identity[0] != model or identity[3] != policy
                 or type(identity[2]) is not int or not isinstance(identity[1], dict)):
+            invalid()
+        if full_terminal and (not isinstance(identity[4], str)
+                              or not re.fullmatch(r'[0-9a-f]{32}', identity[4])
+                              or result.get('policyId') != identity[4]):
             invalid()
         state, iterations = identity[1:3]
         settled = Handler.validate_known_state(state, invalid)
@@ -852,9 +877,12 @@ class Handler(SimpleHTTPRequestHandler):
         if iterations not in allowed:
             invalid()
         seed = 2166136261
-        for char in json.dumps([identity[0], state, policy], separators=(',', ':')):
+        seed_identity = [model, state, policy]
+        if full_terminal:
+            seed_identity.append(identity[4])
+        for char in json.dumps(seed_identity, separators=(',', ':')):
             seed = ((seed ^ ord(char)) * 16777619) & 0xffffffff
-        terminal = settled <= 21
+        terminal = full_terminal or settled <= 21
         if (not isinstance(result, dict) or result.get('error') != ''
                 or result.get('simulated') is not True
                 or type(result.get('finalTurnsRemaining')) is not int

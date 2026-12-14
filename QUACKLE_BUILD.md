@@ -16,8 +16,8 @@ repository (SHA-256
 Artifact SHA-256 values:
 
 ```text
-quackle.js   226a11e876824ff5d52995979e0a9fb644976ac479a3706d215a728f1018362a
-quackle.wasm 10807f7fcc8ebc48f9e4205d064bc0fd74b203692d191bbe1c0661440fa3c1fd
+quackle.js   cfd1a27790c0508bba26be11df56b4aae30f7e063040fecb23eb66e4364973f7
+quackle.wasm 47b137499b343f4d190f69f34ad6b75ac399647f18a7f6c3397f7bb57c512d41
 quackle.data 0f7b4e8cdcf4cb743c5423d6befe23ea77691c588f7c7dfb603bf475c1fbf8f3
 ```
 
@@ -346,3 +346,61 @@ losing actions, both actor views, blank/pass/exchange identities, fixed current
 hands, future-input independence, bag0/1/7/8/21/22 horizons, paired offsets and
 candidate order, sample-profile prefixes, invalid inputs, and same-module legacy
 result checks.
+
+
+## Fixed private Best policy state values
+
+`evaluatePolicyStateBatch(stateJson, policyJson, iterations, seed, offset, count)`
+adds a separate state evaluator. The information model is
+`private-best-state-v1`; the policy version is
+`private-best-state-v1/crossplay-endgame-v3/terminal-v1`. The existing H, Perfect
+Info, private review, and private draw APIs keep their previous behavior.
+
+`stateJson` uses the known physical state schema above, including pending
+refills and draw-before-return exchanges. Both current racks stay fixed. Each
+trial samples only future bag order. All starting bag sizes play to the official
+finish. Results use the existing owner-oriented H fields, with `plies: -1`,
+`playToEnd: true`, `simulationMode: "play-to-end"`, and one terminal sample for
+each completed trial. The API accepts 1–277 requested samples and batches of
+1–16, with the same deterministic seed and offset schedule as the known-state
+API. A trial that does not finish within the existing 1,000-action bound returns
+an error; it never becomes a short-horizon estimate.
+
+`policyJson` is a JSON array of `{state, move}` entries. Each state must be a
+complete, settled known physical state. Each move has `action`, `position`,
+`tiles`, and integer `score`; the engine validates legality and score. It builds
+one immutable action table keyed by the board and physical blank flags, acting
+player's physical rack and identity, both public scores, bag count, and final
+turns remaining. The key excludes the opponent rack and future bag order.
+Identical entries are allowed; conflicting actions for the same private
+information return an error. The engine validates every entry before a trial
+starts.
+
+The same table applies at the root and at every future decision. An unmatched
+state uses `crossplayFutureMove`, including its existing exact empty-bag solver.
+The new evaluator does not use the H API's known-rack draining override. Table
+actions come from private simulation outside this API. It does not run nested
+simulations or choose actions from hindsight move values.
+
+With one fixed policy and a terminal horizon, a state that follows the policy's
+chosen action and its pre-draw successor have the same conditional value. The
+page can reuse that one sampled value when the recorded action is Best.
+Conditioning the pending refill on the observed rack then measures draw luck.
+Separate Monte Carlo calls can still differ through sampling noise.
+
+Run `python3 -m unittest -v test_policy_state_simulation` for real-WASM checks
+of root and future actions, hidden-rack-independent activation, owner
+orientation, pending placement and exchange refills, duplicate conflicts,
+validation, deterministic offsets, terminal full-bag play, and legacy parity.
+A focused run of the policy, H, Perfect Info, private draw, and terminal batch
+suites passed 40 tests. Fourteen complete legacy API result objects also matched
+the preceding artifact exactly across bags 0/1/7/8/21/22, private draw, and opening
+deal calls.
+
+On the synthetic empty-board fixture (`AEIRST?` versus `BCDLNOU`, seed
+123456789), Chromium engine times were 224 ms for 8 samples, 425 ms for 16,
+and 1,597 ms for 64. The preceding three-action H evaluator took 70, 141,
+and 579 ms. All new samples reached the finish. These are local fixture timings,
+not a bound for all boards. The scratch build used the source worktree at
+`/Users/kyle.condron/.codex/worktrees/quackle-endgame-speed`; only the tested
+loader and WASM were copied to the app. The data artifact stayed byte-identical.

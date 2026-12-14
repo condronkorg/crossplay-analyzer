@@ -400,7 +400,7 @@
     }
     close() { this.closed = true; this.controller.abort(); }
   }
-  const api = { playedMove, playedCandidateIndex, sweepEvent, qualityBand, rackDraw, validDrawResult, validResult, turnWpa, wpaBreakdown, ReviewQueue };
+  const api = { playedMove, playedCandidateIndex, placementKey, sweepEvent, qualityBand, rackDraw, validDrawResult, validResult, turnWpa, wpaBreakdown, ReviewQueue };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CrossplayReview = api;
 })(typeof window !== 'undefined' ? window : globalThis);

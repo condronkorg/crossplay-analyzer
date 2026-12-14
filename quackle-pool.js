@@ -41,6 +41,7 @@
     // Aborting a signal only cancels work that has not reached a worker yet.
     run(type, payload = {}, options = {}) {
       if (type === 'evaluateKnownState') return this.runKnownState(payload, options);
+      if (type === 'evaluatePolicyState') return this.runKnownState(payload, options, true);
       if (type === 'simulatePerfectInfo') return this.runPerfectInfo(payload, options);
       const terminal = Number.isInteger(payload.bagCount) &&
         payload.bagCount >= 0 && payload.bagCount <= 21;
@@ -116,16 +117,40 @@
       return promise;
     }
 
-    runKnownState(payload, options = {}) {
-      const H = typeof module !== 'undefined' && module.exports ? require('./hindsight-timeline.js') : root.CrossplayHindsight;
-      const state = H.canonical(payload.state), key = 'known:' + H.key(state, payload.iterations);
+    runKnownState(payload, options = {}, policyMode = false) {
+      const node = typeof module !== 'undefined' && module.exports;
+      const H = policyMode ? (node ? require('./policy-timeline.js') : root.CrossplayPolicy)
+        : (node ? require('./hindsight-timeline.js') : root.CrossplayHindsight);
+      let state, policy, key, seed;
+      try {
+        state = H.canonical(payload.state);
+        if (policyMode) {
+          policy = H.makePolicy(payload.policy?.entries);
+          if (policy.id !== payload.policy.id) throw Error('Invalid private policy identity.');
+        }
+        key = (policyMode ? 'policy:' : 'known:') + H.key(state,payload.iterations,policy);
+        seed = H.seed(state,policy);
+        if (policyMode && payload.seed !== undefined && payload.seed !== seed) throw Error('Invalid private policy seed.');
+      } catch (error) { return Promise.reject(error); }
+      const valid = (result,offset=0,count=payload.iterations) => policyMode
+        ? H.validResult(result,state,payload.iterations,policy,offset,count)
+        : H.validResult(result,state,payload.iterations,offset,count);
       if (options.signal?.aborted) return Promise.reject(abortError());
       const generation = this.generation;
-      if (this.batchJobs.has(key)) return this.batchJobs.get(key).promise.catch(error => {
-        if (error.name === 'AbortError' && !options.signal?.aborted && generation === this.generation)
-          return this.runKnownState(payload, options);
-        throw error;
-      });
+      const existing = this.batchJobs.get(key);
+      if (existing) {
+        if (options.priority !== undefined && existing.options.taskKey)
+          this.promote(existing.options.taskKey,options.priority);
+        return existing.promise.catch(error => {
+          if (error.name === 'AbortError' && !options.signal?.aborted && generation === this.generation)
+            return this.runKnownState(payload,options,policyMode);
+          throw error;
+        });
+      }
+      if (policyMode) {
+        const onStart = options.onStart; let started = false;
+        options = {...options,onStart:() => { if (!started) { started=true; onStart?.(); } }};
+      }
       if (options.taskKey) this.batchOptions.set(options.taskKey, options);
       const compute = async () => {
         const previous = this.partial.get(key);
@@ -135,18 +160,19 @@
         while (sums.samples < payload.iterations) {
           if (options.signal?.aborted || generation !== this.generation) throw abortError();
           const offset = sums.samples, count = Math.min(16, payload.iterations - offset);
-          const result = await this.runSingle('evaluateKnownStateBatch',
-            {...payload, state, seed:H.seed(state), offset, count}, options);
-          if (options.signal?.aborted || generation !== this.generation) throw abortError();
-          if (!H.validResult(result, state, payload.iterations, offset, count))
+          const result = await this.runSingle(policyMode ? 'evaluatePolicyStateBatch' : 'evaluateKnownStateBatch',
+            {...payload,state,...(policyMode?{policy}:{}),seed,offset,count},options);
+          if ((!policyMode && options.signal?.aborted) || generation !== this.generation) throw abortError();
+          if (!valid(result,offset,count))
             throw new Error(result?.error || 'Incomplete position WP batch.');
           sums = {samples:sums.samples+count, winSum:sums.winSum+result.winSum,
             terminalSamples:sums.terminalSamples+result.terminalSamples};
           last = result; this.saveCheckpoint(key, {...sums, last});
+          if (policyMode && options.signal?.aborted) throw abortError();
         }
         const result = {...last, ...sums, completed:sums.samples, iterationsCompleted:sums.samples,
           offset:0, win:sums.winSum/sums.samples};
-        if (!H.validResult(result, state, payload.iterations)) throw new Error('Incomplete position WP.');
+        if (!valid(result)) throw new Error('Incomplete position WP.');
         return result;
       };
       const promise = compute().finally(() => {

@@ -82,11 +82,11 @@ test('known-drain policy replaces only hindsight keys, seeds and restored values
     const start=source.indexOf('function '+name+'('),end=source.indexOf('\nfunction ',start+1);
     assert.ok(start>=0&&end>start);return source.slice(start,end);
   };
-  const scope={CrossplayHindsight:H,CrossplayPerfectInfo:PI,AnalysisCache,
+  const scope={CrossplayHindsight:H,CrossplayPolicy:require('./policy-timeline.js'),CrossplayStats:require('./review-stats.js'),CrossplayPerfectInfo:PI,AnalysisCache,
     CrossplayOpening:{describe:()=>({unavailable:true})},POSITION_PARAMETERS:{},
     ANALYSIS_VERSION:'quackle-crossplay-v2',MOVE_QUALITY_EVALUATION:'win-probability-v1'};
   vm.runInNewContext(['cachedOpeningPoint','makeReviewContext','hindsightSummarySignature',
-    'hindsightTimeline','deriveWinTrend'].map(read).join('\n'),scope);
+    'timelinePolicyInput','timelinePolicyFailure','policyStateGraph','hindsightTimeline','deriveWinTrend'].map(read).join('\n'),scope);
   const oldSummary={informationModel:H.MODEL,evaluation:legacy,state:'done',points:[{mine:100}]};
   const stored={version:scope.ANALYSIS_VERSION,win_trend:oldSummary,
     turn_analyses:{[key]:result,[H.key(state,64)]:current,[PI.key(state,moves,64)]:perfect}};
@@ -96,7 +96,9 @@ test('known-drain policy replaces only hindsight keys, seeds and restored values
   assert.equal(restored.cache.results[PI.key(state,moves,64)],perfect);
   assert.equal(restored.cache.savedHindsightSignature,null);
   assert.equal(scope.hindsightSummarySignature(oldSummary),null);
-  assert.ok(scope.hindsightSummarySignature({...oldSummary,evaluation:policy}));
-  assert.equal(restored.trend.evaluation,policy);
+  assert.equal(scope.hindsightSummarySignature({...oldSummary,evaluation:policy}),null);
+  const P=require('./policy-timeline.js');
+  assert.ok(scope.hindsightSummarySignature({...oldSummary,informationModel:P.MODEL,evaluation:P.POLICY,policyId:P.makePolicy([]).id}));
+  assert.equal(restored.trend.evaluation,P.POLICY);
   assert.equal(restored.trend.points.length,0);
 });

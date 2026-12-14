@@ -805,6 +805,7 @@
 <script src="perfect-info-analysis.js"></script>
 <script src="quackle-pool.js?v=bounded-terminal-v1"></script>
 <script src="review-analysis.js?v=bounded-terminal-v1"></script>
+<script src="policy-timeline.js"></script>
 <script src="review-stats.js"></script>
 <script src="opening-draw.js"></script>
 <script>
@@ -1486,6 +1487,11 @@ function makeReviewContext(review, owner, shared = false) {
   for (const [key, result] of Object.entries(stored.turn_analyses || {})) {
     try {
       const identity = JSON.parse(key);
+      if (identity[0] === CrossplayPolicy.MODEL && identity.length === 5) {
+        const policy = {id:identity[4]};
+        if (key === CrossplayPolicy.key(identity[1],identity[2],policy) &&
+            CrossplayPolicy.validResult(result,identity[1],identity[2],policy)) cache.results[key] = result;
+      }
       if (identity[0] === CrossplayHindsight.MODEL && key === CrossplayHindsight.key(identity[1], identity[2]) &&
           CrossplayHindsight.validResult(result, identity[1], identity[2])) cache.results[key] = result;
       if (identity[0] === CrossplayPerfectInfo.MODEL && Array.isArray(identity[2])) {
@@ -1828,7 +1834,8 @@ function recordEngineResult(review, cache, key, result) {
   } else if (!cache.saveTimer) cache.saveTimer = setTimeout(() => flushAnalysisSave(review, cache), ANALYSIS_SAVE_DELAY);
 }
 function hindsightSummarySignature(value) {
-  if (value?.informationModel !== CrossplayHindsight.MODEL || value.evaluation !== CrossplayHindsight.POLICY ||
+  if (value?.informationModel !== CrossplayPolicy.MODEL || value.evaluation !== CrossplayPolicy.POLICY ||
+      !/^[0-9a-f]{32}$/.test(value.policyId || '') ||
       !['done', 'error'].includes(value.state)) return null;
   const stable = input => Array.isArray(input) ? input.map(stable) : input && typeof input === 'object'
     ? Object.fromEntries(Object.keys(input).sort().map(key => [key, stable(input[key])])) : input;
@@ -6228,7 +6235,7 @@ function drawWinHistory(estimates, review, preview = false, overview = false) {
     ...(draws.has(index) ? [{ ...draws.get(index), x: index, phase: 'after-draw' }] : [])
   ]);
   const opening = openingDrawForReview(review);
-  const openingPosition = trendResults?.informationModel === CrossplayHindsight.MODEL ? trendResults.opening : null;
+  const openingPosition = [CrossplayPolicy.MODEL, CrossplayHindsight.MODEL].includes(trendResults?.informationModel) ? trendResults.opening : null;
   const openingKnown = Number.isFinite(openingPosition?.mine);
   const firstMine = opening.firstMine ?? Boolean(review.turns[0]?.mine);
   points.unshift({opening: true, x: 'opening', phase: 'opening', draw: opening,
@@ -6738,9 +6745,13 @@ function startWinTrend(review) {
   if(!context)return Promise.resolve();
   context.paused=false;
   if(context.quality?.state==='stopped')context.quality.state='running';
+  if(timelinePolicyFailure(context)){
+    context.hindsightAwaitingPrivate=true;
+    getReviewQueue().retry(review.id);
+  }
   reviewQueue?.pump();
   if(context.hindsightRunning && context.hindsightController?.signal.aborted)context.hindsightRestart=true;
-  for(const key of context.cache.errors.keys())if(key.startsWith('["hindsight-state-v1"'))context.cache.errors.delete(key);
+  for(const key of context.cache.errors.keys())if(key.startsWith('["private-best-state-v1"'))context.cache.errors.delete(key);
   return runHindsightTimeline(context);
 }
 
@@ -6869,94 +6880,186 @@ async function analyzeReviewTurn(context, index, phase = 'review', options = {})
   if (phase === 'review' && retryableTurn(point)) return {complete: false, failed: true};
   return { complete: fullTurnComplete(point) };
 }
+function timelinePolicyInput(context, fullOnly = false) {
+  const H=CrossplayHindsight, P=CrossplayPolicy;
+  const build = full => {
+    const entries=[],seen=new Set();
+    for (const [index,turn] of context.review.turns.entries()) {
+      const state=H.turnStates(context.review,index).before;
+      if (!state || (state.bagCount===0 && state.finalTurnsRemaining===0)) continue;
+      const result=full ? context.cache?.get(turn,'review') :
+        context.cache?.get(turn,'preview') || context.cache?.get(turn,'review');
+      if (!result?.best) {
+        const point=context.quality?.points.find(p=>p.turnIndex===index);
+        if (point?.category==='unrated' && !point.retryable) continue;
+        return null;
+      }
+      let choice=result.best;
+      if(result.moves?.length){
+        const top=CrossplayStats.topOptionIndices(result.moves,turn);
+        // All tied options have the same private rank. Retain the player's
+        // chosen tie without consulting either option's actual-rack value.
+        const played=CrossplayReview.playedMove(turn);
+        const tied=top.find(at=>P.sameMove(turn,result.moves[at],played));
+        choice=result.moves[tied ?? top[0] ?? 0];
+      }
+      const information=P.policyKey(state);
+      // A repeated observation must keep its first fixed private policy choice,
+      // even if another recorded action is tied or a later sample ranks it differently.
+      if(!seen.has(information)){seen.add(information);entries.push({state,move:choice});}
+    }
+    return {policy:P.makePolicy(entries),full};
+  };
+  try { return build(true) || (!fullOnly ? build(false) : null); }
+  catch (_) { return null; }
+}
+function timelinePolicyFailure(context) {
+  for(const [index,turn] of context.review.turns.entries()) {
+    if(context.cache?.get(turn,'review')?.best)continue;
+    const full=context.cache?.errors.get(context.cache.key(turn,'review'));
+    const preview=!context.cache?.get(turn,'preview')?.best && context.cache?.errors.get(context.cache.key(turn,'preview'));
+    const point=context.quality?.points.find(p=>p.turnIndex===index);
+    const reason=full || preview || (point?.retryable && point.reason);
+    if(reason)return reason;
+  }
+  return null;
+}
+function policyStateGraph(review, policy) {
+  const H=CrossplayHindsight, P=CrossplayPolicy, states=new Map(), parent=new Map();
+  const add=state=>{if(state){const id=H.stateId(state);states.set(id,state);if(!parent.has(id))parent.set(id,id);}};
+  const find=id=>{let root=id;while(parent.get(root)!==root)root=parent.get(root);return root;};
+  const turns=review.turns.map((_,index)=>H.turnStates(review,index));
+  for(const turn of turns)[turn.before,turn.move,turn.draw].forEach(add);
+  for(const [index,turn] of turns.entries()) {
+    if(!turn.before || !turn.move)continue;
+    const choice=P.policyMove(turn.before,policy);
+    if(choice && P.sameMove(review.turns[index],choice,CrossplayReview.playedMove(review.turns[index]))) {
+      // Under this fixed policy the root and its prescribed action before
+      // refill have the same conditional value. Sample that value once.
+      parent.set(find(H.stateId(turn.move)),find(H.stateId(turn.before)));
+    }
+  }
+  const unavailableGroups=new Set(turns.filter(t=>t.before && !(t.before.bagCount===0&&t.before.finalTurnsRemaining===0) &&
+    !P.policyMove(t.before,policy)).map(t=>find(H.stateId(t.before))));
+  const representatives=new Map();
+  const rank=state=>state.bagCount===0&&state.finalTurnsRemaining===0?0:state.pendingDraw?2:1;
+  for(const [id,state] of states) {
+    const group=find(id),prior=representatives.get(group);
+    if(!prior || rank(state)<rank(prior))representatives.set(group,state);
+  }
+  return {turns,states:[...representatives.entries()].filter(([group])=>!unavailableGroups.has(group)).map(([,state])=>state),
+    unavailable:state=>unavailableGroups.has(find(H.stateId(state))),
+    representative:state=>state?representatives.get(find(H.stateId(state))):null};
+}
 function hindsightTimeline(context) {
-  const H = CrossplayHindsight;
+  const H=CrossplayHindsight, P=CrossplayPolicy, input=timelinePolicyInput(context);
+  const graph=input?policyStateGraph(context.review,input.policy):null;
+  const dependencyFailure=timelinePolicyFailure(context);
   const pointFor = state => {
     if (!state) return {mine:null, unavailable:true};
-    if (state.bagCount === 0 && state.finalTurnsRemaining === 0) {
-      const mine=state.scores[0]===state.scores[1]?50:state.scores[0]>state.scores[1]?100:0;
-      return {mine,theirs:100-mine,terminal:true,informationModel:H.MODEL};
+    const representative=graph?.representative(state) || state;
+    const identity={stateId:H.stateId(state),sourceStateId:H.stateId(representative),informationModel:P.MODEL};
+    if (representative.bagCount === 0 && representative.finalTurnsRemaining === 0) {
+      const mine=representative.scores[0]===representative.scores[1]?50:representative.scores[0]>representative.scores[1]?100:0;
+      return {...identity,mine,theirs:100-mine,terminal:true};
     }
-    const iterations=H.fullIterations(state), result=context.cache?.results[H.key(state,iterations)] || context.cache?.results[H.key(state,64)];
-    if (!result || !H.validResult(result,state,result.iterationsRequested)) {
-      const reason=context.cache?.errors.get(H.key(state,iterations)) || context.cache?.errors.get(H.key(state,64));
-      return {mine:null,stateId:H.stateId(state),retryable:Boolean(reason),reason};
+    if(graph?.unavailable(state))return {...identity,mine:null,unavailable:true,reason:'Private best move unavailable.'};
+    if(!input)return {...identity,mine:null,retryable:Boolean(dependencyFailure),reason:dependencyFailure};
+    const {policy}=input, iterations=P.fullIterations(representative);
+    const fullKey=P.key(representative,iterations,policy), previewKey=P.key(representative,64,policy);
+    const result=context.cache?.results[fullKey] || context.cache?.results[previewKey];
+    if (!result || !P.validResult(result,representative,result.iterationsRequested,policy)) {
+      const reason=context.cache?.errors.get(fullKey) || context.cache?.errors.get(previewKey);
+      return {...identity,mine:null,retryable:Boolean(reason),reason};
     }
-    const reason=result.samples<iterations?context.cache?.errors.get(H.key(state,iterations)):null;
-    return {mine:result.win*100,theirs:(1-result.win)*100,provisional:result.samples<iterations,
-      retryable:Boolean(reason),reason,
-      samples:result.samples,stateId:H.stateId(state),informationModel:H.MODEL};
+    const reason=(!input.full && dependencyFailure) || (result.samples<iterations?context.cache?.errors.get(fullKey):null);
+    return {...identity,mine:result.win*100,theirs:(1-result.win)*100,
+      provisional:!input.full || result.samples<iterations,retryable:Boolean(reason),reason,samples:result.samples};
   };
-  const turns=context.review.turns.map((_,index)=>{
-    const states=H.turnStates(context.review,index);
-    return {before:pointFor(states.before),move:pointFor(states.move),draw:pointFor(states.draw),hasDraw:Boolean(states.move?.pendingDraw),error:states.error};
-  });
+  const turns=(graph?.turns || context.review.turns.map((_,index)=>H.turnStates(context.review,index))).map(states=>
+    ({before:pointFor(states.before),move:pointFor(states.move),draw:pointFor(states.draw),hasDraw:Boolean(states.move?.pendingDraw),error:states.error}));
   const points=turns.flatMap((t,x)=>[{...t.move,x,phase:'before-draw'},...(t.hasDraw?[{...t.draw,x,phase:'after-draw'}]:[])]);
-  return {informationModel:H.MODEL,points,turns,opening:turns[0]?.before || {mine:null},
+  return {informationModel:P.MODEL,policyId:input?.policy.id,points,turns,opening:turns[0]?.before || {mine:null},
     state:turns.flatMap(t=>[t.before,t.move,t.draw]).some(p=>p.retryable)?'error':turns.flatMap(t=>[t.before,t.move,t.draw]).every(p=>(Number.isFinite(p.mine)&&!p.provisional)||p.unavailable)?'done':'running'};
 }
+
 function deriveWinTrend(context, done = false) {
-  const timeline=context.timeline?.informationModel===CrossplayHindsight.MODEL ? context.timeline : hindsightTimeline(context);
-  return {...timeline,state:context.paused?'stopped':timeline.state,evaluation:CrossplayHindsight.POLICY,message:context.paused?'Analysis paused.':timeline.state==='done'?'Position WP complete.':timeline.state==='error'?'Position WP failed. Retry analysis.':'Calculating position WP…'};
+  const timeline=[CrossplayPolicy.MODEL,CrossplayHindsight.MODEL].includes(context.timeline?.informationModel) ? context.timeline : hindsightTimeline(context);
+  return {...timeline,state:context.paused?'stopped':timeline.state,evaluation:CrossplayPolicy.POLICY,message:context.paused?'Analysis paused.':timeline.state==='done'?'Position WP complete.':timeline.state==='error'?'Position WP failed. Retry analysis.':'Calculating position WP…'};
 }
-function ensureHindsightState(context, state, iterations, priority) {
-  const controller = context.hindsightController, {cache, review, owner} = context;
-  const active = () => !controller?.signal.aborted && !context.cancelled && !context.paused && owner === analysisOwner();
-  if (!active()) return Promise.resolve();
-  const key = CrossplayHindsight.key(state, iterations), taskKey = owner + ':' + review.id + ':' + key;
-  if (cache.results[key] || cache.errors.has(key)) return Promise.resolve(cache.results[key]);
-  const pending = cache.pending.has(key);
-  const request = cache.requestKey(key, async onStart => {
-    if (!active()) throw accountChanged();
-    const result = await workerRequest('evaluateKnownState', {state, iterations, seed: CrossplayHindsight.seed(state)},
-      {priority, signal: controller?.signal, taskKey, onStart});
-    if (!active()) throw accountChanged();
-    if (!CrossplayHindsight.validResult(result, state, iterations)) throw Error('Position WP is incomplete.');
-    recordEngineResult(review, cache, key, result);
-    return result;
-  }, controller?.signal, {priority, onPromote: value => quacklePool?.promote(taskKey, value)});
-  return pending ? request : request.finally(() => {
-    if (active()) { context.trend = deriveWinTrend(context); syncVisibleContext(context); }
-  });
+function ensureHindsightState(context, state, iterations, priority, policy) {
+  const P=CrossplayPolicy, controller=context.hindsightController, {cache,review,owner}=context;
+  const active=()=>!controller?.signal.aborted&&!context.cancelled&&!context.paused&&owner===analysisOwner();
+  if(!active())return Promise.resolve();
+  const key=P.key(state,iterations,policy),taskKey=owner+':'+review.id+':'+key;
+  if(cache.results[key]||cache.errors.has(key))return Promise.resolve(cache.results[key]);
+  const pending=cache.pending.has(key);
+  const request=cache.requestKey(key,async onStart=>{
+    if(!active())throw accountChanged();
+    const result=await workerRequest('evaluatePolicyState',{state,policy,iterations,seed:P.seed(state,policy)},
+      {priority,signal:controller?.signal,taskKey,onStart});
+    if(!active())throw accountChanged();
+    if(!P.validResult(result,state,iterations,policy))throw Error('Position WP is incomplete.');
+    recordEngineResult(review,cache,key,result);return result;
+  },controller?.signal,{priority,onPromote:value=>quacklePool?.promote(taskKey,value)});
+  return pending?request:request.finally(()=>{if(active()){context.trend=deriveWinTrend(context);syncVisibleContext(context);}});
 }
 
 async function runHindsightTimeline(context) {
-  if (!context || context.cancelled || context.paused || context.hindsightRunning || context.owner !== analysisOwner()) return;
+  if(!context||context.cancelled||context.paused||context.hindsightRunning||context.owner!==analysisOwner())return;
   context.hindsightRunning=true;
   const controller=new AbortController();context.hindsightController=controller;
-  const ownerSignal=reviewQueue?.controller.signal, abort=()=>controller.abort();
+  const ownerSignal=reviewQueue?.controller.signal,abort=()=>controller.abort();
   if(ownerSignal?.aborted)controller.abort();else ownerSignal?.addEventListener('abort',abort,{once:true});
+  const active=()=>!controller.signal.aborted&&!context.cancelled&&!context.paused&&context.owner===analysisOwner();
   try {
-    const states=new Map();
-    const add=state=>{if(state && !(state.bagCount===0 && state.finalTurnsRemaining===0)) states.set(CrossplayHindsight.stateId(state),state);};
-    const indices=[currentReview===context.review?currentTurnIndex:0,...context.review.turns.map((_,i)=>i)];
-    for(const i of indices){const turn=CrossplayHindsight.turnStates(context.review,i);[turn.before,turn.move,turn.draw].forEach(add);}
-    const active=()=>!controller.signal.aborted&&!context.cancelled&&!context.paused&&context.owner===analysisOwner();
-    for(const preview of [true,false]) {
-      const remaining=new Map(states);
-      const lane=async()=>{while(active()&&remaining.size){
-        let id;
-        if(currentReview===context.review){
-          const visible=CrossplayHindsight.turnStates(context.review,currentTurnIndex);
-          id=[visible.before,visible.move,visible.draw].filter(Boolean).map(CrossplayHindsight.stateId).find(key=>remaining.has(key));
-        }
-        if(!id)id=remaining.keys().next().value;
-        const state=remaining.get(id);remaining.delete(id);
-        const full=CrossplayHindsight.fullIterations(state), iterations=preview?64:full;
-        if(context.cache.results[CrossplayHindsight.key(state,full)]) continue;
-        const priority = currentReview === context.review ? (preview ? 6 : 2) : -5;
-        try {
-          await ensureHindsightState(context, state, iterations, priority);
-        } catch(error){if(error.name==='AbortError')return;}
-        context.trend=deriveWinTrend(context);syncVisibleContext(context);
+    for(const phase of ['preview','review']) {
+      let next=0;
+      const prepare=async()=>{while(active()){
+        const index=next++;if(index>=context.review.turns.length)return;
+        const turn=context.review.turns[index],state=CrossplayHindsight.turnStates(context.review,index).before;
+        if(!state||(state.bagCount===0&&state.finalTurnsRemaining===0))continue;
+        // Reading a ready dependency must not refresh the visible board or
+        // start unrelated candidate work during a saved-game restore.
+        if(context.cache.get(turn,'review') || (phase==='preview'&&context.cache.get(turn,'preview')))continue;
+        const point=context.quality?.points.find(p=>p.turnIndex===index);
+        if(point?.category==='unrated'&&!point.retryable)continue;
+        // Private failures belong to the review queue's explicit Retry flow.
+        // A timeline refresh must not silently clear and rerun them.
+        if(context.states?.[index]==='error' || (point?.retryable&&!point.provisional) ||
+            context.cache.errors.has(context.cache.key(turn,'review')) ||
+            (phase==='preview'&&context.cache.errors.has(context.cache.key(turn,'preview'))))continue;
+        try { await ensurePositionAnalysis(context.review,turn,phase,{priority:currentReview===context.review?6:-5}); }
+        catch(error){if(error.name==='AbortError')return;}
       }};
-      await Promise.all(Array.from({length:QuackleWorkerPool.browserSize()},lane));
+      await Promise.all(Array.from({length:QuackleWorkerPool.browserSize()},prepare));
+      if(!active())return;
+      const input=timelinePolicyInput(context,phase==='review');
+      if(!input) {context.trend=deriveWinTrend(context);syncVisibleContext(context);return;}
+      const {policy}=input,graph=policyStateGraph(context.review,policy);
+      for(const preview of (phase==='preview'?[true]:[true,false])) {
+        const remaining=new Map(graph.states.filter(s=>!(s.bagCount===0&&s.finalTurnsRemaining===0)).map(s=>[CrossplayHindsight.stateId(s),s]));
+        const lane=async()=>{while(active()&&remaining.size){
+          const latest=timelinePolicyInput(context);
+          if(latest && latest.policy.id!==policy.id){remaining.clear();return;}
+          let id;
+          if(currentReview===context.review){const visible=graph.turns[currentTurnIndex];
+            id=[visible?.before,visible?.move,visible?.draw].filter(Boolean).map(s=>CrossplayHindsight.stateId(graph.representative(s))).find(key=>remaining.has(key));}
+          if(!id)id=remaining.keys().next().value;
+          const state=remaining.get(id);remaining.delete(id);
+          const full=CrossplayPolicy.fullIterations(state),iterations=preview?64:full;
+          if(context.cache.results[CrossplayPolicy.key(state,full,policy)])continue;
+          try {await ensureHindsightState(context,state,iterations,currentReview===context.review?(preview?6:2):-5,policy);}
+          catch(error){if(error.name==='AbortError')return;}
+          context.trend=deriveWinTrend(context);syncVisibleContext(context);
+        }};
+        await Promise.all(Array.from({length:QuackleWorkerPool.browserSize()},lane));
+      }
     }
     context.trend=deriveWinTrend(context);
     if(active()){markAnalysisComplete('win_trend',context.trend,context.cache);syncVisibleContext(context);void flushAnalysisSave(context.review,context.cache);}
   } finally {
-    ownerSignal?.removeEventListener('abort',abort);
-    context.hindsightRunning=false;
+    ownerSignal?.removeEventListener('abort',abort);context.hindsightRunning=false;
     if(context.hindsightRestart){context.hindsightRestart=false;queueMicrotask(()=>void runHindsightTimeline(context));}
   }
 }
@@ -7003,6 +7106,10 @@ async function finishReviewAnalysis(context) {
     }
   }
   context.quality.state = 'done';
+  if(context.hindsightAwaitingPrivate && !timelinePolicyFailure(context)){
+    context.hindsightAwaitingPrivate=false;
+    void runHindsightTimeline(context);
+  }
   context.quality.message = 'Move-quality analysis complete · ' + context.quality.points.filter(point => Number.isFinite(point.loss)).length + ' of ' + context.review.turns.length + ' moves rated.';
   context.trend = deriveWinTrend(context, true);
   markAnalysisComplete('move_quality', context.quality, context.cache);
@@ -7181,15 +7288,16 @@ function prepareViewedTurn() {
   const turn = review?.turns[index];
   const context = review && contextFor(review);
   if (context && !context.paused) {
-    const viewed=CrossplayHindsight.turnStates(review,index);
     void runHindsightTimeline(context);
-    // A newly selected state may not have reached a timeline lane yet.
-    const priority = ANALYSIS_PRIORITY.view - 1;
-    for (const state of [viewed.before, viewed.move, viewed.draw].filter(Boolean)) {
-      if (state.bagCount === 0 && state.finalTurnsRemaining === 0) continue;
-      const full = CrossplayHindsight.fullIterations(state);
-      if (!context.cache.results[CrossplayHindsight.key(state, full)])
-        void ensureHindsightState(context, state, 64, priority).catch(() => {});
+    const input=timelinePolicyInput(context);
+    if(input){
+      const graph=policyStateGraph(review,input.policy),viewed=graph.turns[index];
+      for(const state of [viewed?.before,viewed?.move,viewed?.draw].filter(Boolean)) {
+        if(graph.unavailable(state))continue;
+        const representative=graph.representative(state);
+        if(representative.bagCount===0&&representative.finalTurnsRemaining===0)continue;
+        void ensureHindsightState(context,representative,64,ANALYSIS_PRIORITY.view-1,input.policy).catch(()=>{});
+      }
     }
   }
   const key = turn && validAnalysisTurn(turn) ? positionCache.key(turn, 'preview') : null;

@@ -582,7 +582,7 @@ class BackgroundAnalysisTest(unittest.TestCase):
         for key, result in ((preview_key, full), (full_key, preview)):
             with self.subTest(key=key), self.assertRaises(CrossplayError):
                 self.handler.validate_game_analysis({'analysis_version': ANALYSIS_VERSION, 'turn_analyses': {key: result}})
-        for change in (
+        for index, change in enumerate((
                 lambda result: result.update(iterationsCompleted=63),
                 lambda result: result.update(totalPlayaheads=64),
                 lambda result: result.update(candidateCount=3),
@@ -591,10 +591,10 @@ class BackgroundAnalysisTest(unittest.TestCase):
                 lambda result: result.update(best=result['selected']),
                 lambda result: result['moves'][0].update(samples=277),
                 lambda result: result['moves'][0].update(tiles='cAT'),
-                lambda result: result['staticMoves'][0].update(equity=999)):
+                lambda result: result['staticMoves'][0].update(equity=999))):
             key, result = review_analysis_entry('preview')
             change(result)
-            with self.subTest(change=change), self.assertRaises(CrossplayError):
+            with self.subTest(change=index), self.assertRaises(CrossplayError):
                 self.handler.validate_game_analysis({'analysis_version': ANALYSIS_VERSION, 'turn_analyses': {key: result}})
         for index, value in ((0, 'quackle-position-v1'), (1, 'other'), (8, 15), (9, 277), (10, 1), (11, 20)):
             identity = json.loads(preview_key)

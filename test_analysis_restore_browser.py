@@ -300,7 +300,7 @@ class AnalysisRestoreBrowserTest(unittest.TestCase):
         expect(self.page.locator('.overview-status')).not_to_contain_text('All moves checked')
         expect(self.page.locator('.overview-status')).to_contain_text('needs a retry')
         self.start_review()
-        self.assertEqual(self.page.evaluate('restoreCalls'), [])
+        self.assertEqual(self.page.evaluate("restoreCalls.filter(call=>call.type!=='evaluatePolicyState')"), [])
         retry.click()
         expect(status).to_contain_text('Full estimate')
         expect(retry).to_be_hidden()
@@ -310,6 +310,17 @@ class AnalysisRestoreBrowserTest(unittest.TestCase):
         result = self.page.evaluate('''async () => {
           const review=structuredClone(restoreSaved), index=0;
           restoreTerminal(review,index);
+          // This failure must block a known-rack timeline dependency. The
+          // synthetic terminal board needs a matching physical opponent rack.
+          const turn=review.turns[index],remaining=Object.entries(CrossplayLuck.TILE_COUNTS)
+            .flatMap(([tile,count])=>Array(count).fill(tile));
+          const board=[...turn.grid.join('')].filter(tile=>tile!=='.')
+            .map(tile=>tile===tile.toLowerCase()?'?':tile);
+          const drawn=CrossplayReview.rackDraw(turn).drawn;
+          for(const tile of [...board,...turn.rack,...drawn]) remaining.splice(remaining.indexOf(tile),1);
+          turn.opponent_rack=remaining.slice(0,7).join('');
+          if(!CrossplayHindsight.turnStates(review,index).before)
+            throw new Error('The failed private dependency needs a valid known-rack state.');
           restoreMoveFailure(review,index,{keyed:false});
           await api('games/'+review.id+'/analysis',{method:'PUT',headers:{'Content-Type':'application/json'},
             body:JSON.stringify({analysis_version:ANALYSIS_VERSION,turn_analyses:review.stored_analysis.turn_analyses})});
@@ -333,15 +344,21 @@ class AnalysisRestoreBrowserTest(unittest.TestCase):
           await window.automaticAnalysis(restored.review); await restoreDrain();
           return {initial,attempts,state:context.states[index],quality:context.quality.state,
             trend:context.trend.state,savedQuality:saved.move_quality.state,
-            restored:restored.states[index],point};
+            restored:restored.states[index],restoredTrend:restored.trend.state,
+            trendReasons:context.trend.turns.flatMap(turn=>[turn.before,turn.move,turn.draw])
+              .filter(point=>point.retryable).map(point=>point.reason),point};
         }''')
         self.assertEqual(result['initial'], 'pending-preview')
         self.assertEqual(result['attempts'], 1)
         self.assertEqual(result['state'], 'error')
         self.assertEqual(result['quality'], 'error')
-        self.assertEqual(result['trend'], 'done')
+        self.assertEqual(result['trend'], 'error')
         self.assertEqual(result['savedQuality'], 'error')
         self.assertEqual(result['restored'], 'error')
+        self.assertEqual(result['restoredTrend'], 'error')
+        self.assertTrue(result['trendReasons'])
+        self.assertTrue(all('Synthetic current full timeout' in reason for reason in result['trendReasons']))
+        self.assertIn('Synthetic current full timeout', result['point']['reason'])
         self.assertEqual(result['point'].get('executionPolicy'), 'bounded-terminal-v1')
 
     def test_shared_saved_terminal_draw_failure_retries_only_draw(self):
@@ -355,7 +372,9 @@ class AnalysisRestoreBrowserTest(unittest.TestCase):
           point.draw={retryable:true,reason:'Synthetic saved terminal draw timeout.',analysisKey:key,
             provisional:false,executionPolicy:'bounded-terminal-v1'};
           restoreInstall(review,true);
-          workerRequest=async (type,payload)=>{
+          const request=workerRequest;
+          workerRequest=async (type,payload,options)=>{
+            if(type==='evaluatePolicyState')return request(type,payload,options);
             restoreCalls.push({type,iterations:payload.iterations});
             return draw;
           };
@@ -367,12 +386,12 @@ class AnalysisRestoreBrowserTest(unittest.TestCase):
         retry = self.page.get_by_role('button', name='Retry this turn', exact=True)
         expect(status).to_contain_text('Full estimate')
         expect(status).to_contain_text('Synthetic saved terminal draw timeout')
-        self.assertEqual(self.page.evaluate('restoreCalls'), [])
+        self.assertEqual(self.page.evaluate("restoreCalls.filter(call=>call.type!=='evaluatePolicyState')"), [])
         expect(retry).to_be_enabled()
         retry.click()
         expect(status).not_to_contain_text('Synthetic saved terminal draw timeout')
         expect(retry).to_be_hidden()
-        self.assertEqual(self.page.evaluate('restoreCalls'), [{'type': 'simulateDraw',
+        self.assertEqual(self.page.evaluate("restoreCalls.filter(call=>call.type!=='evaluatePolicyState')"), [{'type': 'simulateDraw',
                          'iterations': self.page.evaluate('CrossplayBagEmptying.fullIterations(21)')}])
         self.page.wait_for_function("contextFor(currentReview).states.every(state=>state==='done')")
 
@@ -473,8 +492,11 @@ class AnalysisRestoreBrowserTest(unittest.TestCase):
         }''')
         self.assertEqual(result['before'], ['done'] * 6 + ['pending-preview'])
         self.assertEqual(result['states'], ['done'] * 7)
-        self.assertEqual({call['index'] for call in result['calls']}, {6})
-        self.assertTrue(any(call['iterations'] == 277 for call in result['calls']))
+        private_calls = [call for call in result['calls'] if call['type'] != 'evaluatePolicyState']
+        self.assertEqual({call['index'] for call in private_calls}, {6})
+        self.assertTrue(any(call['iterations'] == 277 for call in private_calls))
+        # A new policy entry changes the digest for the whole known-rack timeline.
+        self.assertTrue(any(call['type'] == 'evaluatePolicyState' for call in result['calls']))
 
     def test_draw_failure_stays_blocked_until_retry_and_only_redraw_is_computed(self):
         self.prepare_saved_review()
@@ -532,6 +554,23 @@ class AnalysisRestoreBrowserTest(unittest.TestCase):
 
     def test_fully_saved_review_reloads_through_startup_without_worker_calls(self):
         self.prepare_saved_review()
+        self.page.evaluate('''async () => {
+          const context=contextFor(currentReview),cache=context.cache;
+          // Startup selects the final turn. A complete no-worker fixture must
+          // include the on-demand candidate values for any displayed turn.
+          for(const turn of currentReview.turns) {
+            const input=perfectInfoInput(turn,cache.get(turn,'review'));
+            if(!input || cache.results[input.key])continue;
+            const {state,moves,iterations,key}=input;
+            const result=await cache.requestKey(key,()=>workerRequest('simulatePerfectInfo',
+              {state,moves,iterations,seed:CrossplayPerfectInfo.seed(state)}));
+            if(!CrossplayPerfectInfo.validResult(result,state,moves,iterations))
+              throw new Error('Incomplete saved Perfect Info fixture.');
+            recordEngineResult(currentReview,cache,key,result);
+          }
+          await flushAnalysisSave(currentReview,cache);
+          restoreSaved.stored_analysis.turn_analyses=structuredClone(cache.results);
+        }''')
         saved = self.page.evaluate('restoreSaved.stored_analysis')
         summary = self.page.evaluate('games.find(game=>game.id===currentReview.id)')
         self.use_saved_analysis(saved)
@@ -568,6 +607,7 @@ class AnalysisRestoreBrowserTest(unittest.TestCase):
             await new Promise(resolve=>setTimeout(resolve,0));
           if (!context.cache.completed?.win_trend) throw new Error('The position summary was not queued.');
           const originalWord=context.quality.points[0].playedMove.word, originalMine=context.trend.points[0].mine;
+          const originalPolicyId=timelinePolicyInput(context).policy.id;
           context.cache.saveError='Synthetic previous save interruption.';
           currentTurnIndex=0; renderReview();
           document.querySelector('.analysis-panel .analysis-button').click();
@@ -579,13 +619,18 @@ class AnalysisRestoreBrowserTest(unittest.TestCase):
           const saved=writes.find(body=>body.move_quality), positionSaved=writes.find(body=>body.win_trend);
           return {liveState,quality:saved.move_quality.state,trend:positionSaved.win_trend.state,
             savedWord:saved.move_quality.points[0].playedMove.word,originalWord,
-            savedMine:positionSaved.win_trend.points[0].mine,originalMine};
+            savedMine:positionSaved.win_trend.points[0].mine,originalMine,
+            model:positionSaved.win_trend.informationModel,policy:positionSaved.win_trend.evaluation,
+            policyId:positionSaved.win_trend.policyId,originalPolicyId};
         }''')
         self.assertEqual(result['liveState'], 'running')
         self.assertEqual(result['quality'], 'done')
         self.assertEqual(result['trend'], 'done')
         self.assertEqual(result['savedWord'], result['originalWord'])
         self.assertEqual(result['savedMine'], result['originalMine'])
+        self.assertEqual(result['model'], 'private-best-state-v1')
+        self.assertEqual(result['policy'], 'private-best-state-v1/crossplay-endgame-v3/terminal-v1')
+        self.assertEqual(result['policyId'], result['originalPolicyId'])
 
     def test_turn_retry_during_frequency_wait_leaves_review_pending(self):
         self.prepare_saved_review()
