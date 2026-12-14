@@ -68,7 +68,17 @@
   function turnStates(review,index) {
     let cached=turnStateCache.get(review);
     if(!cached||cached.turns!==review.turns||cached.length!==review.turns.length){cached={turns:review.turns,length:review.turns.length,states:[]};turnStateCache.set(review,cached);}
-    return cached.states[index] ||= computeTurnStates(review,index);
+    // Turns can be filled in later (a backfilled rack), so a cached answer is kept only while every field it read is unchanged.
+    const turn=review.turns[index],sig=turnSignature(review,index),hit=cached.states[index];
+    if(hit&&hit.grid===turn.grid&&hit.sig===sig)return hit.out;
+    const out=computeTurnStates(review,index);cached.states[index]={grid:turn.grid,sig,out};return out;
+  }
+  function turnSignature(review,index){
+    const t=review.turns[index],near=[];
+    for(let j=index+1;j<review.turns.length;j++)if(Boolean(review.turns[j].mine)!==Boolean(t.mine)){near.push(review.turns[j].rack);break;}
+    for(let j=index-1;j>=0;j--)if(Boolean(review.turns[j].mine)!==Boolean(t.mine)){near.push(review.turns[j].rack_after);break;}
+    return JSON.stringify([t.mine,t.rack,Object.hasOwn(t,'opponent_rack')?['o',t.opponent_rack]:null,t.rack_after,t.mover_score,t.other_score,
+      t.bag_count,t.final_turns_remaining,t.action,t.score,t.swapped_tiles,near]);
   }
   function computeTurnStates(review,index) {
     const turn=review.turns[index], out={before:null,move:null,draw:null,error:null};

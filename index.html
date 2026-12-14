@@ -7624,7 +7624,9 @@ function perfectInfoInput(turn, result = positionCache.get(turn, 'review') || po
   // Worked out once per result: the review redraws ask for it for every option of every turn.
   const perfectInputs = perfectInfoInput.memo ||= new WeakMap();
   const memo = perfectInputs.get(result);
-  if (memo && memo.turn === turn && memo.review === review && memo.turns === review?.turns) return memo.value;
+  // A result whose options or sample count change in place is worked out again.
+  if (memo && memo.turn === turn && memo.review === review && memo.turns === review?.turns && memo.moves === result.moves &&
+      memo.iterations === result.iterationsCompleted && memo.simulated === result.simulated) return memo.value;
   const value = (() => {
   if (!result?.simulated || !Number.isInteger(result.iterationsCompleted) || result.iterationsCompleted < 1 ||
       !Array.isArray(result.moves) || !result.moves.length) return null;
@@ -7637,7 +7639,7 @@ function perfectInfoInput(turn, result = positionCache.get(turn, 'review') || po
     return {state, moves, iterations, key: CrossplayPerfectInfo.key(state, moves, iterations)};
   } catch (_) { return null; }
   })();
-  perfectInputs.set(result, {turn, review, turns: review?.turns, value});
+  perfectInputs.set(result, {turn, review, turns: review?.turns, moves: result.moves, iterations: result.iterationsCompleted, simulated: result.simulated, value});
   return value;
 }
 // Full-information win chance: an analyzed option's win chance with both players' actual racks known
