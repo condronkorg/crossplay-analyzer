@@ -2,6 +2,7 @@ importScripts('quackle.js');
 importScripts('bag-emptying-analysis.js', 'luck-analysis.js', 'review-analysis.js', 'opening-draw.js');
 importScripts('hindsight-timeline.js');
 importScripts('perfect-info-analysis.js');
+importScripts('policy-timeline.js');
 
 const integerBetween = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
 const DEFAULT_REVIEW_SEED = 123456789;
@@ -327,7 +328,18 @@ self.addEventListener('message', async event => {
     const module = await getModule();
     let result;
 
-    if (type === 'simulateKnownCandidateBatch') {
+    if (type === 'evaluatePolicyStateBatch') {
+      const P = CrossplayPolicy, state = P.canonical(payload.state), policy = P.makePolicy(payload.policy?.entries);
+      if (policy.id !== payload.policy.id || payload.seed !== P.seed(state,policy) ||
+          !integerBetween(payload.iterations,1,277) || !integerBetween(payload.offset,0,276) ||
+          !integerBetween(payload.count,1,16) || payload.offset+payload.count>payload.iterations)
+        throw Error('Invalid private policy sample request, identity or seed.');
+      const native = module.evaluatePolicyStateBatch(JSON.stringify(state),JSON.stringify(policy.entries),
+        payload.iterations,payload.seed,payload.offset,payload.count);
+      if (!P.validResult({...native,policyId:policy.id},state,payload.iterations,policy,payload.offset,payload.count))
+        throw Error(native?.error || 'Quackle returned incomplete private policy results.');
+      result = {...native,policyId:policy.id};
+    } else if (type === 'simulateKnownCandidateBatch') {
       const PI=CrossplayPerfectInfo, state=PI.beforeState(payload.state), moves=PI.normalizeMoves(payload.moves);
       if (moves.length>8 || !integerBetween(payload.iterations,1,277) ||
           !integerBetween(payload.offset,0,276) || !integerBetween(payload.count,1,16) ||

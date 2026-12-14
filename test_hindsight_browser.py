@@ -1,4 +1,4 @@
-"""Position UI uses a separate known-racks estimate, never the move grade."""
+"""Position UI uses both racks and the private Best policy, never the move grade."""
 import unittest
 from playwright.sync_api import expect
 import test_review_browser as review_browser
@@ -20,12 +20,12 @@ SCHEDULED_WORKER_JS = r"""size => {
       const next=pendingMessages.shift();if(!next)continue;
       const {worker,message}=next,{type,payload:p}=message;
       let result={};
-      if(type==='evaluateKnownStateBatch')result={error:'',informationModel:CrossplayHindsight.MODEL,
-        policyVersion:CrossplayHindsight.POLICY,seed:p.seed,iterationsRequested:p.iterations,
+      if(type==='evaluatePolicyStateBatch')result={error:'',informationModel:CrossplayPolicy.MODEL,
+        policyVersion:CrossplayPolicy.POLICY,policyId:p.policy.id,seed:p.seed,iterationsRequested:p.iterations,
         iterationsCompleted:p.count,offset:p.offset,samples:p.count,completed:p.count,
-        terminalSamples:0,winSum:p.count*.75,win:.75,bagCount:p.state.bagCount,
+        terminalSamples:p.count,winSum:p.count*.75,win:.75,bagCount:p.state.bagCount,
         settledBagCount:CrossplayHindsight.settledBag(p.state),finalTurnsRemaining:p.state.finalTurnsRemaining,
-        plies:2,playToEnd:false,simulationMode:'2-ply',simulated:true};
+        plies:-1,playToEnd:true,simulationMode:'play-to-end',simulated:true};
       if(type==='simulateKnownCandidateBatch')result={error:'',informationModel:CrossplayPerfectInfo.MODEL,
         policyVersion:CrossplayPerfectInfo.POLICY,actor:p.state.toMove,seed:p.seed,
         iterationsRequested:p.iterations,iterationsCompleted:p.count,offset:p.offset,samples:p.count,
@@ -67,22 +67,87 @@ class HindsightBrowserTest(unittest.TestCase):
           c.review=currentReview;c.cache.results={};c.cache.shared=true;c.states=['done','done'];
           c.quality={state:'done',points:[{turnIndex:0,playedWin:.6,bestWin:.9,
             loss:30,category:'blunder',samples:277,draw:{beforeWin:.6,afterWin:.8,drawCount:3}}]};
+          // The native move catalog is an independent dependency. Supply complete
+          // private Best identities without running or changing move-quality work.
+          const fixtureKeys=new Set(currentReview.turns.map(turn=>c.cache.key(turn,'review')));
+          const originalEnsurePosition=ensurePositionAnalysis;
+          ensurePositionAnalysis=async(review,turn,kind,options)=>{
+            const context=contextFor(review),cache=context.cache;
+            if(!['preview','review'].includes(kind)||!fixtureKeys.has(cache.key(turn,'review')))
+              return originalEnsurePosition(review,turn,kind,options);
+            const cached=cache.get(turn,'review')||cache.get(turn,kind);if(cached)return cached;
+            const iterations=kind==='preview'?64:277;
+            const selected={...CrossplayReview.playedMove(turn),score:turn.score,
+              win:.6,equity:2,staticEquity:2,samples:iterations};
+            const best=turn.mine?{...selected,position:'8F',tiles:'CASTER',score:30,
+              win:.9,equity:12,staticEquity:12}:selected;
+            const moves=best===selected?[selected]:[best,selected];
+            const result={error:'',simulated:true,moves,selected,best,seed:cache.seed(turn),
+              samplingVersion:'paired-review-v1',staticMoves:moves.map(move=>({...move,equity:move.staticEquity})),
+              bestStaticEquity:best.staticEquity,plies:2,playToEnd:false,simulationMode:'2-ply',
+              winModel:'bogowin',bagCount:turn.bag_count,finalTurnsRemaining:turn.final_turns_remaining,
+              iterationsRequested:iterations,iterationsCompleted:iterations,candidateCount:moves.length,
+              totalPlayaheads:iterations*moves.length};
+            if(!CrossplayReview.validResult(result,turn,cache.seed(turn),iterations,kind==='preview'?5:15))
+              throw Error('Invalid private Best fixture.');
+            cache.results[cache.key(turn,kind)]=result;return result;
+          };
           c.timeline=undefined;c.trend=deriveWinTrend(c);window.testHindsightContext=c;
           currentTurnIndex=0;positionCache=c.cache;moveQualityResults=c.quality;trendResults=c.trend;
           window.knownStateCalls=[];
           window.workerRequest=async(type,p)=>{
-            if(type!=='evaluateKnownState')throw Error('Unexpected grading request: '+type);
+            if(type!=='evaluatePolicyState')throw Error('Unexpected grading request: '+type);
             knownStateCalls.push(structuredClone(p));
-            return {error:'',informationModel:CrossplayHindsight.MODEL,policyVersion:CrossplayHindsight.POLICY,
-              seed:p.seed,iterationsRequested:p.iterations,iterationsCompleted:p.iterations,
-              offset:0,samples:p.iterations,completed:p.iterations,terminalSamples:0,
+            return {error:'',informationModel:CrossplayPolicy.MODEL,policyVersion:CrossplayPolicy.POLICY,
+              policyId:p.policy.id,seed:p.seed,iterationsRequested:p.iterations,iterationsCompleted:p.iterations,
+              offset:0,samples:p.iterations,completed:p.iterations,terminalSamples:p.iterations,
               winSum:p.iterations,win:1,bagCount:p.state.bagCount,
               settledBagCount:CrossplayHindsight.settledBag(p.state),
-              finalTurnsRemaining:p.state.finalTurnsRemaining,plies:2,playToEnd:false,
-              simulationMode:'2-ply',simulated:true};
+              finalTurnsRemaining:p.state.finalTurnsRemaining,plies:-1,playToEnd:true,
+              simulationMode:'play-to-end',simulated:true};
           };
           renderReview();
         }""")
+
+    def test_private_best_is_flat_before_draw_and_the_observed_refill_can_raise_wp(self):
+        self.install_review()
+        self.page.evaluate("""async()=>{
+          const prepare=ensurePositionAnalysis, request=workerRequest;
+          ensurePositionAnalysis=async(review,turn,kind,options)=>{
+            const result=await prepare(review,turn,kind,options);
+            if(turn.mine){
+              result.best=result.selected;result.moves=[result.selected];
+              result.staticMoves=[{...result.selected,equity:result.selected.staticEquity}];
+              result.bestStaticEquity=result.selected.staticEquity;
+              result.candidateCount=1;result.totalPlayaheads=result.iterationsCompleted;
+            }
+            return result;
+          };
+          workerRequest=async(type,p,options)=>{
+            const result=await request(type,p,options);
+            result.win=p.state.grid.every(row=>/^\\.+$/.test(row))?.6:.8;
+            result.winSum=result.win*result.samples;return result;
+          };
+          await runHindsightTimeline(testHindsightContext);
+          const turn=currentReview.turns[0], result=positionCache.get(turn,'review');
+          if(!CrossplayReview.validResult(result,turn,positionCache.seed(turn)))throw Error('Invalid private fixture.');
+          moveQualityResults.points[0]={...qualityPointFromResult(0,turn,result),draw:moveQualityResults.points[0].draw};
+          renderReview();
+        }""")
+        result=self.page.evaluate("""()=>{
+          const t=trendResults.turns;
+          return {before:t[0].before.mine,move:t[0].move.mine,draw:t[0].draw.mine,
+            nextBefore:t[1].before.mine,grade:gradeLabel(qualityPointForTurn(0)),
+            state:trendResults.state};
+        }""")
+        self.assertEqual(result,dict(before=60,move=60,draw=80,nextBefore=80,grade='Best',state='done'))
+        self.page.locator('[data-chart-control="turn"]').select_option('0')
+        self.page.locator('[data-chart-control="move"]').click()
+        expect(self.page.locator('.win-history-inspector')).to_contain_text('60.0%')
+        self.assertEqual(self.page.evaluate('shownWinLevels(currentReview).change'),0)
+        self.page.locator('[data-chart-control="draw"]').click()
+        expect(self.page.locator('.win-history-inspector')).to_contain_text('80.0%')
+        self.assertEqual(self.page.evaluate('shownWinLevels(currentReview).change'),20)
 
     def test_summary_chart_fills_before_private_catalog_backlog_drains(self):
         self.install_review()
@@ -110,7 +175,7 @@ class HindsightBrowserTest(unittest.TestCase):
           const t=trendResults;
           return {values:t.points.map(p=>p.mine),opening:t.opening.mine,
             prior:t.turns[0].draw.stateId,next:t.turns[1].before.stateId,
-            calls:knownStateCalls.length,unique:new Set(knownStateCalls.map(p=>CrossplayHindsight.key(p.state,p.iterations))).size,
+            calls:knownStateCalls.length,unique:new Set(knownStateCalls.map(p=>CrossplayPolicy.key(p.state,p.iterations,p.policy))).size,
             privateUnchanged:JSON.stringify(testHindsightContext.quality)===originalPrivateQuality};
         }""")
         self.assertTrue(all(v==100 for v in result['values']))

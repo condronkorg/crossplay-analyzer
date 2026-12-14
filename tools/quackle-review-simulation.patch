@@ -426,7 +426,7 @@ index 31f144e..b1115e3 100644
  
  inline const GamePosition &Generator::position() const
 diff --git c/sim.cpp w/sim.cpp
-index 6271bcd..d8a9af8 100644
+index 6271bcd..ffc151f 100644
 --- c/sim.cpp
 +++ w/sim.cpp
 @@ -18,11 +18,18 @@
@@ -448,7 +448,7 @@ index 6271bcd..d8a9af8 100644
  #include "move.h"
  #include "sim.h"
  #include "strategyparameters.h"
-@@ -43,6 +50,280 @@ using namespace std;
+@@ -43,6 +50,285 @@ using namespace std;
  
  std::atomic_long SimmedMove::objectIdCounter { 0 };
  
@@ -726,10 +726,15 @@ index 6271bcd..d8a9af8 100644
 +    return crossplayFinalMove(copy);
 +}
 +
++string Simulator::privatePolicyInformationKey(const GamePosition &position)
++{
++	return crossplayInformationKey(position);
++}
++
  Simulator::Simulator()
  	: m_logfileIsOpen(false)
  	, m_hasHeader(false)
-@@ -415,6 +696,7 @@ void Simulator::simulate(int plies, int iterations)
+@@ -415,6 +701,7 @@ void Simulator::simulate(int plies, int iterations)
  	UVcout << "let's simulate for " << plies << " plies" << endl;
  #endif
  
@@ -737,7 +742,7 @@ index 6271bcd..d8a9af8 100644
  	if (plies < 0)
  		plies = 1000;
  
-@@ -425,7 +707,9 @@ void Simulator::simulate(int plies, int iterations)
+@@ -425,7 +712,9 @@ void Simulator::simulate(int plies, int iterations)
  	// change while we block, so the workers can read it for the whole batch.
  	SimmedMoveConstants constants;
  	constants.game = m_originalGame;
@@ -747,7 +752,7 @@ index 6271bcd..d8a9af8 100644
  	constants.startPlayerId = m_originalGame.currentPosition().currentPlayer().id();
  	constants.playerCount = int(m_originalGame.currentPosition().players().size());
  	// level one's first move is the zeroth ply (the candidate)
-@@ -434,6 +718,8 @@ void Simulator::simulate(int plies, int iterations)
+@@ -434,6 +723,8 @@ void Simulator::simulate(int plies, int iterations)
  	constants.levelCount = (int)((plies - constants.decimalTurns) / constants.playerCount);
  	constants.ignoreOppos = m_ignoreOppos;
  	constants.isLogging = isLogging();
@@ -756,7 +761,7 @@ index 6271bcd..d8a9af8 100644
  
  	if (isLogging() && !m_hasHeader)
  		writeLogHeader();
-@@ -668,10 +954,90 @@ void Simulator::simulateOnePosition(SimmedMoveMessage &message, const SimmedMove
+@@ -668,10 +959,90 @@ void Simulator::simulateOnePosition(SimmedMoveMessage &message, const SimmedMove
  {
  	Game game = constants.game;
  
@@ -851,12 +856,19 @@ index 6271bcd..d8a9af8 100644
  
  	double residual = 0;
  
-@@ -703,12 +1069,25 @@ void Simulator::simulateOnePosition(SimmedMoveMessage &message, const SimmedMove
+@@ -703,12 +1074,32 @@ void Simulator::simulateOnePosition(SimmedMoveMessage &message, const SimmedMove
  
  			Move move = Move::createNonmove();
  
 -			if (playerId == constants.startPlayerId && levelNumber == 1)
-+			if (constants.initialDeal && playerId == constants.startPlayerId && levelNumber == 1)
++			if (constants.privatePolicy)
++			{
++				const auto &position = game.currentPosition();
++				const auto entry = constants.privatePolicy->find(privatePolicyInformationKey(position));
++				move = entry != constants.privatePolicy->end() ? entry->second
++					: crossplayFutureMove(game.currentPosition(), true);
++			}
++			else if (constants.initialDeal && playerId == constants.startPlayerId && levelNumber == 1)
 +			{
 +				// Opening selection can use only the mover's rack, the empty
 +				// board, and the bag count. Hide the opponent's physical rack.
@@ -879,7 +891,7 @@ index 6271bcd..d8a9af8 100644
  
  			int deadwoodScore = 0;
  			if (!QUACKLE_PARAMETERS->noEndgamePenalty() && game.currentPosition().doesMoveEndGame(move))
-@@ -770,7 +1149,16 @@ void Simulator::simulateOnePosition(SimmedMoveMessage &message, const SimmedMove
+@@ -770,7 +1161,16 @@ void Simulator::simulateOnePosition(SimmedMoveMessage &message, const SimmedMove
  			move.score -= deadwoodScore;
  			game.setCandidate(move);
  
@@ -898,10 +910,18 @@ index 6271bcd..d8a9af8 100644
  			if (constants.isLogging)
  			{
 diff --git c/sim.h w/sim.h
-index b236a24..2ce109d 100644
+index b236a24..9cda1a9 100644
 --- c/sim.h
 +++ w/sim.h
-@@ -228,12 +228,25 @@ class SimmedMoveConstants
+@@ -26,6 +26,7 @@
+ #include <queue>
+ #include <sstream>
+ #include <thread>
++#include <unordered_map>
+ #include <vector>
+ 
+ #include "alphabetparameters.h"
+@@ -228,12 +229,27 @@ class SimmedMoveConstants
  public:
  	Game game;
  	Rack partialOppoRack;
@@ -918,6 +938,8 @@ index b236a24..2ce109d 100644
 +	bool initialDeal = false;
 +	bool knownState = false;
 +	bool forceKnownCandidate = false;
++	// Synchronous policy-state calls own this immutable table for every trial.
++	const std::unordered_map<std::string, Move> *privatePolicy = nullptr;
 +	int pendingPlayer = -1;
 +	int pendingCount = 0;
 +	Rack returnedTiles;
@@ -927,7 +949,7 @@ index b236a24..2ce109d 100644
  };
  
  class SimmedMoveMessageQueue
-@@ -309,6 +322,13 @@ public:
+@@ -309,6 +325,13 @@ public:
  	// to front of simmed move list and level values zeroed.
  	void setIncludedMoves(const MoveList &moves);
  
@@ -941,17 +963,19 @@ index b236a24..2ce109d 100644
  	void makeSureConsideredMovesAreIncluded();
  	void moveConsideredMovesToBeginning(MoveList &moves) const;
  
-@@ -367,6 +387,9 @@ public:
+@@ -367,6 +390,11 @@ public:
  	// Set this to an empty rack if no tiles are known, so
  	// that all tiles are chosen randomly each iteration.
  	void setPartialOppoRack(const Rack &rack);
 +
 +	// Exact win-utility choice for the one/two-move Crossplay final phase.
 +	static Move crossplayFinalBestMove(const GamePosition &position);
++	// Public information only: board, actor rack, scores, bag and final turns.
++	static std::string privatePolicyInformationKey(const GamePosition &position);
  	const Rack &partialOppoRack() const;
  
  	// Set oppo's racks to something random, including
-@@ -441,6 +464,9 @@ protected:
+@@ -441,6 +469,9 @@ protected:
  
  	int m_iterations;
  	bool m_ignoreOppos;
@@ -974,7 +998,7 @@ index c87b8ad..075eeee 100755
      --bind \
      --preload-file "$DATA_DIR/alphabets/crossplay.quackle_alphabet@/data/alphabets/crossplay.quackle_alphabet" \
 diff --git c/wasm/quackle_wasm.cpp w/wasm/quackle_wasm.cpp
-index 6de2970..6fb91ec 100644
+index 6de2970..020d071 100644
 --- c/wasm/quackle_wasm.cpp
 +++ w/wasm/quackle_wasm.cpp
 @@ -5,6 +5,7 @@
@@ -1738,7 +1762,7 @@ index 6de2970..6fb91ec 100644
  bool isWordValid(std::string word)
  {
      if (!s_dm || !s_dm->isGood())
-@@ -582,11 +1295,326 @@ std::string getEngineInfo()
+@@ -582,11 +1295,417 @@ std::string getEngineInfo()
      return info;
  }
  
@@ -2047,6 +2071,96 @@ index 6de2970..6fb91ec 100644
 +	return result;
 +}
 +
++// One fixed table applies at the root and every future decision. Missing
++// entries use the ordinary actor-visible policy, including its final solver.
++emscripten::val evaluatePolicyStateBatch(
++	std::string stateJson, std::string policyJson, double iterationsValue,
++	double seedValue, double offsetValue, double countValue)
++{
++	using emscripten::val;
++	val result = val::object();
++	result.set("error", std::string(""));
++	try
++	{
++		if (!s_dm || !s_dm->isGood())
++			throw std::invalid_argument("Engine not initialized");
++		if (!knownInteger(iterationsValue, 1, 277) || !knownInteger(seedValue, 0, 4294967295.0)
++			|| !validBatchRange(offsetValue, countValue) || offsetValue + countValue > iterationsValue)
++			throw std::invalid_argument("Invalid policy-state sample range or seed");
++		auto state = parseKnownPhysicalState(stateJson);
++		const int settledBag = state.bagCount - state.pendingCount + state.returned.size();
++		val suppliedPolicy = val::take_ownership(parseKnownStateJson(policyJson.c_str()));
++		if (!val::global("Array").call<bool>("isArray", suppliedPolicy))
++			throw std::invalid_argument("Policy must be an array");
++		std::unordered_map<std::string, Quackle::Move> policy;
++		for (unsigned int i = 0; i < suppliedPolicy["length"].as<unsigned int>(); ++i)
++		{
++			val entry = suppliedPolicy[i];
++			if (entry.isNull() || entry.typeOf().as<std::string>() != "object")
++				throw std::invalid_argument("Invalid policy entry");
++			val entryState = entry["state"];
++			if (entryState.isUndefined())
++				throw std::invalid_argument("Policy entry requires a settled state");
++			auto parsed = parseKnownPhysicalState(val::global("JSON").call<std::string>("stringify", entryState), true);
++			val supplied = entry["move"];
++			if (supplied.isNull() || supplied.isUndefined() || supplied.typeOf().as<std::string>() != "object")
++				throw std::invalid_argument("Invalid policy action");
++			for (const char *field : { "action", "position", "tiles" })
++				if (supplied[field].typeOf().as<std::string>() != "string")
++					throw std::invalid_argument("Invalid policy move identity");
++			if (supplied["score"].typeOf().as<std::string>() != "number"
++				|| !knownInteger(supplied["score"].as<double>(), -1000000, 1000000))
++				throw std::invalid_argument("Invalid policy move score");
++			auto &position = parsed.game.currentPosition();
++			const auto move = recordedMove(position, supplied);
++			if (move.score != supplied["score"].as<int>())
++				throw std::invalid_argument("Policy score does not match the legal move");
++			const auto inserted = policy.emplace(Quackle::Simulator::privatePolicyInformationKey(position), move);
++			if (!inserted.second && physicalMoveKey(inserted.first->second) != physicalMoveKey(move))
++				throw std::invalid_argument("Conflicting policy actions for the same private information");
++		}
++		Quackle::SimmedMoveConstants constants;
++		constants.game = state.game;
++		constants.startPlayerId = state.toMove;
++		constants.playerCount = 2;
++		constants.levelCount = 500;
++		constants.decimalTurns = 0;
++		constants.ignoreOppos = false;
++		constants.isLogging = false;
++		constants.pairedSamples = true;
++		constants.sampleSeed = static_cast<unsigned int>(seedValue);
++		constants.terminalRollout = true;
++		constants.knownState = true;
++		constants.privatePolicy = &policy;
++		constants.pendingPlayer = state.pendingPlayer;
++		constants.pendingCount = state.pendingCount;
++		constants.returnedTiles = state.returned;
++		double sum = 0;
++		for (int i = 0; i < static_cast<int>(countValue); ++i)
++		{
++			Quackle::SimmedMoveMessage message;
++			message.iteration = static_cast<int>(offsetValue) + i + 1;
++			message.levels.setNumberLevels(constants.levelCount + 1);
++			Quackle::Simulator::simulateOnePosition(message, constants);
++			if (!std::isfinite(message.wins) || message.wins < 0 || message.wins > 1 || message.bogowin)
++				throw std::invalid_argument("Policy-state trial did not finish the game");
++			sum += state.toMove == 0 ? message.wins : 1 - message.wins;
++		}
++		result.set("winSum", sum); result.set("win", sum / countValue);
++		result.set("samples", countValue); result.set("completed", countValue);
++		result.set("terminalSamples", countValue); result.set("offset", offsetValue);
++		result.set("seed", seedValue); result.set("iterationsRequested", iterationsValue);
++		result.set("bagCount", state.bagCount); result.set("settledBagCount", settledBag);
++		result.set("finalTurnsRemaining", state.finals); result.set("plies", -1);
++		result.set("playToEnd", true); result.set("simulationMode", std::string("play-to-end"));
++		result.set("informationModel", std::string("private-best-state-v1"));
++		result.set("policyVersion", std::string("private-best-state-v1/crossplay-endgame-v3/terminal-v1"));
++		result.set("simulated", true);
++	}
++	catch (const std::exception &error) { result.set("error", std::string(error.what())); }
++	return result;
++}
++
  EMSCRIPTEN_BINDINGS(quackle)
  {
 -    emscripten::function("initEngine", &initEngine);
@@ -2057,6 +2171,7 @@ index 6de2970..6fb91ec 100644
 +	emscripten::function("initEngine", &initEngine);
 +	emscripten::function("evaluateKnownStateBatch", &evaluateKnownStateBatch);
 +	emscripten::function("simulateKnownCandidateBatch", &simulateKnownCandidateBatch);
++	emscripten::function("evaluatePolicyStateBatch", &evaluatePolicyStateBatch);
 +	emscripten::function("kibitz", &kibitz);
 +	emscripten::function("simulateKibitz", &simulateKibitz);
 +	emscripten::function("simulateReviewMove", &simulateReviewMove);

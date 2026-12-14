@@ -120,7 +120,7 @@ class LowBagBrowserTest(unittest.TestCase):
         self.assertEqual(result['owner']['state'], 'running')
         self.assertEqual(result['owner']['current'], 1)
         self.assertEqual(result['owner']['trend']['state'], 'running')
-        self.assertEqual(result['owner']['trend']['informationModel'], 'hindsight-state-v1')
+        self.assertEqual(result['owner']['trend']['informationModel'], 'private-best-state-v1')
         self.assertEqual([(point['x'],point['phase']) for point in result['owner']['trend']['points']],
                          [(0,'before-draw'),(0,'after-draw'),(1,'before-draw')])
         self.assertTrue(all(point['mine'] is None for point in result['owner']['trend']['points']))

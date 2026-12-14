@@ -753,10 +753,13 @@ class ReviewBrowserTest(unittest.TestCase):
                   winSum:p.count*.75,win:.75,samples:p.count,terminalSamples:end?p.count:0}))};
               return setTimeout(()=>self.postMessage({id,result}),DELAY);
             }
-            if (type === 'evaluateKnownStateBatch') {
+            if (type === 'evaluateKnownStateBatch' || type === 'evaluatePolicyStateBatch') {
               const s=p.state, pending=s.pendingDraw;
-              const settled=s.bagCount-(pending?.count||0)+(pending?.returnedTiles.length||0), end=settled<=21;
-              const result={informationModel:'hindsight-state-v1',policyVersion:'hindsight-state-v1/crossplay-endgame-v3/known-drain-v1',
+              const policy=type==='evaluatePolicyStateBatch';
+              const settled=s.bagCount-(pending?.count||0)+(pending?.returnedTiles.length||0), end=policy||settled<=21;
+              const result={informationModel:policy?'private-best-state-v1':'hindsight-state-v1',
+                policyVersion:policy?'private-best-state-v1/crossplay-endgame-v3/terminal-v1':'hindsight-state-v1/crossplay-endgame-v3/known-drain-v1',
+                ...(policy?{policyId:p.policy.id}:{}),
                 simulated:true,error:'',seed:p.seed,iterationsRequested:p.iterations,iterationsCompleted:p.count,
                 offset:p.offset,samples:p.count,completed:p.count,winSum:p.count*.5,win:.5,
                 terminalSamples:end?p.count:0,bagCount:s.bagCount,settledBagCount:settled,
@@ -799,7 +802,7 @@ class ReviewBrowserTest(unittest.TestCase):
               return setTimeout(() => self.postMessage({id, result}), DELAY);
             }
             if (type !== 'simulateReview') return self.postMessage({id, error: 'Unexpected request: ' + type});
-            const selected = {...p.played, score: 5, leave: 'ERSU', equity: 2, staticEquity: 2,
+            const selected = {...p.played, score: p.played.action === 'place' ? 5 : 0, leave: 'ERSU', equity: 2, staticEquity: 2,
               win, samples: p.iterations};
             const best = p.rack === 'ACERSTU' || p.rack === '?EINRSU'
               ? {...selected, position: p.rack === 'ACERSTU' ? '8G' : '8F',
@@ -890,18 +893,23 @@ class ReviewBrowserTest(unittest.TestCase):
         self.use_saved_analysis(stored)
         self.page.evaluate("""window.resumeCalls = []; const request = workerRequest;
           workerRequest = (type, payload, options) => {
-            if (options.taskKey.includes(':mockgame01:')) resumeCalls.push({type, iterations: payload.iterations});
+            if (options.taskKey.includes(':mockgame01:')) resumeCalls.push({type, iterations: payload.iterations, key: options.taskKey});
             return request(type, payload, options);
           }; startBackgroundAnalysis = window.automaticAnalysis; undefined""")
         choose_game(self.page, 'Demo Cedar')
         self.start_review()
         expect(self.page.locator('.quality-panel .trend-status')).to_contain_text('Your review is ready')
-        self.assertEqual(self.page.evaluate("resumeCalls.filter(call => !['simulateOpening','evaluateKnownState','simulatePerfectInfo'].includes(call.type)).map(call => call.iterations)"), [277] * 10)
-        # Full-information values run for every fully analyzed turn in the background, never on the early pass.
+        self.assertEqual(self.page.evaluate("resumeCalls.filter(call => !['simulateOpening','evaluateKnownState','evaluatePolicyState','simulatePerfectInfo'].includes(call.type)).map(call => call.iterations)"), [277] * 10)
+        self.assertEqual(self.page.evaluate('''() => {
+          const input=perfectInfoInput(currentReview.turns[currentTurnIndex]);
+          return resumeCalls.filter(call=>call.type==='simulatePerfectInfo'&&call.key.endsWith(input.key)).map(call=>call.iterations);
+        }'''), [277])
+        # Full-information values run for every fully analyzed turn in the background, never on the
+        # early pass, and each candidate identity runs once.
         perfect = self.page.evaluate("resumeCalls.filter(call => call.type==='simulatePerfectInfo').map(call=>call.iterations)")
-        self.assertTrue(perfect)
         self.assertEqual(set(perfect), {277})
-        self.assertLessEqual(len(perfect), 10)
+        pi_keys = self.page.evaluate("resumeCalls.filter(call=>call.type==='simulatePerfectInfo').map(call=>call.key)")
+        self.assertEqual(len(pi_keys), len(set(pi_keys)))
         self.assertEqual(self.page.evaluate("resumeCalls.filter(call => call.type === 'simulateOpening').map(call => call.iterations)"), [64, 277])
         self.assertTrue(self.page.evaluate('moveQualityResults.points.every(point => !point.provisional && point.samples === 277)'))
 
@@ -958,7 +966,7 @@ class ReviewBrowserTest(unittest.TestCase):
             point: context.quality.points[0], retry};
         }""")
         self.assertEqual(result['quality'], 'error')
-        self.assertEqual(result['trend'], 'running')
+        self.assertEqual(result['trend'], 'error')
         self.assertEqual(result['point']['category'], 'unrated')
         self.assertTrue(result['point']['retryable'])
         self.assertFalse(result['point']['provisional'])
@@ -1196,7 +1204,7 @@ class ReviewBrowserTest(unittest.TestCase):
         self.assertTrue(completed)
         self.assertEqual(completed[-1]['move_quality']['points'][0]['playedMove']['tiles'], 'AE?')
         self.assertEqual(completed[-1]['move_quality']['points'][0]['playedWin'], 0.5)
-        self.assertEqual(position_summary['informationModel'], 'hindsight-state-v1')
+        self.assertEqual(position_summary['informationModel'], 'private-best-state-v1')
         self.assertIsNone(position_summary['points'][0]['mine'])
         stored = {'version': completed[-1]['analysis_version'],
                   'move_quality': completed[-1]['move_quality'], 'win_trend': position_summary,
@@ -1529,7 +1537,7 @@ class ReviewBrowserTest(unittest.TestCase):
         self.assertEqual(self.page.evaluate('retryCalls'), 4)
         completed = [value for value in saved if 'move_quality' in value]
         self.assertEqual(completed[-1]['move_quality']['points'][0]['category'], 'blunder')
-        self.assertEqual(self.page.evaluate('trendResults.informationModel'), 'hindsight-state-v1')
+        self.assertEqual(self.page.evaluate('trendResults.informationModel'), 'private-best-state-v1')
         self.assertEqual(self.page.evaluate('trendResults.state'), 'running')
         self.assertFalse(any('win_trend' in value for value in saved))
 
@@ -1578,6 +1586,8 @@ class ReviewBrowserTest(unittest.TestCase):
         expect(self.page.locator('.quality-panel .trend-status')).to_contain_text('Your review is ready')
         self.page.evaluate('flushAnalysisSave()')
         self.page.wait_for_function('reviewQueue.running === 0')
+        self.page.evaluate('runHindsightTimeline(contextFor(currentReview))')
+        self.page.wait_for_function("trendResults.state === 'done' && !contextFor(currentReview).hindsightRunning")
         stored = self.page.evaluate("({version: ANALYSIS_VERSION, turn_analyses: positionCache.results, move_quality: moveQualityResults})")
         stored['turn_analyses'].pop(next(key for key in stored['turn_analyses']
                                          if json.loads(key)[:2] == ['quackle-review-v1', 'review']))
@@ -1586,10 +1596,10 @@ class ReviewBrowserTest(unittest.TestCase):
         choose_game(self.page, 'Demo Cedar')
         self.start_review()
         expect(self.page.locator('.quality-panel .trend-status')).to_contain_text('Your review is ready')
-        self.assertEqual(self.page.evaluate("resumeCalls.filter(call => call.key.includes(':mockgame01:') && !['evaluateKnownState','simulatePerfectInfo'].includes(call.type)).map(call => call.type)"), ['simulateReview'])
-        self.assertEqual(self.page.evaluate("Object.keys(positionCache.results).filter(key => !['hindsight-state-v1','perfect-info-move-v1'].includes(JSON.parse(key)[0])).length"), 22)
+        self.assertEqual(self.page.evaluate("resumeCalls.filter(call => call.key.includes(':mockgame01:') && !['evaluateKnownState','evaluatePolicyState','simulatePerfectInfo'].includes(call.type)).map(call => call.type)"), ['simulateReview'])
+        self.assertEqual(self.page.evaluate("Object.keys(positionCache.results).filter(key => !['hindsight-state-v1','private-best-state-v1','perfect-info-move-v1'].includes(JSON.parse(key)[0])).length"), 22)
         self.page.wait_for_function("!contextFor(currentReview).hindsightRunning")
-        self.assertGreater(self.page.evaluate("resumeCalls.filter(call => call.type === 'evaluateKnownState').length"), 0)
+        self.assertEqual(self.page.evaluate("resumeCalls.filter(call => call.type === 'evaluatePolicyState').length"), 0)
 
     def test_auth_failure_keeps_unsaved_results_and_account_reset_discards_old_work(self):
         self.install_review_worker(delay=100)
@@ -1652,7 +1662,14 @@ class ReviewBrowserTest(unittest.TestCase):
         self.assert_automatic_analysis_is_saved_and_reused()
 
     def assert_automatic_analysis_is_saved_and_reused(self):
-        self.page.evaluate('startBackgroundAnalysis = window.automaticAnalysis; prepareViewedTurn = window.automaticViewedTurn; undefined')
+        self.page.evaluate('''() => {
+          startBackgroundAnalysis=window.automaticAnalysis;prepareViewedTurn=window.automaticViewedTurn;
+          window.positionPolicyRequests=[];const request=workerRequest;
+          workerRequest=(type,payload,options)=>{
+            if(type==='evaluatePolicyState')positionPolicyRequests.push(CrossplayPolicy.key(payload.state,payload.iterations,payload.policy));
+            return request(type,payload,options);
+          };
+        }''')
         saved = []
 
         def save(route):
@@ -1682,19 +1699,29 @@ class ReviewBrowserTest(unittest.TestCase):
             return CrossplayPerfectInfo.validResult(result,state,tuples.map(([action,position,tiles,score])=>({action,position,tiles,score})),n);})'''))
         identities = self.page.evaluate('Object.keys(positionCache.results).map(key => JSON.parse(key))')
         profiles = [(identity[0], identity[3] if identity[0] == 'quackle-opening-draw-v1' else identity[1])
-                    for identity in identities if identity[0] not in ('hindsight-state-v1','perfect-info-move-v1')]
+                    for identity in identities if identity[0] not in ('hindsight-state-v1','private-best-state-v1','perfect-info-move-v1')]
         expected_position_keys = self.page.evaluate('''() => {
-          const H=CrossplayHindsight, states=new Map();
-          for(let i=0;i<currentReview.turns.length;i++){
-            const turn=H.turnStates(currentReview,i);
-            for(const state of [turn.before,turn.move,turn.draw])
-              if(state && !(state.bagCount===0 && state.finalTurnsRemaining===0)) states.set(H.stateId(state),state);
-          }
-          return [...states.values()].flatMap(state=>[H.key(state,64),H.key(state,H.fullIterations(state))]);
+          const P=CrossplayPolicy, input=timelinePolicyInput(contextFor(currentReview),true);
+          if(!input)throw Error('Missing completed private Best policy.');
+          const graph=policyStateGraph(currentReview,input.policy);
+          return graph.states.filter(state=>!(state.bagCount===0&&state.finalTurnsRemaining===0))
+            .flatMap(state=>[P.key(state,64,input.policy),P.key(state,P.fullIterations(state),input.policy)]);
         }''')
         self.assertTrue(expected_position_keys)
-        self.assertEqual(sorted(json.dumps(identity, separators=(',', ':')) for identity in identities
-                                if identity[0] == 'hindsight-state-v1'), sorted(set(expected_position_keys)))
+        policy_id = self.page.evaluate('timelinePolicyInput(contextFor(currentReview),true).policy.id')
+        position_keys = [json.dumps(identity, separators=(',', ':')) for identity in identities
+                         if identity[0] == 'private-best-state-v1']
+        self.assertEqual(sorted(key for key in position_keys if json.loads(key)[4] == policy_id),
+                         sorted(set(expected_position_keys)))
+        # A changed full private Best policy can leave an earlier preview policy
+        # in the raw cache. Each policy/state/profile still runs and saves once.
+        requests = self.page.evaluate('positionPolicyRequests')
+        self.assertEqual(len(requests), len(set(requests)))
+        self.assertEqual(sorted(requests), sorted(position_keys))
+        self.assertTrue(self.page.evaluate('''() => Object.entries(positionCache.results)
+          .filter(([key])=>JSON.parse(key)[0]===CrossplayPolicy.MODEL)
+          .every(([key,result])=>{const [,state,n,,id]=JSON.parse(key);
+            return CrossplayPolicy.validResult(result,state,n,{id});})'''))
         self.assertEqual({profile: profiles.count(profile) for profile in set(profiles)}, {
             ('quackle-review-v1', 'preview'): 6, ('quackle-review-v1', 'review'): 6,
             ('quackle-rack-draw-v1', 'draw-preview'): 4, ('quackle-rack-draw-v1', 'draw'): 4,

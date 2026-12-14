@@ -87,10 +87,11 @@ class PerfectInfoBrowserTest(unittest.TestCase):
               selectTurn(7);
             }""")
             self.assertTrue(self.page.evaluate('''()=>{
-              const selected=CrossplayHindsight.turnStates(currentReview,7).before;
-              const first=CrossplayHindsight.turnStates(currentReview,0).before;
-              return positionCache.pending.has(CrossplayHindsight.key(selected,64)) &&
-                !positionCache.results[CrossplayHindsight.key(first,64)] &&
+              const policy=timelinePolicyInput(piContext).policy,graph=policyStateGraph(currentReview,policy);
+              const selected=graph.representative(graph.turns[7].before);
+              const first=graph.representative(graph.turns[0].before);
+              return positionCache.pending.has(CrossplayPolicy.key(selected,64,policy)) &&
+                !positionCache.results[CrossplayPolicy.key(first,64,policy)] &&
                 completedMessages.length===0;
             }'''))
             self.page.evaluate('completeScheduled(55)')
@@ -98,7 +99,7 @@ class PerfectInfoBrowserTest(unittest.TestCase):
             self.assertTrue(self.page.evaluate('["before","move","draw"].every(phase=>Number.isFinite(trendResults.turns[7][phase].mine))'))
             expect(self.page.locator('.moves-table tbody tr').first.locator('td').nth(3)).to_have_text('40.0%')
             self.assertTrue(self.page.evaluate('''()=>{
-              const batches=completedMessages.filter(m=>m.type==='evaluateKnownStateBatch');
+              const batches=completedMessages.filter(m=>m.type==='evaluatePolicyStateBatch');
               return new Set(batches.map(m=>JSON.stringify([m.payload.state,m.payload.iterations,m.payload.offset]))).size===batches.length;
             }'''))
             self.assertLess(self.page.evaluate('completedMessages.filter(m=>m.type==="unrelated-private").length'),75)
