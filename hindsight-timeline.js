@@ -15,7 +15,11 @@
       pool.splice(i,1);
     }
   }
+  // States are values: canonical() output is never changed afterwards (policies freeze it), so a
+  // canonical state passed back in is returned as is and its JSON is worked out once.
+  const canonicalStates=new WeakSet(), stateJson=new WeakMap(), stateSeeds=new WeakMap();
   function canonical(input) {
+    if (input && typeof input==='object' && canonicalStates.has(input)) return input;
     if (!input || !Array.isArray(input.grid) || input.grid.length!==15 ||
       !input.grid.every(row=>typeof row==='string' && /^[A-Za-z.]{15}$/.test(row)) ||
       !Array.isArray(input.racks) || input.racks.length!==2 ||
@@ -45,6 +49,7 @@
     remove(pool,[...s.grid.join('')].filter(t=>t!=='.').map(t=>t===t.toLowerCase()?'?':t));
     remove(pool,s.racks.join('')); remove(pool,p?.returnedTiles||'');
     if(pool.length!==s.bagCount) throw Error('Known racks and bag count do not match.');
+    canonicalStates.add(s);
     return s;
   }
   function opponentRack(review,index) {
@@ -59,7 +64,13 @@
     }
     return evidence.length&&evidence.every(r=>r===evidence[0])?evidence[0]:null;
   }
+  const turnStateCache=new WeakMap();
   function turnStates(review,index) {
+    let cached=turnStateCache.get(review);
+    if(!cached||cached.turns!==review.turns||cached.length!==review.turns.length){cached={turns:review.turns,length:review.turns.length,states:[]};turnStateCache.set(review,cached);}
+    return cached.states[index] ||= computeTurnStates(review,index);
+  }
+  function computeTurnStates(review,index) {
     const turn=review.turns[index], out={before:null,move:null,draw:null,error:null};
     try {
       const actor=turn.mine?0:1,other=1-actor,racks=[]; racks[actor]=turn.rack;racks[other]=opponentRack(review,index);
@@ -105,9 +116,14 @@
     return out;
   }
   function settledBag(state){return state.bagCount-(state.pendingDraw?.count||0)+(state.pendingDraw?.returnedTiles.length||0);}
-  function stateId(state){return JSON.stringify(canonical(state));}
-  function key(state,iterations){return JSON.stringify([MODEL,canonical(state),iterations,POLICY]);}
-  function seed(state){let hash=2166136261;for(const c of JSON.stringify([MODEL,canonical(state),POLICY])){hash^=c.charCodeAt(0);hash=Math.imul(hash,16777619);}return hash>>>0;}
+  function json(state){const c=canonical(state);let j=stateJson.get(c);if(j===undefined){j=JSON.stringify(c);stateJson.set(c,j);}return j;}
+  function stateId(state){return json(state);}
+  function key(state,iterations){return '['+JSON.stringify(MODEL)+','+json(state)+','+JSON.stringify(iterations)+','+JSON.stringify(POLICY)+']';}
+  function seed(state){
+    const c=canonical(state);let cached=stateSeeds.get(c);if(cached!==undefined)return cached;
+    let hash=2166136261;for(const ch of '['+JSON.stringify(MODEL)+','+json(c)+','+JSON.stringify(POLICY)+']'){hash^=ch.charCodeAt(0);hash=Math.imul(hash,16777619);}
+    stateSeeds.set(c,hash>>>0);return hash>>>0;
+  }
   function fullIterations(state){return bagApi().fullIterations(settledBag(state));}
   function validResult(r,state,iterations,offset=0,count=iterations){
     const bag=settledBag(state),end=bag<=21;
@@ -118,6 +134,6 @@
       r.bagCount===state.bagCount&&r.settledBagCount===bag&&r.finalTurnsRemaining===state.finalTurnsRemaining&&
       r.plies===(end?-1:2)&&r.playToEnd===end&&r.simulationMode===(end?'play-to-end':'2-ply')&&r.simulated===true);
   }
-  const api={MODEL,POLICY,canonical,turnStates,opponentRack,settledBag,stateId,key,seed,fullIterations,validResult};
+  const api={MODEL,POLICY,canonical,json,turnStates,opponentRack,settledBag,stateId,key,seed,fullIterations,validResult};
   if(node)module.exports=api;else root.CrossplayHindsight=api;
 })(globalThis);

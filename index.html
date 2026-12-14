@@ -7159,6 +7159,7 @@ async function analyzeReviewTurn(context, index, phase = 'review', options = {})
   return { complete: fullTurnComplete(point) };
 }
 function timelinePolicyInput(context, fullOnly = false) {
+  const policyMemo=timelinePolicyInput.memo ||= new WeakMap();
   const H=CrossplayHindsight, P=CrossplayPolicy;
   const build = full => {
     const entries=[],seen=new Set();
@@ -7186,7 +7187,13 @@ function timelinePolicyInput(context, fullOnly = false) {
       // even if another recorded action is tied or a later sample ranks it differently.
       if(!seen.has(information)){seen.add(information);entries.push({state,move:choice});}
     }
-    return {policy:P.makePolicy(entries),full};
+    // The same states and choices make the same policy: reuse it (and its digest) until a choice changes.
+    const memo=policyMemo.get(context)?.[full?1:0];
+    if(memo && memo.entries.length===entries.length && memo.entries.every((e,i)=>e.state===entries[i].state&&e.move===entries[i].move))return memo.value;
+    const value={policy:P.makePolicy(entries),full};
+    if(!policyMemo.has(context))policyMemo.set(context,[]);
+    policyMemo.get(context)[full?1:0]={entries,value};
+    return value;
   };
   try { return build(true) || (!fullOnly ? build(false) : null); }
   catch (_) { return null; }
@@ -7203,6 +7210,13 @@ function timelinePolicyFailure(context) {
   return null;
 }
 function policyStateGraph(review, policy) {
+  const policyGraphs=policyStateGraph.memo ||= new WeakMap();
+  let byReview=policyGraphs.get(policy);
+  if(!byReview){byReview=new WeakMap();policyGraphs.set(policy,byReview);}
+  let graph=byReview.get(review);
+  if(!graph||graph.turnsRef!==review.turns){graph=build();graph.turnsRef=review.turns;byReview.set(review,graph);}
+  return graph;
+  function build() {
   const H=CrossplayHindsight, P=CrossplayPolicy, states=new Map(), parent=new Map();
   const add=state=>{if(state){const id=H.stateId(state);states.set(id,state);if(!parent.has(id))parent.set(id,id);}};
   const find=id=>{let root=id;while(parent.get(root)!==root)root=parent.get(root);return root;};
@@ -7228,6 +7242,7 @@ function policyStateGraph(review, policy) {
   return {turns,states:[...representatives.entries()].filter(([group])=>!unavailableGroups.has(group)).map(([,state])=>state),
     unavailable:state=>unavailableGroups.has(find(H.stateId(state))),
     representative:state=>state?representatives.get(find(H.stateId(state))):null};
+  }
 }
 function hindsightTimeline(context) {
   const H=CrossplayHindsight, P=CrossplayPolicy, input=timelinePolicyInput(context);
@@ -7576,6 +7591,8 @@ function prepareViewedTurn() {
         if(graph.unavailable(state))continue;
         const representative=graph.representative(state);
         if(representative.bagCount===0&&representative.finalTurnsRemaining===0)continue;
+        // A finished full estimate already answers this state; the quick one would only be thrown away.
+        if(context.cache.results[CrossplayPolicy.key(representative,CrossplayPolicy.fullIterations(representative),input.policy)])continue;
         void ensureHindsightState(context,representative,64,ANALYSIS_PRIORITY.view-1,input.policy).catch(()=>{});
       }
     }
@@ -7603,6 +7620,12 @@ function stopPerfectInfo() {
   perfectInfoRequest = null;
 }
 function perfectInfoInput(turn, result = positionCache.get(turn, 'review') || positionCache.get(turn, 'preview'), review = currentReview) {
+  if (!result || typeof result !== 'object') return null;
+  // Worked out once per result: the review redraws ask for it for every option of every turn.
+  const perfectInputs = perfectInfoInput.memo ||= new WeakMap();
+  const memo = perfectInputs.get(result);
+  if (memo && memo.turn === turn && memo.review === review && memo.turns === review?.turns) return memo.value;
+  const value = (() => {
   if (!result?.simulated || !Number.isInteger(result.iterationsCompleted) || result.iterationsCompleted < 1 ||
       !Array.isArray(result.moves) || !result.moves.length) return null;
   const index = review?.turns.indexOf(turn);
@@ -7613,6 +7636,9 @@ function perfectInfoInput(turn, result = positionCache.get(turn, 'review') || po
     const moves = CrossplayPerfectInfo.normalizeMoves(result.moves), iterations = result.iterationsCompleted;
     return {state, moves, iterations, key: CrossplayPerfectInfo.key(state, moves, iterations)};
   } catch (_) { return null; }
+  })();
+  perfectInputs.set(result, {turn, review, turns: review?.turns, value});
+  return value;
 }
 // Full-information win chance: an analyzed option's win chance with both players' actual racks known
 // (0 to 1, from the mover's side), or null until it has been worked out. Every win chance the review

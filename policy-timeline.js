@@ -78,14 +78,20 @@
   }
   function key(state, iterations, policy) {
     profile(iterations);
-    return JSON.stringify([MODEL,H.canonical(state),iterations,POLICY,checkedId(policy)]);
+    return '['+JSON.stringify(MODEL)+','+H.json(state)+','+JSON.stringify(iterations)+','+JSON.stringify(POLICY)+','+JSON.stringify(checkedId(policy))+']';
   }
+  const seeds = new WeakMap();
   function seed(state, policy) {
+    const canonical = H.canonical(state);
+    let known = seeds.get(policy);
+    if (!known) { known = new WeakMap(); seeds.set(policy, known); }
+    if (known.has(canonical)) return known.get(canonical);
     let hash = 2166136261;
-    for (const character of JSON.stringify([MODEL,H.canonical(state),POLICY,checkedId(policy)])) {
+    for (const character of '['+JSON.stringify(MODEL)+','+H.json(canonical)+','+JSON.stringify(POLICY)+','+JSON.stringify(checkedId(policy))+']') {
       hash ^= character.charCodeAt(0);
       hash = Math.imul(hash,16777619);
     }
+    known.set(canonical, hash >>> 0);
     return hash >>> 0;
   }
   function validResult(result, input, iterations, policy, offset = 0, count = iterations) {
