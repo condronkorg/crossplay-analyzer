@@ -7643,9 +7643,22 @@ function renderPositionAnalysis(turn, button, status, output) {
   const perfect = preparePerfectInfo(turn, simulation);
   const perfectResult = perfect && positionCache.results[perfect.key];
   const perfectError = perfect && positionCache.errors.get(perfect.key);
-  output.replaceChildren();
-  if (simulation || candidates) renderMoves((simulation || candidates).moves, simulation || candidates, output, turn,
+  // Results land often (other turns' background work included), so the list is updated in place when it
+  // holds the same options in the same order: no flash, the scroll position and the header stay put.
+  const next = output.cloneNode(false);
+  if (simulation || candidates) renderMoves((simulation || candidates).moves, simulation || candidates, next, turn,
     perfectResult, Boolean(perfect && !perfectResult && !perfectError && !contextFor(currentReview)?.paused));
+  const oldScroll = output.querySelector('.moves-scroll'), scrollTop = oldScroll?.scrollTop || 0;
+  const oldTable = output.querySelector('.moves-table'), newTable = next.querySelector('.moves-table');
+  const sameTurn = output.dataset.turnIndex === String(currentTurnIndex);
+  if (sameTurn && oldTable && newTable && oldTable.dataset.sig === newTable.dataset.sig &&
+      Boolean(oldScroll) === Boolean(next.querySelector('.moves-scroll')) && updateInPlace(oldTable, newTable)) {
+    (next.querySelector('.moves-scroll') || newTable).replaceWith(oldScroll || oldTable);
+  }
+  output.replaceChildren(...next.childNodes);
+  output.dataset.turnIndex = String(currentTurnIndex);
+  const scroll = output.querySelector('.moves-scroll');
+  if (scroll && sameTurn && scrollTop) scroll.scrollTop = scrollTop;
   status.textContent = simulation ? (full ? 'Full estimate' : 'Early estimate') + ' · ' + simulation.iterationsCompleted + ' simulations per move.' +
     (!full ? (moveError ? ' Full estimate failed: ' + moveError : drawError ? '' : moveQualityResults?.state === 'stopped'
       ? ' Full analysis is paused.' : ' Full analysis continues in the background.') : '')
@@ -7674,6 +7687,7 @@ function refreshPositionPanel() {
     .find(button => button.dataset.moveKey === focusedKey)?.focus({ preventScroll: true });
 }
 
+let latestOptionPick = () => null;
 function renderMoves(rawMoves, result, output, turn, perfectResult = null, perfectPending = false) {
   const egg = withEasterEgg(turn, rawMoves);
   const moves = egg.moves;
@@ -7736,7 +7750,7 @@ function renderMoves(rawMoves, result, output, turn, perfectResult = null, perfe
         if (picking) {
           optionPick = {turnIndex: currentTurnIndex, key: candidateKey(move)};
           for (const other of body.querySelectorAll('tr')) other.classList.toggle('selected-move', other === row);
-          output.querySelector('.option-pick')?.replaceWith(makeOptionPick(turn, moves, index, playedIndex, result, perfectWins));
+          row.closest('.position-output')?.querySelector('.option-pick')?.replaceWith(latestOptionPick(index));
           return;
         }
         stopContinuation();
@@ -7756,7 +7770,7 @@ function renderMoves(rawMoves, result, output, turn, perfectResult = null, perfe
         if (!picking) return;
         optionPick = {turnIndex: currentTurnIndex, key: candidateKey(move)};
         for (const other of body.querySelectorAll('tr')) other.classList.toggle('selected-move', other === row);
-        output.querySelector('.option-pick')?.replaceWith(makeOptionPick(turn, moves, index, playedIndex, result, perfectWins));
+        row.closest('.position-output')?.querySelector('.option-pick')?.replaceWith(latestOptionPick(index));
       });
     }
     const grade = optionGrade(move, index);
@@ -7771,6 +7785,9 @@ function renderMoves(rawMoves, result, output, turn, perfectResult = null, perfe
     body.append(row);
   }
   table.append(body);
+  // Rows kept by an in-place update still build their pick card from the latest numbers.
+  latestOptionPick = at => makeOptionPick(turn, moves, at, playedIndex, result, perfectWins);
+  table.dataset.sig = JSON.stringify([order.map(index => candidateKey(moves[index])), playedIndex, fullTop, picking]);
   if (picking) {
     const scroll = makeElement('div', 'moves-scroll');
     scroll.append(table);

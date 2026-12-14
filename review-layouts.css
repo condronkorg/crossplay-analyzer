@@ -1273,3 +1273,11 @@ body[data-review-layout="phone"] .turn-scrubber.scrub-lift .player-mark[data-swa
   box-shadow: 0 1px 3px rgb(0 0 0 / .16); fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round;
 }
 .alt-strip-wrap.alt-settling .alt-scroll { transition: none; }
+/* All options on phones: fixed column widths, so the header and columns never shift as values fill in. */
+body[data-review-layout="phone"] .moves-table { table-layout: fixed; width: 100%; }
+body[data-review-layout="phone"] .moves-table th:nth-child(1) { width: 31%; }
+body[data-review-layout="phone"] .moves-table th:nth-child(2) { width: 11%; }
+body[data-review-layout="phone"] .moves-table th:nth-child(3) { width: 15%; }
+body[data-review-layout="phone"] .moves-table th:nth-child(4) { width: 13%; }
+body[data-review-layout="phone"] .moves-table th:nth-child(5) { width: 17%; }
+body[data-review-layout="phone"] .moves-table th:nth-child(6) { width: 13%; }
