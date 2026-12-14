@@ -1257,3 +1257,18 @@ body[data-review-layout="phone"] .turn-scrubber.scrub-lift .player-mark[data-swa
 .review-topbar, .review-topbar :is(summary, button, select, span, b, small) { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important; letter-spacing: normal !important; }
 /* The option that does best with both racks known, beside Best. */
 .alt-option.alt-fullinfo .alt-rank { color: var(--cp-top, #7d58d2); }
+/* Sideways hint on the option cards under the board: a soft fade in the page color and a round
+   chevron at each end that can still scroll. */
+.alt-strip-wrap { position: relative; min-width: 0; }
+.alt-scroll {
+  position: absolute; top: 0; bottom: 0; z-index: 2; display: flex; align-items: center; width: 34px; margin: 0; padding: 0;
+  border: 0; border-radius: 0; background: transparent; color: var(--ink); opacity: 0; pointer-events: none;
+  transition: opacity .2s ease;
+}
+.alt-scroll-left, .alt-scroll-left:hover:not(:disabled) { left: 0; justify-content: flex-start; background: linear-gradient(to right, var(--surface) 30%, transparent); }
+.alt-scroll-right, .alt-scroll-right:hover:not(:disabled) { right: 0; justify-content: flex-end; background: linear-gradient(to left, var(--surface) 30%, transparent); }
+.alt-strip-wrap.can-left .alt-scroll-left, .alt-strip-wrap.can-right .alt-scroll-right { opacity: 1; pointer-events: auto; }
+.alt-scroll svg {
+  width: 22px; height: 22px; padding: 3px; border: 1px solid var(--line); border-radius: 50%; background: var(--surface);
+  box-shadow: 0 1px 3px rgb(0 0 0 / .16); fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round;
+}

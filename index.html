@@ -4443,9 +4443,33 @@ function makeAltCard(review) {
     } else button.disabled = true;
     strip.append(button);
   }
-  card.append(strip);
+  // Arrows over the row's ends show there are more options sideways; each appears only while the
+  // row can scroll that way, and a tap moves the row by about two cards.
+  const wrap = makeElement('div', 'alt-strip-wrap');
+  const arrows = ['left', 'right'].map(side => {
+    const arrow = makeElement('button', 'alt-scroll alt-scroll-' + side);
+    arrow.type = 'button';
+    arrow.tabIndex = -1;
+    arrow.setAttribute('aria-label', side === 'left' ? 'Earlier options' : 'More options');
+    arrow.append(svgElement('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }));
+    arrow.firstChild.append(svgElement('path', { d: side === 'left' ? 'M14.5 6l-6 6 6 6' : 'M9.5 6l6 6-6 6' }));
+    arrow.addEventListener('click', event => {
+      event.stopPropagation();
+      strip.scrollBy({ left: (side === 'left' ? -1 : 1) * strip.clientWidth * .6, behavior: 'smooth' });
+    });
+    return arrow;
+  });
+  const showArrows = () => {
+    const max = strip.scrollWidth - strip.clientWidth;
+    wrap.classList.toggle('can-left', max > 2 && strip.scrollLeft > 2);
+    wrap.classList.toggle('can-right', max > 2 && strip.scrollLeft < max - 2);
+  };
+  strip.addEventListener('scroll', showArrows, { passive: true });
+  if (typeof ResizeObserver === 'function') new ResizeObserver(showArrows).observe(strip);
+  wrap.append(strip, ...arrows);
+  card.append(wrap);
   const saved = altStripScroll.get(currentTurnIndex);
-  if (saved) requestAnimationFrame(() => { strip.scrollLeft = saved; });
+  requestAnimationFrame(() => { if (saved) strip.scrollLeft = saved; showArrows(); });
   const note = makeElement('p', 'alt-note', (simulated ? (result.provisional && !fullInfo ? 'Early estimate · ' : '') + 'Win chance for ' + actor.replace(/^You$/, 'you') + (fullInfo ? ' with both racks known' : '') : 'Quick estimate') + ' · tap an option to preview it');
   card.append(note);
   return card;
