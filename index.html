@@ -2897,6 +2897,7 @@ function selectTimelineTurn(index, phase = 'before-draw') {
   selectTurn(index, '.move-timeline .mt-point.current', true);
 }
 
+const chartGlides = new Map();
 function makeMoveTimeline(review, variant = 'board') {
   const large = variant === 'game';
   const panel = makeElement('div', large ? 'game-chart' : 'move-timeline');
@@ -2923,16 +2924,40 @@ function makeMoveTimeline(review, variant = 'board') {
   const area = makeElement('div', 'mt-area');
   const svg = svgElement('svg', { class: 'mt-lines', viewBox: '0 0 1000 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' });
   svg.append(svgElement('line', { class: 'mt-mid', x1: 0, x2: 1000, y1: 50, y2: 50, 'vector-effect': 'non-scaling-stroke' }));
-  const paths = {move: '', draw: ''};
-  samples.forEach((sample, at) => {
-    const previous = samples[at - 1];
-    if (!previous || previous.value === null || sample.value === null) return;
-    const kind = sample.phase === 'after-draw' ? 'draw' : 'move';
-    paths[kind] += ' M ' + (timelineX(review, previous.index, previous.phase) * 1000).toFixed(1) + ' ' + (100 - previous.value).toFixed(2)
-      + ' L ' + (timelineX(review, sample.index, sample.phase) * 1000).toFixed(1) + ' ' + (100 - sample.value).toFixed(2);
-  });
-  for (const [kind, path] of Object.entries(paths)) if (path) svg.append(svgElement('path', {
-    class: 'mt-line' + (kind === 'draw' ? ' mt-draw-line' : ''), d: path.trim(), 'vector-effect': 'non-scaling-stroke'}));
+  // When an estimate is replaced (an early value by the final one), the chart glides from the value it
+  // last showed to the new one instead of jumping. The shown values are kept per chart, so a redraw in
+  // the middle of a glide carries on from where it was.
+  const memoryKey = (review.id || '') + '|' + variant, memory = chartGlides.get(memoryKey);
+  const sampleKey = sample => sample.index + ':' + sample.phase;
+  const from = new Map(), to = new Map();
+  for (const sample of samples) {
+    if (sample.value === null) continue;
+    const old = memory?.shown.get(sampleKey(sample));
+    to.set(sampleKey(sample), sample.value);
+    if (Number.isFinite(old) && Math.abs(old - sample.value) >= .05) from.set(sampleKey(sample), old);
+  }
+  const lineElements = {};
+  const drawLines = values => {
+    const paths = {move: '', draw: ''};
+    samples.forEach((sample, at) => {
+      const previous = samples[at - 1];
+      const a = previous && values.get(sampleKey(previous)), b = values.get(sampleKey(sample));
+      if (!Number.isFinite(a) || !Number.isFinite(b)) return;
+      const kind = sample.phase === 'after-draw' ? 'draw' : 'move';
+      paths[kind] += ' M ' + (timelineX(review, previous.index, previous.phase) * 1000).toFixed(1) + ' ' + (100 - a).toFixed(2)
+        + ' L ' + (timelineX(review, sample.index, sample.phase) * 1000).toFixed(1) + ' ' + (100 - b).toFixed(2);
+    });
+    for (const [kind, path] of Object.entries(paths)) {
+      if (!path) { lineElements[kind]?.remove(); delete lineElements[kind]; continue; }
+      if (!lineElements[kind]) svg.append(lineElements[kind] = svgElement('path', {
+        class: 'mt-line' + (kind === 'draw' ? ' mt-draw-line' : ''), 'vector-effect': 'non-scaling-stroke'}));
+      lineElements[kind].setAttribute('d', path.trim());
+    }
+  };
+  const startValues = new Map([...to].map(([key, value]) => [key, from.get(key) ?? value]));
+  drawLines(startValues);
+  const shownNow = new Map(startValues);
+  chartGlides.set(memoryKey, {shown: shownNow});
   area.append(svg);
   if (large) {
     for (const value of [100, 50, 0]) {
@@ -2966,7 +2991,7 @@ function makeMoveTimeline(review, variant = 'board') {
     button.dataset.turnIndex = index;
     button.dataset.phase = phase;
     button.style.left = left(index, phase);
-    button.style.top = (value === null ? 50 : 100 - value) + '%';
+    button.style.top = (value === null ? 50 : 100 - (startValues.get(index + ':' + phase) ?? value)) + '%';
     const word = phase === 'opening' ? 'Initial rack draw' : phase === 'after-draw' ? 'Rack draw'
       : turnWord(turn);
     const labelled = isMove && quality && Number.isFinite(quality.loss) && ['best', 'mistake', 'blunder'].includes(quality.category);
@@ -2987,6 +3012,23 @@ function makeMoveTimeline(review, variant = 'board') {
       button.append(star);
     }
   });
+  if (from.size) {
+    const started = performance.now(), duration = 700;
+    const points = new Map([...area.querySelectorAll('.mt-point')].map(point => [point.dataset.turnIndex + ':' + point.dataset.phase, point]));
+    const frame = now => {
+      if (chartGlides.get(memoryKey)?.shown !== shownNow) return;  // a newer chart took over
+      const t = Math.min(1, (now - started) / duration), eased = t < .5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+      for (const [key, target] of to) {
+        const value = from.has(key) ? from.get(key) + (target - from.get(key)) * eased : target;
+        shownNow.set(key, value);
+        const point = points.get(key);
+        if (point) point.style.top = 100 - value + '%';
+      }
+      drawLines(shownNow);
+      if (t < 1) requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }
   // Dense marker hit areas overlap. Resolve a pointer by the nearest visible center,
   // rather than by paint order; keyboard activation keeps its explicit target.
   body.addEventListener('click', event => {
@@ -4903,6 +4945,7 @@ async function lookUpDefinition(word) {
 const EXPLAIN = {
   'win-chance': ['Win chance', [
     'Each point is the chance you go on to win from that position. Quackle plays the rest of the game out many times with both players’ actual racks known and the bag order random.',
+    'The move played shows this chart’s value everywhere (its option card, the win bar and the Best gap), so it has one number. Other options show their own full-information value.',
     'With more than 21 tiles in the bag it looks two turns ahead and then uses its win model; with 21 or fewer it plays every sample to the end of the game. Ties count as half a win.',
     'Big markers are the position right after a move; small draw markers are after the refill.',
     'Every other win chance shown for a move or option (the Best line, the Board’s options and win bar) also has both racks known. Which option is Best, the order of the options and the grades use only what the mover could know: their own rack.']],
@@ -7392,6 +7435,15 @@ function perfectWinOf(turn, move) {
   if (!turn || !move) return null;
   const input = perfectInfoInput(turn), result = input && positionCache.results[input.key];
   if (!result || !CrossplayPerfectInfo.validResult(result, input.state, input.moves, input.iterations)) return null;
+  // The move played shows the win chance chart's final value for the position right after it, so that
+  // move has one number everywhere; the other options keep their full-information values.
+  const index = currentReview?.turns.indexOf(turn) ?? -1;
+  if (index >= 0) {
+    const point = trendResults?.turns?.[index]?.move;
+    let played = false;
+    try { played = CrossplayReview.playedCandidateIndex(turn, [move.real || move]) === 0; } catch (_) {}
+    if (played && Number.isFinite(point?.mine) && !point.provisional) return Math.max(0, Math.min(100, turn.mine ? point.mine : 100 - point.mine)) / 100;
+  }
   let wins = perfectWinMaps.get(result);
   if (!wins) {
     wins = new Map((result.moves || []).map(entry => [CrossplayPerfectInfo.moveKey(entry.move), entry.win]));
