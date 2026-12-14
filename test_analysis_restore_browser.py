@@ -492,8 +492,10 @@ class AnalysisRestoreBrowserTest(unittest.TestCase):
         }''')
         self.assertEqual(result['before'], ['done'] * 6 + ['pending-preview'])
         self.assertEqual(result['states'], ['done'] * 7)
-        private_calls = [call for call in result['calls'] if call['type'] != 'evaluatePolicyState']
+        # Full-information option values are filled in up front for every fully analyzed turn.
+        private_calls = [call for call in result['calls'] if call['type'] not in ('evaluatePolicyState', 'simulatePerfectInfo')]
         self.assertEqual({call['index'] for call in private_calls}, {6})
+        self.assertTrue(all(call['iterations'] == 277 for call in result['calls'] if call['type'] == 'simulatePerfectInfo'))
         self.assertTrue(any(call['iterations'] == 277 for call in private_calls))
         # A new policy entry changes the digest for the whole known-rack timeline.
         self.assertTrue(any(call['type'] == 'evaluatePolicyState' for call in result['calls']))
