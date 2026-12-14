@@ -5344,7 +5344,7 @@ function toggleAutoplay() {
   step();
 }
 
-// A finger dragging the pages pauses Play at once, so a step can't pull the page back mid-swipe.
+// A finger swiping the pages pauses Play, so a step can't pull the page back mid-swipe.
 {
   let start = null;
   document.addEventListener('touchstart', event => {
@@ -5354,7 +5354,9 @@ function toggleAutoplay() {
   document.addEventListener('touchmove', event => {
     if (!start || !autoplayTimer) return;
     const touch = event.touches[0];
-    if (Math.hypot(touch.clientX - start.x, touch.clientY - start.y) > 8) { start = null; stopAutoplay(); }
+    // Only a real swipe: a clear move mostly along one direction, not a resting finger's wobble.
+    const dx = Math.abs(touch.clientX - start.x), dy = Math.abs(touch.clientY - start.y);
+    if ((dx > 30 && dx > dy * 1.5) || (dy > 40 && dy > dx * 1.5)) { start = null; stopAutoplay(); }
   }, { passive: true, capture: true });
 }
 
