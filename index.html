@@ -7480,6 +7480,8 @@ function perfectGap(turn) {
 // review, its position WP and other games' reviews come first.
 async function runPerfectInfoBacklog(context) {
   if (!context || context.cancelled || context.paused || context.owner !== analysisOwner()) return;
+  // The win chance timeline goes first; it starts this again when it finishes.
+  if (context.hindsightRunning) return;
   if (context.perfectRunning) { context.perfectRestart = true; return; }
   context.perfectRunning = true;
   const controller = new AbortController(); context.perfectController = controller;

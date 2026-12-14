@@ -1677,7 +1677,9 @@ class ReviewBrowserTest(unittest.TestCase):
         self.page.route('**/api/crossplay/games/mockgame01/analysis', save)
         self.open_game()
         expect(self.page.locator('.quality-panel .trend-status')).to_contain_text('Your review is ready', timeout=120_000)
-        expect(self.page.locator('#trendStatus')).to_contain_text('Position WP complete', timeout=120_000)
+        # The private-best policy timeline plays every sample to the end; under the parallel suite the
+        # real engine needs more than two minutes here (about 1:50 alone).
+        expect(self.page.locator('#trendStatus')).to_contain_text('Position WP complete', timeout=300_000)
         # Fair move grades and known-rack position estimates finish separately.
         expect(self.page.locator('#engineStatus')).to_contain_text('277 simulations per move', timeout=120_000)
         self.page.get_by_role('combobox', name='Select game turn').select_option('0')
