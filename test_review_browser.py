@@ -897,7 +897,11 @@ class ReviewBrowserTest(unittest.TestCase):
         self.start_review()
         expect(self.page.locator('.quality-panel .trend-status')).to_contain_text('Your review is ready')
         self.assertEqual(self.page.evaluate("resumeCalls.filter(call => !['simulateOpening','evaluateKnownState','simulatePerfectInfo'].includes(call.type)).map(call => call.iterations)"), [277] * 10)
-        self.assertEqual(self.page.evaluate("resumeCalls.filter(call => call.type==='simulatePerfectInfo').map(call=>call.iterations)"), [277])
+        # Full-information values run for every fully analyzed turn in the background, never on the early pass.
+        perfect = self.page.evaluate("resumeCalls.filter(call => call.type==='simulatePerfectInfo').map(call=>call.iterations)")
+        self.assertTrue(perfect)
+        self.assertEqual(set(perfect), {277})
+        self.assertLessEqual(len(perfect), 10)
         self.assertEqual(self.page.evaluate("resumeCalls.filter(call => call.type === 'simulateOpening').map(call => call.iterations)"), [64, 277])
         self.assertTrue(self.page.evaluate('moveQualityResults.points.every(point => !point.provisional && point.samples === 277)'))
 

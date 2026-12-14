@@ -299,9 +299,12 @@ class PerfectInfoBrowserTest(unittest.TestCase):
         try:
             for index in (0,1):
                 self.page.evaluate('i=>selectTurn(i)',index)
-                expect(self.page.locator('.moves-table tbody tr').first.locator('td').nth(4)).to_have_text('100.0%')
-                expect(self.page.locator('.moves-table tbody tr').nth(1).locator('td').nth(4)).to_have_text('0.0%')
-                expect(self.page.locator('.moves-table tbody tr').first.locator('td').nth(3)).to_have_text('40.0%')
+                # The pass is Best on the mover's view (80%); the play wins with both racks known, so it sits
+                # under Best as the full-info best.
+                expect(self.page.locator('.moves-table tbody tr').first.locator('td').nth(4)).to_have_text('0.0%')
+                expect(self.page.locator('.moves-table tbody tr').nth(1).locator('td').nth(4)).to_have_text('100.0%')
+                expect(self.page.locator('.moves-table tbody tr').nth(1).locator('td').nth(3)).to_have_text('40.0%')
+                expect(self.page.locator('.moves-table tbody tr').nth(1).locator('.fullinfo-label')).to_have_text('Full-info best')
                 self.assertTrue(self.page.evaluate('''()=>{
                   const input=perfectInfoInput(currentReview.turns[currentTurnIndex]);
                   return CrossplayPerfectInfo.validResult(positionCache.results[input.key],input.state,input.moves,64);
