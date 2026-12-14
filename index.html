@@ -438,6 +438,7 @@
   .continuation-panel { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
   .continuation-controls { display: flex; flex-wrap: wrap; gap: 8px; }
   .continuation-racks { overflow-wrap: anywhere; font-family: 'SFMono-Regular', Consolas, monospace; font-size: 11px; }
+  .played-move-label.fullinfo-label { background: transparent; border: 1px dashed currentColor; color: var(--cp-top, #7d58d2); }
   .played-move-label { display: inline-block; margin-left: 6px; padding: 1px 5px; border-radius: 4px; background: var(--highlight-strong); color: var(--g-inaccuracy-ink); font-size: 9px; }
   .commonness-panel { margin-top: 12px; padding: 12px; border-radius: 8px; background: var(--surface-2); }
   .commonness-panel h4 { margin-bottom: 6px; font-size: 12px; }
@@ -2129,6 +2130,9 @@ function currentMovePreview(turn, point) {
     provisional = result?.provisional || result?.iterationsCompleted < CrossplayBagEmptying.fullIterations(Number(turn.bag_count));
   }
   const board = move && candidatePreview(turn, move);
+  // With both racks known once that is worked out, like every other win chance shown.
+  const full = board ? perfectWinOf(turn, previewBestMove ? (positionCache.get(turn, 'review') || positionCache.get(turn, 'preview'))?.best || move : move) : null;
+  if (full !== null) { win = full; provisional = false; }
   return board ? { ...board, move, win, provisional } : null;
 }
 
@@ -3182,9 +3186,14 @@ function makeChartPick(review, index, phase = 'before-draw') {
   if (!point) best = moveQualityResults?.state === 'running' ? 'Grading this move…' : 'Not graded yet';
   else if (!graded) best = point.reason || 'This turn is unrated';
   else if (same || point.loss < .05) best = 'The best move: nothing analyzed scored better';
-  else if (point.bestMove) best = 'Best: ' + point.bestMove.word + (point.bestMove.position ? ' ' + point.bestMove.position : '') +
-    (Number.isFinite(point.bestMove.score) ? ' for ' + point.bestMove.score : '') + ' · ' + point.loss.toFixed(1) + ' pp better' +
-    (turn.mine ? '' : ' for ' + opponent);
+  else if (point.bestMove) {
+    // Best is picked on the mover's own view; the gap shown is with both racks known, so it can go either way.
+    const gap = perfectGap(turn), shown = gap ?? point.loss;
+    best = 'Best: ' + point.bestMove.word + (point.bestMove.position ? ' ' + point.bestMove.position : '') +
+      (Number.isFinite(point.bestMove.score) ? ' for ' + point.bestMove.score : '') + ' · ' +
+      (Math.abs(shown) < .05 ? 'same win chance' : Math.abs(shown).toFixed(1) + ' pp ' + (shown > 0 ? 'better' : 'worse')) +
+      (turn.mine ? '' : ' for ' + opponent);
+  }
   else best = point.loss.toFixed(1) + ' pp behind the best analyzed move';
   const bestLine = drawing && !opening ? makeInspectorDraw(turn) : makeElement('span', 'chart-pick-best', opening ? 'Starting rack: ' + (turn.rack || '—') : best);
   bestLine.classList.add('chart-pick-best');
@@ -4317,17 +4326,35 @@ function makeAltCard(review) {
   const options = [];
   options.push({ move: playedMove, played: true, rank: playedIndex >= 0 ? playedIndex + 1 : null });
   shown.forEach((move, at) => { const index = moves.indexOf(move); if (index !== playedIndex) options.push({ move, played: false, rank: index + 1, top: topIndices.includes(index) }); });
+  // The option that does best with both racks known, beside Best when it is a different play.
+  const fullTop = fullInfoTopIndex(turn, moves, topIndex);
+  if (fullTop >= 0) {
+    const fullMove = moves[fullTop];
+    const at = options.findIndex(option => option.move === fullMove);
+    if (at === 0) options[0].fullTop = true;
+    else {
+      if (at > 0) options.splice(at, 1);
+      else if (options.length > 5) options.pop();
+      const after = Math.max(0, options.findIndex(option => option.top || (option.played && playedTop)));
+      options.splice(after + 1, 0, { move: fullMove, played: false, rank: fullTop + 1, fullTop: true });
+    }
+  }
   const simulated = result.simulated === true;
-  const playedWin = Number.isFinite(playedMove?.win) ? playedMove.win * 100 : null;
+  // Win chances with both racks known once worked out (the order stays the mover's own view).
+  const fullInfo = playedMove ? perfectWinOf(turn, playedMove) !== null : moves.some(move => perfectWinOf(turn, move) !== null);
+  const winOf = move => fullInfo ? perfectWinOf(turn, move) : move?.win;
+  const playedWin = Number.isFinite(winOf(playedMove)) ? winOf(playedMove) * 100 : null;
   const selected = previewCandidate ? candidateKey(previewCandidate) : null;
   for (const option of options) {
     const { move, played } = option;
     const key = move ? candidateKey(move) : null;
     const active = played ? !selected && !previewBestMove : Boolean(key && key === selected);
-    const button = makeElement('button', 'alt-option' + (played ? ' alt-played' : '') + (active ? ' selected' : ''));
+    const button = makeElement('button', 'alt-option' + (played ? ' alt-played' : '') + (option.fullTop ? ' alt-fullinfo' : '') + (active ? ' selected' : ''));
     button.type = 'button';
     button.setAttribute('aria-pressed', String(active));
-    const label = played ? 'Played' + (playedTop ? ' · Best' : option.rank ? ' · #' + option.rank : '') : option.top ? 'Best' : '#' + option.rank;
+    const label = played ? 'Played' + (playedTop ? ' · Best' : option.fullTop ? ' · Full-info best' : option.rank ? ' · #' + option.rank : '')
+      : option.top ? 'Best' : option.fullTop ? 'Full-info best · #' + option.rank : '#' + option.rank;
+    if (option.fullTop) button.title = 'The best play once both racks are known: it beats Best with the opponent’s actual tiles. Best is judged on what the mover could know.';
     button.append(makeElement('small', 'alt-rank', label));
     let name = word, where = token[1] || '', score = turn.score;
     if (move) {
@@ -4337,7 +4364,7 @@ function makeAltCard(review) {
     }
     button.append(makeElement('strong', 'alt-word', name));
     button.append(makeElement('span', 'alt-where', [where, Number.isFinite(score) ? score + ' pts' : ''].filter(Boolean).join(' · ')));
-    const win = Number.isFinite(move?.win) ? move.win * 100 : null;
+    const win = Number.isFinite(winOf(move)) ? winOf(move) * 100 : null;
     const value = makeElement('span', 'alt-win');
     if (simulated && win !== null) {
       value.append(document.createTextNode(win.toFixed(1) + '%'));
@@ -4370,7 +4397,7 @@ function makeAltCard(review) {
   card.append(strip);
   const saved = altStripScroll.get(currentTurnIndex);
   if (saved) requestAnimationFrame(() => { strip.scrollLeft = saved; });
-  const note = makeElement('p', 'alt-note', (simulated ? (result.provisional ? 'Early estimate · ' : '') + 'Win chance for ' + actor.replace(/^You$/, 'you') : 'Quick estimate') + ' · tap an option to preview it');
+  const note = makeElement('p', 'alt-note', (simulated ? (result.provisional && !fullInfo ? 'Early estimate · ' : '') + 'Win chance for ' + actor.replace(/^You$/, 'you') + (fullInfo ? ' with both racks known' : '') : 'Quick estimate') + ' · tap an option to preview it');
   card.append(note);
   return card;
 }
@@ -4706,6 +4733,21 @@ function makeFunStats(review) {
       + (playedIt ? ' · played' : ' · missed'), index, best.action === 'place' ? name : null);
   })();
   explainable(strategicItem.querySelector('.fun-label'), 'strategic');
+  // Biggest surprise: the move played whose win chance changed most once both actual racks are known.
+  let surprise = null;
+  review.turns.forEach((turn, index) => {
+    const result = positionCache?.get(turn, 'review');
+    const blind = result?.selected?.win, full = perfectWinOf(turn, result?.selected);
+    if (!Number.isFinite(blind) || full === null) return;
+    const gap = (full - blind) * 100;
+    if (!surprise || Math.abs(gap) > Math.abs(surprise.gap)) surprise = { turn, index, blind, full, gap };
+  });
+  const surpriseItem = surprise
+    ? feature('Biggest surprise', turnWord(surprise.turn), Math.round(surprise.blind * 100) + '% expected → ' + Math.round(surprise.full * 100)
+      + '% with both racks known (' + (surprise.gap >= 0 ? '+' : '−') + Math.abs(surprise.gap).toFixed(1) + ' pp) · t' + (surprise.index + 1) + ', ' + who(surprise.turn),
+      surprise.index, actionWord(surprise.turn.action) || null)
+    : feature('Biggest surprise', '—', 'Fills in as the analysis finishes');
+  explainable(surpriseItem.querySelector('.fun-label'), 'surprise');
   if (overlap) {
     const item = feature('Most words in one play', overlap.formed.length + ' words', overlap.turn.score + ' pts · turn ' + (overlap.index + 1) + ', ' + who(overlap.turn));
     const list = makeElement('div', 'fun-words');
@@ -4855,7 +4897,8 @@ const EXPLAIN = {
   'win-chance': ['Win chance', [
     'Each point is the chance you go on to win from that position. Quackle plays the rest of the game out many times with both players’ actual racks known and the bag order random.',
     'With more than 21 tiles in the bag it looks two turns ahead and then uses its win model; with 21 or fewer it plays every sample to the end of the game. Ties count as half a win.',
-    'Big markers are the position right after a move; small draw markers are after the refill.']],
+    'Big markers are the position right after a move; small draw markers are after the refill.',
+    'Every other win chance shown for a move or option (the Best line, the Board’s options and win bar) also has both racks known. Which option is Best, the order of the options and the grades use only what the mover could know: their own rack.']],
   'grades': ['Move grades', [
     'Every move, yours and your opponent’s, is compared with the best of Quackle’s analyzed options. Each option’s win chance is simulated from the mover’s point of view: they know their own rack, and the opponent’s rack and the bag are drawn at random from the unseen tiles.',
     'The gap between the best option and the move played, in percentage points (pp), sets the grade: under 2 is green, then Inaccuracy 2 to 5, Mistake 5 to 10, Blunder 10 or more.',
@@ -4863,6 +4906,7 @@ const EXPLAIN = {
     'Once a game is decided (the top option is at 99% or more, or 1% or less), win chance can’t tell the options apart, so among options within half a point of the top win chance the highest-scoring one counts as the top option.',
     'With the bag empty the review is exact and leftover tiles cost nothing, so among options with the same win chance the top one has the best final net: its points minus the opponent’s best reply, ahead of raw score. Options that tie on win chance, score and that net are all Best, since nothing in the game tells them apart.',
     'Early estimates compare the top 5 options with 64 samples each. Full estimates compare the top 15 plus the move played, with up to 277 samples each, so a grade can still change until the full estimate is in.']],
+  'surprise': ['Biggest surprise', ['For each move played, its win chance from the mover’s view (their own rack known, the opponent’s rack drawn at random from the unseen tiles) against its win chance with both actual racks known. The move with the biggest gap, either way, is the surprise: the opponent’s real tiles made it much better or worse than the mover could expect.', 'Win chances are for the player who made the move.']],
   'strategic': ['Most strategic play', ['Each turn’s Best option compared with that turn’s highest-scoring option. The pick is the turn where Best gave up at least 5 points to the top scorer and gained the most win chance over it, at least 1 percentage point (smaller gains can be simulation noise). It can be a move played or one missed.']],
   'per-word': ['Points per word', ['Each player’s average score per word played: total points from placements divided by the number of placements. Passes and swaps are left out.']],
   'best-rate': ['Best-move rate', ['The share of a player’s graded moves that were Best or Excellent: within 2 percentage points of the top analyzed option.']],
@@ -5988,9 +6032,12 @@ function shownWinLevels(review) {
   const after = shown;
   const change = after !== null && before !== null ? after - before : null;
   const graded = quality && Number.isFinite(quality.loss) && quality.category !== 'unrated';
-  const best = !draw && !opening && !preview && after !== null && graded ? clamp(after + (turn.mine ? 1 : -1) * Math.max(0, quality.loss)) : null;
+  // The Best card: the after value plus the best option's full-information gap over the move played
+  // (the mover's own-view loss until that is worked out). The gap can be negative.
+  const gap = graded ? perfectGap(turn) : null, loss = graded ? gap ?? Math.max(0, quality.loss) : null;
+  const best = !draw && !opening && !preview && after !== null && graded ? clamp(after + (turn.mine ? 1 : -1) * loss) : null;
   return { before, after, best, change, draw, opening, preview: Boolean(preview), final: Boolean(point?.actual), mine: Boolean(turn.mine),
-    category: graded ? quality.category : null, loss: graded ? Math.max(0, quality.loss) : null,
+    category: graded ? quality.category : null, loss, playedBest: graded && quality.loss < .05,
     provisional: Boolean(beforePoint?.provisional || point?.provisional || (graded && quality.provisional)),
     boardBefore: boardView !== 'after' && !preview };
 }
@@ -6023,13 +6070,13 @@ function makeWinChangeLine(review) {
   else if (levels.preview) cell('best', 'Best', 'On board', '');
   else if (levels.best === null) cell('best', 'Best', '—', levels.after === null ? '' : 'pending');
   else {
-    const played = levels.loss < .05;
+    const played = levels.playedBest;
     const mover = levels.mine ? (viewingSharedGame ? review.my_name || 'Player' : 'you') : review.opponent || 'Opponent';
     const item = cell('best', 'Best', played ? 'Played ✓' : percent(levels.best),
       played ? '' : signed(levels.mine ? levels.loss : -levels.loss));
     item.classList.add('grade-' + levels.category);
     item.title = played ? 'This was the best analyzed move.' : 'Win chance if ' + (levels.mine ? 'this player' : mover) + ' had played the best analyzed move: '
-      + percent(levels.best) + ' (' + levels.loss.toFixed(1) + ' percentage points lost).';
+      + percent(levels.best) + ' with both racks known (' + Math.abs(levels.loss).toFixed(1) + ' percentage points ' + (levels.loss < 0 ? 'less' : 'more') + ' than the move played).';
   }
   return row;
 }
@@ -6727,6 +6774,7 @@ function pauseReviewAnalysis(review) {
   context.paused = true;
   if (perfectInfoRequest?.context === context) stopPerfectInfo();
   context.hindsightController?.abort();
+  context.perfectController?.abort();
   for (const result of [context.quality, context.trend]) if (result) {
     result.state = 'stopped';
     result.message = 'Analysis paused. A running move can finish and save.';
@@ -6957,6 +7005,7 @@ async function runHindsightTimeline(context) {
   } finally {
     ownerSignal?.removeEventListener('abort',abort);
     context.hindsightRunning=false;
+    void runPerfectInfoBacklog(context);
     if(context.hindsightRestart){context.hindsightRestart=false;queueMicrotask(()=>void runHindsightTimeline(context));}
   }
 }
@@ -7003,6 +7052,7 @@ async function finishReviewAnalysis(context) {
     }
   }
   context.quality.state = 'done';
+  void runPerfectInfoBacklog(context);
   context.quality.message = 'Move-quality analysis complete · ' + context.quality.points.filter(point => Number.isFinite(point.loss)).length + ' of ' + context.review.turns.length + ' moves rated.';
   context.trend = deriveWinTrend(context, true);
   markAnalysisComplete('move_quality', context.quality, context.cache);
@@ -7214,17 +7264,99 @@ function stopPerfectInfo() {
   perfectInfoRequest?.controller.abort();
   perfectInfoRequest = null;
 }
-function perfectInfoInput(turn, result = positionCache.get(turn, 'review') || positionCache.get(turn, 'preview')) {
+function perfectInfoInput(turn, result = positionCache.get(turn, 'review') || positionCache.get(turn, 'preview'), review = currentReview) {
   if (!result?.simulated || !Number.isInteger(result.iterationsCompleted) || result.iterationsCompleted < 1 ||
       !Array.isArray(result.moves) || !result.moves.length) return null;
-  const index = currentReview?.turns.indexOf(turn);
+  const index = review?.turns.indexOf(turn);
   if (index < 0 || index === undefined) return null;
-  const state = CrossplayHindsight.turnStates(currentReview, index).before;
+  const state = CrossplayHindsight.turnStates(review, index).before;
   if (!state) return null;
   try {
     const moves = CrossplayPerfectInfo.normalizeMoves(result.moves), iterations = result.iterationsCompleted;
     return {state, moves, iterations, key: CrossplayPerfectInfo.key(state, moves, iterations)};
   } catch (_) { return null; }
+}
+// Full-information win chance: an analyzed option's win chance with both players' actual racks known
+// (0 to 1, from the mover's side), or null until it has been worked out. Every win chance the review
+// shows for an option uses it; rankings, grades and Best stay on the mover's own view (their rack only).
+const perfectWinMaps = new WeakMap();
+function perfectWinOf(turn, move) {
+  if (!turn || !move) return null;
+  const input = perfectInfoInput(turn), result = input && positionCache.results[input.key];
+  if (!result || !CrossplayPerfectInfo.validResult(result, input.state, input.moves, input.iterations)) return null;
+  let wins = perfectWinMaps.get(result);
+  if (!wins) {
+    wins = new Map((result.moves || []).map(entry => [CrossplayPerfectInfo.moveKey(entry.move), entry.win]));
+    perfectWinMaps.set(result, wins);
+  }
+  try {
+    const win = wins.get(CrossplayPerfectInfo.moveKey(move.real || move));
+    return Number.isFinite(win) ? win : null;
+  } catch (_) { return null; }
+}
+// The option that does best once both racks are known, when it beats the top option's full-information
+// win chance: its index in moves, or -1. Ties go to the higher-ranked option.
+function fullInfoTopIndex(turn, moves, topIndex) {
+  const topWin = perfectWinOf(turn, moves[topIndex]);
+  if (topWin === null) return -1;
+  let pick = -1, pickWin = topWin;
+  moves.forEach((move, index) => {
+    if (move?.easter) return;
+    const win = perfectWinOf(turn, move);
+    if (win !== null && win > pickWin + 5e-4) { pick = index; pickWin = win; }
+  });
+  return pick;
+}
+// The full-information gap between the best analyzed option and the move played, in pp from the
+// mover's side (negative when the move played did better once both racks are known), or null.
+function perfectGap(turn) {
+  const result = positionCache.get(turn, 'review') || positionCache.get(turn, 'preview');
+  if (!result?.best || !result?.selected) return null;
+  const best = perfectWinOf(turn, result.best), played = perfectWinOf(turn, result.selected);
+  return best === null || played === null ? null : (best - played) * 100;
+}
+// Works out the full-information win chances for every turn up front, once the turn's full analysis is
+// in, so the win chances shown never depend on which turns were opened. Lowest priority: the visible
+// review, its position WP and other games' reviews come first.
+async function runPerfectInfoBacklog(context) {
+  if (!context || context.cancelled || context.paused || context.owner !== analysisOwner()) return;
+  if (context.perfectRunning) { context.perfectRestart = true; return; }
+  context.perfectRunning = true;
+  const controller = new AbortController(); context.perfectController = controller;
+  const ownerSignal = reviewQueue?.controller.signal, abort = () => controller.abort();
+  if (ownerSignal?.aborted) controller.abort(); else ownerSignal?.addEventListener('abort', abort, {once: true});
+  const {cache, review, owner} = context;
+  const active = () => !controller.signal.aborted && !context.cancelled && !context.paused && owner === analysisOwner();
+  try {
+    const remaining = review.turns.map((_, index) => index);
+    const lane = async () => { while (active() && remaining.length) {
+      const visible = currentReview === review ? remaining.indexOf(currentTurnIndex) : -1;
+      const index = remaining.splice(Math.max(0, visible), 1)[0], turn = review.turns[index];
+      const full = cache.get(turn, 'review');
+      if (!full || full.iterationsCompleted !== CrossplayBagEmptying.fullIterations(full.bagCount)) continue;
+      const input = perfectInfoInput(turn, full, review);
+      if (!input || cache.results[input.key] || cache.errors.has(input.key)) continue;
+      const {state, moves, iterations, key} = input, taskKey = owner + ':' + review.id + ':' + key;
+      const priority = currentReview === review ? 1 : -6;
+      try {
+        await cache.requestKey(key, async onStart => {
+          if (!active()) throw accountChanged();
+          const value = await workerRequest('simulatePerfectInfo', {state, moves, iterations, seed: CrossplayPerfectInfo.seed(state)},
+            {priority, signal: controller.signal, taskKey, onStart});
+          if (!active()) throw accountChanged();
+          if (!CrossplayPerfectInfo.validResult(value, state, moves, iterations)) throw Error('Quackle returned incomplete Perfect Info results.');
+          recordEngineResult(review, cache, key, value);
+          return value;
+        }, controller.signal, {priority, onPromote: value => quacklePool?.promote(taskKey, value)});
+      } catch (error) { if (error?.name === 'AbortError') return; }
+      if (active()) syncVisibleContext(context);
+    }};
+    await Promise.all(Array.from({length: QuackleWorkerPool.browserSize()}, lane));
+  } finally {
+    ownerSignal?.removeEventListener('abort', abort);
+    context.perfectRunning = false;
+    if (context.perfectRestart) { context.perfectRestart = false; queueMicrotask(() => void runPerfectInfoBacklog(context)); }
+  }
 }
 function preparePerfectInfo(turn, result) {
   const input = perfectInfoInput(turn, result), context = currentReview && contextFor(currentReview);
@@ -7341,8 +7473,13 @@ function renderMoves(rawMoves, result, output, turn, perfectResult = null, perfe
     const top = topIndices.includes(index) || (move.easter && topIndices.includes(index - 1));
     return { category, top, label: category === 'best' ? (top ? 'Best' : 'Excellent') : qualityLabel(category) };
   };
-  for (const [index, move] of moves.entries()) {
-    const row = makeElement('tr', index === playedIndex ? 'played-move' : '');
+  // The option that does best with both racks known goes just under Best when it is a different play.
+  const fullTop = fullInfoTopIndex(turn, moves, topIndices[0] ?? 0);
+  const order = moves.map((_, index) => index);
+  if (fullTop >= 0) { order.splice(order.indexOf(fullTop), 1); order.splice(order.indexOf(topIndices[0] ?? 0) + 1, 0, fullTop); }
+  for (const index of order) {
+    const move = moves[index];
+    const row = makeElement('tr', (index === playedIndex ? 'played-move' : '') + (index === fullTop ? ' fullinfo-move' : ''));
     const tiles = String(move.tiles || '').replace(/\./g, '');
     const play = move.action === 'pass' ? 'Pass' : move.action === 'exchange' ? 'Swap ' + tiles
       : (move.position ? move.position + ' ' : '') + (move.easter ? move.word : tiles);
@@ -7399,6 +7536,7 @@ function renderMoves(rawMoves, result, output, turn, perfectResult = null, perfe
       row.firstElementChild.prepend(dot);
     }
     if (index === playedIndex) row.firstElementChild.append(makeElement('span', 'played-move-label', 'Played'));
+    if (index === fullTop) row.firstElementChild.append(makeElement('span', 'played-move-label fullinfo-label', 'Full-info best'));
     body.append(row);
   }
   table.append(body);
