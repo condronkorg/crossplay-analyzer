@@ -75,6 +75,11 @@ class TimelineDrawsBrowserTest(unittest.TestCase):
                                       (1, 'before-draw', '54%'), (1, 'after-draw', '42%')]:
                 with self.subTest(chart=selector, turn=index, phase=phase):
                     marker = self.marker(chart, index, phase)
+                    # A value that has just arrived glides into place, so wait for it to settle.
+                    marker.evaluate('''(node, top) => new Promise((resolve, reject) => {
+                      const end = performance.now() + 3000;
+                      const check = () => node.style.top === top ? resolve() : performance.now() > end ? reject(new Error(node.style.top)) : requestAnimationFrame(check);
+                      check(); })''', top)
                     self.assertEqual(marker.evaluate('node => node.style.top'), top)
 
     def test_move_card_shows_the_refill_and_draw_markers_are_passive(self):
