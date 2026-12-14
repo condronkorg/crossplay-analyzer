@@ -2935,6 +2935,8 @@ function makeMoveTimeline(review, variant = 'board') {
     const old = memory?.shown.get(sampleKey(sample));
     to.set(sampleKey(sample), sample.value);
     if (Number.isFinite(old) && Math.abs(old - sample.value) >= .05) from.set(sampleKey(sample), old);
+    // A value arriving for the first time rises from the middle line, where its pending dot sat.
+    else if (memory && !memory.shown.has(sampleKey(sample)) && Math.abs(50 - sample.value) >= .05) from.set(sampleKey(sample), 50);
   }
   // Charts on the page are usually updated in place (updateInPlace copies this new chart's attributes
   // onto the one showing), so the glide moves whichever chart is on the page, found again each frame.
@@ -3531,14 +3533,14 @@ function makeMoveTable(review) {
   const heading = makeElement('div', 'move-table-head');
   heading.append(makeElement('h3', '', 'All moves'),
     makeElement('p', 'move-table-note', (viewingSharedGame ? 'Win % and ± are ' + (review.my_name || 'Player') + "'s" : 'Win % and ± are your') +
-      ' win chance after each move. Lost and Draw are for the player who moved. Tap a move to review it.'));
+      ' win chance after each move. vs Best and Draw are for the player who moved. Tap a move to review it.'));
   panel.append(heading);
   const table = makeElement('table', 'move-table');
   const head = makeElement('thead');
   const headRow = makeElement('tr');
   for (const [label, title] of [['#', 'Turn'], ['Move', 'Move and player'], ['Pts', 'Points scored'],
     ['Win %', 'Win chance after the move'], ['±', 'Change in win chance from the move'],
-    ['Lost', 'Percentage points lost against the best analyzed move'], ['Draw', 'Draw luck: change from the tiles drawn']]) {
+    ['vs Best', 'Win chance given up compared with the Best option'], ['Draw', 'Draw luck: change from the tiles drawn']]) {
     const th = makeElement('th', '', label);
     th.scope = 'col';
     th.title = title;
@@ -3857,7 +3859,7 @@ function makeMoveList(review) {
     const cell = makeElement('span', 'move-list-who');
     // Small column labels over the numbers, lined up with each move's points and loss.
     const cols = makeElement('span', 'move-list-cols');
-    cols.append(makeElement('span', 'move-list-col-pts', 'pts'), explainable(makeElement('span', 'move-list-col-lost', 'lost'), 'lost'));
+    cols.append(makeElement('span', 'move-list-col-pts', 'pts'), explainable(makeElement('span', 'move-list-col-lost', 'vs Best'), 'lost'));
     cell.append(makePlayerMark(mine), makeElement('span', 'move-list-name', mine ? you : opponent), cols);
     head.append(cell);
   }
@@ -5051,7 +5053,7 @@ const EXPLAIN = {
     'Win%: the mover’s simulated chance to win after this move, with the opponent’s rack unknown (sampled from the unseen tiles). This is what grades use.',
     'Perfect Info Win%: the same move evaluated with both actual racks known. It shows what would have been best with hindsight.']],
   'leave': ['Leave', ['The tiles kept on the rack after the move, before drawing new ones.']],
-  'lost': ['Lost', ['Percentage points of win chance given up against the best analyzed option (the decision value). 0 means the move was the best found.']],
+  'lost': ['vs Best', ['Win chance given up compared with the Best option, in percentage points. 0 means the move was the Best option (or tied with it).']],
   'rack-luck': ['Rack luck', [
     'How good each rack was, from 0 to 100, against 2,048 random racks of the same size drawn from the tiles not on the board. 50 is typical; higher means an easier rack.',
     'The rack score is a heuristic: it rewards blanks, S, a balance of vowels and consonants, and flexible letters (E, R, N, T), and penalizes duplicates and awkward letters (J, V, W, K, and Q without U). Kept tiles reflect earlier choices, so this is rack ease, not pure luck, and it ignores the board.']],

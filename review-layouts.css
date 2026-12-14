@@ -687,7 +687,7 @@ body[data-review-layout="phone"] .move-list { grid-template-rows: repeat(var(--r
 .move-list-row { min-height: 0; border-bottom: 1px solid var(--line-soft); }
 .move-list-no { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 .move-cell, .move-cell:hover:not(:disabled) {
-  display: flex; align-items: center; gap: 5px; min-width: 0; height: 100%; max-height: 34px; padding: 0 5px; border: 0; border-radius: 8px;
+  display: flex; align-items: center; gap: 5px; min-width: 0; height: 100%; max-height: 34px; padding: 2.5px 3px 2.5px 5px; border: 0; border-radius: 8px;
   background: none; color: var(--ink); font-size: 13px; font-weight: 700; text-align: left;
 }
 .move-cell:hover:not(:disabled) { background: var(--hover); }
@@ -696,7 +696,7 @@ body[data-review-layout="phone"] .move-list { grid-template-rows: repeat(var(--r
 .move-cell-word { flex: 1 1 auto; min-width: 0; overflow: hidden; letter-spacing: .03em; text-overflow: ellipsis; white-space: nowrap; }
 .move-cell-sweep { display: inline-flex; flex: none; } .move-cell-sweep .sweep-icon { width: 11px; height: 11px; }
 .move-cell-pts { flex: none; color: var(--muted); font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; }
-.move-cell-lost { --g: var(--surface-3); flex: none; min-width: 28px; padding: 1px 3px; border-radius: 5px; background: var(--g); color: var(--muted); font-size: 11px; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
+.move-cell-lost { --g: var(--surface-3); flex: none; align-self: stretch; display: grid; place-items: center; min-width: 30px; padding: 0 3px; border-radius: 5px; line-height: 1; background: var(--g); color: var(--muted); font-size: 11px; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
 .move-cell-lost.grade-best { --g: var(--cp-best); } .move-cell-lost.grade-inaccuracy { --g: var(--cp-inaccuracy); }
 .move-cell-lost.grade-mistake { --g: var(--cp-mistake); } .move-cell-lost.grade-blunder { --g: var(--cp-blunder); }
 .move-cell-lost:is(.grade-best, .grade-inaccuracy, .grade-mistake, .grade-blunder) { color: var(--on-grade); text-shadow: var(--on-grade-edge); }
@@ -800,7 +800,11 @@ body[data-review-layout="phone"] .turn-panel .board-preview-note { display: none
 .move-list-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .move-list-cols { display: flex; flex: none; gap: 5px; color: var(--muted); font-size: 9.5px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; }
 .move-list-col-pts { text-align: right; }
-.move-list-col-lost { min-width: 28px; padding: 0 3px; text-align: center; }
+.move-list-col-lost { flex: none; width: 30px; margin-right: 3px; text-align: center; line-height: 1.1; white-space: normal; }
+/* Tappable for its explainer; a dotted underline stands in for the i, which has no room here. */
+.move-list-col-lost .explain-mark { display: none; }
+.move-list-col-lost.explain { text-decoration: underline dotted; text-underline-offset: 2px; }
+.move-list-cols { align-items: flex-end; }
 /* The move picked on the Moves page, under the list, with the way to the board. */
 .move-pick { display: grid; gap: 5px; margin-top: 8px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); }
 .move-pick-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
