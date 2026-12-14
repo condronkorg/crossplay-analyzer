@@ -23,8 +23,8 @@
         { key: 'fun', title: 'Highlights', parts: ['.fun-panel'] }] },
       { key: 'move', label: 'Board', pages: [
         { key: 'board', title: 'Board', bare: true, parts: ['.turn-panel', '.alt-card'] },
-        { key: 'options', title: 'All options', parts: ['.analysis-panel'] },
-        { key: 'detail', title: 'Move details', parts: ['.turn-meta', '.move-stats', '.walkthrough-tools'] }] }
+        { key: 'detail', title: 'Move details', parts: ['.turn-meta', '.move-stats', '.walkthrough-tools'] },
+        { key: 'options', title: 'All options', parts: ['.analysis-panel'] }] }
     ],
     desktop: [
       { key: 'desk', label: 'Review', pages: [

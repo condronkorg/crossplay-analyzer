@@ -11,8 +11,8 @@ PHONE = {'width': 390, 'height': 844}
 DESKTOP = {'width': 1440, 'height': 900}
 GAME_PAGES = {'summary': ['.summary-panel'], 'chart': ['.game-chart'], 'moves': ['.move-list-panel'], 'luck': ['.luck-page'],
               'fun': ['.fun-panel']}
-MOVE_PAGES = {'board': ['.turn-panel', '.alt-card'], 'options': ['.analysis-panel'],
-              'detail': ['.turn-meta', '.move-stats', '.walkthrough-tools']}
+MOVE_PAGES = {'board': ['.turn-panel', '.alt-card'], 'detail': ['.turn-meta', '.move-stats', '.walkthrough-tools'],
+              'options': ['.analysis-panel']}
 
 
 class ReviewLayoutsTest(unittest.TestCase):
