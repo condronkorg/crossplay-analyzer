@@ -4,12 +4,11 @@ const { topOptionIndices, mostStrategic, baseForms, rarestWords, withEasterEgg }
 
 const move = (word, win, score, equity = 0, extra = {}) => ({ action: 'place', word, win, score, equity, ...extra });
 
-test('Best is the top win chance; options matching it to 0.1% are all Best', () => {
+test('Best is the top win chance, then equity, then score', () => {
   const turn = { bag_count: 40 };
   assert.deepEqual(topOptionIndices([move('A', .50, 30), move('B', .55, 10), move('C', .54, 60)], turn), [1]);
-  assert.deepEqual(topOptionIndices([move('A', .55, 30, 1), move('B', .55, 10, 4)], turn), [0, 1]);
-  assert.deepEqual(topOptionIndices([move('A', .87, 15, -20.6), move('B', .87, 13, -11.7), move('C', .8704, 13, -21.7)], turn), [0, 1, 2]);
-  assert.deepEqual(topOptionIndices([move('A', .5504, 30, 4), move('B', .5506, 31, 4)], turn), [1]);
+  assert.deepEqual(topOptionIndices([move('A', .55, 30, 1), move('B', .55, 10, 4)], turn), [1]);
+  assert.deepEqual(topOptionIndices([move('A', .55, 30, 4), move('B', .55, 31, 4)], turn), [1]);
 });
 
 test('options that tie the top one on every key are all Best', () => {
