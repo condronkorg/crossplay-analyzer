@@ -3934,17 +3934,26 @@ function summaryPlayers(review) {
 
 // The result sits between the two scores when it fits; otherwise it goes under them.
 // Each side's natural width is its avatar plus its score, measured whatever the layout.
-const fitScoreHeads = new ResizeObserver(entries => {
-  for (const { target: row } of entries) {
-    if (!row.isConnected || !row.clientWidth) continue;
+// Fonts that arrive after the first layout (the Classic serif swaps in) widen the text without
+// resizing the row, so every row is checked again once they load.
+function fitScoreHead(row) {
+  {
+    if (!row.isConnected || !row.clientWidth) return;
     const natural = side => [...side.children].reduce((sum, child) => sum + child.scrollWidth, 0) + (parseFloat(getComputedStyle(side).columnGap) || 0);
     const sides = row.querySelectorAll('.score-side'), verdict = row.querySelector('.score-verdict');
-    if (sides.length !== 2 || !verdict) continue;
+    if (sides.length !== 2 || !verdict) return;
     const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
     const need = natural(sides[0]) + natural(sides[1]) + verdict.scrollWidth + 2 * gap + 8;
     row.classList.toggle('score-head-stacked', need > row.clientWidth);
   }
-});
+}
+const fitScoreHeads = new ResizeObserver(entries => { for (const { target } of entries) fitScoreHead(target); });
+const refitScoreHeads = () => document.querySelectorAll('.score-head-row').forEach(fitScoreHead);
+document.fonts?.addEventListener?.('loadingdone', refitScoreHeads);
+document.fonts?.ready?.then(refitScoreHeads);
+// A skin or theme change swaps fonts and spacing without resizing the row.
+new MutationObserver(() => requestAnimationFrame(refitScoreHeads))
+  .observe(document.documentElement, { attributes: true, attributeFilter: ['data-skin', 'data-theme'] });
 
 // Your record against this opponent over the finished games in the list, once you've played them twice.
 // Wins–losses, with draws added as a third number when there are any.
