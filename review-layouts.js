@@ -277,7 +277,9 @@
       const pages = game ? [...game.querySelectorAll(':scope > .reel-page')] : [];
       boardEntry = { from: pages[currentPage(game)]?.dataset.page || null };
     } else if (key !== tab) boardEntry = null;
+    const changed = key !== tab;
     tab = key;
+    if (changed) document.dispatchEvent(new CustomEvent('crossplay:tab-shown', { detail: { tab: key } }));
     const node = root();
     node?.querySelectorAll('.reel-tabs [role="tab"]').forEach(button => {
       const selected = button.dataset.tab === key;

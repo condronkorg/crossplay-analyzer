@@ -2404,38 +2404,11 @@ function refreshGameOverview() {
   else if (selector) byId('reviewPanel').querySelector(selector)?.focus({preventScroll: true});
 }
 
-function renderReview() {
-  // A full render shows the latest results; a panel refresh still waiting would only redraw it again.
-  clearTimeout(deferredPanelRefresh);
-  deferredPanelRefresh = 0;
-  if (perfectInfoRequest && (perfectInfoRequest.review !== currentReview ||
-      perfectInfoRequest.index !== currentTurnIndex || reviewView === 'summary')) stopPerfectInfo();
-  rememberReviewDetails();
-  if (customMoveController) customMoveController.dispose();
-  customMoveController = null;
-  if (!currentReview || !Array.isArray(currentReview.turns) || !currentReview.turns.length) {
-    byId('reviewPanel').replaceChildren(makeElement('div', 'review-placeholder', 'This game has no turns to review.'));
-    return;
-  }
-  const review = currentReview;
+// The parts of the review that show the current turn: the Board tab's board panel (controls, racks,
+// board, scrubber), the move card, the analysis panel and the option cards. renderReview places them
+// with the rest of the review; renderTurn swaps just these for a turn change on the phone pages.
+function makeTurnParts(review) {
   const turn = review.turns[currentTurnIndex];
-  const root = byId('reviewPanel');
-  root.replaceChildren();
-  document.body.classList.add('game-open');
-  reviewView = 'walkthrough';
-  root.append(makeReviewTopbar(review));
-  root.append(makePlayerHeader(review, turn));
-  const result = gameResult(review);
-  const body = makeElement('div', 'review-body');
-  body.id = 'replayHeading';
-  body.addEventListener('keydown', event => {
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
-        event.target.closest('input, select, textarea, [contenteditable], .continuation-panel')) return;
-    const destinations = { ArrowLeft: currentTurnIndex - 1, ArrowRight: currentTurnIndex + 1, Home: 0, End: review.turns.length - 1 };
-    if (!(event.key in destinations)) return;
-    event.preventDefault();
-    selectTurn(destinations[event.key], '.turn-controls');
-  });
   const turnPanel = makeElement('div', 'turn-panel');
   const controls = makeElement('div', 'turn-controls');
   controls.tabIndex = -1;
@@ -2587,7 +2560,46 @@ function renderReview() {
   }), (type, payload, options) => workerRequest(type, payload, {
     ...options, priority: ANALYSIS_PRIORITY.view + ++viewRequestSequence
   }));
-  body.append(turnPanel, makeAltCard(review));
+  const altCard = makeAltCard(review);
+  return { turnPanel, meta, analysis, altCard };
+}
+
+function renderReview() {
+  // A full render shows the latest results; a panel refresh still waiting would only redraw it again.
+  clearTimeout(deferredPanelRefresh);
+  deferredPanelRefresh = 0;
+  if (perfectInfoRequest && (perfectInfoRequest.review !== currentReview ||
+      perfectInfoRequest.index !== currentTurnIndex || reviewView === 'summary')) stopPerfectInfo();
+  rememberReviewDetails();
+  if (customMoveController) customMoveController.dispose();
+  customMoveController = null;
+  if (!currentReview || !Array.isArray(currentReview.turns) || !currentReview.turns.length) {
+    byId('reviewPanel').replaceChildren(makeElement('div', 'review-placeholder', 'This game has no turns to review.'));
+    return;
+  }
+  const review = currentReview;
+  const turn = review.turns[currentTurnIndex];
+  const root = byId('reviewPanel');
+  root.replaceChildren();
+  root.dataset.reviewId = String(review.id);
+  gamePagesStale = false;  // a full render brings every page up to date
+  document.body.classList.add('game-open');
+  reviewView = 'walkthrough';
+  root.append(makeReviewTopbar(review));
+  root.append(makePlayerHeader(review, turn));
+  const result = gameResult(review);
+  const body = makeElement('div', 'review-body');
+  body.id = 'replayHeading';
+  body.addEventListener('keydown', event => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+        event.target.closest('input, select, textarea, [contenteditable], .continuation-panel')) return;
+    const destinations = { ArrowLeft: currentTurnIndex - 1, ArrowRight: currentTurnIndex + 1, Home: 0, End: review.turns.length - 1 };
+    if (!(event.key in destinations)) return;
+    event.preventDefault();
+    selectTurn(destinations[event.key], '.turn-controls');
+  });
+  const { turnPanel, meta, analysis, altCard } = makeTurnParts(review);
+  body.append(turnPanel, altCard);
 
   const sidebar = makeElement('div', 'walkthrough-sidebar');
   sidebar.append(meta, analysis, makeTrendPanel(review), makeTurnList(review));
@@ -5609,6 +5621,62 @@ function closeGame() {
   byId('gameList').querySelector('.game-card')?.focus({ preventScroll: true });
 }
 
+// A turn change on the phone pages swaps only the parts that show the turn (board panel, move card,
+// analysis panel, option cards, move statistics, player header). Rebuilding the whole review and
+// laying out every page again took most of a second per tap on a phone. The Game tab's pages
+// (the Win chance and Moves picks follow Board turns) catch up once taps stop, or when you go there.
+// Returns false, changing nothing, when the page isn't in that state; the caller then renders in full.
+let gamePagesStale = false, gamePagesTimer = 0;
+function renderTurn() {
+  const root = byId('reviewPanel');
+  if (document.body.dataset.reviewLayout !== 'phone' || !root.classList.contains('reel-shell') || !currentReview ||
+      reviewView !== 'walkthrough' || root.dataset.reviewId !== String(currentReview.id)) return false;
+  const old = {};
+  for (const [key, selector] of [['header', '.player-header'], ['turnPanel', '.turn-panel'], ['meta', '.turn-meta'],
+    ['analysis', '.analysis-panel'], ['altCard', '.alt-card'], ['moveStats', '.move-stats'], ['tools', '.walkthrough-tools']]) {
+    old[key] = root.querySelector(selector);
+    if (!old[key] && key !== 'tools') return false;
+  }
+  if (perfectInfoRequest && (perfectInfoRequest.review !== currentReview || perfectInfoRequest.index !== currentTurnIndex)) stopPerfectInfo();
+  rememberReviewDetails();
+  if (customMoveController) customMoveController.dispose();
+  customMoveController = null;
+  const review = currentReview;
+  const header = makePlayerHeader(review, review.turns[currentTurnIndex]);
+  const parts = makeTurnParts(review);
+  // The flagged-move tools are built inside the board panel but live on the Move details page.
+  const tools = parts.turnPanel.querySelector('.walkthrough-tools');
+  if (tools && old.tools && !old.turnPanel.contains(old.tools)) old.tools.replaceWith(tools);
+  old.header.replaceWith(header);
+  old.turnPanel.replaceWith(parts.turnPanel);
+  old.meta.replaceWith(parts.meta);
+  old.analysis.replaceWith(parts.analysis);
+  old.altCard.replaceWith(parts.altCard);
+  old.moveStats.replaceWith(makeMoveStats(review));
+  restoreReviewChartScroll();
+  window.CrossplayLayouts?.refit();
+  gamePagesStale = true;
+  queueGamePagesCatchUp(1200);
+  return true;
+}
+function queueGamePagesCatchUp(wait) {
+  clearTimeout(gamePagesTimer);
+  gamePagesTimer = setTimeout(catchUpGamePages, wait);
+}
+function catchUpGamePages(force = false) {
+  clearTimeout(gamePagesTimer);
+  if (!gamePagesStale || !currentReview) return;
+  const track = byId('reviewPanel').querySelector('.reel-track');
+  if (!force && (pointerHeld || performance.now() - lastPointerAt < 1000 || boardAnimatingUntil > performance.now() ||
+      (track && Math.abs(track.scrollLeft - Math.round(track.scrollLeft / Math.max(1, track.clientWidth)) * track.clientWidth) > 2))) {
+    queueGamePagesCatchUp(600);
+    return;
+  }
+  gamePagesStale = false;
+  refreshLayoutParts();
+}
+document.addEventListener('crossplay:tab-shown', event => { if (event.detail?.tab === 'game' && gamePagesStale) queueGamePagesCatchUp(300); });
+
 function selectTurn(index, focusSelector, keepChartPin = false, fromAutoplay = false) {
   if (!currentReview || index < 0 || index >= currentReview.turns.length) return;
   if (!fromAutoplay) stopAutoplay();
@@ -5627,7 +5695,7 @@ function selectTurn(index, focusSelector, keepChartPin = false, fromAutoplay = f
   previewBestMove = false;
   previewCandidate = null;
   stopContinuation();
-  renderReview();
+  if (entering || !renderTurn()) renderReview();
   if (entering && !keepChartPin) {
     byId('reviewPanel').querySelector('.replay-heading')?.scrollIntoView({block: 'start', behavior: 'instant'});
     byId('reviewPanel').querySelector('.turn-controls')?.focus({preventScroll: true});
