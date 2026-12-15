@@ -21,11 +21,13 @@
     const decided = max >= DECIDED_WIN || max <= 1 - DECIDED_WIN;
     const exact = Number(turn?.bag_count) === 0;
     const num = value => Number.isFinite(Number(value)) ? Number(value) : -Infinity;
+    // Win chances that match to 0.1% are a tie: they are all Best (equity only orders them in lists).
+    const shown = win => Math.round(win * 1000);
     const keys = moves.map((move, at) => decided
       ? (exact ? [num(move.equity), num(move.score)] : [num(move.score), num(move.equity)])
-      : [wins[at], num(move.equity), num(move.score)]);
+      : [shown(wins[at])]);
     const compare = (a, b) => { for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > SAME) return a[i] - b[i]; return 0; };
-    const pool = moves.map((_, at) => at).filter(at => wins[at] >= max - (decided ? DECIDED_TIE : SAME));
+    const pool = moves.map((_, at) => at).filter(at => decided ? wins[at] >= max - DECIDED_TIE : shown(wins[at]) === shown(max));
     const top = pool.reduce((best, at) => compare(keys[at], keys[best]) > 0 ? at : best, pool[0]);
     return pool.filter(at => compare(keys[at], keys[top]) === 0);
   }
