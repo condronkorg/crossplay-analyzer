@@ -1318,20 +1318,29 @@ body.review-unified .game-card .game-progress { grid-area: progress; display: fl
 body.review-unified .game-card .game-progress[hidden] { display: none; }
 body.review-unified .game-card .game-progress-label { flex: none; white-space: nowrap; }
 body.review-unified .game-card .game-progress-bar { flex: 1 1 auto; }
-/* Games list: each opponent's own letter tile (color and pattern from their name). */
-body.review-unified .game-card-avatar.opponent-tile {
-  --tile-fill: oklch(.56 .13 var(--tile-h)); --tile-deep: oklch(.44 .12 var(--tile-h)); --tile-ink: #fff; --tile-mark: rgba(255, 255, 255, .16);
-  position: relative; place-items: center; overflow: hidden; border: 0; border-radius: 10px;
-  background: var(--tile-fill); color: var(--tile-ink); font-size: 19px; font-weight: 800;
-  box-shadow: inset 0 -3px 0 var(--tile-deep), inset 0 1px 0 rgba(255, 255, 255, .25), 0 2px 5px rgba(0, 0, 0, .14);
+/* Each opponent's own letter tile (games list and Summary): color and pattern from their name, toned per skin. */
+body .player-avatar.opponent-tile {
+  --tile-l: .56; --tile-c: .13; --tile-ink: #fff; --tile-mark: rgba(255, 255, 255, .16); --tile-keyline: transparent;
+  --tile-fill: oklch(var(--tile-l) var(--tile-c) var(--tile-h)); --tile-deep: oklch(calc(var(--tile-l) - .12) var(--tile-c) var(--tile-h));
+  position: relative; display: grid; place-items: center; overflow: hidden; border: 0; border-radius: 10px;
+  background: var(--tile-fill); color: var(--tile-ink); font-weight: 800;
+  box-shadow: inset 0 -3px 0 var(--tile-deep), inset 0 1px 0 rgba(255, 255, 255, .25), inset 0 0 0 1px var(--tile-keyline), 0 2px 5px rgba(0, 0, 0, .14);
 }
-:root[data-theme="dark"] body.review-unified .game-card-avatar.opponent-tile {
-  --tile-fill: oklch(.74 .11 var(--tile-h)); --tile-deep: oklch(.6 .11 var(--tile-h)); --tile-ink: #14201b; --tile-mark: rgba(0, 0, 0, .12);
-}
+body.review-unified .game-card-avatar.opponent-tile { font-size: 19px; }
+:root[data-theme="dark"] body .player-avatar.opponent-tile { --tile-l: .74; --tile-c: .11; --tile-ink: #14201b; --tile-mark: rgba(0, 0, 0, .12); }
+/* Skins: soft pastel, earthy wood, near-gray mono, deep jewel tones with a gold keyline for Classic and Deluxe. */
+:root[data-skin="pastel"] body .player-avatar.opponent-tile { --tile-l: .8; --tile-c: .08; --tile-ink: #2b2838; --tile-mark: rgba(255, 255, 255, .35); }
+:root[data-skin="wood"] body .player-avatar.opponent-tile { --tile-l: .55; --tile-c: .08; }
+:root[data-skin="wood"][data-theme="dark"] body .player-avatar.opponent-tile { --tile-l: .7; --tile-c: .07; }
+:root[data-skin="mono"] body .player-avatar.opponent-tile { --tile-c: .015; }
+:root[data-skin="classic"] body .player-avatar.opponent-tile, :root[data-skin="deluxe"] body .player-avatar.opponent-tile {
+  --tile-l: .45; --tile-c: .1; --tile-ink: #f7ecd2; --tile-keyline: #d4b05a; border-radius: 6px; }
+:root[data-skin="classic"][data-theme="dark"] body .player-avatar.opponent-tile, :root[data-skin="deluxe"][data-theme="dark"] body .player-avatar.opponent-tile {
+  --tile-l: .62; --tile-c: .1; --tile-ink: #1a1408; }
 .opponent-tile-letter { position: relative; z-index: 1; line-height: 1; transform: translate(-2px, -2px); }
-.opponent-tile-points { position: absolute; right: 5px; bottom: 5px; z-index: 1; font-size: 9px; font-weight: 750; line-height: 1; opacity: .85; }
+.opponent-tile-points { position: absolute; right: 12%; bottom: 11%; z-index: 1; font-size: max(8px, .38em); font-weight: 750; line-height: 1; opacity: .85; }
 .opponent-tile::before { content: ''; position: absolute; inset: 0; pointer-events: none; }
 .opponent-tile[data-pattern="stripes"]::before { background: repeating-linear-gradient(135deg, var(--tile-mark) 0 3px, transparent 3px 8px); }
 .opponent-tile[data-pattern="dots"]::before { background: radial-gradient(circle, var(--tile-mark) 1.3px, transparent 1.6px) 0 0 / 7px 7px; }
-.opponent-tile[data-pattern="ring"]::before { inset: 5px; border: 1.5px solid var(--tile-mark); border-radius: 50%; }
+.opponent-tile[data-pattern="ring"]::before { inset: 12%; border: 1.5px solid var(--tile-mark); border-radius: 50%; }
 .opponent-tile[data-pattern="corner"]::before { background: linear-gradient(135deg, var(--tile-mark) 0 34%, transparent 34%); }
