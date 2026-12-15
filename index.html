@@ -3245,7 +3245,15 @@ function makeChartPick(review, index, phase = 'before-draw') {
   let best = '';
   if (!point) best = moveQualityResults?.state === 'running' ? 'Grading this move…' : 'Not graded yet';
   else if (!graded) best = point.reason || 'This turn is unrated';
-  else if (same || point.loss < .05) best = 'The best move: nothing analyzed scored better';
+  else if (same || (point.loss < .05 && isTopMove(point))) best = 'The best move: nothing analyzed scored better';
+  else if (point.loss < .05) {
+    // Tied on win chance, but Best is the option among the tied ones that keeps the most equity (or the top score).
+    const moves = altCandidates(turn)?.moves, top = moves?.length ? moves[topOptionIndices(moves, turn)[0]] : null;
+    const name = top ? candidateWord(turn, top) + (top.position ? ' ' + top.position : '') : point.bestMove?.word;
+    const decided = top && (top.win >= .99 || top.win <= .01), exact = Number(turn.bag_count) === 0;
+    best = 'Same win chance as Best' + (name ? ': ' + name + (Number.isFinite(top?.score) ? ' for ' + top.score : '') : '') +
+      ' · Best ' + (decided && !exact ? 'scores more' : 'keeps more equity');
+  }
   else if (point.bestMove) {
     // Best is picked on the mover's own view; the gap shown is with both racks known, so it can go either way.
     const gap = perfectGap(turn), shown = gap ?? point.loss;
