@@ -3689,11 +3689,11 @@ function makeMoveDetails(review) {
     + (Number.isFinite(d.own.samples) ? ' ' + d.own.samples + ' simulated games per option, ' + (d.own.moves ?? '—') + ' options.' : ''), table));
 
   // 2. What happened, with both racks known: the chart's values around this move.
-  parts.push(section('What actually happened', 'both', 'With both racks known, as on the Win chance chart.',
+  parts.push(section('What actually happened', 'both', 'Both racks known, as on the Win chance chart.',
     row('Before the move', pc(d.both.before)),
     row('After the move', pc(d.both.after), Number.isFinite(d.both.after) && Number.isFinite(d.both.before) ? d.both.after - d.both.before : null, d.both.early ? 'Early estimate' : ''),
-    showBest ? row('If Best had been played', pc(d.both.bestFull), Number.isFinite(d.both.gap) ? d.both.gap : null, Number.isFinite(d.both.gap) ? 'Compared with the move played' : 'Still being worked out') : null,
-    row('Hidden-rack impact', '', d.wpa.hidden, 'Part of the change that came from the opponent\'s actual rack, not the decision')));
+    showBest ? row('If Best had been played', pc(d.both.bestFull), Number.isFinite(d.both.gap) ? d.both.gap : null, Number.isFinite(d.both.gap) ? '' : 'Still being worked out') : null,
+    row('Hidden-rack impact', '', d.wpa.hidden, 'From the opponent\'s actual rack, not the decision')));
 
   // 3. The draw: the tiles, and what they did to the win chance.
   parts.push(d.wpa.hasDraw

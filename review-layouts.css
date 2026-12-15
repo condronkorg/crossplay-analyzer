@@ -1379,3 +1379,20 @@ body.review-unified .game-card-avatar.opponent-tile[data-tone="5"] { --pc: var(-
 .md-fact small { color: var(--muted); font-size: 10.5px; }
 .md-fact b { font-size: 13.5px; overflow-wrap: anywhere; }
 .md-section .inspector-draw { margin: 4px 0 4px; }
+/* A page too long to fit (Move details on a short phone) scrolls inside its card. */
+.reel-card:has(> .reel-scroll) { min-height: 0; overflow: hidden; }
+.reel-body.reel-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
+/* Move details on phones: tighter rhythm so it fits more screens. */
+body[data-review-layout="phone"] .reel-page[data-page="detail"] .reel-body { gap: 8px; }
+body[data-review-layout="phone"] .move-details-v .md-score { margin: 0 0 6px; padding: 5px 10px; }
+body[data-review-layout="phone"] .move-details-v .md-move { padding: 6px 10px; }
+body[data-review-layout="phone"] .move-details-v .md-move strong { font-size: 15px; }
+body[data-review-layout="phone"] .move-details-v .md-move .md-grade { margin-top: 2px; }
+body[data-review-layout="phone"] .move-details-v .md-preview { margin-top: 6px; padding: 5px 10px; font-size: 12px; }
+body[data-review-layout="phone"] .move-details-v .md-section { margin-top: 6px; padding: 0 10px 4px; }
+body[data-review-layout="phone"] .move-details-v .md-section h4 { margin: 6px 0 1px; }
+body[data-review-layout="phone"] .move-details-v :is(.md-row, .md-compare th, .md-compare td) { padding-top: 4px; padding-bottom: 4px; }
+body[data-review-layout="phone"] .move-details-v .md-note { font-size: 10.5px; }
+body[data-review-layout="phone"] .reel-page[data-page="detail"] .walkthrough-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+body[data-review-layout="phone"] .reel-page[data-page="detail"] .walkthrough-tools .walkthrough-progress { flex: 1 0 100%; font-size: 11px; }
+body[data-review-layout="phone"] .reel-page[data-page="detail"] .walkthrough-tools button { padding: 5px 9px; font-size: 12px; }

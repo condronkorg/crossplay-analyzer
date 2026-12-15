@@ -412,10 +412,15 @@
         }
       }
       body.style.zoom = '';
+      body.classList.remove('reel-scroll');
       const extra = card.scrollHeight - card.clientHeight;
       if (extra > 1) {
+        // Shrink a little to fit; Move details stays readable and scrolls inside its page instead of shrinking further.
+        const detail = page.dataset.page === 'detail';
         const height = body.getBoundingClientRect().height;
-        body.style.zoom = String(Math.max(.72, (height - extra - 2) / height));
+        const want = (height - extra - 2) / height, floor = detail ? .88 : .72;
+        body.style.zoom = String(Math.max(floor, want));
+        if (detail && want < floor) body.classList.add('reel-scroll');
       }
     });
   }
@@ -483,11 +488,11 @@
     animating.get(event.target.closest('.reel-pane'))?.();
   }, { passive: true });
 
-  // A list that scrolls inside its page (All options) hands the swipe on: at its top or bottom, a further
+  // A list that scrolls inside its page (All options, a long Move details) hands the swipe on: at its top or bottom, a further
   // swipe the same way goes to the previous or next page instead of doing nothing.
   let edgeSwipe = null;
   document.addEventListener('touchstart', event => {
-    const list = event.target.closest?.('.reel-page .moves-scroll');
+    const list = event.target.closest?.('.reel-page :is(.moves-scroll, .reel-scroll)');
     edgeSwipe = null;
     if (!list || event.touches.length !== 1 || layout() !== 'phone') return;
     const atTop = list.scrollTop <= 1, atBottom = list.scrollTop + list.clientHeight >= list.scrollHeight - 1;
