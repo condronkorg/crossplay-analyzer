@@ -2508,10 +2508,13 @@ function renderReview() {
   const action = makeElement('div', 'turn-action', 'Turn ' + (currentTurnIndex + 1) + ' · ' + actor +
     ' · ' + (turn.score >= 0 ? '+' : '') + turn.score);
   meta.append(action);
+  // The modern Move details page shows the score, bag and move itself, so it keeps only the turn and rack here.
+  const modern = modernMoveDetails();
+  if (modern) action.textContent = 'Turn ' + (currentTurnIndex + 1) + ' · ' + (turn.mine ? (viewingSharedGame ? review.my_name || 'Player' : 'You') : review.opponent || 'Opponent');
   const details = [turnActionText(turn)];
   details.push('Score before: ' + turn.mover_score + '–' + turn.other_score);
   details.push('Bag: ' + turn.bag_count);
-  meta.append(makeElement('div', 'turn-subtitle', details.join(' · ')));
+  if (!modern) meta.append(makeElement('div', 'turn-subtitle', details.join(' · ')));
   if (turn.rack) {
     const rack = makeElement('div', 'turn-rack' + (turn.mine ? '' : ' rack-theirs'));
     rack.setAttribute('aria-label', 'Rack before move: ' + turn.rack);
@@ -2524,7 +2527,7 @@ function renderReview() {
     meta.append(rack);
   }
   const qualityPoint = qualityPointForTurn(currentTurnIndex);
-  meta.append(makeTurnCoach(turn, qualityPoint), makeTurnWinMetrics(review, currentTurnIndex));
+  if (!modern) meta.append(makeTurnCoach(turn, qualityPoint), makeTurnWinMetrics(review, currentTurnIndex));
   const animating = animateNextBoard;
   const [boardNode, legend, ...extra] = makeTurnBoard(turn, qualityPoint);
   const stage = makeElement('div', 'board-stage');
@@ -3567,10 +3570,10 @@ document.addEventListener('pointercancel', event => {
   if (drag.previewed) selectTimelineTurn(currentTurnIndex, boardTimelinePhase(currentReview));
 });
 
-// Move details layout proposals (?details=a|b|c). Every number is in the mover's view and carries its source:
-// "Own rack" = the grading sim (opponent's rack unknown), "Both racks" = the win chance chart / Perfect Info.
-const MOVE_DETAILS_VARIANT = (() => { const v = new URL(window.location.href).searchParams.get('details'); return ['a', 'b', 'c'].includes(v) ? v : null; })();
-if (MOVE_DETAILS_VARIANT) document.documentElement.dataset.details = MOVE_DETAILS_VARIANT;
+// Move details (every layout but classic). Every win chance is in the mover's view and says where it comes from:
+// "Own rack" = the grading sim (opponent's rack unknown, how moves are graded), "Both racks" = the win chance
+// chart and Perfect Info. The classic layout keeps the older move card (makeTurnCoach + makeTurnWinMetrics).
+const modernMoveDetails = () => Boolean(window.CrossplayLayouts && CrossplayLayouts.current !== 'classic');
 function moveDetailsData(review, index) {
   const turn = review.turns[index], point = qualityPointForTurn(index), position = trendResults?.turns?.[index];
   const actor = turn.mine ? (viewingSharedGame ? review.my_name || 'Player' : 'You') : review.opponent || 'Opponent';
@@ -3595,163 +3598,122 @@ function moveDetailsData(review, index) {
     equity: { played: point?.playedEquity, best: point?.bestEquity, behind: point?.equityLoss },
     tiles: { drew: draw?.drawn || '', kept: draw?.retained || '' },
     bag: { before: turn.bag_count, after: bagAfter }, sweep: sweepForTurn(review, index),
-    scoreBefore: [turn.mover_score, turn.other_score], words: wordsFormed(turn)
+    scores: { mover: Number(turn.mover_score), other: Number(turn.other_score), points: Number(turn.score) || 0 },
+    opponentName: turn.mine ? review.opponent || 'Opponent' : (viewingSharedGame ? review.my_name || 'Player' : 'You'), words: wordsFormed(turn)
   };
 }
-function makeMoveDetailsVariant(review, variant) {
+function makeMoveDetails(review) {
   const d = moveDetailsData(review, currentTurnIndex);
   const pp = v => !Number.isFinite(v) ? '—' : Math.abs(v) < .05 ? '0.0 pp' : (v > 0 ? '+' : '−') + Math.abs(v).toFixed(1) + ' pp';
   const pc = v => Number.isFinite(v) ? v.toFixed(1) + '%' : '—';
   const num = v => Number.isFinite(v) ? Number(v).toFixed(1) : '—';
   const tone = v => !Number.isFinite(v) || Math.abs(v) < .05 ? 'flat' : v > 0 ? 'up' : 'down';
-  const tag = kind => makeElement('span', 'md-src md-src-' + kind, kind === 'own' ? 'Own rack' : kind === 'both' ? 'Both racks' : 'Game');
-  const early = flag => flag ? makeElement('span', 'md-early', 'early') : null;
-  const panel = makeElement('section', 'move-stats move-details-v md-' + variant + (d.turn.mine ? ' mine' : ' theirs'));
+  const tag = kind => makeElement('span', 'md-src md-src-' + kind, kind === 'own' ? 'Own rack' : 'Both racks');
+  const panel = makeElement('section', 'move-stats move-details-v' + (d.turn.mine ? ' mine' : ' theirs'));
   panel.setAttribute('aria-label', 'Move details');
-  const grade = d.graded ? makeElement('span', 'md-grade quality-chip quality-' + d.point.category + (isTopMove(d.point) ? ' grade-top' : ''), gradeLabel(d.point)) : null;
   const moveName = m => (m.word || '—') + (m.position ? ' ' + m.position : '');
-  const previewButton = () => {
-    if (!d.best || d.same || !candidatePreview(d.turn, d.best)) return null;
-    const b = makeElement('button', 'preview-best-move md-preview', previewBestMove ? 'Return to played move' : 'Show Best on board');
+  const they = d.turn.mine ? (d.actor === 'You' ? 'you' : d.actor) : d.actor;
+
+  // Score: before → after for the mover, with the points, and the opponent's score.
+  const score = makeElement('div', 'md-score');
+  const side = (name, before, after) => {
+    const x = makeElement('span', 'md-score-side');
+    x.append(makeElement('small', '', name), makeElement('b', '', Number.isFinite(after) ? before + ' → ' + after : String(Number.isFinite(before) ? before : '—')));
+    return x;
+  };
+  const points = makeElement('span', 'md-points', (d.scores.points >= 0 ? '+' : '−') + Math.abs(d.scores.points) + ' pts');
+  score.append(side(d.actor, d.scores.mover, d.scores.mover + d.scores.points), points, side(d.opponentName, d.scores.other));
+
+  // Played and Best: the words, their points and the tiles kept. The grade sits on the played move.
+  const pair = makeElement('div', 'md-pair');
+  const card = (label, m, points, extra) => {
+    const c = makeElement('div', 'md-move ' + (label === 'Played' ? 'md-move-played' : 'md-move-best'));
+    const word = makeElement('strong', '');
+    if (/^[A-Za-z]{2,15}$/.test(String(m.word || ''))) {
+      const define = makeElement('button', 'define-word', m.word); define.type = 'button'; define.dataset.define = m.word; word.append(define);
+    } else word.append(m.word || '—');
+    if (m.position) word.append(' ' + m.position);
+    c.append(makeElement('small', '', label), word, makeElement('span', '', (points ?? '—') + ' pts · keeps ' + (m.leave || 'nothing')));
+    if (extra) c.append(extra);
+    return c;
+  };
+  const grade = d.graded ? makeElement('span', 'md-grade quality-chip quality-' + d.point.category + (isTopMove(d.point) ? ' grade-top' : ''),
+    gradeLabel(d.point) + (d.own.early ? ' · early' : '')) : makeElement('span', 'md-grade md-pending', d.point?.category === 'unrated' ? 'Unrated' : 'Grading…');
+  pair.append(card('Played', d.played, d.scores.points, grade));
+  if (d.best && !d.same) pair.append(card('Best', d.best, d.best.score));
+  else if (d.graded) pair.append(makeElement('div', 'md-move md-same', 'This was the Best move'));
+  const parts = [score, pair];
+  if (d.best && !d.same && candidatePreview(d.turn, d.best)) {
+    const b = makeElement('button', 'preview-best-move md-preview', previewBestMove ? 'Return to played move' : 'Preview best move');
     b.type = 'button';
-    b.addEventListener('click', () => { previewCandidate = null; stopContinuation(); previewBestMove = !previewBestMove; renderReview(); });
-    return b;
+    b.setAttribute('aria-pressed', String(previewBestMove));
+    b.addEventListener('click', () => {
+      previewCandidate = null; stopContinuation(); previewBestMove = !previewBestMove; renderReview();
+      byId('reviewPanel').querySelector('.preview-best-move')?.focus({ preventScroll: true });
+    });
+    parts.push(b);
+  }
+
+  const section = (title, src, note, ...rows) => {
+    const sec = makeElement('div', 'md-section');
+    const h = makeElement('h4', '', title); if (src) h.append(' ', tag(src));
+    sec.append(h); if (note) sec.append(makeElement('p', 'md-section-note', note));
+    sec.append(...rows.filter(Boolean));
+    return sec;
   };
-  const legend = () => {
-    const p = makeElement('p', 'md-legend');
-    p.append('All win chances are ' + (d.actor === 'You' ? 'yours' : d.possessive) + '. ', tag('own'), ' = ' + (d.turn.mine ? 'your' : 'their') + ' rack only (how moves are graded). ', tag('both'), ' = both racks known (the chart).');
-    return p;
-  };
-  const row = (label, value, src, note, cls = '') => {
-    const r = makeElement('div', 'md-row ' + cls);
-    const l = makeElement('span', 'md-label', label);
-    if (src) l.append(' ', tag(src));
-    r.append(l, makeElement('b', 'md-value', value));
+  const row = (label, value, change, note) => {
+    const r = makeElement('div', 'md-row');
+    r.append(makeElement('span', 'md-label', label), makeElement('b', 'md-value', value),
+      makeElement('em', 'md-change md-tone-' + tone(change), Number.isFinite(change) ? pp(change) : ''));
     if (note) r.append(makeElement('small', 'md-note', note));
     return r;
   };
-  const section = (title, src, ...rows) => {
-    const sec = makeElement('div', 'md-section');
-    const h = makeElement('h4', '', title); if (src) h.append(' ', tag(src));
-    sec.append(h, ...rows.filter(Boolean));
-    return sec;
-  };
-  const playedBest = () => {
-    const box = makeElement('div', 'md-pair');
-    const card = (label, m, extra) => {
-      const c = makeElement('div', 'md-move' + (label === 'Played' ? ' md-move-played' : ' md-move-best'));
-      c.append(makeElement('small', '', label), makeElement('strong', '', moveName(m)),
-        makeElement('span', '', (m.score ?? '—') + ' pts · keeps ' + (m.leave || '—')));
-      if (extra) c.append(extra);
-      return c;
-    };
-    box.append(card('Played', d.played, grade));
-    if (d.best && !d.same) box.append(card('Best', d.best));
-    else if (d.graded) box.append(makeElement('div', 'md-move md-move-best md-same', 'This was the Best move'));
-    return box;
-  };
-  const facts = () => {
-    const f = makeElement('div', 'md-facts');
-    const fact = (label, value) => { const x = makeElement('span', 'md-fact'); x.append(makeElement('small', '', label), makeElement('b', '', value)); f.append(x); };
-    fact('Score before', d.scoreBefore.join('–'));
-    fact('Bag', (d.bag.before ?? '—') + (Number.isFinite(Number(d.bag.after)) && d.bag.after !== null ? ' → ' + d.bag.after : ''));
-    fact('Sweep', d.sweep === 'played' ? 'Played ★' : d.sweep === 'missed' ? 'Missed ☆' : 'None');
-    fact('Words formed', d.words.length ? d.words.join(' · ') : '—');
-    return f;
-  };
-  const footer = () => {
-    const f = makeElement('p', 'md-footer', Number.isFinite(d.own.samples) ? d.own.samples + ' samples · ' + (d.own.moves ?? '—') + ' options checked' : '');
-    return f;
-  };
 
-  if (variant === 'a') {
-    // A: grouped sections, one labelled row per number.
-    panel.append(playedBest(), previewButton() || '', legend(),
-      section('The decision · what ' + (d.turn.mine ? 'you' : 'they') + ' could know', 'own',
-        row('Win chance, move played', pc(d.own.played), null),
-        row('Win chance, Best move', pc(d.own.best), null),
-        row('Win chance given up', d.graded ? pp(-d.own.loss) : '—', null, d.graded ? gradeLabel(d.point) + (d.own.early ? ' · early estimate' : '') : '', 'md-tone-' + tone(-d.own.loss)),
-        row('Equity, move played', num(d.equity.played), null, Number.isFinite(d.equity.best) ? 'Best ' + num(d.equity.best) + (Number.isFinite(d.equity.behind) ? ' · ' + num(d.equity.behind) + ' behind' : '') : '')),
-      section('What actually happened', 'both',
-        row('Win chance before the move', pc(d.both.before), null),
-        row('Win chance after the move', pc(d.both.after), null, d.both.early ? 'early estimate' : ''),
-        row('Win chance if Best was played', pc(d.both.bestFull), null, Number.isFinite(d.both.gap) ? pp(d.both.gap) + ' vs the move played' : 'Still working out'),
-        row('Hidden-rack impact', pp(d.wpa.hidden), null, 'Change the grading sim could not see: the opponent\'s real rack', 'md-tone-' + tone(d.wpa.hidden))),
-      d.wpa.hasDraw ? section('The draw', 'both',
-        makeInspectorDraw(d.turn),
-        row('Win chance after the draw', pc(d.both.drawn), null),
-        row('Draw luck', pp(d.wpa.draw), null, 'Change from the tiles drawn', 'md-tone-' + tone(d.wpa.draw))) : section('The draw', null, makeElement('p', 'md-note', 'No tiles drawn after this move')),
-      section('Board', null, facts()), footer());
-  } else if (variant === 'b') {
-    // B: the same move through two lenses, side by side, then how the win chance moved.
-    const table = makeElement('table', 'md-lens');
-    const head = makeElement('tr');
-    head.append(makeElement('th', ''), makeElement('th', 'md-lens-own'), makeElement('th', 'md-lens-both'));
-    head.children[1].append(tag('own'), makeElement('small', '', 'Opponent\'s rack unknown'));
-    head.children[2].append(tag('both'), makeElement('small', '', 'Both racks known'));
-    const tr = (label, a, b, cls = '') => { const r = makeElement('tr', cls); r.append(makeElement('th', '', label), makeElement('td', '', a), makeElement('td', '', b)); return r; };
-    const thead = makeElement('thead'); thead.append(head);
-    const body = makeElement('tbody');
-    body.append(tr('Played · ' + moveName(d.played), pc(d.own.played), pc(d.both.playedFull ?? d.both.after)));
-    if (d.best && !d.same) body.append(tr('Best · ' + moveName(d.best), pc(d.own.best), pc(d.both.bestFull)));
-    body.append(tr('Gap to Best', d.graded ? pp(-d.own.loss) : '—', Number.isFinite(d.both.gap) ? pp(-d.both.gap) : '—', 'md-lens-gap'));
-    table.append(thead, body);
-    const flow = makeElement('div', 'md-flow');
-    const step = (label, value, change) => { const s = makeElement('div', 'md-step'); s.append(makeElement('small', '', label), makeElement('b', '', pc(value))); if (change !== undefined) s.append(makeElement('em', 'md-tone-' + tone(change), pp(change))); return s; };
-    flow.append(step('Before move', d.both.before),
-      step('After move', d.both.after, Number.isFinite(d.both.after) && Number.isFinite(d.both.before) ? d.both.after - d.both.before : null),
-      ...(d.wpa.hasDraw ? [step('After draw', d.both.drawn, d.wpa.draw)] : []));
-    const explain = makeElement('div', 'md-explain');
-    const part = (label, v, src) => { const x = makeElement('span', 'md-part md-tone-' + tone(v)); x.append(makeElement('b', '', pp(v)), makeElement('small', '', label), tag(src)); return x; };
-    explain.append(part('Decision', d.wpa.decision, 'own'), makeElement('i', '', '+'), part('Hidden rack', d.wpa.hidden, 'both'),
-      ...(d.wpa.hasDraw ? [makeElement('i', '', '+'), part('Draw', d.wpa.draw, 'both')] : []));
-    const eq = makeElement('div', 'md-facts md-facts-3');
-    for (const [label, value] of [['Equity played', num(d.equity.played)], ['Equity Best', num(d.equity.best)], ['Equity behind', num(d.equity.behind)]]) {
-      const x = makeElement('span', 'md-fact'); x.append(makeElement('small', '', label), makeElement('b', '', value)); eq.append(x);
-    }
-    panel.append(playedBest(), previewButton() || '', makeElement('h4', '', 'Win chance two ways'), table, legend(),
-      makeElement('h4', '', 'How ' + d.possessive.toLowerCase() + ' win chance moved'), flow, explain,
-      makeElement('h4', '', 'Equity'), eq, ...(d.wpa.hasDraw ? [makeElement('h4', '', 'Tiles'), makeInspectorDraw(d.turn)] : []),
-      makeElement('h4', '', 'Board'), facts(), footer());
-  } else {
-    // C: a waterfall from the start of the turn to after the draw, then the details.
-    const fall = makeElement('div', 'md-fall');
-    const clamp = v => Math.max(0, Math.min(100, v));
-    let level = d.both.before;
-    const bar = (label, src, value, kind, note) => {
-      const r = makeElement('div', 'md-fall-row md-fall-' + kind);
-      const head = makeElement('span', 'md-label', label); if (src) head.append(' ', tag(src));
-      const track = makeElement('span', 'md-track');
-      const fill = makeElement('i', 'md-tone-' + (kind === 'total' ? 'total' : tone(value)));
-      if (kind === 'total' && Number.isFinite(value)) { fill.style.left = '0'; fill.style.width = clamp(value) + '%'; level = value; }
-      else if (Number.isFinite(value) && Number.isFinite(level)) {
-        const from = clamp(level), to = clamp(level + value);
-        fill.style.left = Math.min(from, to) + '%'; fill.style.width = Math.max(.8, Math.abs(to - from)) + '%'; level += value;
-      }
-      track.append(fill);
-      r.append(head, track, makeElement('b', 'md-value', kind === 'total' ? pc(value) : pp(value)));
-      if (note) r.append(makeElement('small', 'md-note', note));
-      fall.append(r);
-    };
-    bar('Start of turn', 'both', d.both.before, 'total');
-    bar('Decision', 'own', d.wpa.decision, 'delta', d.graded ? gradeLabel(d.point) + ' · vs Best' : '');
-    bar('Hidden rack', 'both', d.wpa.hidden, 'delta', 'What the opponent\'s real rack changed');
-    bar('After the move', 'both', d.both.after, 'total');
-    if (d.wpa.hasDraw) { bar('Draw', 'both', d.wpa.draw, 'delta', 'Tiles drawn'); bar('After the draw', 'both', d.both.drawn, 'total'); }
-    const grid = makeElement('dl', 'move-stats-grid');
-    const cell = (label, value, note, src) => { const it = makeElement('div', 'move-stat'); const dt = makeElement('dt', '', label); if (src) dt.append(' ', tag(src)); it.append(dt, makeElement('dd', '', value)); if (note) it.append(makeElement('small', '', note)); grid.append(it); };
-    cell('Win chance, played', pc(d.own.played), 'Best ' + pc(d.own.best), 'own');
-    cell('Best, both racks', pc(d.both.bestFull), Number.isFinite(d.both.gap) ? pp(d.both.gap) + ' vs played' : '', 'both');
-    cell('Equity', num(d.equity.played), Number.isFinite(d.equity.best) ? 'Best ' + num(d.equity.best) + ' · ' + num(d.equity.behind) + ' behind' : '', 'own');
-    panel.append(playedBest(), previewButton() || '', makeElement('h4', '', d.possessive + ' win chance this turn'), fall, legend(),
-      grid, ...(d.wpa.hasDraw ? [makeInspectorDraw(d.turn)] : []), facts(), footer());
-  }
+  // 1. The decision: Played vs Best on the mover's own view, the numbers that grade the move.
+  const showBest = d.best && !d.same;
+  const table = makeElement('table', 'md-compare');
+  const head = makeElement('tr');
+  head.append(makeElement('th', ''), makeElement('th', '', 'Played'), ...(showBest ? [makeElement('th', '', 'Best'), makeElement('th', '', 'Difference')] : []));
+  const line = (label, played, best, diff) => {
+    const r = makeElement('tr'); r.append(makeElement('th', '', label), makeElement('td', '', played));
+    if (showBest) r.append(makeElement('td', '', best), makeElement('td', 'md-tone-' + tone(diff),
+      label === 'Equity' ? (Number.isFinite(diff) ? (diff > 0 ? '+' : diff < 0 ? '−' : '') + Math.abs(diff).toFixed(1) : '—') : pp(diff)));
+    return r;
+  };
+  const thead = makeElement('thead'); thead.append(head);
+  const tbody = makeElement('tbody');
+  tbody.append(line('Win chance', pc(d.own.played), pc(d.own.best), d.graded ? -d.own.loss : null),
+    line('Equity', num(d.equity.played), num(d.equity.best), Number.isFinite(d.equity.played) && Number.isFinite(d.equity.best) ? d.equity.played - d.equity.best : null));
+  table.append(thead, tbody);
+  parts.push(section('The decision', 'own', 'Graded on what ' + they + ' knew: ' + (d.actor === 'You' ? 'your' : 'their') + ' own rack only.'
+    + (Number.isFinite(d.own.samples) ? ' ' + d.own.samples + ' simulated games per option, ' + (d.own.moves ?? '—') + ' options.' : ''), table));
+
+  // 2. What happened, with both racks known: the chart's values around this move.
+  parts.push(section('What actually happened', 'both', 'With both racks known, as on the Win chance chart.',
+    row('Before the move', pc(d.both.before)),
+    row('After the move', pc(d.both.after), Number.isFinite(d.both.after) && Number.isFinite(d.both.before) ? d.both.after - d.both.before : null, d.both.early ? 'Early estimate' : ''),
+    showBest ? row('If Best had been played', pc(d.both.bestFull), Number.isFinite(d.both.gap) ? d.both.gap : null, Number.isFinite(d.both.gap) ? 'Compared with the move played' : 'Still being worked out') : null,
+    row('Hidden-rack impact', '', d.wpa.hidden, 'Part of the change that came from the opponent\'s actual rack, not the decision')));
+
+  // 3. The draw: the tiles, and what they did to the win chance.
+  parts.push(d.wpa.hasDraw
+    ? section('The draw', 'both', '', makeInspectorDraw(d.turn), row('After the draw', pc(d.both.drawn), d.wpa.draw, 'The change is the draw luck'))
+    : section('The draw', null, 'No tiles drawn after this move.'));
+
+  // 4. Board facts not shown above.
+  const facts = makeElement('div', 'md-facts');
+  const fact = (label, value) => { const x = makeElement('span', 'md-fact'); x.append(makeElement('small', '', label), makeElement('b', '', value)); facts.append(x); };
+  fact('Tiles in bag', (d.bag.before ?? '—') + (d.bag.after != null && Number.isFinite(Number(d.bag.after)) ? ' → ' + d.bag.after : ''));
+  fact('Sweep', d.sweep === 'played' ? 'Played ★' : d.sweep === 'missed' ? 'Missed ☆' : 'None');
+  if (d.words.length) fact('Words formed', d.words.join(' · '));
+  parts.push(section('On the board', null, '', facts));
+  panel.append(...parts);
   return panel;
 }
 
 // The numbers behind one move that the move card leaves out.
 function makeMoveStats(review) {
-  if (MOVE_DETAILS_VARIANT) return makeMoveDetailsVariant(review, MOVE_DETAILS_VARIANT);
+  if (modernMoveDetails()) return makeMoveDetails(review);
   const index = currentTurnIndex;
   const turn = review.turns[index];
   const point = qualityPointForTurn(index);
