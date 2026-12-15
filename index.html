@@ -3857,7 +3857,6 @@ function makeMoveList(review) {
   panel.setAttribute('aria-label', 'Every move');
   const firstMine = Boolean(review.turns[0]?.mine);
   const head = makeElement('div', 'move-list-head');
-  head.append(makeElement('span', 'move-list-no', '#'));
   for (const mine of [firstMine, !firstMine]) {
     const cell = makeElement('span', 'move-list-who');
     // Small column labels over the numbers, lined up with each move's points and loss.
@@ -3877,7 +3876,6 @@ function makeMoveList(review) {
   list.style.setProperty('--rows', rows.length);
   rows.forEach((row, at) => {
     const item = makeElement('li', 'move-list-row');
-    item.append(makeElement('span', 'move-list-no', String(at + 1)));
     for (const column of [0, 1]) {
       const index = row[column];
       if (index === undefined) { item.append(makeElement('span', 'move-cell move-cell-empty')); continue; }
@@ -3889,11 +3887,13 @@ function makeMoveList(review) {
       const token = String(turn.action || '').trim().split(/\s+/);
       const word = actionWord(turn.action) || (/^(EXCH|SWAP)/i.test(token[0] || '') ? 'Swap' : 'Pass');
       const wordNode = makeElement('span', 'move-cell-word', word);
-      cell.append(makePlayerMark(turn.mine, turnGradeClass(index)), wordNode);
+      // Numbered by turn, like everywhere else in the review (each play is its own turn).
+      cell.append(makeElement('span', 'move-cell-no', String(index + 1)), makePlayerMark(turn.mine, turnGradeClass(index)), wordNode);
       const sweep = sweepForTurn(review, index);
-      if (sweep === 'played') {
-        const star = makeElement('span', 'move-cell-sweep');
-        star.append(makeSweepIcon('played'));
+      if (sweep) {
+        const star = makeElement('span', 'move-cell-sweep sweep-' + sweep);
+        star.title = sweep === 'played' ? 'Sweep' : 'Missed sweep';
+        star.append(makeSweepIcon(sweep));
         cell.append(star);
       }
       cell.append(makeElement('span', 'move-cell-pts', String(turn.score ?? 0)));
