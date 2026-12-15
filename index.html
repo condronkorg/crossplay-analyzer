@@ -1299,19 +1299,14 @@ function renderGames() {
   refreshGameProgress();
 }
 
-// Each opponent gets a letter tile of their own on the games list: a color and a pattern picked from
-// their name, so the same player always looks the same, with the letter's point value in the corner.
+// On the games list each opponent's avatar gets a muted color of its own from the skin's palette,
+// picked from their name, so games against the same player are easy to spot.
 function makeOpponentTile(name) {
   let hash = 2166136261;
   for (const char of String(name).toLowerCase()) hash = Math.imul(hash ^ char.codePointAt(0), 16777619) >>> 0;
-  const letter = playerInitials(name).slice(0, 1) || '?';
-  const tile = makeElement('span', 'player-avatar game-card-avatar opponent-tile');
+  const tile = makeElement('span', 'player-avatar game-card-avatar opponent-tile', playerInitials(name));
   tile.setAttribute('aria-hidden', 'true');
-  tile.style.setProperty('--tile-h', String(hash % 360));
-  tile.dataset.pattern = ['plain', 'stripes', 'dots', 'ring', 'corner'][(hash >>> 9) % 5];
-  const points = window.CrossplayBoard?.TILE_VALUES?.[letter.toUpperCase()];
-  tile.append(makeElement('span', 'opponent-tile-letter', letter.toUpperCase()));
-  if (points) tile.append(makeElement('span', 'opponent-tile-points', String(points)));
+  tile.dataset.tone = String(hash % 6);  // one of the skin's six muted player colors
   return tile;
 }
 

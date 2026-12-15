@@ -1318,20 +1318,17 @@ body.review-unified .game-card .game-progress { grid-area: progress; display: fl
 body.review-unified .game-card .game-progress[hidden] { display: none; }
 body.review-unified .game-card .game-progress-label { flex: none; white-space: nowrap; }
 body.review-unified .game-card .game-progress-bar { flex: 1 1 auto; }
-/* Games list: each opponent's own letter tile (color and pattern from their name). */
-body.review-unified .game-card-avatar.opponent-tile {
-  --tile-fill: oklch(.56 .13 var(--tile-h)); --tile-deep: oklch(.44 .12 var(--tile-h)); --tile-ink: #fff; --tile-mark: rgba(255, 255, 255, .16);
-  position: relative; place-items: center; overflow: hidden; border: 0; border-radius: 10px;
-  background: var(--tile-fill); color: var(--tile-ink); font-size: 19px; font-weight: 800;
-  box-shadow: inset 0 -3px 0 var(--tile-deep), inset 0 1px 0 rgba(255, 255, 255, .25), 0 2px 5px rgba(0, 0, 0, .14);
-}
-:root[data-theme="dark"] body.review-unified .game-card-avatar.opponent-tile {
-  --tile-fill: oklch(.74 .11 var(--tile-h)); --tile-deep: oklch(.6 .11 var(--tile-h)); --tile-ink: #14201b; --tile-mark: rgba(0, 0, 0, .12);
-}
-.opponent-tile-letter { position: relative; z-index: 1; line-height: 1; transform: translate(-2px, -2px); }
-.opponent-tile-points { position: absolute; right: 5px; bottom: 5px; z-index: 1; font-size: 9px; font-weight: 750; line-height: 1; opacity: .85; }
-.opponent-tile::before { content: ''; position: absolute; inset: 0; pointer-events: none; }
-.opponent-tile[data-pattern="stripes"]::before { background: repeating-linear-gradient(135deg, var(--tile-mark) 0 3px, transparent 3px 8px); }
-.opponent-tile[data-pattern="dots"]::before { background: radial-gradient(circle, var(--tile-mark) 1.3px, transparent 1.6px) 0 0 / 7px 7px; }
-.opponent-tile[data-pattern="ring"]::before { inset: 5px; border: 1.5px solid var(--tile-mark); border-radius: 50%; }
-.opponent-tile[data-pattern="corner"]::before { background: linear-gradient(135deg, var(--tile-mark) 0 34%, transparent 34%); }
+/* Games list: each opponent's avatar in a muted color of its own from the skin's palette (same shape as before). */
+body.review-unified .game-card-avatar.opponent-tile { --pc0: #6f8f7c; --pc1: #8e9c74; --pc2: #728f98; --pc3: #a08c69; --pc4: #8a7d97; --pc5: #9a7a70; --pc-ink: #fff; }
+:root[data-skin="pastel"] body.review-unified .game-card-avatar.opponent-tile { --pc0: #c9b8e2; --pc1: #b4d3e6; --pc2: #efc5cd; --pc3: #c4dfc1; --pc4: #efd9b0; --pc5: #d8c7b9; --pc-ink: #2b2838; }
+:root[data-skin="wood"] body.review-unified .game-card-avatar.opponent-tile { --pc0: #8a6f52; --pc1: #9a8256; --pc2: #6d7a58; --pc3: #97664c; --pc4: #7b6858; --pc5: #a98f6c; --pc-ink: #fff; }
+:root[data-skin="mono"] body.review-unified .game-card-avatar.opponent-tile { --pc0: #3d3d3d; --pc1: #5e5e5e; --pc2: #7d7d7d; --pc3: #2c2c2c; --pc4: #4e4e4e; --pc5: #6c6c6c; --pc-ink: #fff; }
+:root[data-skin="classic"] body.review-unified .game-card-avatar.opponent-tile { --pc0: #7a3340; --pc1: #8a6a3e; --pc2: #51604c; --pc3: #5d4c6c; --pc4: #9a6e3c; --pc5: #6c3e33; --pc-ink: #fff; }
+:root[data-skin="deluxe"] body.review-unified .game-card-avatar.opponent-tile { --pc0: #34506f; --pc1: #86703f; --pc2: #43605b; --pc3: #5d4b6c; --pc4: #6c3d3f; --pc5: #4c5c78; --pc-ink: #fff; }
+body.review-unified .game-card-avatar.opponent-tile { --pc: var(--pc0); border-color: color-mix(in srgb, var(--pc) 78%, #000); background: var(--pc); color: var(--pc-ink); }
+:root[data-theme="dark"] body.review-unified .game-card-avatar.opponent-tile { border-color: color-mix(in srgb, var(--pc) 70%, #fff); }
+body.review-unified .game-card-avatar.opponent-tile[data-tone="1"] { --pc: var(--pc1); }
+body.review-unified .game-card-avatar.opponent-tile[data-tone="2"] { --pc: var(--pc2); }
+body.review-unified .game-card-avatar.opponent-tile[data-tone="3"] { --pc: var(--pc3); }
+body.review-unified .game-card-avatar.opponent-tile[data-tone="4"] { --pc: var(--pc4); }
+body.review-unified .game-card-avatar.opponent-tile[data-tone="5"] { --pc: var(--pc5); }
