@@ -1332,3 +1332,8 @@ body.review-unified .game-card-avatar.opponent-tile[data-tone="2"] { --pc: var(-
 body.review-unified .game-card-avatar.opponent-tile[data-tone="3"] { --pc: var(--pc3); }
 body.review-unified .game-card-avatar.opponent-tile[data-tone="4"] { --pc: var(--pc4); }
 body.review-unified .game-card-avatar.opponent-tile[data-tone="5"] { --pc: var(--pc5); }
+/* Option labels stay on one line, so a long one ("Full-info best · #3") widens its card instead of
+   adding a line that makes the row taller and the board smaller. */
+.alt-rank { white-space: nowrap; }
+.alt-option:has(.alt-rank), .alt-option.alt-fullinfo { max-width: none; }
+.alt-option.alt-fullinfo .alt-word { max-width: 140px; }
