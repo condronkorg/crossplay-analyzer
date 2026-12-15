@@ -75,6 +75,20 @@
   .result-draw, .result-complete { color: var(--muted); background: var(--surface-3); }
   .game-card-score { margin-top: 9px; display: flex; gap: 7px; align-items: baseline; font-size: 20px; font-variant-numeric: tabular-nums; }
   .game-card-score small { margin-left: auto; color: var(--muted); font-size: 10px; font-weight: 400; }
+  /* Analysis progress on each game card: a label and a thin bar that fills as moves and the chart finish. */
+  .game-progress { display: grid; gap: 4px; margin-top: 9px; color: var(--muted); font-size: 10px; font-weight: 650; }
+  .game-progress[hidden] { display: none; }
+  .game-progress-bar { position: relative; height: 3px; border-radius: 999px; background: var(--line); overflow: hidden; }
+  .game-progress-bar::after { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--progress, 0%); border-radius: inherit;
+    background: var(--green); transition: width .6s ease; }
+  .game-progress.progress-running .game-progress-bar::after { background: linear-gradient(90deg, var(--green), color-mix(in srgb, var(--green) 55%, var(--surface)), var(--green));
+    background-size: 200% 100%; animation: game-progress-sheen 1.6s linear infinite; }
+  @keyframes game-progress-sheen { to { background-position: -200% 0; } }
+  .game-progress.progress-done { color: var(--green); }
+  .game-progress.progress-done .game-progress-label::before { content: '✓ '; }
+  .game-progress.progress-error { color: var(--red, #c0392b); }
+  .game-progress.progress-error .game-progress-bar::after { background: var(--red, #c0392b); }
+  @media (prefers-reduced-motion: reduce) { .game-progress-bar::after { transition: none; animation: none !important; } }
   .empty-state { padding: 20px 8px; color: var(--muted); font-size: 12px; }
   .review { min-width: 0; padding: 0; border: 0; background: transparent; }
   .review-placeholder { min-height: 300px; display: grid; place-items: center; padding: 30px; border: 1px dashed var(--line-strong); border-radius: 14px; text-align: center; color: var(--muted); }
@@ -1263,8 +1277,7 @@ function renderGames() {
     const button = makeElement('button', 'game-card' + (game.id === activeGameId ? ' selected' : ''));
     button.type = 'button';
     button.setAttribute('aria-label', 'Review game against ' + (game.opponent || 'opponent'));
-    const avatar = makeElement('span', 'player-avatar game-card-avatar', playerInitials(game.opponent || 'Opponent'));
-    avatar.setAttribute('aria-hidden', 'true');
+    const avatar = makeOpponentTile(game.opponent || 'Opponent');
     const top = makeElement('span', 'game-card-top');
     top.append(makeElement('span', '', game.opponent || 'Opponent'));
     const result = gameResult(game);
@@ -1275,10 +1288,68 @@ function renderGames() {
     const score = makeElement('span', 'game-card-score', String(game.my_score ?? '—') + ' – ' + String(game.opponent_score ?? '—'));
     score.append(makeElement('small', '', 'Your score first'));
     button.setAttribute('aria-pressed', String(game.id === activeGameId));
-    button.append(avatar, top, score, bottom);
+    button.dataset.gameId = game.id;
+    const progress = makeElement('span', 'game-progress');
+    progress.append(makeElement('span', 'game-progress-label'), makeElement('span', 'game-progress-bar'));
+    button.append(avatar, top, score, bottom, progress);
+    paintGameProgress(button);
     button.addEventListener('click', () => openGame(game.id));
     list.append(button);
   }
+  refreshGameProgress();
+}
+
+// Each opponent gets a letter tile of their own on the games list: a color and a pattern picked from
+// their name, so the same player always looks the same, with the letter's point value in the corner.
+function makeOpponentTile(name) {
+  let hash = 2166136261;
+  for (const char of String(name).toLowerCase()) hash = Math.imul(hash ^ char.codePointAt(0), 16777619) >>> 0;
+  const letter = playerInitials(name).slice(0, 1) || '?';
+  const tile = makeElement('span', 'player-avatar game-card-avatar opponent-tile');
+  tile.setAttribute('aria-hidden', 'true');
+  tile.style.setProperty('--tile-h', String(hash % 360));
+  tile.dataset.pattern = ['plain', 'stripes', 'dots', 'ring', 'corner'][(hash >>> 9) % 5];
+  const points = window.CrossplayBoard?.TILE_VALUES?.[letter.toUpperCase()];
+  tile.append(makeElement('span', 'opponent-tile-letter', letter.toUpperCase()));
+  if (points) tile.append(makeElement('span', 'opponent-tile-points', String(points)));
+  return tile;
+}
+
+// Each game card shows how far its analysis has got: moves graded plus the win chance chart.
+function gameAnalysisProgress(id) {
+  const queue = reviewQueue;
+  if (!queue || viewingSharedGame) return null;
+  if (queue.errors.has(id)) return {kind: 'error', label: 'Analysis needs a retry', fraction: 0};
+  const context = queue.contexts.get(id);
+  if (!context) return queue.orderedIds().includes(id) ? {kind: 'queued', label: 'Waiting to analyze', fraction: 0} : null;
+  const total = context.states.length;
+  const moves = context.states.filter(state => state === 'done').length;
+  const points = (context.trend?.points || []).filter(point => !point.unavailable);
+  const charted = points.filter(point => Number.isFinite(point.mine) && !point.provisional).length;
+  const fraction = total ? (moves + charted) / (total + points.length) : 1;
+  const failed = context.error || context.cache.saveError || context.states.includes('error') || context.trend?.state === 'error';
+  if (failed) return {kind: 'error', label: 'Analysis needs a retry', fraction};
+  if (fraction >= 1 && !reviewQueue.openingPending(context)) return {kind: 'done', label: 'Analyzed', fraction: 1};
+  if (context.paused) return {kind: 'paused', label: 'Paused · ' + Math.floor(fraction * 100) + '%', fraction};
+  const busy = context.states.some(state => state === 'running' || state === 'running-preview') || context.hindsightRunning;
+  return {kind: busy ? 'running' : 'queued', label: (busy ? 'Analyzing · ' : 'Analyzed · ') + Math.floor(fraction * 100) + '%', fraction};
+}
+function paintGameProgress(card) {
+  const node = card.querySelector('.game-progress');
+  if (!node) return;
+  const progress = gameAnalysisProgress(card.dataset.gameId);
+  node.hidden = !progress;
+  if (!progress) return;
+  node.className = 'game-progress progress-' + progress.kind;
+  node.querySelector('.game-progress-label').textContent = progress.label;
+  node.style.setProperty('--progress', (progress.fraction * 100).toFixed(1) + '%');
+}
+let gameProgressTimer = 0;
+function refreshGameProgress() {
+  for (const card of byId('gameList')?.querySelectorAll('.game-card[data-game-id]') || []) paintGameProgress(card);
+  // The chart fills in outside the queue's own updates, so check again while the list is in view.
+  clearTimeout(gameProgressTimer);
+  if (reviewQueue && !document.body.classList.contains('game-open')) gameProgressTimer = setTimeout(refreshGameProgress, 1500);
 }
 
 function gameShareUrl(token) {
@@ -1664,6 +1735,7 @@ function firstInPanelBatch(part) {
 function updateBackgroundStatus() {
   const queue = reviewQueue;
   if (!queue || viewingSharedGame) return;
+  refreshGameProgress();
   let moves = 0, early = 0, total = 0, done = 0, unrated = 0;
   const failures = new Set(queue.errors.keys());
   const details = [];
