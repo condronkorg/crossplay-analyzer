@@ -2122,9 +2122,11 @@ function boardTurnInfo(index) {
 }
 
 // The review board: tiles keep their player's letter color and their move grade outline.
+// A replay opens on the empty board, without the first play's squares outlined ahead of time.
+let replayBlank = false;
 function renderReviewBoard(grid, action, { preview = false, animate = false, score = null } = {}) {
   return CrossplayBoard.render({
-    grid, marked: playCells(action), owners: boardOwners(currentReview), turnInfo: boardTurnInfo,
+    grid, marked: replayBlank && boardView === 'before' && !preview ? new Set() : playCells(action), owners: boardOwners(currentReview), turnInfo: boardTurnInfo,
     selectedTurn: currentTurnIndex, preview, animate, score,
     label: 'Board ' + (boardView === 'after' ? 'after' : 'before') + ' turn ' + (currentTurnIndex + 1),
     onSelect: index => { if (index !== currentTurnIndex) selectTurn(index, '.turn-panel .board-scroll'); }
@@ -5367,6 +5369,7 @@ function setAutoplayButton(button) {
 }
 
 function stopAutoplay() {
+  replayBlank = false;
   if (!autoplayTimer) return;
   clearInterval(autoplayTimer);
   autoplayTimer = null;
@@ -5400,6 +5403,7 @@ function toggleAutoplay() {
     }
     if (boardView === 'before') {
       // The first step of a replay drops the first move's tiles onto the empty board.
+      replayBlank = false;
       boardView = 'after';
       animateNextBoard = true;
       renderReview();
@@ -5409,6 +5413,7 @@ function toggleAutoplay() {
   autoplayStep = step;
   if (replay) {
     boardView = 'before';
+    replayBlank = true;
     selectTurn(0, '.autoplay-button', false, true);
     autoplayTimer = setInterval(step, AUTOPLAY_DELAY / boardSpeed);
     setAutoplayButton(byId('reviewPanel').querySelector('.autoplay-button'));
