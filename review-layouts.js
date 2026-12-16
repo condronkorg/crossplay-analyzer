@@ -415,12 +415,13 @@
       }
       body.style.zoom = '';
       body.classList.remove('reel-scroll');
-      const extra = card.scrollHeight - card.clientHeight;
+      // The body can clip its own content (a long Highlights list) while the card looks full but not over.
+      const extra = Math.max(card.scrollHeight - card.clientHeight, body.scrollHeight - body.clientHeight);
       if (extra > 1) {
-        // Shrink a little to fit; Move details stays readable and scrolls inside its page instead of shrinking further.
-        const detail = page.dataset.page === 'detail';
+        // Shrink a little to fit; Move details and Highlights stay readable and scroll inside their page instead of shrinking further.
+        const detail = ['detail', 'fun'].includes(page.dataset.page);
         const height = body.getBoundingClientRect().height;
-        const want = (height - extra - 2) / height, floor = detail ? .88 : .72;
+        const want = (height - extra - 6) / height, floor = detail ? .88 : .72;
         body.style.zoom = String(Math.max(floor, want));
         if (detail && want < floor) body.classList.add('reel-scroll');
       }
