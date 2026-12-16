@@ -68,12 +68,13 @@
   }
 
   // Rarest word: two- and three-letter words are Scrabble staples, however rare in everyday English, so
-  // they never count. A word's Zipf is the highest of its own and its listed base forms'; a word in no
+  // they never count, and neither do their plurals (four letters ending in S, like SUQS). A word's Zipf is the highest of its own and its listed base forms'; a word in no
   // list (zipf null) is rarest. Ties go to the longer word, then the higher-scoring play.
   // played: [{ word, index, turn }]; zipfOf(lowercase word) gives a Zipf number or undefined.
   // Returns { pick, ties } with every word tied for rarest in game order, or { pick: null, ties: [] }.
   function rarestWords(played, zipfOf) {
-    const ranked = played.filter(item => item.word.length >= 4).map(item => {
+    const threePlural = word => /^[a-z]{3}s$/i.test(word) && !/ss$/i.test(word);
+    const ranked = played.filter(item => item.word.length >= 4 && !threePlural(item.word)).map(item => {
       const key = item.word.toLowerCase();
       const forms = [zipfOf(key), ...baseForms(key).map(zipfOf)].filter(Number.isFinite);
       const zipf = forms.length ? Math.max(...forms) : undefined;

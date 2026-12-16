@@ -89,11 +89,17 @@ test('rarest word skips two- and three-letter words and returns none without lon
 });
 
 test('an inflected word is as common as its listed base form', () => {
-  const zipf = { cat: 5, cats: 2, dog: 4.5 };
-  // CATS on its own list is rare (2), but its base CAT is common (5); DOGS takes DOG's 4.5.
-  const { pick } = rarestWords(played(['CATS'], ['DOGS']), key => zipf[key]);
-  assert.equal(pick.word, 'DOGS');
+  const zipf = { goat: 5, goats: 2, frog: 4.5 };
+  // GOATS on its own list is rare (2), but its base GOAT is common (5); FROGS takes FROG's 4.5.
+  const { pick } = rarestWords(played(['GOATS'], ['FROGS']), key => zipf[key]);
+  assert.equal(pick.word, 'FROGS');
   assert.equal(pick.zipf, 4.5);
+});
+
+test('plurals of three-letter words (SUQS) never count, but four-letter words ending in SS do', () => {
+  assert.deepEqual(rarestWords(played(['SUQS'], ['CATS']), () => undefined), { pick: null, ties: [] });
+  const { pick } = rarestWords(played(['SUQS'], ['FOSS']), () => undefined);
+  assert.equal(pick.word, 'FOSS');
 });
 
 test('unlisted words are rarest; ties go to the longer word, then the higher score, and list in game order', () => {
