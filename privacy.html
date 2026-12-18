@@ -3,34 +3,36 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="description" content="Privacy Policy for Crossplay Board Analyzer, including Google sign-in, NYT account connections, and saved game reviews.">
-<title>Privacy Policy — Crossplay Board Analyzer</title>
+<meta name="description" content="Privacy Policy for Crosscheck, including Google sign-in, NYT account connections, and saved game reviews.">
+<title>Privacy Policy — Crosscheck</title>
+<link rel="stylesheet" href="review-skins.css">
+<link rel="stylesheet" href="site-chrome.css">
+<script src="review-skins.js"></script>
 <style>
   * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100vh; padding: 22px; background: #1a1a2e; color: #e0e0e0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.65; }
-  a { color: #9dbce0; }
-  main { max-width: 860px; margin: 0 auto; }
-  nav { margin-bottom: 18px; color: #888; font-size: .88rem; }
-  nav a { text-decoration: none; }
-  nav a:hover { text-decoration: underline; }
-  h1, h2 { color: #fff; line-height: 1.25; }
+  body { line-height: 1.65; }
+  a { color: var(--green); }
+  h1, h2 { color: var(--ink); line-height: 1.25; }
   h1 { margin: 0 0 6px; font-size: 1.9rem; }
   h2 { margin: 28px 0 8px; font-size: 1.18rem; }
   p, ul { margin: 10px 0; }
   ul { padding-left: 24px; }
   li { margin: 5px 0; }
-  .updated, .note { color: #aab4c3; font-size: .9rem; }
-  .panel { padding: 22px; border: 1px solid #333; border-radius: 10px; background: #16213e; }
-  @media (max-width: 600px) { body { padding: 16px; } .panel { padding: 17px; } }
+  .updated, .note { color: var(--muted); font-size: .9rem; }
+  .panel { padding: 22px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+  @media (max-width: 600px) { .panel { padding: 17px; } }
 </style>
 </head>
-<body>
-<main>
-  <nav aria-label="Main navigation"><a href="index.html">Crossplay Game Review</a> · <a href="terms.html">Terms of Service</a></nav>
+<body class="site-page">
+<main class="container">
+  <header class="masthead">
+    <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">X<span class="brand-check">✓</span></span> <span class="brand-name">cross<b>check</b></span></a>
+    <nav class="site-nav" aria-label="Main navigation"><a href="index.html">Game review</a><a href="screenshot.html">Screenshot analyzer</a><a href="manual.html">Manual board</a></nav>
+  </header>
   <article class="panel">
     <h1>Privacy Policy</h1>
     <p class="updated">Last updated: October 24, 2026</p>
-    <p>This policy describes how Crossplay Board Analyzer (the “App”) handles information when you use the game review, screenshot analysis, or manual board tools. The App is an independent project and is not affiliated with or endorsed by The New York Times Company.</p>
+    <p>This policy describes how Crosscheck (the “App”) handles information when you use the game review, screenshot analysis, or manual board tools. The App is an independent project and is not affiliated with or endorsed by The New York Times Company.</p>
 
     <h2>Information we handle</h2>
     <ul>
@@ -43,7 +45,7 @@
     </ul>
 
     <h2>How we use Google user data</h2>
-    <p>We use Google-provided account information only to authenticate you, maintain your Crossplay Board Analyzer account, and display your signed-in identity. We do not sell Google user data, use it for advertising, or use it to train generalized AI or machine-learning models. Our use of information received through Google sign-in adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including its Limited Use requirements.</p>
+    <p>We use Google-provided account information only to authenticate you, maintain your Crosscheck account, and display your signed-in identity. We do not sell Google user data, use it for advertising, or use it to train generalized AI or machine-learning models. Our use of information received through Google sign-in adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including its Limited Use requirements.</p>
 
     <h2>Storage and retention</h2>
     <ul>
@@ -69,6 +71,7 @@
     <h2>Contact</h2>
     <p>For privacy questions or deletion requests, email <a href="mailto:jakesafo@gmail.com">jakesafo@gmail.com</a>.</p>
   </article>
+  <footer class="site-footer"><span>Crosscheck · Powered by Quackle</span><span><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></span></footer>
 </main>
 </body>
 </html>

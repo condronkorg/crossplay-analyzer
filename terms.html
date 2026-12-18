@@ -3,41 +3,43 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="description" content="Terms of Service for Crossplay Board Analyzer.">
-<title>Terms of Service — Crossplay Board Analyzer</title>
+<meta name="description" content="Terms of Service for Crosscheck.">
+<title>Terms of Service — Crosscheck</title>
+<link rel="stylesheet" href="review-skins.css">
+<link rel="stylesheet" href="site-chrome.css">
+<script src="review-skins.js"></script>
 <style>
   * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100vh; padding: 22px; background: #1a1a2e; color: #e0e0e0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.65; }
-  a { color: #9dbce0; }
-  main { max-width: 860px; margin: 0 auto; }
-  nav { margin-bottom: 18px; color: #888; font-size: .88rem; }
-  nav a { text-decoration: none; }
-  nav a:hover { text-decoration: underline; }
-  h1, h2 { color: #fff; line-height: 1.25; }
+  body { line-height: 1.65; }
+  a { color: var(--green); }
+  h1, h2 { color: var(--ink); line-height: 1.25; }
   h1 { margin: 0 0 6px; font-size: 1.9rem; }
   h2 { margin: 28px 0 8px; font-size: 1.18rem; }
   p, ul { margin: 10px 0; }
   ul { padding-left: 24px; }
   li { margin: 5px 0; }
-  .updated, .note { color: #aab4c3; font-size: .9rem; }
-  .panel { padding: 22px; border: 1px solid #333; border-radius: 10px; background: #16213e; }
-  @media (max-width: 600px) { body { padding: 16px; } .panel { padding: 17px; } }
+  .updated, .note { color: var(--muted); font-size: .9rem; }
+  .panel { padding: 22px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+  @media (max-width: 600px) { .panel { padding: 17px; } }
 </style>
 </head>
-<body>
-<main>
-  <nav aria-label="Main navigation"><a href="index.html">Crossplay Game Review</a> · <a href="privacy.html">Privacy Policy</a></nav>
+<body class="site-page">
+<main class="container">
+  <header class="masthead">
+    <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">X<span class="brand-check">✓</span></span> <span class="brand-name">cross<b>check</b></span></a>
+    <nav class="site-nav" aria-label="Main navigation"><a href="index.html">Game review</a><a href="screenshot.html">Screenshot analyzer</a><a href="manual.html">Manual board</a></nav>
+  </header>
   <article class="panel">
     <h1>Terms of Service</h1>
     <p class="updated">Last updated: October 15, 2026</p>
-    <p>These Terms apply to your use of Crossplay Board Analyzer (the “App”), an independent tool for reviewing completed NYT Crossplay games, analyzing board screenshots, entering boards manually, and comparing positions with the bundled Quackle engine. By using the App, you agree to these Terms.</p>
+    <p>These Terms apply to your use of Crosscheck (the “App”), an independent tool for reviewing completed NYT Crossplay games, analyzing board screenshots, entering boards manually, and comparing positions with the bundled Quackle engine. By using the App, you agree to these Terms.</p>
 
     <h2>Using the App</h2>
     <p>You may use the App for lawful, personal game review and analysis. You are responsible for your use of the App and for ensuring that you have permission to submit any credentials, images, or other information you provide. Do not use the App to access another person’s account, interfere with the App or its services, or violate applicable law or the terms of a third-party service.</p>
 
     <h2>Third-party accounts and services</h2>
     <p>Google sign-in is used to identify your App account. You connect your NYTimes account separately by providing an NYT-S session cookie. You must use only a cookie for an account you control or are authorized to use, keep it private, and revoke or replace it if you believe it has been exposed. You can remove a remembered cookie with “Forget cookie.”</p>
-    <p>The App relies on services operated by Google, Supabase, Vercel, and The New York Times. Those services are governed by their own terms and policies. Crossplay Board Analyzer is not affiliated with, sponsored by, or endorsed by The New York Times Company or Google.</p>
+    <p>The App relies on services operated by Google, Supabase, Vercel, and The New York Times. Those services are governed by their own terms and policies. Crosscheck is not affiliated with, sponsored by, or endorsed by The New York Times Company or Google.</p>
 
     <h2>Game analysis</h2>
     <p>Game records and Quackle results are provided for informational and entertainment purposes. Board reconstruction, screenshot recognition, move suggestions, simulations, and win estimates may be incomplete or inaccurate. You are responsible for reviewing results before relying on them.</p>
@@ -58,6 +60,7 @@
     <h2>Contact</h2>
     <p>Questions about these Terms can be sent to <a href="mailto:jakesafo@gmail.com">jakesafo@gmail.com</a>.</p>
   </article>
+  <footer class="site-footer"><span>Crosscheck · Powered by Quackle</span><span><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></span></footer>
 </main>
 </body>
 </html>
