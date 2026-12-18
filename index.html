@@ -13,7 +13,7 @@
 <script src="custom-move.js?v=bounded-terminal-v1"></script>
 <meta name="description" content="Review completed NYT Crossplay games, replay turns, and compare plays with Quackle. Analyze screenshots or enter a board manually.">
 <meta name="referrer" content="no-referrer">
-<title>Crossplay Board Analyzer — Game Review</title>
+<title>Crosscheck — Game Review</title>
 <style>
   :root { color-scheme: light; --ink: #20332d; --muted: #64736c; --line: #dfe6df; --green: #237653; --paper: #f5f7f3; }
   * { box-sizing: border-box; }
@@ -31,7 +31,10 @@
   .container { max-width: 1460px; margin: 0 auto; padding: 0 32px 40px; }
   .masthead { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 86px; border-bottom: 1px solid var(--line); margin-bottom: 25px; }
   .brand { display: flex; align-items: center; gap: 10px; font-size: 19px; font-weight: 750; letter-spacing: -.7px; }
-  .brand-mark { display: grid; place-items: center; width: 32px; height: 34px; border: 1px solid var(--line-strong); border-bottom: 3px solid var(--line-strong); border-radius: 6px; background: var(--accent-soft); font-size: 21px; }
+  .brand-mark { position: relative; flex: 0 0 auto; display: grid; place-items: center; width: 34px; height: 36px; padding-top: 2px; border-radius: 6px; background: var(--rack-tile, #f3ecd8); color: var(--rack-tile-ink, #2b2a24); font-size: 21px; font-weight: 800; line-height: 1; letter-spacing: 0; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rack-tile-edge, #cdbf98) 75%, transparent), inset 0 -3px var(--rack-tile-edge, #cdbf98), 0 1px 2px rgba(0, 0, 0, .25); }
+  /* The tile's point value is a check: cross + check. */
+  .brand-check { position: absolute; right: 3px; bottom: 2px; color: var(--green); font-size: 10px; font-weight: 900; }
+  .brand-name b { color: var(--green); font-weight: inherit; }
   .brand-tag { margin-left: 3px; padding-left: 13px; border-left: 1px solid var(--line); color: var(--muted); font-size: 12px; font-weight: 400; letter-spacing: 0; }
   .site-nav { display: flex; gap: 21px; align-items: center; font-size: 12px; }
   .site-nav a { color: var(--muted); text-decoration: none; }
@@ -758,7 +761,7 @@
 <body>
 <main class="container">
   <header class="masthead">
-    <div class="brand"><span class="brand-mark" aria-hidden="true">C</span> crossplay <span class="brand-tag">the game review</span></div>
+    <div class="brand"><span class="brand-mark" aria-hidden="true">X<span class="brand-check">✓</span></span> <span class="brand-name">cross<b>check</b></span> <span class="brand-tag">the game review</span></div>
     <nav class="site-nav" aria-label="Main navigation"><span aria-current="page">Game review</span><a href="screenshot.html">Screenshot analyzer</a><a href="manual.html">Manual board</a></nav>
   </header>
   <section class="panel account" aria-label="NYT account connection">
@@ -806,7 +809,7 @@
       <div class="review-placeholder">Choose a finished game to replay its turns.</div>
     </section>
   </div>
-  <footer class="site-footer"><span>Crossplay Board Analyzer · Powered by Quackle</span><span><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></span></footer>
+  <footer class="site-footer"><span>Crosscheck · Powered by Quackle</span><span><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></span></footer>
 </main>
 
 <script src="review-board.js"></script>
