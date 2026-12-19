@@ -215,10 +215,45 @@ DELUXE_DARK = skin(CLASSIC_DARK,
  cp_empty_ink='#7e92b6', cp_coord='#d4b46a', board_under='#0f1b33', cp_badge_bg='#f1e8d4', cp_badge_ink='#0b1222',
  rack_tile='#dcc08a', rack_tile_ink='#1f160a', rack_tile_edge='#9c7d44', board_frame='#3f2816', board_frame_pad='6px')
 
+# Holiday: a snowy pine board in a candy-cane frame, snow-white and cranberry tiles, gingerbread racks.
+HOLIDAY_LIGHT = skin(CLASSIC_LIGHT,
+ paper='#eef4f6', surface='#fffefb', surface_2='#f3f7f6', surface_3='#e7efed', hover='#f1f6f4', selected='#e3eee8',
+ line='#d6e2dd', line_soft='#e7efed', line_strong='#8fb3a2', ink='#13372a', muted='#4f6b5f', on_ink='#fffefb',
+ green='#1d6b45', accent_soft='#e4f1e8', accent_strong='#165537', on_accent='#fff', focus='#c0392b', shadow='#0f2a20',
+ you_fill='#fffaf0', you_ink='#13372a', you_border='#cfdcd5', you_ring='#fff', you_outline='#5f7f71',
+ opp_fill='#a61d2d', opp_ink='#fff4ea', opp_border='#d27782', opp_ring='#a61d2d', opp_halo='rgba(255, 254, 251, .9)',
+ winner='#d4a72c', crown='#c62f3a', band_up='#e9f3ee', band_down='#f8e9ea', chart_mid='#a9bdb4', mark_empty='#cddbd4',
+ highlight='#fff1c9', highlight_strong='#f3d987',
+ winbar_you='#fffefb', winbar_opp='#a61d2d', winbar_edge='#13372a', winbar_mid='#8aa398', winbar_stripe='#cddbd4',
+ cp_square='#1f4f3a', cp_3l_bg='#2b6283', cp_3l_ink='#d8eefa', cp_2l_bg='#2e6a52', cp_2l_ink='#d3efdd',
+ cp_2w_bg='#7a5f17', cp_2w_ink='#fbe6a6', cp_3w_bg='#8e1b2a', cp_3w_ink='#ffd9d6', cp_gray='#8fa59b',
+ cp_mine_letter='#fff', cp_theirs_letter='#0e1a14',
+ cp_best='#4aae6b', cp_top='#8b63e0', cp_inaccuracy='#f0c53c', cp_mistake='#ef8a3a', cp_blunder='#c4534f',
+ cp_empty_ink='#9cc3b0', cp_coord='#f3d987', board_under='#173f2e', cp_badge_bg='#a61d2d', cp_badge_ink='#fff8ee',
+ cp_preview='#2f6a4b', cp_preview_line='#f3d987', cp_preview_ink='#fffefb',
+ rack_tile='#e2b47c', rack_tile_ink='#3a1f0c', rack_tile_edge='#a8733d', board_frame='#c62f3a', board_frame_pad='6px')
+
+HOLIDAY_DARK = skin(CLASSIC_DARK,
+ paper='#08121c', surface='#0f1c28', surface_2='#152532', surface_3='#1c2e3d', hover='#172836', selected='#1f3644',
+ line='#22384a', line_soft='#172836', line_strong='#4b6b7f', ink='#eef5f1', muted='#a3bcb2', on_ink='#08121c',
+ green='#6fd096', accent_soft='#13291f', accent_strong='#8fe0b0', on_accent='#08180f', focus='#ff8a80', shadow='#000',
+ you_fill='#f4f1e6', you_ink='#10241b', you_border='#5c7468', you_ring='#fff', you_outline='#a3bcb2',
+ opp_fill='#8e1525', opp_ink='#fff1e6', opp_border='#d27782', opp_ring='#8e1525', opp_halo='rgba(238, 245, 241, .85)',
+ winner='#f0c64e', crown='#ff5a64', band_up='#10251c', band_down='#2c1519', chart_mid='#3e5666', mark_empty='#2e4352',
+ highlight='#33301a', highlight_strong='#55491f',
+ winbar_you='#f4f1e6', winbar_opp='#8e1525', winbar_edge='#7d93a0', winbar_mid='#7d93a0', winbar_stripe='#a3bcb2',
+ cp_square='#123222', cp_3l_bg='#1d4a66', cp_3l_ink='#bfe3f7', cp_2l_bg='#1e4a37', cp_2l_ink='#b8e6c9',
+ cp_2w_bg='#5a4510', cp_2w_ink='#f6dc8e', cp_3w_bg='#6e1220', cp_3w_ink='#ffc9c4', cp_gray='#6f8579',
+ cp_theirs_letter='#08120d', cp_best='#4aae6b', cp_top='#9a72ec', cp_inaccuracy='#f0c53c', cp_mistake='#ef8a3a', cp_blunder='#c4534f',
+ cp_empty_ink='#79a892', cp_coord='#e8c66a', board_under='#0c2418', cp_badge_bg='#eef5f1', cp_badge_ink='#08121c',
+ cp_preview='#1f4a33', cp_preview_line='#f0c64e', cp_preview_ink='#eef5f1',
+ rack_tile='#d4a66c', rack_tile_ink='#2a1608', rack_tile_edge='#8e5f2e', board_frame='#a61d2d', board_frame_pad='6px')
+
 SKINS = {('sage', 'light'): SAGE_LIGHT, ('sage', 'dark'): SAGE_DARK, ('pastel', 'light'): PASTEL_LIGHT, ('pastel', 'dark'): PASTEL_DARK,
          ('wood', 'light'): WOOD_LIGHT, ('wood', 'dark'): WOOD_DARK, ('mono', 'light'): MONO_LIGHT, ('mono', 'dark'): MONO_DARK,
          ('classic', 'light'): CLASSIC_LIGHT, ('classic', 'dark'): CLASSIC_DARK,
-         ('deluxe', 'light'): DELUXE_LIGHT, ('deluxe', 'dark'): DELUXE_DARK}
+         ('deluxe', 'light'): DELUXE_LIGHT, ('deluxe', 'dark'): DELUXE_DARK,
+         ('holiday', 'light'): HOLIDAY_LIGHT, ('holiday', 'dark'): HOLIDAY_DARK}
 for (_s, _m), _p in SKINS.items():
-    if _m == 'dark' and _s not in ('classic', 'deluxe'):
+    if _m == 'dark' and _s not in ('classic', 'deluxe', 'holiday'):
         _p.update({'rack-tile': '#d8cfb6', 'rack-tile-ink': '#1d1b15', 'rack-tile-edge': '#9f957a'})

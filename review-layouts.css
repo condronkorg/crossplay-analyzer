@@ -1301,6 +1301,7 @@ body.review-unified .game-card-avatar.opponent-tile { --pc0: #6f8f7c; --pc1: #8e
 :root[data-skin="mono"] body.review-unified .game-card-avatar.opponent-tile { --pc0: #3d3d3d; --pc1: #5e5e5e; --pc2: #7d7d7d; --pc3: #2c2c2c; --pc4: #4e4e4e; --pc5: #6c6c6c; --pc-ink: #fff; }
 :root[data-skin="classic"] body.review-unified .game-card-avatar.opponent-tile { --pc0: #7a3340; --pc1: #8a6a3e; --pc2: #51604c; --pc3: #5d4c6c; --pc4: #9a6e3c; --pc5: #6c3e33; --pc-ink: #fff; }
 :root[data-skin="deluxe"] body.review-unified .game-card-avatar.opponent-tile { --pc0: #34506f; --pc1: #86703f; --pc2: #43605b; --pc3: #5d4b6c; --pc4: #6c3d3f; --pc5: #4c5c78; --pc-ink: #fff; }
+:root[data-skin="holiday"] body.review-unified .game-card-avatar.opponent-tile { --pc0: #a61d2d; --pc1: #1d6b45; --pc2: #9a7420; --pc3: #2b6283; --pc4: #7a2a4a; --pc5: #3f6b38; --pc-ink: #fff; }
 body.review-unified .game-card-avatar.opponent-tile { --pc: var(--pc0); border-color: color-mix(in srgb, var(--pc) 78%, #000); background: var(--pc); color: var(--pc-ink); }
 :root[data-theme="dark"] body.review-unified .game-card-avatar.opponent-tile { border-color: color-mix(in srgb, var(--pc) 70%, #fff); }
 body.review-unified .game-card-avatar.opponent-tile[data-tone="1"] { --pc: var(--pc1); }

@@ -134,3 +134,87 @@ html:is([data-skin="classic"], [data-skin="deluxe"]) body:not([data-review-layou
 /* Classic option cards are set a touch tighter so a good part of the next card still peeks in, as in
    the other skins, instead of a thin sliver that looks cut off. */
 html[data-skin="classic"] body:not([data-review-layout="classic"]) .alt-word { font-size: 14px; letter-spacing: .01em; }
+
+/* Holiday skin: a pine board in a candy-cane frame, snow falling over the page, a string of lights under the
+   top bar, a Santa hat for the winner's crown, and snowflakes for the sweep burst. All of it is decoration
+   (no pointer events) and stands still for people who ask for reduced motion. */
+html[data-skin="holiday"] body:not([data-review-layout="classic"]) { --snow: rgba(120, 160, 182, .55); --cane-white: #fff8f0; --bulb-glow: .55; }
+html[data-skin="holiday"][data-theme="dark"] body:not([data-review-layout="classic"]) { --snow: rgba(255, 255, 255, .75); --cane-white: #ece6da; --bulb-glow: 1; }
+/* Candy-cane frame with a soft inner rim, so the pine board looks set into it. */
+html[data-skin="holiday"] body:not([data-review-layout="classic"]) .board-scroll {
+  background: repeating-linear-gradient(-45deg, var(--board-frame) 0 7px, var(--cane-white) 7px 14px);
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--shadow) 28%, transparent);
+}
+html[data-skin="holiday"] body:not([data-review-layout="classic"]) .board-scroll .cp-board { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--board-frame) 70%, #000); }
+/* A drift of snow along the top of the frame. */
+html[data-skin="holiday"] body:not([data-review-layout="classic"]) .board-scroll { position: relative; }
+html[data-skin="holiday"] body:not([data-review-layout="classic"]) .board-scroll::before {
+  content: ''; position: absolute; left: -2px; right: -2px; top: -6px; height: 13px; z-index: 2; pointer-events: none;
+  background: radial-gradient(ellipse 15px 6.5px at 50% 6.5px, #fff 96%, transparent), radial-gradient(ellipse 9px 5px at 0 8px, #fff 96%, transparent);
+  background-size: 34px 13px; filter: drop-shadow(0 1px 1px rgba(40, 70, 90, .35));
+}
+html[data-skin="holiday"][data-theme="dark"] body:not([data-review-layout="classic"]) .board-scroll::before { filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, .6)); }
+/* Gingerbread rack tiles with a piped icing line. */
+html[data-skin="holiday"] body:not([data-review-layout="classic"]) .rack-tile2 { box-shadow: inset 0 0 0 1.5px var(--rack-tile), inset 0 0 0 2.5px rgba(255, 255, 255, .75); }
+/* Snowfall: two layers of flakes on one tall sheet that slides down by a whole number of tiles, so it loops
+   seamlessly and moves on the compositor (no repaints). */
+html[data-skin="holiday"] body:not([data-review-layout="classic"])::before {
+  content: ''; position: fixed; left: 0; right: 0; top: -600px; height: calc(100vh + 600px); z-index: 9000; pointer-events: none;
+  background-image:
+    radial-gradient(circle at 7% 12%, var(--snow) 0 1.2px, transparent 2.0px),
+    radial-gradient(circle at 31% 58%, var(--snow) 0 2.2px, transparent 3.0px),
+    radial-gradient(circle at 52% 21%, var(--snow) 0 1.5px, transparent 2.3px),
+    radial-gradient(circle at 78% 83%, var(--snow) 0 1.8px, transparent 2.6px),
+    radial-gradient(circle at 93% 37%, var(--snow) 0 1.1px, transparent 1.9px),
+    radial-gradient(circle at 18% 71%, var(--snow) 0 2.6px, transparent 3.4px),
+    radial-gradient(circle at 64% 49%, var(--snow) 0 1.3px, transparent 2.1px),
+    radial-gradient(circle at 41% 92%, var(--snow) 0 1.7px, transparent 2.5px),
+    radial-gradient(circle at 86% 6%, var(--snow) 0 2.0px, transparent 2.8px),
+    radial-gradient(circle at 12% 40%, var(--snow) 0 1.4px, transparent 2.2px),
+    radial-gradient(circle at 57% 67%, var(--snow) 0 2.8px, transparent 3.6px),
+    radial-gradient(circle at 29% 26%, var(--snow) 0 1.0px, transparent 1.8px),
+    radial-gradient(circle at 73% 31%, var(--snow) 0 1.6px, transparent 2.4px),
+    radial-gradient(circle at 47% 4%, var(--snow) 0 1.2px, transparent 2.0px),
+    radial-gradient(circle at 96% 74%, var(--snow) 0 2.3px, transparent 3.1px);
+  background-size: 200px 200px, 300px 300px, 600px 600px, 200px 200px, 300px 300px, 600px 600px, 200px 200px, 300px 300px, 600px 600px, 200px 200px, 300px 300px, 600px 600px, 200px 200px, 300px 300px, 600px 600px;
+  animation: holiday-snow 32s linear infinite; will-change: transform;
+}
+@keyframes holiday-snow { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-150px, 600px, 0); } }
+/* A string of lights hanging under the top bar (and the home page header), twinkling in two alternating sets. */
+html[data-skin="holiday"] body:not([data-review-layout="classic"]) :is(.reel-shell > .review-topbar, .masthead) { position: relative; }
+html[data-skin="holiday"] body:not([data-review-layout="classic"]) :is(.reel-shell > .review-topbar, .masthead)::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: -7px; height: 12px; z-index: 5; pointer-events: none;
+  background:
+    radial-gradient(ellipse 3px 4.5px at 12px 8px, #ff4d5a 90%, transparent), radial-gradient(ellipse 3px 4.5px at 36px 8px, #ffd54a 90%, transparent),
+    radial-gradient(ellipse 3px 4.5px at 60px 8px, #3fd07a 90%, transparent), radial-gradient(ellipse 3px 4.5px at 84px 8px, #4aa8ff 90%, transparent),
+    radial-gradient(ellipse 60px 5px at 48px -2px, transparent 88%, color-mix(in srgb, var(--ink) 55%, transparent) 90% 97%, transparent);
+  background-size: 96px 12px; background-repeat: repeat-x;
+  filter: drop-shadow(0 0 calc(3px * var(--bulb-glow)) rgba(255, 220, 150, calc(.9 * var(--bulb-glow))));
+  animation: holiday-twinkle 1.6s steps(1) infinite;
+}
+@keyframes holiday-twinkle { 0%, 100% { opacity: 1; } 50% { opacity: .72; } }
+html[data-skin="holiday"] body:not([data-review-layout="classic"]) .masthead { border-bottom-color: transparent; }
+/* Santa hat crown: red hat, white brim and pom-pom. The brim and pom are painted into the fill, the mask cuts the hat. */
+html[data-skin="holiday"] { --crown-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 20'%3E%3Cpath d='M4 15C5 8.5 9 3.4 14 2.8c3.4-.4 5.8 1.6 7.2 5.2l-1.7.6c-.9-1.9-2-2.6-3-2.3 1.5 2.4 2.5 5.6 3.4 8.7z'/%3E%3Ccircle cx='20.8' cy='9.6' r='2.5'/%3E%3Crect x='2' y='14.4' width='20' height='4.8' rx='2.4'/%3E%3C/svg%3E"); }
+html[data-skin="holiday"] body:not([data-review-layout="classic"]) :is(.rack-crown, .score-crown, .player-crown),
+html[data-skin="holiday"] body:not([data-review-layout="classic"]) .board-rack .rack-crown {
+  background:
+    radial-gradient(circle .14em at 86.7% 48%, #fff 70%, #dfe8ea 100%, transparent 102%),
+    linear-gradient(to top, #e9f0f1 0 9%, #fff 9% 28%, transparent 28%),
+    linear-gradient(160deg, color-mix(in srgb, var(--crown) 70%, #fff) 0%, var(--crown) 35%, color-mix(in srgb, var(--crown) 70%, #000) 100%);
+}
+/* Sweep: the burst is snowflakes and the badge is a wrapped present with a gold ribbon. */
+html[data-skin="holiday"] body:not([data-review-layout="classic"]) .sweep-star { font-size: 0; }
+html[data-skin="holiday"] body:not([data-review-layout="classic"]) .sweep-star::before { content: '\2744\FE0E'; font-size: 17px; color: #fff; text-shadow: 0 0 6px rgba(160, 210, 255, .95), 0 1px 2px rgba(0, 0, 0, .4); }
+html[data-skin="holiday"] body:not([data-review-layout="classic"]) .sweep-badge {
+  background: linear-gradient(90deg, transparent calc(50% - 5px), #f2c14e calc(50% - 5px) calc(50% + 5px), transparent calc(50% + 5px)), linear-gradient(135deg, #d8343f, #9c1524);
+  color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, .45); border-radius: 4px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .3), inset 0 0 0 2px #f2c14e;
+}
+html[data-skin="holiday"] body:not([data-review-layout="classic"]) .sweep-badge-mark { font-size: 0; }
+html[data-skin="holiday"] body:not([data-review-layout="classic"]) .sweep-badge-end { display: block; }
+html[data-skin="holiday"] body:not([data-review-layout="classic"]) .sweep-badge-mark::before { content: '\2744\FE0E'; font-size: 14px; color: #fff; }
+@media (prefers-reduced-motion: reduce) {
+  html[data-skin="holiday"] body:not([data-review-layout="classic"])::before,
+  html[data-skin="holiday"] body:not([data-review-layout="classic"]) :is(.reel-shell > .review-topbar, .masthead)::after { animation: none; }
+}
