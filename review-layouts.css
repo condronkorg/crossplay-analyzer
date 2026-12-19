@@ -1076,6 +1076,10 @@ body[data-review-layout="phone"] .reel-page[data-page="options"] .reel-body { mi
 body[data-review-layout="phone"] .reel-page[data-page="options"] .analysis-panel { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
 body[data-review-layout="phone"] .reel-page[data-page="options"] .position-output { flex: 1 1 auto; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
 .moves-scroll { flex: 1 1 auto; min-height: 60px; overflow-y: auto; overscroll-behavior-y: contain; }
+.moves-scroll { margin-top: 4px; }
+/* The header sticks from the first pixel (no table margin above it to scroll away first), and separate borders keep
+   its bottom line on the header itself, so rows never peek through between the header and the list. */
+.moves-scroll .moves-table { margin-top: 0; border-collapse: separate; border-spacing: 0; }
 .moves-scroll thead th { position: sticky; top: 0; z-index: 1; background: var(--surface); }
 .moves-scroll + .analysis-counts { margin: 0; }
 .option-pick { flex: none; display: grid; gap: 6px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); }
