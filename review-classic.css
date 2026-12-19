@@ -218,3 +218,11 @@ html[data-skin="holiday"] body:not([data-review-layout="classic"]) .sweep-badge-
   html[data-skin="holiday"] body:not([data-review-layout="classic"])::before,
   html[data-skin="holiday"] body:not([data-review-layout="classic"]) :is(.reel-shell > .review-topbar, .masthead)::after { animation: none; }
 }
+/* Summary score box: a pine panel in a candy-cane border, so the Santa hat stands out. */
+html[data-skin="holiday"] body:not([data-review-layout="classic"]) .score-head {
+  --ink: #fffaf0; --muted: #b9d6c6; --pine: var(--cp-square);
+  border: 5px solid transparent; border-radius: 14px;
+  background: linear-gradient(var(--pine), var(--pine)) padding-box, repeating-linear-gradient(-45deg, var(--board-frame) 0 7px, var(--cane-white) 7px 14px) border-box;
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--shadow) 25%, transparent); color: var(--ink);
+}
+html[data-skin="holiday"] body:not([data-review-layout="classic"]) .score-head .score-verdict { background: #fffaf0; color: #13372a; box-shadow: none; }
