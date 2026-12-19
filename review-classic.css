@@ -226,3 +226,10 @@ html[data-skin="holiday"] body:not([data-review-layout="classic"]) .score-head {
   box-shadow: 0 3px 10px color-mix(in srgb, var(--shadow) 25%, transparent); color: var(--ink);
 }
 html[data-skin="holiday"] body:not([data-review-layout="classic"]) .score-head .score-verdict { background: #fffaf0; color: #13372a; box-shadow: none; }
+/* On the opponent's cranberry rack a red hat would vanish, so theirs is an evergreen hat with the same white trim. */
+html[data-skin="holiday"] body:not([data-review-layout="classic"]) .board-rack.rack-theirs .rack-crown {
+  background:
+    radial-gradient(circle .14em at 86.7% 48%, #fff 70%, #dfe8ea 100%, transparent 102%),
+    linear-gradient(to top, #e9f0f1 0 9%, #fff 9% 28%, transparent 28%),
+    linear-gradient(160deg, #6fd096 0%, #2e9a5e 40%, #17603a 100%);
+}
