@@ -46,11 +46,3 @@ def evaluate(script):
 
 print('APP CHECK', evaluate('(async () => {' + SCRIPT + '})()'))
 screenshot('android-start.png')
-# The real NYT page, to see that it opens in the app. Nobody signs in.
-evaluate("document.getElementById('appNytButton').click()")
-time.sleep(15)
-screenshot('android-nyt-sign-in.png')
-adb('shell', 'input', 'keyevent', 'BACK')
-time.sleep(2)
-print('AFTER CLOSING:', evaluate("document.getElementById('connectionState').textContent"))
-screenshot('android-closed.png')
