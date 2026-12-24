@@ -78,17 +78,8 @@ jobs:
       - uses: actions/checkout@v4
       - run: brew install xcodegen
       - run: python3 ../build_web.py build/www && xcodegen
-      - name: Check the app on a virtual iPhone
-        run: |
-          mkdir -p shots
-          phone=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print(next(d['udid'] for name, devices in json.load(sys.stdin)['devices'].items() if 'iOS' in name for d in devices if d['name'].startswith('iPhone')))")
-          xcodebuild test -project Crosscheck.xcodeproj -scheme Crosscheck -destination "id=$phone" -derivedDataPath build/test > shots/check.txt || { grep -E 'APP CHECK|error:|Test Case|failed' shots/check.txt; exit 1; }
-          xcrun simctl boot "$phone" || true
-          xcrun simctl bootstatus "$phone"
-          xcrun simctl install "$phone" build/test/Build/Products/Debug-iphonesimulator/Crosscheck.app
-          xcrun simctl launch "$phone" org.crosscheck.app
-          sleep 15
-          xcrun simctl io "$phone" screenshot shots/iphone-start.png
+      - name: Check the app on virtual iPhones
+        run: bash check_iphone.sh
       - name: Build for real iPhones, unsigned
         if: always()
         run: |

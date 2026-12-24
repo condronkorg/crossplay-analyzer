@@ -9,8 +9,19 @@ final class AppTests: XCTestCase {
         let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let script = try String(contentsOf: folder.appendingPathComponent("shared/check-app.js"), encoding: .utf8)
         try await Task.sleep(nanoseconds: 3_000_000_000)
-        let result = try await main.web.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: .page)
-        print("APP CHECK \(result ?? "nothing")")
-        XCTAssertTrue((result as? String)?.contains("firstMoveMs") == true)
+        // Plain evaluateJavaScript also works on the oldest supported iOS, so the script leaves its answer on the page.
+        _ = try await main.web.evaluateJavaScript("""
+        window.appCheck = null;
+        (async () => { \(script) })().then(value => { window.appCheck = value; }, error => { window.appCheck = 'FAILED ' + error; });
+        0
+        """)
+        var result: String?
+        for _ in 0..<90 where result == nil {
+            try await Task.sleep(nanoseconds: 1_000_000_000)
+            result = try await main.web.evaluateJavaScript("window.appCheck || ''") as? String
+            if result == "" { result = nil }
+        }
+        print("APP CHECK iOS \(UIDevice.current.systemVersion): \(result ?? "no answer")")
+        XCTAssertTrue(result?.contains("firstMoveMs") == true, result ?? "no answer")
     }
 }
