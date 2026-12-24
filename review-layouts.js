@@ -170,7 +170,7 @@
     holder.append(...node.childNodes);
     const topbar = holder.querySelector('.review-topbar');
     const viewport = document.createElement('div');
-    viewport.className = 'reel-viewport';
+    viewport.className = 'reel-viewport edge-fade';
     const track = document.createElement('div');
     track.className = 'reel-track';
     for (const pane of panes) {
@@ -200,7 +200,7 @@
         }
         element.append(section);
       });
-      element.addEventListener('scroll', () => { if (element.dataset.pane === tab) renderDots(); }, { passive: true });
+      element.addEventListener('scroll', () => { markSliding(element); if (element.dataset.pane === tab) renderDots(); }, { passive: true });
       track.append(element);
     }
     track.addEventListener('scroll', onTrackScroll, { passive: true });
@@ -379,12 +379,28 @@
         top += heights[index];
       });
       anchors.slice(pages.length).forEach(anchor => anchor.remove());
+      markSliding(pane);
     }
+  }
+
+  // While a page slides over another, the one it covers and the bottom edge fade into the page color
+  // (edge-fade in review-layouts.css). At rest there is no fade.
+  function markSliding(pane) {
+    const sliding = [...pane.querySelectorAll(':scope > .reel-anchor')].slice(1).some(anchor => {
+      const top = parseFloat(anchor.style.top) - pane.scrollTop;
+      return top > 1 && top < pane.clientHeight - 1;
+    });
+    if (pane.classList.contains('reel-sliding') === sliding) return;
+    pane.classList.toggle('reel-sliding', sliding);
+    pane.closest('.edge-fade')?.classList.toggle('edge-fade-on', Boolean(root()?.querySelector('.reel-pane.reel-sliding')));
   }
 
   // Whatever doesn't fit after that (a short screen, or the address bar showing) is scaled down to fit,
   // so a page never needs its own scroll. The board page first measures what sits around the board, so
   // the board shrinks before anything else does.
+  // Measuring needs the page at full size, and the browser rescales the scroll position of everything
+  // inside when the size changes. So whatever is scrolled goes back where it was afterwards: without
+  // that, each re-measure during analysis moved a scrolled page a little further toward its top.
   function fitPages() {
     if (layout() !== 'phone') return;
     root()?.querySelectorAll('.reel-page').forEach(page => {
@@ -413,6 +429,11 @@
           card.style.setProperty('--board-chrome', Math.ceil(others + gaps + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) - wider + 1) + 'px');
         }
       }
+      // Already at the smallest size and still too long: nothing to re-measure, so leave a page someone
+      // may be scrolling alone.
+      if (body.classList.contains('reel-scroll') && body.scrollHeight - body.clientHeight > 1) return;
+      const scrolled = [body, ...body.querySelectorAll('*')].filter(node => node.scrollTop || node.scrollLeft)
+        .map(node => ({ node, top: node.scrollTop, left: node.scrollLeft }));
       body.style.zoom = '';
       body.classList.remove('reel-scroll');
       // The body can clip its own content (a long Highlights list) while the card looks full but not over.
@@ -424,6 +445,10 @@
         const want = (height - extra - 6) / height, floor = detail ? .88 : .72;
         body.style.zoom = String(Math.max(floor, want));
         if (detail && want < floor) body.classList.add('reel-scroll');
+      }
+      for (const { node, top, left } of scrolled) {
+        if (Math.abs(node.scrollTop - top) > .5) node.scrollTop = top;
+        if (Math.abs(node.scrollLeft - left) > .5) node.scrollLeft = left;
       }
     });
   }
