@@ -45,6 +45,11 @@ def choose_game(page, opponent):
     page.get_by_role('button', name='Review game against ' + opponent).click()
 
 
+def settle_screen(page):
+    """Opening or closing a game is a short movement that takes no taps; wait for it to end."""
+    page.wait_for_function('!document.documentElement.dataset.screenChange')
+
+
 def settle_scroll(page):
     """Wait for scroll snapping to finish before reading positions for raw mouse clicks."""
     page.wait_for_function('''() => new Promise(resolve => {
@@ -67,6 +72,8 @@ def show_games(page):
     back = page.get_by_role('button', name='← All games')
     if back.count() and back.is_visible():
         back.click()
+        page.wait_for_function("!document.body.classList.contains('game-open')")
+        settle_screen(page)
 
 
 class ReviewBrowserTest(unittest.TestCase):
@@ -144,6 +151,7 @@ class ReviewBrowserTest(unittest.TestCase):
         choose_game(self.page, 'Demo Cedar')
         self.start_review()
         expect(self.page.get_by_role('heading', name='vs Demo Cedar', exact=True)).to_be_visible()
+        settle_screen(self.page)
 
     def test_connect_replay_refresh_reload_and_forget(self):
         self.open_game()

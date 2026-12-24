@@ -30,6 +30,7 @@ class ReviewLayoutsTest(unittest.TestCase):
         review_browser.choose_game(self.page, 'Demo Cedar')
         expect(self.page.locator('#reviewPanel.reel-shell')).to_have_count(1)
         expect(self.page.locator('.reel-pane .cp-board')).to_have_count(1)
+        review_browser.settle_screen(self.page)
 
     def set_points(self, points):
         self.page.evaluate('''points => {
@@ -691,7 +692,7 @@ class ReviewLayoutsTest(unittest.TestCase):
         }''')
         self.page.get_by_role('button', name='← All games').click()
         expect(self.page.locator('.game-card')).to_have_count(30)
-        self.page.wait_for_function('!document.documentElement.dataset.screenChange')
+        review_browser.settle_screen(self.page)
         self.page.mouse.move(200, 700)
         self.page.mouse.wheel(0, 1200)
         # On phones the list scrolls inside its own card; on a desktop the page does.
