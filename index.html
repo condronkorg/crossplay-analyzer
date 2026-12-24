@@ -4435,6 +4435,139 @@ function headToHead(review) {
   return { text: tally.win + '–' + tally.loss + (tally.draw ? '–' + tally.draw : ''), games: played.length };
 }
 
+// ---------- Takeaway: why the game went the way it did, and what to play instead ----------
+// Shown under the score once every move is fully checked, so it never names a move that a later
+// estimate would clear. Which plays it picks is decided in review-stats.js (gameTakeaway).
+function takeawayEntries(review) {
+  const entries = review.turns.map((turn, index) => {
+    const point = qualityPointForTurn(index), position = trendResults?.turns?.[index];
+    const before = position?.before, after = position?.move;
+    if (!point || point.provisional || !Number.isFinite(after?.mine) || after.provisional || before?.provisional) return null;
+    return { index, mine: Boolean(turn.mine), loss: point.category === 'unrated' ? null : point.loss, before: before?.mine, after: after.mine };
+  });
+  return entries.every(Boolean) ? entries : null;
+}
+function takeawayWord(turn) {
+  return actionWord(turn.action) || (/^(EXCH|SWAP)/i.test(String(turn.action || '').trim()) ? 'the swap' : 'the pass');
+}
+// What the better play offers, from facts the analysis has: a sweep, more points, or only the win chance.
+function takeawayReason(turn, best) {
+  if (best.action === 'exchange') return 'Fresh tiles win more often here';
+  if (best.action === 'pass') return 'Passing wins more often here';
+  const fresh = action => String(action || '').replace(/[^A-Za-z?]/g, '').length;
+  const points = Number(best.score) - Number(turn.score || 0);
+  const more = points + (points === 1 ? ' more point' : ' more points');
+  if (fresh(best.tiles) === 7 && !turn.sweep) return points > 0 ? 'A sweep, for ' + more : 'A sweep that wins more often';
+  if (points > 0) return more;
+  if (points === 0) return 'Same points, but wins more often';
+  return -points + (points === -1 ? ' fewer point' : ' fewer points') + ', but wins more often';
+}
+function makeTakeaway(review, players) {
+  const card = makeElement('section', 'takeaway');
+  card.setAttribute('aria-label', 'Takeaway');
+  card.append(makeElement('span', 'takeaway-label', 'Takeaway'));
+  const entries = takeawayEntries(review);
+  if (!entries) {
+    card.classList.add('takeaway-waiting');
+    card.append(makeElement('p', 'takeaway-headline', 'Ready once every move is fully checked.'));
+    return card;
+  }
+  const kind = gameResult(review).kind;
+  const you = viewingSharedGame ? review.my_name || 'Player' : 'You';
+  const opponent = review.opponent || 'Opponent';
+  const { turning, moves, costly } = CrossplayStats.gameTakeaway(entries, kind);
+  const count = moves.length === 1 ? 'One move' : 'Two moves';
+  const work = !moves.length ? '' : !costly ? 'One small thing to work on:' : count + ' to work on:';
+  let headline;
+  if (turning) {
+    const word = takeawayWord(review.turns[turning.index]), at = ' on turn ' + (turning.index + 1);
+    headline = kind === 'loss' ? word[0].toUpperCase() + word.slice(1) + at + ' is where the game got away.'
+      : you + ' took over after ' + opponent + '’s ' + word.replace(/^the /, '') + at + '. ' + work;
+  } else if (kind === 'loss') {
+    const [mine, theirs] = players.map(player => player.drawWpa?.total);
+    headline = costly ? count + ' cost ' + (viewingSharedGame ? you : 'you') + ' the most.'
+      : 'No big mistakes' + (theirs - mine >= 10 ? '; ' + opponent + ' drew better tiles. ' : '. ') + work;
+  } else headline = (kind === 'win' ? you + ' won' : kind === 'draw' ? 'Tie game' : 'Game complete') + (moves.length ? '. ' + work : ' without a costly move.');
+  card.append(makeElement('p', 'takeaway-headline', headline.trim()));
+  for (const { index } of moves) {
+    const turn = review.turns[index], point = qualityPointForTurn(index);
+    const options = altCandidates(turn)?.moves || [];
+    const best = options.length ? options[topOptionIndex(options, turn)] : point.bestMove;
+    const row = makeElement('button', 'takeaway-move');
+    row.type = 'button';
+    row.dataset.turnIndex = index;
+    const played = takeawayWord(turn).replace(/^the s/, 'S').replace(/^the p/, 'P');
+    const line = makeElement('span', 'takeaway-line');
+    line.append(makePlayerMark(turn.mine, turnGradeClass(index)), makeElement('span', 'takeaway-played', played));
+    let name = '';
+    if (best) {
+      name = best.action === 'pass' ? 'Pass' : best.action === 'exchange' ? 'Swap ' + String(best.tiles || '') : best.word || candidateWord(turn, best);
+      line.append(makeElement('span', 'takeaway-arrow', '→'), makeElement('strong', 'takeaway-best', name));
+      if (best.position) line.append(makeElement('span', 'takeaway-where', best.position));
+    }
+    const note = makeElement('span', 'takeaway-note', 'Turn ' + (index + 1) + (best ? ' · ' + takeawayReason({ ...turn, sweep: sweepForTurn(review, index) === 'played' }, best) : ''));
+    const grade = makeElement('span', 'chart-pick-grade takeaway-grade grade-final grade-' + point.category, gradeLabel(point) + ' −' + point.loss.toFixed(1));
+    row.append(line, grade, note);
+    row.setAttribute('aria-label', 'Turn ' + (index + 1) + ': instead of ' + played + (name ? ', play ' + name : '') + '. ' +
+      gradeLabel(point) + ', ' + point.loss.toFixed(1) + ' points of win chance lost. Show on the board');
+    row.addEventListener('click', () => openTakeaway(index, best));
+    card.append(row);
+  }
+  return card;
+}
+// Opens the turn on the board with the better play already laid out.
+function openTakeaway(index, best) {
+  const turn = currentReview?.turns[index];
+  if (!turn) return;
+  reviewChartPins.set(currentReview, {x: index, phase: 'before-draw'});
+  boardView = 'after';
+  selectTurn(index, null, true, false, best && candidatePreview(turn, best) ? best : null);
+}
+
+// Move grades: one row per player, one column per grade, then the best-move rate.
+function makeGradeStrip(players, you, opponent) {
+  const strip = makeElement('table', 'grade-strip');
+  strip.setAttribute('aria-label', 'Move grades');
+  const graded = players.some(player => player.rated.length);
+  const symbols = { best: '!!', excellent: '!', inaccuracy: '●', mistake: '?', blunder: '??' };
+  const caption = makeElement('caption');
+  caption.append(explainable(makeElement('span', '', 'Move grades'), 'grades'));
+  const labels = makeElement('tr'), body = makeElement('tbody'), head = makeElement('thead');
+  labels.append(makeElement('td'));
+  for (const category of Object.keys(symbols)) {
+    const th = makeElement('th', '', category === 'excellent' ? 'Excellent' : qualityLabel(category));
+    th.scope = 'col';
+    labels.append(th);
+  }
+  const rate = makeElement('th', 'grade-strip-rate');
+  rate.scope = 'col';
+  rate.append(explainable(makeElement('span', '', 'Best rate'), 'best-rate'));
+  labels.append(rate);
+  head.append(labels);
+  players.forEach((player, playerIndex) => {
+    const row = makeElement('tr'), who = makeElement('th', 'grade-strip-who');
+    who.scope = 'row';
+    who.setAttribute('aria-label', player.mine ? you : opponent);
+    who.append(makePlayerMark(player.mine));
+    row.append(who);
+    for (const category of Object.keys(symbols)) {
+      // Best and Excellent share the green band; Best is the top option itself.
+      const count = category === 'best' ? player.rated.filter(isTopMove).length
+        : category === 'excellent' ? player.counts.best - player.rated.filter(isTopMove).length : player.counts[category];
+      const chip = makeElement('span', 'grade-count grade-' + (category === 'excellent' ? 'best grade-excellent' : category === 'best' ? 'best grade-top' : category) + (count ? '' : ' grade-zero'));
+      // Same shapes as the player marks everywhere else: round = you, square = opponent.
+      chip.append(makeElement('i', 'grade-count-mark ' + (playerIndex === 0 ? 'mark-mine' : 'mark-theirs'), symbols[category]), makeElement('b', '', graded ? String(count) : '—'));
+      const cell = makeElement('td');
+      cell.append(chip);
+      row.append(cell);
+    }
+    row.append(makeElement('td', 'grade-strip-rate', player.rated.length ? Math.round(player.counts.best / player.rated.length * 100) + '%' : '—'));
+    body.append(row);
+  });
+  strip.append(caption, head, body);
+  return strip;
+}
+
 function makeSummary(review) {
   const result = gameResult(review);
   const you = viewingSharedGame ? review.my_name || 'Player' : 'You';
@@ -4478,6 +4611,7 @@ function makeSummary(review) {
   panel.append(head);
 
   const players = summaryPlayers(review);
+  panel.append(makeTakeaway(review, players));
   const table = makeElement('table', 'summary-stats');
   table.setAttribute('aria-label', 'Statistics for both players');
   const thead = makeElement('thead');
@@ -4521,22 +4655,7 @@ function makeSummary(review) {
     span.append(document.createTextNode(signed(value.average)), makeElement('small', '', ' (' + signed(value.total) + ')'));
     return span;
   };
-  const graded = players.some(player => player.rated.length);
-  group('Move grades', 'grades');
-  const symbols = { best: '!!', excellent: '!', inaccuracy: '●', mistake: '?', blunder: '??' };
-  for (const category of ['best', 'excellent', 'inaccuracy', 'mistake', 'blunder']) {
-    line('', players.map((player, playerIndex) => {
-      // Best and Excellent share the green band; Best is the top option itself.
-      const count = category === 'best' ? player.rated.filter(isTopMove).length
-        : category === 'excellent' ? player.counts.best - player.rated.filter(isTopMove).length : player.counts[category];
-      const chip = makeElement('span', 'grade-count grade-' + (category === 'excellent' ? 'best grade-excellent' : category === 'best' ? 'best grade-top' : category) + (count ? '' : ' grade-zero'));
-      // Same shapes as the player marks everywhere else: round = you, square = opponent.
-      chip.append(makeElement('i', 'grade-count-mark ' + (playerIndex === 0 ? 'mark-mine' : 'mark-theirs'), symbols[category]), makeElement('b', '', graded ? String(count) : '—'));
-      return chip;
-    }));
-    body.lastChild.firstChild.append(makeElement('span', 'summary-grade-label', category === 'excellent' ? 'Excellent' : qualityLabel(category)));
-  }
-  line('Best-move rate', players.map(player => player.rated.length ? Math.round(player.counts.best / player.rated.length * 100) + '%' : '—'), '', 'best-rate');
+  panel.append(makeGradeStrip(players, you, opponent));
   group('Win chance · pp per move (total)', 'pp');
   line('Decision quality', players.map(player => wpa(player.decision === null ? null : { average: player.decision, total: -player.lost })), '', 'decision');
   line('Draw luck', players.map(player => wpa(player.drawWpa)), '', 'draw-luck');
@@ -6166,7 +6285,8 @@ function catchUpGamePages(force = false) {
 }
 document.addEventListener('crossplay:tab-shown', event => { if (event.detail?.tab === 'game' && gamePagesStale) queueGamePagesCatchUp(300); });
 
-function selectTurn(index, focusSelector, keepChartPin = false, fromAutoplay = false) {
+// preview: another play for this turn to lay out on the board instead of the one made.
+function selectTurn(index, focusSelector, keepChartPin = false, fromAutoplay = false, preview = null) {
   if (!currentReview || index < 0 || index >= currentReview.turns.length) return;
   if (!fromAutoplay) stopAutoplay();
   reviewOpeningSelections.delete(currentReview);
@@ -6182,7 +6302,7 @@ function selectTurn(index, focusSelector, keepChartPin = false, fromAutoplay = f
     moveListPicks.set(currentReview, index);
   }
   previewBestMove = false;
-  previewCandidate = null;
+  previewCandidate = preview;
   stopContinuation();
   if (entering || !renderTurn()) renderReview();
   if (entering && !keepChartPin) {

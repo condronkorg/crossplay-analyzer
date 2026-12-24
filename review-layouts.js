@@ -39,7 +39,7 @@
   };
   // Choosing a move on the Game tab, or an alternative to preview on the Board tab, shows it on the board.
   const JUMPS = [
-    { from: 'game', selector: '.chart-pick-open, .key-moment, .luck-table button, .review-lesson button' },
+    { from: 'game', selector: '.chart-pick-open, .takeaway-move, .key-moment, .luck-table button, .review-lesson button' },
     { from: 'move', selector: '.option-pick-open, .preview-best-move' },
     // Desktop shows the board beside the list, so a row there previews it at once.
     { from: 'desk', selector: '.previewable-move' }];
