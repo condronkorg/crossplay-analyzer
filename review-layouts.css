@@ -1494,6 +1494,7 @@ body[data-review-layout="phone"]:not(.game-open) .masthead .site-nav { order: 2;
     .account-actions button { padding: 8px 12px; font-size: 12px; }
     .account.connected:not(.expanded) .account-actions { display: none; }
     .account.connected:not(.expanded) .account-state { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 650; }
+    .account-info :is(.game-count, .refresh-brief) { font-size: 11.5px; font-weight: 500; letter-spacing: 0; text-transform: none; }
     .account-form { margin-top: 6px; }
     .account-help a { margin-right: 14px; }
     .account-links { display: inline; }
