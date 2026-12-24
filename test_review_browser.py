@@ -614,7 +614,7 @@ class ReviewBrowserTest(unittest.TestCase):
         }''')
         expect(rows.first.locator('button')).to_be_focused()
         expect(self.page.locator('.win-you strong')).to_have_text('70.0%')
-        expect(self.page.locator('.win-estimate-state')).to_have_text('Move analysis')
+        expect(self.page.locator('.win-estimate-state')).to_have_text('Move analysis · Early')
         # Native buttons also support keyboard activation for passes/exchanges.
         for index, label in [(2, 'Pass'), (3, 'Swap E')]:
             rows.nth(index).locator('button').focus()
