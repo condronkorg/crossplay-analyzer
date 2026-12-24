@@ -1356,12 +1356,23 @@ function turnSteps(context, index) {
 }
 const EARLY_STEP = .25;  // an early value counts for a quarter of its step
 function analysisProgress(context) {
+  // A finished game stays finished until its states, results or errors are replaced (a retry or re-analysis).
+  const basis = [context.states, context.quality, context.trend, context.openingState, context.error, context.cache.saveError];
+  if (context.finished?.basis.every((value, index) => value === basis[index])) return context.finished.progress;
+  const progress = countAnalysisProgress(context);
+  context.finished = progress.done ? {basis, progress} : null;
+  return progress;
+}
+function analysisFailed(context) {
+  return Boolean(context.error || context.cache.saveError || context.states.includes('error') || context.openingState === 'error' ||
+    context.trend?.state === 'error' || context.quality?.points?.some(retryableTurn));
+}
+function countAnalysisProgress(context) {
   const turns = context.review.turns.map((_, index) => turnSteps(context, index));
   const opening = context.openingState, openingPending = ['pending', 'pending-preview', 'running', 'running-preview'].includes(opening);
   const steps = turns.flatMap(turn => turn.steps);
   if (opening) steps.push(openingPending ? 0 : 1);
-  const failed = Boolean(context.error || context.cache.saveError || context.states.includes('error') ||
-    opening === 'error' || context.trend?.state === 'error');
+  const failed = analysisFailed(context);
   const final = turns.filter(turn => turn.final).length;
   const done = !failed && !openingPending && final === turns.length;
   const fraction = done || !steps.length ? 1 : steps.reduce((sum, step) => sum + step, 0) / steps.length;
@@ -1400,8 +1411,7 @@ function gameAnalysisProgress(id) {
   if (done) return {kind: 'done', label: 'Analyzed', fraction: 1};
   if (context.paused) return {kind: 'paused', label: 'Paused · ' + percent + '%', fraction};
   if (busy) return {kind: 'running', label: 'Analyzing · ' + percent + '%', fraction};
-  // The win chance chart is worked out for the game that is open, so a graded game waits here for that.
-  return {kind: 'queued', label: graded ? 'Moves graded · open to finish' : 'Analyzed · ' + percent + '%', fraction};
+  return {kind: 'queued', label: (graded ? 'Moves graded · ' : 'Analyzed · ') + percent + '%', fraction};
 }
 function paintGameProgress(card) {
   const node = card.querySelector('.game-progress');
@@ -1415,6 +1425,7 @@ function paintGameProgress(card) {
 }
 let gameProgressTimer = 0;
 function refreshGameProgress() {
+  void finishBackgroundGames();
   clearTimeout(gameProgressTimer);
   // The cards are hidden behind an open game; returning to the list paints them again.
   if (document.body.classList.contains('game-open')) return;
@@ -2175,7 +2186,7 @@ function updateBackgroundStatus() {
   const queue = reviewQueue;
   if (!queue || viewingSharedGame) return;
   refreshGameProgress();
-  let moves = 0, early = 0, total = 0, done = 0, unrated = 0;
+  let moves = 0, early = 0, total = 0, done = 0, unrated = 0, finishing = 0;
   const failures = new Set(queue.errors.keys());
   const details = [];
   const gameLabel = id => 'vs ' + (queue.contexts.get(id)?.review.opponent || games.find(game => game.id === id)?.opponent || id);
@@ -2186,7 +2197,10 @@ function updateBackgroundStatus() {
     early += points.filter(point => point.provisional && Number.isFinite(point.playedWin)).length;
     total += context.states.length;
     unrated += points.filter(point => point.category === 'unrated').length;
-    if (context.states.every(state => state === 'done') && !queue.openingPending(context) && context.openingState !== 'error') done++;
+    if (context.states.every(state => state === 'done') && !queue.openingPending(context) && context.openingState !== 'error') {
+      done++;
+      if (!analysisFailed(context) && !context.paused && !analysisProgress(context).done) finishing++;
+    }
     if (context.openingError || context.quality?.opening?.retryable) {
       failures.add(id);
       details.push({id, label: 'Initial rack draw failed', reason: context.openingError || context.quality.opening.reason});
@@ -2213,8 +2227,9 @@ function updateBackgroundStatus() {
   const pausedWork = [...queue.contexts.values()].some(context => context.paused &&
     (queue.openingPending(context) || context.states.some(state => ['pending', 'pending-preview', 'running', 'running-preview'].includes(state))));
   const note = ids.length ? 'Background analysis: ' + done + '/' + ids.length + ' games graded · ' + moves + '/' + total + ' loaded moves graded' +
+    (finishing ? ' · ' + finishing + (finishing === 1 ? ' game' : ' games') + ' finishing win chances' : '') +
     (early ? ' · ' + early + ' early estimates awaiting full analysis' : '') + (unrated ? ' · ' + unrated + ' unrated' : '') +
-    (inProgress ? '. Keep this page open to continue.' : pausedWork ? '. Analysis paused.' : '. Move grading finished.') : '';
+    (inProgress || finishing ? '. Keep this page open to continue.' : pausedWork ? '. Analysis paused.' : '. Analysis pass finished.') : '';
   const status = byId('backgroundStatus');
   const detailsOpen = Boolean(status.querySelector('details')?.open);
   status.replaceChildren(document.createTextNode(note +
@@ -8065,9 +8080,40 @@ async function runHindsightTimeline(context) {
     if(active()){markAnalysisComplete('win_trend',context.trend,context.cache);syncVisibleContext(context);void flushAnalysisSave(context.review,context.cache);}
   } finally {
     ownerSignal?.removeEventListener('abort',abort);context.hindsightRunning=false;
-    void runPerfectInfoBacklog(context);
+    context.perfectWork=runPerfectInfoBacklog(context);
     if(context.hindsightRestart){context.hindsightRestart=false;queueMicrotask(()=>void runHindsightTimeline(context));}
   }
+}
+
+// Games that aren't open get the same final steps as the open one (the win chance chart, then the options
+// with both racks known), one game at a time in list order. Their engine work has the lowest priority, so
+// the open game and every game's grades come first.
+let finishingGames = null;
+const finishedOnce = new WeakSet();  // one attempt per run of grades: a retry replaces the states and so tries again
+function nextGameToFinish(queue) {
+  for (const id of queue.orderedIds()) {
+    const context = queue.contexts.get(id);
+    if (!context || finishedOnce.has(context.states) || context.cancelled || context.paused || context.review === currentReview ||
+        context.hindsightRunning || queue.openingPending(context) ||
+        !context.states.every(state => state === 'done')) continue;
+    if (!analysisFailed(context) && !analysisProgress(context).done) return context;
+  }
+  return null;
+}
+async function finishBackgroundGames() {
+  const queue = reviewQueue;
+  if (!queue || queue.closed || viewingSharedGame || finishingGames === queue) return;
+  finishingGames = queue;
+  try {
+    let context;
+    while (reviewQueue === queue && !queue.closed && (context = nextGameToFinish(queue))) {
+      finishedOnce.add(context.states);
+      await runHindsightTimeline(context);
+      await context.perfectWork;
+      if (reviewQueue === queue) updateBackgroundStatus();
+    }
+  } catch (_) { /* The game's own status shows what failed. */ }
+  finally { if (finishingGames === queue) finishingGames = null; }
 }
 
 async function finishReviewAnalysis(context) {
@@ -8112,7 +8158,8 @@ async function finishReviewAnalysis(context) {
     }
   }
   context.quality.state = 'done';
-  void runPerfectInfoBacklog(context);
+  // Other games get this after their chart, one game at a time (finishBackgroundGames).
+  if (context.review === currentReview) void runPerfectInfoBacklog(context);
   if(context.hindsightAwaitingPrivate && !timelinePolicyFailure(context)){
     context.hindsightAwaitingPrivate=false;
     void runHindsightTimeline(context);

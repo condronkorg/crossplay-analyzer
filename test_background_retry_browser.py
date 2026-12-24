@@ -43,7 +43,7 @@ class BackgroundRetryBrowserTest(unittest.TestCase):
     def test_save_only_retry_saves_without_restarting_successful_turns(self):
         result = self.page.evaluate('''async () => {
           const q = getReviewQueue(); q.concurrency = 0;
-          const context = {review:{id:'saved',opponent:'Saved Opponent'},
+          const context = {review:{id:'saved',opponent:'Saved Opponent',turns:[]},
             states:['done'],cache:{saveError:'Offline'},quality:{points:[{turnIndex:0,playedWin:.7}]}};
           q.ids=['saved'];q.contexts.set('saved',context);
           let saved=0;
@@ -66,5 +66,5 @@ class BackgroundRetryBrowserTest(unittest.TestCase):
           updateBackgroundStatus(); return byId('backgroundStatus').textContent;
         }''')
         self.assertIn('Analysis paused', text)
-        self.assertNotIn('Move grading finished', text)
+        self.assertNotIn('Analysis pass finished', text)
         self.assertNotIn('Keep this page open to continue', text)
