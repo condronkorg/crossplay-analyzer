@@ -1,0 +1,94 @@
+"""The games screen on phones, and the movement between it and a game."""
+import unittest
+
+from playwright.sync_api import expect
+
+import test_layouts_browser as layouts
+import test_player_stats_browser as player_stats
+import test_review_browser as review_browser
+
+MANY_GAMES = """() => {
+  const source = games.find(game => game.status === 'completed');
+  games = [...Array.from({length: 20}, (_, index) => ({...source, id: 'synthetic-' + index,
+    opponent: 'Player ' + index, timestamp: 9e9 - index})), source];
+  getReviewQueue().pump = () => {};
+  renderGames();
+}"""
+
+
+class GamesScreenBrowserTest(unittest.TestCase):
+    setUpClass = classmethod(review_browser.ReviewBrowserTest.setUpClass.__func__)
+    setUp = review_browser.ReviewBrowserTest.setUp
+    tearDown = review_browser.ReviewBrowserTest.tearDown
+    route_request = review_browser.ReviewBrowserTest.route_request
+    connect = review_browser.ReviewBrowserTest.connect
+    open_list = player_stats.PlayerStatsBrowserTest.open_list
+    review_layout = 'auto'
+
+    def test_phone_keeps_refresh_and_tabs_in_view_while_the_list_scrolls(self):
+        self.open_list()
+        self.page.evaluate(MANY_GAMES)
+        self.page.evaluate('gamesPage.scrollTop = 900')
+        for selector in ('#refreshButton', '#gamesTabs'):
+            expect(self.page.locator(selector)).to_be_in_viewport(ratio=1)
+        self.assertEqual(self.page.evaluate('scrollY'), 0)
+        self.assertLess(self.page.locator('.panel.account').bounding_box()['height'], 70)
+        # A redraw of the list, as analysis moves on, must not lose the place.
+        self.page.evaluate('renderGames()')
+        self.assertEqual(self.page.evaluate('gamesPage.scrollTop'), 900)
+
+    def test_manage_shows_the_account_actions_on_a_phone(self):
+        self.open_list()
+        forget = self.page.locator('#forgetButton')
+        expect(forget).to_be_hidden()
+        self.page.get_by_role('button', name='Manage connection', exact=True).click()
+        expect(forget).to_be_visible()
+        expect(self.page.locator('#accountHelp').get_by_role('link', name='Manual board')).to_be_visible()
+
+    def test_refresh_says_whether_there_is_anything_new(self):
+        self.open_list()
+        self.page.locator('#refreshButton').click()
+        expect(self.page.locator('#refreshBrief')).to_have_text('nothing new')
+        expect(self.page.locator('#refreshButton')).not_to_have_attribute('aria-busy', 'true')
+
+    def test_the_list_stays_until_the_game_is_ready_and_comes_back_in_place(self):
+        self.open_list()
+        self.page.evaluate(MANY_GAMES)
+        self.page.evaluate("""() => {
+          const queue = getReviewQueue(), get = queue.get.bind(queue);
+          queue.get = async id => { await new Promise(done => { window.letItLoad = done; }); return get(id); };
+        }""")
+        card = self.page.locator('.game-card').last
+        card.scroll_into_view_if_needed()
+        place = self.page.evaluate('gamesPage.scrollTop')
+        self.assertGreater(place, 0)
+        card.click()
+        expect(card).to_have_class('game-card selected opening')
+        expect(self.page.locator('#reviewPanel')).to_be_hidden()
+        self.page.evaluate('letItLoad()')
+        expect(self.page.locator('#reviewPanel.reel-shell')).to_be_visible()
+        self.page.locator('.back-to-games').click()
+        expect(card).to_be_focused()
+        self.assertAlmostEqual(self.page.evaluate('gamesPage.scrollTop'), place, delta=20)
+        expect(self.page.locator('.opening')).to_have_count(0)
+        self.page.wait_for_function('!document.documentElement.dataset.screenChange')
+
+    def test_a_game_that_fails_to_load_says_so_and_leads_back(self):
+        self.open_list()
+        self.page.evaluate("() => { getReviewQueue().get = async () => { throw new Error('Synthetic load failure'); }; }")
+        self.page.locator('.game-card').first.click()
+        expect(self.page.locator('#reviewPanel')).to_contain_text('Synthetic load failure')
+        self.page.locator('.back-to-games').click()
+        expect(self.page.locator('.game-card').first).to_be_visible()
+        expect(self.page.locator('.opening')).to_have_count(0)
+
+    def test_nothing_overflows_from_small_phones_to_desktop(self):
+        self.open_list()
+        for size in ({'width': 320, 'height': 568}, {'width': 360, 'height': 740}, layouts.PHONE, layouts.DESKTOP):
+            self.page.set_viewport_size(size)
+            self.page.wait_for_timeout(100)
+            self.assertLessEqual(self.page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0, size)
+
+
+if __name__ == '__main__':
+    unittest.main()

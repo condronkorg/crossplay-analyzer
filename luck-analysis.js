@@ -10,22 +10,30 @@
   const SAMPLE_COUNT = 2048;
   const referenceCache = new Map();
 
+  // Called thousands of times when a game opens, so it is one pass over the tiles with reused counters.
+  const tileCounts = new Uint8Array(27);
+  const tileIndex = code => code === 63 ? 26 : code - 65;  // '?' is a blank
+  const VOWEL = Uint8Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ?', tile => 'AEIOU'.includes(tile) ? 1 : 0);
+  const FLEXIBLE = Uint8Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ?', tile => 'ERNT'.includes(tile) ? 1 : 0);
+  const [J, K, Q, S, U, V, W, BLANK] = [...'JKQSUVW?'].map(tile => tileIndex(tile.charCodeAt(0)));
   function rackStrength(rack) {
-    const counts = {};
-    for (const tile of rack) counts[tile] = (counts[tile] || 0) + 1;
-    const blanks = counts['?'] || 0;
-    const vowels = [...rack].filter(tile => 'AEIOU'.includes(tile)).length;
+    const counts = tileCounts.fill(0), size = rack.length;
+    let vowels = 0, flexible = 0, repeats = 0;
+    for (let index = 0; index < size; index++) {
+      const tile = tileIndex(rack.charCodeAt(index));
+      vowels += VOWEL[tile];
+      flexible += FLEXIBLE[tile];
+      if (tile !== BLANK) repeats += counts[tile];  // pairs of the same letter
+      counts[tile]++;
+    }
+    const blanks = counts[BLANK];
     // Blanks can supply either side of the vowel/consonant balance.
-    const target = rack.length * 0.42;
+    const target = size * 0.42;
     const imbalance = Math.max(0, vowels - target, target - vowels - blanks);
-    const repeats = Object.entries(counts).filter(([tile]) => tile !== '?')
-      .reduce((sum, [, count]) => sum + count * (count - 1) / 2, 0);
-    const flexible = [...rack].filter(tile => 'ERNT'.includes(tile)).length;
-    const awkward = (counts.J || 0) * 2 + (counts.V || 0) * 1.5 +
-      (counts.W || 0) + (counts.K || 0);
-    return blanks * 12 + (counts.S || 0) * 3 + flexible * 0.8 -
+    const awkward = counts[J] * 2 + counts[V] * 1.5 + counts[W] + counts[K];
+    return blanks * 12 + counts[S] * 3 + flexible * 0.8 -
       imbalance * 2.5 - repeats * 1.5 - awkward -
-      ((counts.Q && !counts.U && !blanks) ? 6 : 0);
+      ((counts[Q] && !counts[U] && !blanks) ? 6 : 0);
   }
 
   function rackFavorability(turn) {

@@ -1466,3 +1466,77 @@ body[data-review-layout="phone"] .reel-page[data-page="detail"] .walkthrough-too
   .ps-patterns { grid-column: 2; grid-row: 1 / span 2; }
   .ps-records, .ps-status { grid-column: 1 / -1; }
 }
+
+/* ---------- Phones: the games screen is a full-screen view too ----------
+   Slim header, one account row with Refresh, then Games and Your stats as cards that swipe sideways like
+   the pages inside a game. Each card scrolls up and down by itself. */
+:root { --refresh-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20.5 12a8.5 8.5 0 1 1-2.6-6.1L21 9'/%3E%3Cpath d='M21 3.5V9h-5.5'/%3E%3C/svg%3E"); }
+body[data-review-layout="phone"]:not(.game-open) .masthead {
+  flex: none; min-height: 0; gap: 8px 12px; margin-bottom: 12px; padding: max(8px, env(safe-area-inset-top)) 0 8px;
+}
+body[data-review-layout="phone"]:not(.game-open) .masthead .skin-menu { order: 1; }
+body[data-review-layout="phone"]:not(.game-open) .masthead .site-nav { order: 2; flex: 1 0 100%; }
+@media (min-height: 480px) {
+  html:has(body.games-cards[data-review-layout="phone"]:not(.game-open)), body.games-cards[data-review-layout="phone"]:not(.game-open) {
+    height: 100%; overflow: hidden; overscroll-behavior: none;
+  }
+  body.games-cards[data-review-layout="phone"]:not(.game-open) {
+    .container { position: fixed; inset: 0; display: flex; flex-direction: column; max-width: none; padding: 0; }
+    .masthead { margin: 0; padding-inline: 12px; border-bottom: 0; }
+    :is(.masthead .site-nav, .site-footer, .games-panel > .section-heading) { display: none; }
+    .panel.account { flex: none; max-height: 50dvh; margin: 0 10px 8px; padding: 8px 8px 8px 14px; overflow-y: auto; }
+    .account-top { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; }
+    .account-info { grid-area: 1 / 1; }
+    #refreshButton { grid-area: 1 / 2; min-height: 44px; border-radius: 12px; font-size: 15px; }
+    #accountSettingsButton { grid-area: 1 / 3; width: 40px; height: 44px; padding: 0; border-color: transparent; background: none; color: var(--muted); font-size: 0; }
+    #accountSettingsButton::before { content: '\22EF' / ''; font-size: 24px; line-height: 1; }
+    .account-actions { grid-area: 2 / 1 / auto / -1; padding: 2px 0 4px; }
+    .account-actions button { padding: 8px 12px; font-size: 12px; }
+    .account.connected:not(.expanded) .account-actions { display: none; }
+    .account.connected:not(.expanded) .account-state { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 650; }
+    .account-form { margin-top: 6px; }
+    .account-help a { margin-right: 14px; }
+    .account-links { display: inline; }
+    .workspace { flex: 1 1 0; display: flex; flex-direction: column; min-height: 0; }
+    .games-panel { flex: 1 1 0; display: flex; flex-direction: column; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+    .games-tabs { max-width: none; margin: 0 10px 8px; }
+    .games-track { flex: 1 1 0; align-items: stretch; height: auto !important; min-height: 0; }
+    .games-page {
+      flex: 0 0 calc(100% - 20px); margin: 0 10px max(10px, env(safe-area-inset-bottom)); padding: 12px 12px 16px;
+      border: 1px solid var(--line); border-radius: var(--reel-radius); background: var(--surface);
+      overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain; overscroll-behavior-x: auto; scroll-snap-align: center;
+      scrollbar-width: none;
+    }
+    .games-page::-webkit-scrollbar { display: none; }
+    .game-list { margin-top: 0; padding: 0; }
+    .player-stats { align-content: start; }
+    #backgroundStatus { padding: 0 2px; }
+    #backgroundStatus:not(:empty) { margin: 0 0 10px; }
+    /* The account row says it in short; screen readers still hear the whole line. */
+    #refreshStatus { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+  }
+}
+
+/* A tapped card answers at once; if its game takes a moment to load, it pulses until it opens. */
+.game-card { transition: transform .12s ease-out; }
+.game-card:active { transform: scale(.98); }
+.game-card.opening { border-color: var(--green) !important; animation: game-opening 1s .15s ease-in-out infinite alternate; }
+@keyframes game-opening { to { opacity: .55; } }
+
+/* ---------- Opening and closing a game (changeScreen in index.html) ---------- */
+::view-transition-group(root), ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .36s; animation-timing-function: linear; }
+[data-screen-change="open"]::view-transition-new(root) { animation-timing-function: cubic-bezier(.2, .7, .3, 1); }
+::view-transition-old(root), ::view-transition-new(root) { mix-blend-mode: normal; transform-origin: 50% var(--screen-origin, 50%); }
+/* One page clears before the other comes in, so two pages of text are never read through each other. */
+[data-screen-change="open"]::view-transition-old(root) { animation-name: screen-clear; }
+[data-screen-change="open"]::view-transition-new(root) { animation-name: screen-rise; }
+[data-screen-change="close"]::view-transition-old(root) { animation-name: screen-sink; }
+[data-screen-change="close"]::view-transition-new(root) { animation-name: screen-return; }
+[data-screen-change="switch"]::view-transition-old(root) { animation-name: screen-clear; }
+[data-screen-change="switch"]::view-transition-new(root) { animation-name: screen-return; }
+::view-transition { background: var(--paper); }
+@keyframes screen-clear { 30%, to { opacity: 0; } }
+@keyframes screen-rise { from { opacity: 0; transform: scale(.9); } 20% { opacity: 0; } 75% { opacity: 1; } }
+@keyframes screen-sink { 35%, to { opacity: 0; transform: scale(.94); } }
+@keyframes screen-return { from, 25% { opacity: 0; } 80%, to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .game-card.opening { animation: none; } .game-card:active { transform: none; } }

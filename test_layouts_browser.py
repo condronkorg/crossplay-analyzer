@@ -691,8 +691,14 @@ class ReviewLayoutsTest(unittest.TestCase):
         }''')
         self.page.get_by_role('button', name='← All games').click()
         expect(self.page.locator('.game-card')).to_have_count(30)
-        self.assertNotEqual(self.page.evaluate('getComputedStyle(document.documentElement).overflowY'), 'hidden')
+        self.page.wait_for_function('!document.documentElement.dataset.screenChange')
         self.page.mouse.move(200, 700)
+        self.page.mouse.wheel(0, 1200)
+        # On phones the list scrolls inside its own card; on a desktop the page does.
+        self.page.wait_for_function('gamesPage.scrollTop > 0', timeout=2000)
+        self.page.set_viewport_size(DESKTOP)
+        expect(self.page.locator('body')).to_have_attribute('data-review-layout', 'desktop')
+        self.assertNotEqual(self.page.evaluate('getComputedStyle(document.documentElement).overflowY'), 'hidden')
         self.page.mouse.wheel(0, 1200)
         self.page.wait_for_function('scrollY > 0', timeout=2000)
 

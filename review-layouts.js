@@ -583,7 +583,11 @@
     cancelAnimationFrame(resizeFrame);
     resizeFrame = requestAnimationFrame(() => {
       const node = root();
-      if (!node?.querySelector('.review-body')) return;
+      if (!node?.querySelector('.review-body')) {
+        // The games screen has a phone and a desktop form too.
+        if (document.body.dataset.reviewLayout !== layout()) apply();
+        return;
+      }
       // Crossing the phone width changes the pages, so rebuild; otherwise re-measure them.
       if (document.body.dataset.reviewLayout !== layout()) { reRender(); return; }
       if (!node.classList.contains('reel-shell')) return;

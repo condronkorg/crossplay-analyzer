@@ -341,7 +341,7 @@
 
   navigator.clipboard && (navigator.clipboard.writeText = text => native('app.copy', { text }));
   const style = document.createElement('style');
-  style.textContent = '#cookieForm, #accountSettingsButton, .app-device-only .share-details { display: none !important; }';
+  style.textContent = '#cookieForm, .app-device-only .share-details { display: none !important; }';
   document.head.append(style);
   document.addEventListener('DOMContentLoaded', () => { setUpAuth(); setUpEngine(); setUpAccount(); shareAppearance(); });
 

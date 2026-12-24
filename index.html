@@ -68,7 +68,19 @@
   .games-panel { padding: 17px 0; background: transparent; border: 0; }
   .games-panel .section-heading { padding: 0 8px; }
   .games-panel h2 { font-size: 15px; letter-spacing: -.2px; }
-  .games-panel .section-heading button { padding: 5px 9px; font-size: 11px; }
+  .account-top { flex-wrap: wrap; }
+  .account-info { flex: 1 1 200px; min-width: 0; }
+  .account-links { display: none; }
+  #accountSettingsButton { flex: none; padding: 5px 10px; font-size: 11px; }
+  #refreshButton { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 0 18px; font-size: 14px; }
+  #refreshButton::before { content: ''; width: 15px; height: 15px; background: currentColor;
+    -webkit-mask: var(--refresh-icon) center / contain no-repeat; mask: var(--refresh-icon) center / contain no-repeat; }
+  .account.connected #refreshButton, .account.connected #refreshButton:hover:not(:disabled) { border-color: var(--green); background: var(--green); color: var(--on-accent, #fff); }
+  #refreshButton[aria-busy="true"]::before { animation: refresh-turn .9s linear infinite; }
+  @keyframes refresh-turn { to { transform: rotate(1turn); } }
+  @media (prefers-reduced-motion: reduce) { #refreshButton[aria-busy="true"]::before { animation: none; opacity: .5; } }
+  .refresh-brief { color: var(--muted); font-size: 11px; }
+  .refresh-brief:not(:empty)::before { content: ' · '; }
   .section-heading { margin-bottom: 15px; }
   .game-count { margin-top: 5px; color: var(--muted); font-size: 10px; }
   .game-list { display: grid; gap: 9px; max-height: 75vh; overflow: auto; padding: 3px; }
@@ -772,13 +784,17 @@
   </header>
   <section class="panel account" aria-label="NYT account connection">
     <div class="account-top">
-      <div id="connectionState" class="account-state">Checking local connection…</div>
+      <div class="account-info">
+        <div id="connectionState" class="account-state">Checking local connection…</div>
+        <div class="account-games"><span id="gameCount" class="game-count">Connect to load your games</span><span id="refreshBrief" class="refresh-brief"></span></div>
+      </div>
+      <button id="accountSettingsButton" class="hidden" type="button" aria-expanded="false" aria-controls="cookieForm accountHelp">Manage connection</button>
       <div class="account-actions">
-        <button id="accountSettingsButton" class="hidden" type="button" aria-expanded="false" aria-controls="cookieForm accountHelp">Manage connection</button>
         <button id="googleSignInButton" class="hidden" type="button">Sign in with Google</button>
         <button id="signOutButton" class="hidden" type="button">Sign out</button>
         <button id="forgetButton" class="danger-button hidden" type="button">Forget cookie</button>
       </div>
+      <button id="refreshButton" type="button">Refresh</button>
     </div>
     <form id="cookieForm" class="account-form" data-dd-privacy="hidden">
       <input id="cookieInput" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"
@@ -791,6 +807,7 @@
     </form>
     <div id="accountHelp" class="account-help">
       <a href="privacy.html">Privacy</a>
+      <span class="account-links"><a href="terms.html">Terms</a><a href="screenshot.html">Screenshot analyzer</a><a href="manual.html">Manual board</a></span>
     </div>
   </section>
 
@@ -799,11 +816,7 @@
   <div class="workspace">
     <section class="panel games-panel" aria-label="Recent games">
       <div class="section-heading">
-        <div>
-          <h2>Finished games</h2>
-          <div id="gameCount" class="game-count">Connect to load your games</div>
-        </div>
-        <button id="refreshButton" type="button">Refresh</button>
+        <h2>Finished games</h2>
       </div>
       <div id="gamesTabs" class="games-tabs hidden" role="tablist" aria-label="Games and your stats">
         <div class="games-tab-indicator" aria-hidden="true"><div class="games-tab-lit"><span>Games</span><span>Your stats</span></div></div>
@@ -1111,6 +1124,7 @@ function clearAccountUi(message) {
   gameRefreshError = "";
   gameRefreshResult = "";
   byId('refreshStatus').textContent = '';
+  byId('refreshBrief').textContent = '';
   resetBackgroundAnalysis();
   stopContinuation();
   previewBestMove = false;
@@ -1179,9 +1193,12 @@ async function loadGames({ refresh = false, background = false, manual = false, 
     request.controller.abort();
   }, 30000);
   if (!background) byId('gameCount').textContent = 'Updating games…';
+  const known = new Set(games.filter(game => game.status === 'completed').map(game => game.id));
   if (refresh) {
     gameRefreshResult = 'Checking NYT for recent games…';
     byId('refreshStatus').textContent = gameRefreshResult;
+    byId('refreshBrief').textContent = '';
+    byId('refreshButton').setAttribute('aria-busy', 'true');
   }
   let checkingConnection = recoverConnection;
   try {
@@ -1236,7 +1253,11 @@ async function loadGames({ refresh = false, background = false, manual = false, 
     if (!Array.isArray(data.games)) throw new Error('The server did not return a game list. Press Refresh to try again.');
     games = data.games;
     gameRefreshError = "";
-    if (refresh) gameRefreshResult = refreshResultText(data.refresh);
+    if (refresh) {
+      gameRefreshResult = refreshResultText(data.refresh);
+      const added = games.filter(game => game.status === 'completed' && !known.has(game.id)).length;
+      byId('refreshBrief').textContent = data.refresh?.status === 'skipped' || !known.size ? '' : added ? added + ' new' : 'nothing new';
+    }
     renderGames();
     const connected = byId('connectionState').classList.contains('connected');
     if (recoverConnection || (manual && !connected)) {
@@ -1263,6 +1284,7 @@ async function loadGames({ refresh = false, background = false, manual = false, 
   } finally {
     clearTimeout(timer);
     if (gameListRequest === request) gameListRequest = null;
+    if (!gameListRequest) byId('refreshButton').removeAttribute('aria-busy');
   }
 }
 
@@ -1286,17 +1308,18 @@ function renderGames() {
   byId('gameCount').textContent = completed.length + ' finished' +
     (ongoing ? ' · ' + ongoing + ' in progress hidden' : '') + (gameRefreshError ? ' · ' + gameRefreshError : '');
   const list = byId('gameList');
-  list.replaceChildren();
-  renderPlayerStats();
   if (!completed.length) {
+    renderPlayerStats();
     setGameMessage(persistenceEnabled && signedInUser && !games.length
       ? 'No games imported yet. Connect NYT and press Refresh to import recent games.'
       : games.length ? 'There are no finished games in the recent games list yet.' :
       'No recent Crossplay games were returned for this account.');
     return;
   }
+  // Built aside and swapped in at once, so the list keeps its place.
+  const cards = document.createDocumentFragment();
   for (const game of completed) {
-    const button = makeElement('button', 'game-card' + (game.id === activeGameId ? ' selected' : ''));
+    const button = makeElement('button', 'game-card' + (game.id === activeGameId ? ' selected' : '') + (game.id === openingGameId ? ' opening' : ''));
     button.type = 'button';
     button.setAttribute('aria-label', 'Review game against ' + (game.opponent || 'opponent'));
     const avatar = makeOpponentTile(game.opponent || 'Opponent');
@@ -1315,9 +1338,11 @@ function renderGames() {
     progress.append(makeElement('span', 'game-progress-label'), makeElement('span', 'game-progress-bar'));
     button.append(avatar, top, score, bottom, progress);
     paintGameProgress(button);
-    button.addEventListener('click', () => openGame(game.id));
-    list.append(button);
+    button.addEventListener('click', () => openGame(game.id, { from: button }));
+    cards.append(button);
   }
+  list.replaceChildren(cards);
+  renderPlayerStats();
   refreshGameProgress();
 }
 
@@ -1456,8 +1481,9 @@ function gameStatsFor(game) {
 }
 function renderPlayerStats() {
   const page = byId('statsPage');
-  if (document.body.classList.contains('game-open')) return;
   const finished = viewingSharedGame ? [] : games.filter(game => game.status === 'completed');
+  document.body.classList.toggle('games-cards', Boolean(finished.length));  // phones: the full-screen games view
+  if (document.body.classList.contains('game-open')) return;
   byId('gamesTabs').classList.toggle('hidden', !finished.length);
   page.hidden = !finished.length;
   if (!finished.length) {
@@ -1560,7 +1586,7 @@ function makePlayerStats(stats) {
     open.lastChild.setAttribute('aria-hidden', 'true');
     open.setAttribute('aria-label', label + ': ' + value + ' ' + note + '. Open the game against ' + opponent
       + (Number.isInteger(pick.index) ? ' at turn ' + (pick.index + 1) : ''));
-    open.addEventListener('click', () => { gamesPager.record = key; void openGameAtTurn(game.id, pick.index); });
+    open.addEventListener('click', () => { gamesPager.record = key; void openGameAtTurn(game.id, pick.index, open); });
     node.append(explain ? explainable(name, explain) : name, open);
     grid.append(node);
   };
@@ -1642,21 +1668,15 @@ function makePlayerPatterns(stats, signed) {
       row.append(text, makeElement('strong', 'ps-pattern-value', Math.round(share * 100) + '%'), makeElement('span', 'ps-chevron', '›'), bar(share, item === (costliest || stats.causes[0])));
       row.setAttribute('aria-label', causeNames[item.cause][0] + ': ' + Math.round(share * 100) + '% of the win chance lost, ' + item.moves
         + (item.moves === 1 ? ' move' : ' moves') + '. Open the worst one, turn ' + (worst.index + 1) + ' against ' + opponent);
-      row.addEventListener('click', () => { gamesPager.record = row.dataset.record; void openGameAtTurn(worst.game.id, worst.index); });
+      row.addEventListener('click', () => { gamesPager.record = row.dataset.record; void openGameAtTurn(worst.game.id, worst.index, row); });
       byCause.append(row);
     }
   }
   return section;
 }
 // Open a game from Your stats, on the board at the play the record is about when there is one.
-async function openGameAtTurn(id, index) {
-  await openGame(id);
-  if (!Number.isInteger(index) || currentReview?.id !== id || !currentReview.turns[index]) return;
-  boardView = 'after';
-  chartPicks.set(currentReview, { index, phase: 'before-draw' });
-  moveListPicks.set(currentReview, index);
-  selectTurn(index);
-  if (document.body.dataset.reviewLayout === 'phone') window.CrossplayLayouts?.showPage(0, 'move');
+function openGameAtTurn(id, index, from) {
+  return openGame(id, { from, turn: index });
 }
 // The two pages swipe sideways natively. Each keeps its own place down the page: while a swipe is under
 // way the other page is shifted so it arrives where you left it, and once it settles the window scrolls
@@ -1728,6 +1748,16 @@ const gamesPager = (() => {
     clearTimeout(timer);
     timer = setTimeout(settle, 900);
   }
+  // A hidden page forgets how far it was scrolled: note it before a game covers the list, put it back after.
+  let left = null;
+  function leave() { left = { window: window.scrollY, games: pages.games.scrollTop, stats: pages.stats.scrollTop }; }
+  function comeBack() {
+    restore();
+    if (!left) return;
+    for (const name of Object.keys(pages)) pages[name].scrollTop = left[name];
+    window.scrollTo({ top: left.window, behavior: 'instant' });
+    left = null;
+  }
   // Back from a game, or after a resize: put the current page in view without animating.
   function restore() {
     if (!visible()) return;
@@ -1739,9 +1769,6 @@ const gamesPager = (() => {
     resize();
     if (page !== 'stats') return;
     void loadGamesForStats();
-    const row = api.record && pages.stats.querySelector('[data-record="' + api.record + '"]');
-    api.record = null;
-    if (row) { row.scrollIntoView({ block: 'center', behavior: 'instant' }); row.focus({ preventScroll: true }); }
   }
   // A finger on the track takes over from a tab's scroll.
   track.addEventListener('touchstart', () => { held = true; target = null; }, { passive: true });
@@ -1775,7 +1802,7 @@ const gamesPager = (() => {
   const pageSizes = new ResizeObserver(resize);
   for (const node of Object.values(pages)) pageSizes.observe(node);
   const api = {
-    get page() { return page; }, record: null, show, resize, restore,
+    get page() { return page; }, record: null, show, resize, restore, leave, comeBack,
     // No finished games: one page, sized by its content.
     reset() { moving = false; target = null; page = 'games'; paint(); track.style.height = ''; track.scrollLeft = 0; for (const node of Object.values(pages)) node.style.transform = ''; }
   };
@@ -2246,7 +2273,7 @@ function updateBackgroundStatus() {
       if (item.id) {
         const link = makeElement('a', '', gameLabel(item.id));
         link.href = '?review=' + encodeURIComponent(item.id);
-        link.addEventListener('click', event => { event.preventDefault(); void openGame(item.id); });
+        link.addEventListener('click', event => { event.preventDefault(); void openGame(item.id, { from: link }); });
         row.append(link, document.createTextNode(' · '));
       }
       row.append(document.createTextNode(item.label + ': ' + item.reason));
@@ -2286,7 +2313,31 @@ async function loadAnalysisCatalog(queue) {
   }
   updateBackgroundStatus();
 }
-async function openGame(gameId, { shareToken = null, preloadedReview = null } = {}) {
+// Swap the games list and a game with one short movement: the game rises from the card it was opened from
+// and sinks back to it. The picture on screen holds until the new page is ready, so nothing half-built shows.
+let openingGameId = null;
+function changeScreen(kind, update) {
+  const root = document.documentElement;
+  if (!document.startViewTransition || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    update();
+    return Promise.resolve();
+  }
+  root.dataset.screenChange = kind;
+  const change = document.startViewTransition(update);
+  changeScreen.latest = change;
+  change.ready.catch(() => {});  // skipped: the new page simply appears
+  change.finished.catch(() => {}).finally(() => { if (changeScreen.latest === change) delete root.dataset.screenChange; });
+  return change.updateCallbackDone;
+}
+function setScreenOrigin(node) {
+  const box = node?.isConnected ? node.getBoundingClientRect() : null;
+  const middle = box?.height ? box.top + box.height / 2 : innerHeight / 2;
+  document.documentElement.style.setProperty('--screen-origin', Math.round(Math.max(0, Math.min(innerHeight, middle))) + 'px');
+}
+
+// from: the card, record or menu that was tapped. What is on screen then stays until the game is ready.
+// turn: open on the board at this play.
+async function openGame(gameId, { shareToken = null, preloadedReview = null, from = null, turn = null } = {}) {
   rememberReviewDetails();
   customMoveController?.dispose();
   customMoveController = null;
@@ -2307,10 +2358,29 @@ async function openGame(gameId, { shareToken = null, preloadedReview = null } = 
   reviewView = 'walkthrough';
   flaggedMovesOnly = false;
   activeGameId = gameId;
+  const panel = byId('reviewPanel'), switching = document.body.classList.contains('game-open');
+  const showLoading = () => {
+    panel.inert = false;
+    panel.replaceChildren(makeElement('div', 'review-placeholder', 'Loading game review…'));
+    document.body.classList.add('game-open');
+  };
+  if (from && !switching) { setScreenOrigin(from); gamesPager.leave(); }
+  openingGameId = from && !switching ? gameId : null;
   renderGames();
   currentReview = null;
-  byId('reviewPanel').replaceChildren(makeElement('div', 'review-placeholder', 'Loading game review…'));
-  document.body.classList.add('game-open');
+  let loadingTimer = 0;
+  if (!from) showLoading();
+  else if (switching) {
+    panel.inert = true;
+    loadingTimer = setTimeout(() => { if (requestToken === reviewRequestToken) showLoading(); }, 400);
+  }
+  const show = update => changeScreen(switching ? 'switch' : 'open', () => {
+    if (requestToken !== reviewRequestToken) return;
+    openingGameId = null;
+    panel.inert = false;
+    document.body.classList.add('game-open');
+    update();
+  });
   try {
     const queue = getReviewQueue();
     let context;
@@ -2322,22 +2392,36 @@ async function openGame(gameId, { shareToken = null, preloadedReview = null } = 
       context = makeReviewContext(preloadedReview, analysisOwner());
       queue.contexts.set(preloadedReview.id, context);
     } else context = await queue.get(gameId);
+    clearTimeout(loadingTimer);
     if (requestToken !== reviewRequestToken || queue.closed) return;
-    currentReview = context.review;
-    activeGameId = currentReview.id;
-    queue.activeId = activeGameId;
-    const url = viewingSharedGame ? gameShareUrl(currentReview.share_token) : new URL(location.pathname, location.origin);
-    if (!viewingSharedGame) url.searchParams.set('review', currentReview.id);
-    if (url.href !== location.href) history.pushState({}, '', url);
-    positionCache = context.cache;
-    moveQualityResults = context.quality;
-    trendResults = context.trend;
-    currentTurnIndex = Math.max(0, currentReview.turns.length - 1);
-    renderGames();
-    renderReview();
-    byId('reviewPanel').scrollIntoView({ block: 'start', behavior: 'instant' });
+    const render = () => {
+      currentReview = context.review;
+      activeGameId = currentReview.id;
+      queue.activeId = activeGameId;
+      const url = viewingSharedGame ? gameShareUrl(currentReview.share_token) : new URL(location.pathname, location.origin);
+      if (!viewingSharedGame) url.searchParams.set('review', currentReview.id);
+      if (url.href !== location.href) history.pushState({}, '', url);
+      positionCache = context.cache;
+      moveQualityResults = context.quality;
+      trendResults = context.trend;
+      currentTurnIndex = Math.max(0, currentReview.turns.length - 1);
+      const atTurn = Number.isInteger(turn) && Boolean(currentReview.turns[turn]);
+      if (atTurn) {
+        currentTurnIndex = turn;
+        chartPicks.set(currentReview, { index: turn, phase: 'before-draw' });
+        moveListPicks.set(currentReview, turn);
+      }
+      renderGames();
+      renderReview();
+      if (atTurn && document.body.dataset.reviewLayout === 'phone') window.CrossplayLayouts?.showPage(0, 'move');
+      byId('reviewPanel').scrollIntoView({ block: 'start', behavior: 'instant' });
+    };
+    if (from) await show(render);
+    else render();
+    if (requestToken !== reviewRequestToken) return;
     startBackgroundAnalysis(currentReview);
   } catch (error) {
+    clearTimeout(loadingTimer);
     if (requestToken !== reviewRequestToken) return;
     if (error.name === 'AbortError' && manualRefreshState) return;
     const placeholder = makeElement('div', 'review-placeholder', error.message);
@@ -2347,7 +2431,9 @@ async function openGame(gameId, { shareToken = null, preloadedReview = null } = 
       back.addEventListener('click', () => closeGame());
       placeholder.append(back);
     }
-    byId('reviewPanel').replaceChildren(placeholder);
+    const showError = () => panel.replaceChildren(placeholder);
+    if (from) await show(showError);
+    else showError();
   }
 }
 
@@ -3142,7 +3228,7 @@ function makeReviewTopbar(review) {
       option.selected = game.id === review.id;
       switcher.append(option);
     }
-    switcher.addEventListener('change', () => { if (switcher.value !== review.id) openGame(switcher.value); });
+    switcher.addEventListener('change', () => { if (switcher.value !== review.id) openGame(switcher.value, { from: switcher }); });
     bar.append(switcher);
   }
   const result = gameResult(review);
@@ -6209,6 +6295,13 @@ function toggleAutoplay() {
 
 // Return to the start view: connection settings and the list of games.
 function closeGame() {
+  if (!document.body.classList.contains('game-open')) return;
+  const closing = activeGameId;
+  void changeScreen('close', () => {
+    if (activeGameId === closing) leaveGame(closing);
+  });
+}
+function leaveGame(id) {
   stopAutoplay();
   rememberReviewDetails();
   if (currentReview) flushAnalysisSave(currentReview, positionCache);
@@ -6226,10 +6319,17 @@ function closeGame() {
   document.body.classList.remove('game-open');
   const url = new URL(location.pathname, location.origin);
   if (url.href !== location.href) history.pushState({}, '', url);
+  byId('reviewPanel').inert = false;
   renderGames();
-  window.scrollTo({ top: 0, behavior: 'instant' });
-  if (gamesPager.page === 'stats') gamesPager.restore();
-  else byId('gameList').querySelector('.game-card')?.focus({ preventScroll: true });
+  gamesPager.comeBack();
+  // Back to what was tapped, or to the game's own card.
+  const record = gamesPager.page === 'stats' && gamesPager.record;
+  gamesPager.record = null;
+  const target = record ? byId('statsPage').querySelector('[data-record="' + record + '"]')
+    : [...byId('gameList').querySelectorAll('.game-card')].find(card => card.dataset.gameId === String(id));
+  target?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  target?.focus({ preventScroll: true });
+  setScreenOrigin(target);
 }
 
 // A turn change on the phone pages swaps only the parts that show the turn (board panel, move card,
