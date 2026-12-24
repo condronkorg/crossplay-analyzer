@@ -21,12 +21,12 @@ html[data-skin="classic"] body:not([data-review-layout="classic"]) {
   --deco-soft: color-mix(in srgb, var(--crown) 32%, transparent);
 }
 html[data-skin="classic"] body:not([data-review-layout="classic"]) .reel-card { border-radius: 8px; box-shadow: inset 0 0 0 3px var(--surface), inset 0 0 0 4px var(--deco-soft); }
-html[data-skin="classic"] body:not([data-review-layout="classic"]) .reel-tabs { border-radius: 6px; }
-html[data-skin="classic"] body:not([data-review-layout="classic"]) .reel-tab-indicator,
-html[data-skin="classic"] body:not([data-review-layout="classic"]) .reel-tabs [role="tab"] { border-radius: 3px; }
-html[data-skin="classic"] body:not([data-review-layout="classic"]) .reel-tab-indicator { box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 3px var(--deco); }
-html[data-skin="classic"] body:not([data-review-layout="classic"]) .reel-tabs [role="tab"],
-html[data-skin="classic"] body:not([data-review-layout="classic"]) .reel-tab-indicator * { letter-spacing: .12em; text-transform: uppercase; font-size: 13px; }
+html[data-skin="classic"] body:not([data-review-layout="classic"]) :is(.reel-tabs, .games-tabs) { border-radius: 6px; }
+html[data-skin="classic"] body:not([data-review-layout="classic"]) :is(.reel-tab-indicator, .games-tab-indicator),
+html[data-skin="classic"] body:not([data-review-layout="classic"]) :is(.reel-tabs, .games-tabs) [role="tab"] { border-radius: 3px; }
+html[data-skin="classic"] body:not([data-review-layout="classic"]) :is(.reel-tab-indicator, .games-tab-indicator) { box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 3px var(--deco); }
+html[data-skin="classic"] body:not([data-review-layout="classic"]) :is(.reel-tabs, .games-tabs) [role="tab"],
+html[data-skin="classic"] body:not([data-review-layout="classic"]) :is(.reel-tab-indicator, .games-tab-indicator) * { letter-spacing: .12em; text-transform: uppercase; font-size: 13px; }
 /* Page titles: a double gold rule beneath. */
 html[data-skin="classic"] body:not([data-review-layout="classic"]) .reel-page-head { padding-bottom: 5px; border-bottom: 3px double var(--deco); }
 html[data-skin="classic"] body:not([data-review-layout="classic"]) .reel-page-head h2 { letter-spacing: .02em; }
@@ -65,17 +65,17 @@ html[data-skin="deluxe"] body:not([data-review-layout="classic"]) .cp-board,
 html[data-skin="deluxe"] body:not([data-review-layout="classic"]) .cp-board .tile,
 html[data-skin="deluxe"] body:not([data-review-layout="classic"]) .rack-tile2 b, html[data-skin="deluxe"] body:not([data-review-layout="classic"]) .rack-tile2 small,
 html[data-skin="deluxe"] body:not([data-review-layout="classic"]) .reel-page-head h2,
-html[data-skin="deluxe"] body:not([data-review-layout="classic"]) .reel-tabs [role="tab"],
-html[data-skin="deluxe"] body:not([data-review-layout="classic"]) .reel-tab-indicator *,
+html[data-skin="deluxe"] body:not([data-review-layout="classic"]) :is(.reel-tabs, .games-tabs) [role="tab"],
+html[data-skin="deluxe"] body:not([data-review-layout="classic"]) :is(.reel-tab-indicator, .games-tab-indicator) *,
 html[data-skin="deluxe"] body:not([data-review-layout="classic"]) .score-big,
 html[data-skin="deluxe"] body:not([data-review-layout="classic"]) .rack-score { font-family: 'Classic Tile', 'Futura', 'Century Gothic', sans-serif; }
 html[data-skin="deluxe"] body:not([data-review-layout="classic"]) .cp-board .tile, html[data-skin="deluxe"] body:not([data-review-layout="classic"]) .rack-tile2 b { font-weight: 600; }
 html[data-skin="deluxe"] body:not([data-review-layout="classic"]) .reel-page-head h2 { font-weight: 600; letter-spacing: .01em; }
-html[data-skin="deluxe"] body:not([data-review-layout="classic"]) .reel-tabs [role="tab"],
-html[data-skin="deluxe"] body:not([data-review-layout="classic"]) .reel-tab-indicator * { font-weight: 600; letter-spacing: .14em; text-transform: uppercase; font-size: 12.5px; }
-html[data-skin="deluxe"] body:not([data-review-layout="classic"]) .reel-tabs { border-radius: 6px; }
-html[data-skin="deluxe"] body:not([data-review-layout="classic"]) .reel-tab-indicator, html[data-skin="deluxe"] body:not([data-review-layout="classic"]) .reel-tabs [role="tab"] { border-radius: 3px; }
-html[data-skin="deluxe"] body:not([data-review-layout="classic"]) .reel-tab-indicator { box-shadow: inset 0 -2px 0 var(--crown); }
+html[data-skin="deluxe"] body:not([data-review-layout="classic"]) :is(.reel-tabs, .games-tabs) [role="tab"],
+html[data-skin="deluxe"] body:not([data-review-layout="classic"]) :is(.reel-tab-indicator, .games-tab-indicator) * { font-weight: 600; letter-spacing: .14em; text-transform: uppercase; font-size: 12.5px; }
+html[data-skin="deluxe"] body:not([data-review-layout="classic"]) :is(.reel-tabs, .games-tabs) { border-radius: 6px; }
+html[data-skin="deluxe"] body:not([data-review-layout="classic"]) :is(.reel-tab-indicator, .games-tab-indicator), html[data-skin="deluxe"] body:not([data-review-layout="classic"]) :is(.reel-tabs, .games-tabs) [role="tab"] { border-radius: 3px; }
+html[data-skin="deluxe"] body:not([data-review-layout="classic"]) :is(.reel-tab-indicator, .games-tab-indicator) { box-shadow: inset 0 -2px 0 var(--crown); }
 html[data-skin="deluxe"] body:not([data-review-layout="classic"]) .reel-card { border-radius: 8px; box-shadow: inset 0 0 0 1px var(--deco-soft); }
 html[data-skin="deluxe"] body:not([data-review-layout="classic"]) .reel-page-head { padding-bottom: 5px; border-bottom: 1px solid var(--deco); }
 html[data-skin="deluxe"] body:not([data-review-layout="classic"]) .reel-eyebrow,
