@@ -109,7 +109,7 @@ class PerfectInfoBrowserTest(unittest.TestCase):
     def test_column_identity_actor_and_private_results(self):
         self.install_review()
         self.wait_complete()
-        expect(self.page.locator('.moves-table th')).to_have_text(['Move','Score','Leave','Win%','Perfect Info Win%','Equity'])
+        expect(self.page.locator('.moves-table th')).to_have_text(['Move','Score','Leave','Win% own rack','Win% both racks','Equity'])
         for index in (0,1):
             self.page.evaluate('i=>selectTurn(i)', index)
             self.wait_complete()

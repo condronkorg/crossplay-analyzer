@@ -614,7 +614,7 @@ class ReviewBrowserTest(unittest.TestCase):
         }''')
         expect(rows.first.locator('button')).to_be_focused()
         expect(self.page.locator('.win-you strong')).to_have_text('70.0%')
-        expect(self.page.locator('.win-estimate-state')).to_have_text('Move analysis')
+        expect(self.page.locator('.win-estimate-state')).to_have_text('Move analysis · Early')
         # Native buttons also support keyboard activation for passes/exchanges.
         for index, label in [(2, 'Pass'), (3, 'Swap E')]:
             rows.nth(index).locator('button').focus()
@@ -1413,7 +1413,7 @@ class ReviewBrowserTest(unittest.TestCase):
         self.page.evaluate('startBackgroundAnalysis = window.automaticAnalysis; undefined')
         self.connect()
         expect(self.page.locator('#backgroundStatus')).to_contain_text('2/2 games', timeout=15_000)
-        states = self.page.evaluate('Array.from(reviewQueue.contexts.values(), c => ({id:c.review.id, keys:Object.keys(c.cache.results).length, points:c.quality.points.length}))')
+        states = self.page.evaluate('Array.from(reviewQueue.contexts.values(), c => ({id:c.review.id, keys:Object.keys(c.cache.results).filter(k => ![CrossplayPolicy.MODEL, CrossplayPerfectInfo.MODEL].includes(JSON.parse(k)[0])).length, points:c.quality.points.length}))')
         self.assertEqual({state['id'] for state in states}, {'mockgame01', 'mockgame02'})
         self.assertTrue(all(state['keys'] == 22 and state['points'] == 6 for state in states), states)
         self.page.evaluate('Promise.all(Array.from(reviewQueue.contexts.values(), c => flushAnalysisSave(c.review, c.cache)))')
@@ -1422,12 +1422,34 @@ class ReviewBrowserTest(unittest.TestCase):
         choose_game(self.page, 'Demo River')
         self.start_review()
         expect(self.page.locator('#engineStatus')).to_contain_text('277 simulations per move')
-        self.page.wait_for_function("reviewQueue.running === 0 && Array.from(reviewQueue.contexts.values()).every(c => !c.hindsightRunning && c.cache.pending.size === 0)", timeout=120_000)
+        self.page.wait_for_function("reviewQueue.running === 0 && Array.from(reviewQueue.contexts.values()).every(c => !c.hindsightRunning && c.cache.pending.size === 0 && analysisProgress(c).done)", timeout=120_000)
         self.page.evaluate('Promise.all(Array.from(reviewQueue.contexts.values(), c => flushAnalysisSave(c.review, c.cache)))')
         self.context.add_init_script("window.engineCalls=[]; const post=Worker.prototype.postMessage; Worker.prototype.postMessage=function(data,...rest){engineCalls.push(data.type); return post.call(this,data,...rest);};")
         self.page.goto(self.base_url)
         expect(self.page.locator('#backgroundStatus')).to_contain_text('2/2 games', timeout=15_000)
         self.assertEqual(self.page.evaluate('engineCalls'), [])
+
+    def test_unopened_games_finish_in_the_background_one_at_a_time(self):
+        self.install_review_worker()
+        self.page.evaluate('''() => {
+          startBackgroundAnalysis = window.automaticAnalysis;
+          window.chartRuns = []; window.mostAtOnce = 0;
+          const run = runHindsightTimeline;
+          runHindsightTimeline = context => {
+            const work = run(context);
+            chartRuns.push(context.review.id);
+            mostAtOnce = Math.max(mostAtOnce, [...reviewQueue.contexts.values()].filter(c => c.hindsightRunning).length);
+            return work;
+          };
+        }''')
+        self.connect()
+        self.page.wait_for_function('''() => reviewQueue?.contexts.size === 2 &&
+          [...reviewQueue.contexts.values()].every(c => analysisProgress(c).done)''', timeout=60_000)
+        self.assertIsNone(self.page.evaluate('currentReview'))
+        self.assertEqual(sorted(self.page.evaluate('chartRuns')), ['mockgame01', 'mockgame02'])
+        self.assertEqual(self.page.evaluate('mostAtOnce'), 1)
+        expect(self.page.locator('.game-progress-label', has_text=re.compile('^Analyzed$'))).to_have_count(2)
+        expect(self.page.locator('#backgroundStatus')).to_contain_text('Analysis pass finished')
 
     def test_three_worker_budget_runs_three_independent_turns(self):
         self.assert_turns_run_with_worker_budget(cores=8, memory=8, budget=3)
@@ -1664,7 +1686,8 @@ class ReviewBrowserTest(unittest.TestCase):
           startBackgroundAnalysis=window.automaticAnalysis;prepareViewedTurn=window.automaticViewedTurn;
           window.positionPolicyRequests=[];const request=workerRequest;
           workerRequest=(type,payload,options)=>{
-            if(type==='evaluatePolicyState')positionPolicyRequests.push(CrossplayPolicy.key(payload.state,payload.iterations,payload.policy));
+            // Other games finish in the background too; count this game's requests.
+            if(type==='evaluatePolicyState'&&options.taskKey.includes(':mockgame01:'))positionPolicyRequests.push(CrossplayPolicy.key(payload.state,payload.iterations,payload.policy));
             return request(type,payload,options);
           };
         }''')
