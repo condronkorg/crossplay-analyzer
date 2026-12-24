@@ -771,8 +771,9 @@ body[data-review-layout="phone"] .turn-panel .board-preview-note { display: none
 .move-list-who .player-mark { margin: 0; }
 .move-list-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .move-list-cols { display: flex; flex: none; gap: 5px; color: var(--muted); font-size: 9.5px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; }
-.move-list-col-pts { flex: none; min-width: 16px; margin-right: -5px; text-align: right; }
-.move-list-col-lost { flex: none; width: 30px; margin-right: 3px; text-align: center; line-height: 1.1; white-space: normal; }
+.move-list-col-pts { flex: none; min-width: 16px; text-align: right; }
+/* -2px: the header's right padding is 5px, the rows' is 3px, and the label centers over the grade chip. */
+.move-list-col-lost { flex: none; width: 30px; margin-right: -2px; text-align: center; line-height: 1.1; white-space: normal; }
 /* Tappable for its explainer; a dotted underline stands in for the i, which has no room here. */
 .move-list-col-lost .explain-mark { display: none; }
 .move-list-col-lost.explain { text-decoration: underline dotted; text-underline-offset: 2px; }
@@ -1289,6 +1290,9 @@ body[data-review-layout="phone"] .moves-table th:nth-child(6) { width: 13%; }
 /* Moves page: each play's turn number leads its cell. */
 .move-cell-no { flex: none; min-width: 15px; color: var(--muted); font-size: 10.5px; font-weight: 650; text-align: right; font-variant-numeric: tabular-nums; }
 .move-list-head .move-list-who { padding-left: 25px; }
+/* Desktop rows are packed 1px and 3px tighter, so the header follows. */
+body[data-review-layout="desktop"] .reel-col-log .move-list-who { gap: 4px; padding-left: 22px; }
+body[data-review-layout="desktop"] .reel-col-log .move-list-cols { gap: 4px; }
 /* Games list: analysis progress under each card's details. */
 body.review-unified .game-card .game-progress { grid-area: progress; display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 body.review-unified .game-card .game-progress[hidden] { display: none; }

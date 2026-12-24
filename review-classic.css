@@ -180,15 +180,19 @@ html[data-skin="holiday"] body:not([data-review-layout="classic"])::before {
   animation: holiday-snow 32s linear infinite; will-change: transform;
 }
 @keyframes holiday-snow { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-150px, 600px, 0); } }
-/* A string of lights hanging under the top bar (and the home page header), twinkling in two alternating sets. */
+/* A string of lights hanging under the top bar (and the home page header), in the grade colors from Best to
+   Blunder. `round` stretches the pattern to repeat a whole number of times, so no bulb is cut off at the end. */
 html[data-skin="holiday"] body:not([data-review-layout="classic"]) :is(.reel-shell > .review-topbar, .masthead) { position: relative; }
 html[data-skin="holiday"] body:not([data-review-layout="classic"]) :is(.reel-shell > .review-topbar, .masthead)::after {
   content: ''; position: absolute; left: 0; right: 0; bottom: -7px; height: 12px; z-index: 5; pointer-events: none;
   background:
-    radial-gradient(ellipse 3px 4.5px at 12px 8px, #ff4d5a 90%, transparent), radial-gradient(ellipse 3px 4.5px at 36px 8px, #ffd54a 90%, transparent),
-    radial-gradient(ellipse 3px 4.5px at 60px 8px, #3fd07a 90%, transparent), radial-gradient(ellipse 3px 4.5px at 84px 8px, #4aa8ff 90%, transparent),
-    radial-gradient(ellipse 60px 5px at 48px -2px, transparent 88%, color-mix(in srgb, var(--ink) 55%, transparent) 90% 97%, transparent);
-  background-size: 96px 12px; background-repeat: repeat-x;
+    radial-gradient(ellipse 3px 4.5px at 10% 8px, var(--cp-top) 90%, transparent),
+    radial-gradient(ellipse 3px 4.5px at 30% 8px, var(--cp-best) 90%, transparent),
+    radial-gradient(ellipse 3px 4.5px at 50% 8px, var(--cp-inaccuracy) 90%, transparent),
+    radial-gradient(ellipse 3px 4.5px at 70% 8px, var(--cp-mistake) 90%, transparent),
+    radial-gradient(ellipse 3px 4.5px at 90% 8px, var(--cp-blunder) 90%, transparent),
+    radial-gradient(ellipse 62.5% 5px at 50% -2px, transparent 88%, color-mix(in srgb, var(--ink) 55%, transparent) 90% 97%, transparent);
+  background-size: 120px 12px; background-repeat: round no-repeat;
   filter: drop-shadow(0 0 calc(3px * var(--bulb-glow)) rgba(255, 220, 150, calc(.9 * var(--bulb-glow))));
   animation: holiday-twinkle 1.6s steps(1) infinite;
 }
