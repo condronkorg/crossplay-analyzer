@@ -133,6 +133,8 @@ class V3FeaturesBrowserTest(unittest.TestCase):
             before: {mine: at > index ? 20 : 60, provisional: early}, move: {mine: at >= index ? 20 : 60, provisional: early}}))};
           const turn = currentReview.turns[index];
           positionCache.results[positionCache.key(turn, 'review')] = {simulated: true, iterationsCompleted: 277, moves: [better]};
+          const progress = window.realProgress ??= analysisProgress;
+          window.analysisProgress = context => ({...progress(context), done: !early});
           renderReview();
         }'''
         takeaway = self.page.locator('.takeaway')

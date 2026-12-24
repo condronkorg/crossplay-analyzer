@@ -4439,6 +4439,9 @@ function headToHead(review) {
 // Shown under the score once every move is fully checked, so it never names a move that a later
 // estimate would clear. Which plays it picks is decided in review-stats.js (gameTakeaway).
 function takeawayEntries(review) {
+  // The same "done" as the status line and the game card, so the Summary never disagrees with itself.
+  const context = contextFor(review);
+  if (context && !analysisProgress(context).done) return null;
   const entries = review.turns.map((turn, index) => {
     const point = qualityPointForTurn(index), position = trendResults?.turns?.[index];
     const before = position?.before, after = position?.move;
