@@ -120,6 +120,35 @@ class V3FeaturesBrowserTest(unittest.TestCase):
         expect(rows.nth(1)).to_contain_text('HIARNETS')
         expect(rows.nth(3)).to_contain_text('HAIRNETS')
 
+    def test_the_takeaway_waits_for_final_values_then_opens_the_better_play(self):
+        self.use_saved_analysis(my_score=10, opponent_score=20)
+        self.open_game()
+        index = self.page.evaluate('currentReview.turns.findIndex(turn => turn.mine)')
+        better = {'action': 'place', 'word': 'TEA', 'tiles': 'TEA', 'position': '1A', 'score': 30, 'win': .7, 'equity': 5}
+        set_values = '''([index, better, early]) => {
+          moveQualityResults = {...moveQualityResults, points: currentReview.turns.map((turn, turnIndex) => ({
+            turnIndex, provisional: early, loss: turnIndex === index ? 20 : 0, category: turnIndex === index ? 'blunder' : 'best',
+            bestMove: better, playedMove: null}))};
+          trendResults = {...trendResults, turns: currentReview.turns.map((_, at) => ({
+            before: {mine: at > index ? 20 : 60, provisional: early}, move: {mine: at >= index ? 20 : 60, provisional: early}}))};
+          const turn = currentReview.turns[index];
+          positionCache.results[positionCache.key(turn, 'review')] = {simulated: true, iterationsCompleted: 277, moves: [better]};
+          renderReview();
+        }'''
+        takeaway = self.page.locator('.takeaway')
+        self.page.evaluate(set_values, [index, better, True])
+        expect(takeaway).to_contain_text('Ready once every move is fully checked')
+        expect(takeaway.locator('.takeaway-move')).to_have_count(0)
+        self.page.evaluate(set_values, [index, better, False])
+        expect(takeaway).to_contain_text(f'on turn {index + 1} is where the game got away.')
+        row = takeaway.locator('.takeaway-move')
+        expect(row).to_have_count(1)
+        expect(row).to_contain_text('TEA')
+        expect(row).to_contain_text('Blunder −20.0')
+        row.click()
+        self.page.wait_for_function("CrossplayLayouts.tab === 'move'")
+        self.assertEqual(self.page.evaluate('[currentTurnIndex, previewCandidate?.word]'), [index, 'TEA'])
+
     def test_highlights_name_the_rarest_word_and_the_most_strategic_play(self):
         self.use_saved_analysis()
         self.open_game()

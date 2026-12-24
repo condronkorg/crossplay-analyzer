@@ -47,6 +47,30 @@
     return strategic;
   }
 
+  // The takeaway for a finished game: the play it turned on, and up to two of your moves worth changing.
+  // entries, one per turn: { index, mine, loss, before, after }. loss is what the move gave up against Best,
+  // judged on what its player could know (the grade); before and after are your win chance around the move
+  // with both racks known. Either may be missing.
+  // turning: the last play that moved you across 50% for good, when it was the eventual loser's own error
+  // (2 pp or more behind Best) and swung at least 10 points. A swing the tiles made is not a lesson.
+  // moves: your mistakes and blunders, costliest first; failing those, your single largest inaccuracy.
+  // Your own turning play always leads the list.
+  const TAKEAWAY_ERROR = 2, TAKEAWAY_COSTLY = 5, TAKEAWAY_SWING = 10;
+  function gameTakeaway(entries, result) {
+    let turning = null;
+    if (result === 'win' || result === 'loss') {
+      const ahead = value => result === 'win' ? value >= 50 : value < 50;
+      const swings = entries.filter(entry => Number.isFinite(entry.before) && Number.isFinite(entry.after));
+      const last = swings.filter(entry => !ahead(entry.before) || !ahead(entry.after)).at(-1);
+      if (last && ahead(last.after) && last.mine === (result === 'loss') && last.loss >= TAKEAWAY_ERROR &&
+          Math.abs(last.after - last.before) >= TAKEAWAY_SWING) turning = last;
+    }
+    const errors = entries.filter(entry => entry.mine && Number.isFinite(entry.loss) && entry.loss >= TAKEAWAY_ERROR)
+      .sort((a, b) => (b === turning) - (a === turning) || b.loss - a.loss || a.index - b.index);
+    const costly = errors.filter(entry => entry === turning || entry.loss >= TAKEAWAY_COSTLY).slice(0, 2);
+    return { turning, moves: costly.length ? costly : errors.slice(0, 1), costly: costly.length };
+  }
+
   // An inflected word is only as rare as its base: a more common base form (plural, -men, -ed, -ing,
   // -er/-est, -ly) stands in for it. Bases must be real listed words, so made-up stems never count.
   function baseForms(key) {
@@ -107,7 +131,7 @@
     return { moves: list, shift: index => index < 0 ? -1 : index >= 1 ? index + 1 : index };
   }
 
-  const api = { topOptionIndices, mostStrategic, baseForms, rarestWords, withEasterEgg };
+  const api = { topOptionIndices, mostStrategic, gameTakeaway, baseForms, rarestWords, withEasterEgg };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CrossplayStats = api;
 })(typeof window !== 'undefined' ? window : globalThis);
