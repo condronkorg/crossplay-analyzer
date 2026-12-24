@@ -1,0 +1,91 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { gameStats, summarize } = require('./player-stats.js');
+
+const grid = Array(15).fill('.'.repeat(15));
+const turn = (mine, action, score, extra = {}) => ({ mine, action, score, grid, rack: 'ABCDEFG', bag_count: 50, ...extra });
+const side = (values = {}) => ({ turns: 0, points: 0, rated: 0, lost: 0, drawTotal: 0, draws: 0, sweeps: 0, missed: 0,
+  grades: { best: 0, excellent: 0, inaccuracy: 0, mistake: 0, blunder: 0 }, ...values });
+const entry = (id, timestamp, mine, theirs, stats = null) => ({
+  game: { id, timestamp, my_score: mine, opponent_score: theirs, opponent: id },
+  result: mine > theirs ? 'win' : mine < theirs ? 'loss' : 'draw', stats });
+const analyzed = (mine, low = { value: 40, index: 0 }, word = null) => ({ analyzed: true, word, low, sides: [side(mine), side()] });
+
+test('the best word is yours, never a swap, a pass or the opponent\'s', () => {
+  const stats = gameStats({ turns: [turn(false, 'QUARTZ 8H 99', 99), turn(true, 'SWAP 0', 0), turn(true, 'C(A)B 8H 20', 20), turn(true, 'PASS', 0)] });
+  assert.deepEqual(stats, { word: { word: 'CAB', score: 20, index: 2 }, analyzed: false });
+  assert.equal(gameStats({ turns: [turn(true, 'SWAP 0', 0)] }).word, null);
+});
+
+test('grades, losses and the low point come from the finished analysis', () => {
+  const review = { turns: [turn(true, 'CAB 8H 20', 20), turn(false, 'FED 9H 18', 18), turn(true, 'BAD 10H 12', 12)] };
+  const point = (turnIndex, category, loss) => ({ turnIndex, category, loss });
+  const stats = gameStats(review, {
+    quality: { points: [point(0, 'best', 0), point(1, 'blunder', 12), point(2, 'best', 1.5)] },
+    trend: { turns: [{ before: { mine: 50 }, move: { mine: 55 }, draw: { mine: 61 }, hasDraw: true },
+      { before: { mine: 61 }, move: { mine: 22 } }, { before: { mine: 30 }, move: { mine: 48 } }] },
+    movesFor: () => [], isTop: item => item.loss === 0 });
+  const [you, them] = stats.sides;
+  assert.equal(you.grades.best, 1);
+  assert.equal(you.grades.excellent, 1);
+  assert.equal(them.grades.blunder, 1);
+  assert.equal(you.lost, 1.5);
+  assert.equal(you.points, 32);
+  assert.deepEqual(stats.low, { value: 22, index: 1 });
+});
+
+test('record, streak and averages use every finished game', () => {
+  const { record, analyzed: count, finished } = summarize([entry('old', 1, 300, 400), entry('new', 3, 420, 380), entry('mid', 2, 390, 360),
+    { game: { id: 'x', timestamp: 4 }, result: 'complete', stats: null }]);
+  assert.deepEqual([record.win, record.loss, record.draw, record.scored], [2, 1, 0, 3]);
+  assert.deepEqual(record.streak, { kind: 'win', count: 2 });
+  assert.equal(record.myAverage, 370);
+  assert.equal(count, 0);
+  assert.equal(finished, 4);
+});
+
+test('luck, skill and comebacks use analyzed games; sums run over all their moves', () => {
+  const { best, sides } = summarize([
+    entry('a', 1, 400, 300, analyzed({ rated: 10, lost: 20, draws: 10, drawTotal: 30 }, { value: 8, index: 4 })),
+    entry('b', 2, 310, 390, analyzed({ rated: 30, lost: 30, draws: 8, drawTotal: -25 }, { value: 1, index: 9 })),
+    entry('c', 3, 500, 499)]);
+  assert.equal(best.lucky.game.id, 'a');
+  assert.equal(best.unlucky.game.id, 'b');
+  assert.equal(best.played.game.id, 'b');
+  assert.equal(best.comeback.game.id, 'a', 'a loss is no comeback');
+  assert.equal(best.comeback.index, 4);
+  assert.equal(best.score.game.id, 'c');
+  assert.equal(best.margin.game.id, 'a');
+  assert.equal(best.close.game.id, 'c');
+  assert.equal(sides[0].lost / sides[0].rated, 50 / 40);
+});
+
+test('one analyzed game is not both luckiest and unluckiest', () => {
+  const { best } = summarize([entry('a', 1, 400, 300, analyzed({ draws: 5, drawTotal: 3 }))]);
+  assert.equal(best.lucky.game.id, 'a');
+  assert.equal(best.unlucky, null);
+  assert.equal(best.close, null);
+  assert.deepEqual(Object.values(summarize([]).best).filter(Boolean), []);
+});
+
+test('weak moves are grouped once by what Best had, and stages by the bag', () => {
+  const move = (word, score, action = 'place', tiles = word, position = '8H') => ({ word, score, action, tiles, position });
+  const point = (turnIndex, loss, playedMove, bestMove) => ({ turnIndex, loss, category: loss < 2 ? 'best' : loss < 5 ? 'inaccuracy' : loss < 10 ? 'mistake' : 'blunder', playedMove, bestMove });
+  const played = move('CAB', 20);
+  const review = { turns: [90, 61, 60, 22, 21, 0].map(bag => turn(true, 'CAB 8H 20', 20, { bag_count: bag })) };
+  const stats = gameStats(review, { trend: null, movesFor: () => [], isTop: () => true, quality: { points: [
+    point(0, 12, played, move('RETAINS', 70)),
+    point(1, 3, played, move('Swap QV', 0, 'exchange', 'QV', '')),
+    point(2, 6, played, move('BIG', 25)),
+    point(3, 7, played, move('AB', 15)),
+    point(4, 2, played, move('CAD', 24)),
+    point(5, 1, played, move('BIG', 40))] } });
+  assert.deepEqual(Object.fromEntries(Object.entries(stats.causes).map(([key, item]) => [key, [item.moves, item.lost, item.worst.index]])),
+    { sweep: [1, 12, 0], swap: [1, 3, 1], score: [1, 6, 2], position: [1, 7, 3], similar: [1, 2, 4] });
+  assert.deepEqual(stats.stages[0], { opening: { moves: 2, lost: 15 }, middle: { moves: 2, lost: 13 }, late: { moves: 1, lost: 2 }, empty: { moves: 1, lost: 1 } });
+  const both = summarize([entry('a', 1, 400, 300, stats), entry('b', 2, 400, 300, stats)]);
+  assert.deepEqual(both.causes.map(item => item.cause), ['sweep', 'position', 'score', 'swap', 'similar']);
+  assert.equal(both.causes[0].lost, 24);
+  assert.equal(both.causes[0].worst.game.id, 'b', 'ties go to the newer game');
+  assert.deepEqual(both.stages[0].sides[0], { moves: 4, lost: 30 });
+});

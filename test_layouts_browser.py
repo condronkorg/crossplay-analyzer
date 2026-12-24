@@ -208,6 +208,16 @@ class ReviewLayoutsTest(unittest.TestCase):
         expect(cells).to_have_count(6)
         # A tap picks the move and describes it under the list without leaving the page.
         cells.nth(2).click()
+        # The column labels sit over their numbers: vs Best centered on its chip, pts flush with the points.
+        offsets = self.page.evaluate('''() => [...document.querySelectorAll('.move-list-who')].map((head, column) => {
+          const cell = document.querySelector('.move-list-row').children[column];
+          const box = selector => (head.querySelector(selector) || cell.querySelector(selector)).getBoundingClientRect();
+          const middle = rect => (rect.left + rect.right) / 2;
+          return [middle(box('.move-list-col-lost')) - middle(box('.move-cell-lost')),
+            box('.move-list-col-pts').right - box('.move-cell-pts').right];
+        })''')
+        for offset in sum(offsets, []):
+            self.assertAlmostEqual(offset, 0, delta=1)
         pick = self.page.locator('.move-list-panel .move-pick')
         expect(pick).to_have_attribute('data-turn-index', '2')
         expect(cells.nth(2)).to_have_attribute('aria-pressed', 'true')

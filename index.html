@@ -805,10 +805,20 @@
         </div>
         <button id="refreshButton" type="button">Refresh</button>
       </div>
-      <div id="refreshStatus" class="analysis-note" role="status"></div>
-      <div id="backgroundStatus" class="analysis-note" role="status"></div>
+      <div id="gamesTabs" class="games-tabs hidden" role="tablist" aria-label="Games and your stats">
+        <div class="games-tab-indicator" aria-hidden="true"><div class="games-tab-lit"><span>Games</span><span>Your stats</span></div></div>
+        <button id="gamesTab" type="button" role="tab" aria-selected="true" aria-controls="gamesPage">Games</button>
+        <button id="statsTab" type="button" role="tab" aria-selected="false" aria-controls="statsPage" tabindex="-1">Your stats</button>
+      </div>
+      <div id="gamesTrack" class="games-track">
+        <div id="gamesPage" class="games-page">
+          <div id="refreshStatus" class="analysis-note" role="status"></div>
+          <div id="backgroundStatus" class="analysis-note" role="status"></div>
           <button id="retryBackground" class="analysis-button hidden" type="button">Retry background analysis</button>
           <div id="gameList" class="game-list"><div class="empty-state">Connect your NYT account to load recent games.</div></div>
+        </div>
+        <div id="statsPage" class="games-page player-stats" hidden></div>
+      </div>
     </section>
 
     <section id="reviewPanel" class="panel review" aria-label="Game review">
@@ -831,6 +841,7 @@
 <script src="review-analysis.js?v=bounded-terminal-v1"></script>
 <script src="policy-timeline.js"></script>
 <script src="review-stats.js"></script>
+<script src="player-stats.js"></script>
 <script src="opening-draw.js"></script>
 <script>
 const PREMIUM_COORDS = {
@@ -1128,6 +1139,7 @@ function clearAccountUi(message) {
   byId('reviewPanel').replaceChildren(makeElement('div', 'review-placeholder', 'Choose a finished game to replay its turns.'));
   document.body.classList.remove('game-open');
   setGameMessage('Connect your NYT account to load recent games.');
+  renderPlayerStats();
   updateAuthUi();
 }
 
@@ -1275,6 +1287,7 @@ function renderGames() {
     (ongoing ? ' · ' + ongoing + ' in progress hidden' : '') + (gameRefreshError ? ' · ' + gameRefreshError : '');
   const list = byId('gameList');
   list.replaceChildren();
+  renderPlayerStats();
   if (!completed.length) {
     setGameMessage(persistenceEnabled && signedInUser && !games.length
       ? 'No games imported yet. Connect NYT and press Refresh to import recent games.'
@@ -1351,9 +1364,377 @@ function paintGameProgress(card) {
 let gameProgressTimer = 0;
 function refreshGameProgress() {
   for (const card of byId('gameList')?.querySelectorAll('.game-card[data-game-id]') || []) paintGameProgress(card);
+  renderPlayerStats();
   // The chart fills in outside the queue's own updates, so check again while the list is in view.
   clearTimeout(gameProgressTimer);
   if (reviewQueue && !document.body.classList.contains('game-open')) gameProgressTimer = setTimeout(refreshGameProgress, 1500);
+}
+
+// ---------- Your stats: the page beside the games list ----------
+// Swipe the list sideways (or use the tabs) for averages and records over your games. The numbers are
+// worked out in player-stats.js from the same saved analysis the game pages show.
+const playerStatsMemo = new WeakMap();
+let playerStatsShown = '';
+function gameStatsFor(game) {
+  const context = reviewQueue?.contexts.get(game.id);
+  if (!context || context.shared) return null;
+  const ready = gameAnalysisProgress(game.id)?.kind === 'done';
+  const memo = playerStatsMemo.get(context);
+  if (memo && memo.ready === ready && (!ready || memo.quality === context.quality && memo.trend === context.trend)) return memo.stats;
+  const stats = CrossplayPlayerStats.gameStats(context.review, ready ? {
+    quality: context.quality, trend: context.trend,
+    movesFor: turn => (context.cache.get(turn, 'review') || context.cache.get(turn, 'preview') || context.cache.get(turn, 'candidates'))?.moves || [],
+    isTop: isTopMoveOf
+  } : null);
+  playerStatsMemo.set(context, { ready, quality: context.quality, trend: context.trend, stats });
+  return stats;
+}
+function renderPlayerStats() {
+  const page = byId('statsPage');
+  if (document.body.classList.contains('game-open')) return;
+  const finished = viewingSharedGame ? [] : games.filter(game => game.status === 'completed');
+  byId('gamesTabs').classList.toggle('hidden', !finished.length);
+  page.hidden = !finished.length;
+  if (!finished.length) {
+    playerStatsShown = '';
+    page.replaceChildren();
+    gamesPager.reset();
+    return;
+  }
+  const stats = CrossplayPlayerStats.summarize(finished.map(game => ({ game, result: gameResult(game).kind, stats: gameStatsFor(game) })));
+  const signature = JSON.stringify(stats);
+  // Rebuilding under a finger would lose the tap; the next progress check tries again.
+  if (signature === playerStatsShown || pressing()) return;
+  playerStatsShown = signature;
+  const focused = page.contains(document.activeElement) ? document.activeElement.closest('[data-record]')?.dataset.record : null;
+  page.replaceChildren(...makePlayerStats(stats));
+  if (focused) page.querySelector('[data-record="' + focused + '"]')?.focus({ preventScroll: true });
+  gamesPager.resize();
+}
+function makePlayerStats(stats) {
+  const signed = value => Math.abs(value) < .05 ? '0.0' : (value > 0 ? '+' : '−') + Math.abs(value).toFixed(1);
+  const { record } = stats;
+
+  const hero = makeElement('section', 'ps-hero');
+  hero.setAttribute('aria-label', 'Record');
+  const tile = (label, value, note, key) => {
+    const node = makeElement('div', 'fun-feature ps-tile');
+    const name = makeElement('small', 'fun-label', label);
+    node.append(key ? explainable(name, key) : name, makeElement('strong', 'ps-big', value), makeElement('span', 'fun-sub', note));
+    hero.append(node);
+  };
+  const streak = record.streak;
+  tile('Won–lost' + (record.draw ? '–drawn' : ''), record.win + '–' + record.loss + (record.draw ? '–' + record.draw : ''),
+    [record.scored ? Math.round(record.win / record.scored * 100) + '% won' : 'No final scores',
+      streak && streak.count > 1 ? (streak.kind === 'win' ? 'won last ' : streak.kind === 'loss' ? 'lost last ' : 'drew last ') + streak.count : ''].filter(Boolean).join(' · '));
+  tile('Typical game', record.scored ? Math.round(record.myAverage) + '–' + Math.round(record.opponentAverage) : '—',
+    'average score, yours first', 'typical-score');
+
+  const skill = makeElement('section', 'ps-skill');
+  skill.append(makeElement('h3', 'ps-heading', 'Typical skill'));
+  const [you, them] = stats.sides;
+  if (!stats.analyzed) skill.append(makeElement('p', 'ps-empty', 'Fills in once a game is fully analyzed.'));
+  else {
+    const grades = [['best', 'Best', 'best grade-top', '!!'], ['excellent', 'Excellent', 'best grade-excellent', '!'],
+      ['inaccuracy', 'Inaccuracy', 'inaccuracy', '●'], ['mistake', 'Mistake', 'mistake', '?'], ['blunder', 'Blunder', 'blunder', '??']];
+    const bar = makeElement('div', 'ps-grades');
+    const key = makeElement('ul', 'ps-grade-key');
+    for (const [grade, name, cls, symbol] of grades) {
+      const count = you.grades[grade], share = you.rated ? count / you.rated * 100 : 0;
+      if (count) {
+        const part = makeElement('i', 'grade-count grade-' + cls);
+        part.style.flexGrow = String(count);
+        bar.append(part);
+      }
+      const item = makeElement('li', 'grade-count grade-' + cls + (count ? '' : ' grade-zero'));
+      item.append(makeElement('i', 'grade-count-mark mark-mine', symbol), makeElement('span', '', name),
+        makeElement('b', '', (count && share < 1 ? '<1' : Math.round(share)) + '%'));
+      key.append(item);
+    }
+    bar.setAttribute('aria-hidden', 'true');
+    const table = makeElement('table', 'summary-stats fun-stats ps-table');
+    const thead = makeElement('thead'), head = makeElement('tr'), body = makeElement('tbody');
+    head.append(makeElement('th', ''), makeElement('th', '', 'You'), makeElement('th', '', 'Opponents'));
+    thead.append(head);
+    const line = (title, value, key, unit) => {
+      const row = makeElement('tr'), th = makeElement('th', '');
+      th.scope = 'row';
+      th.append(key ? explainable(makeElement('span', 'summary-label', title), key) : document.createTextNode(title));
+      if (unit) th.append(makeElement('small', '', unit));
+      row.append(th, ...[you, them].map(side => makeElement('td', '', value(side))));
+      body.append(row);
+    };
+    line('Decision quality', side => side.rated ? signed(-side.lost / side.rated) : '—', 'decision', 'pp per move');
+    line('Best-move rate', side => side.rated ? Math.round((side.grades.best + side.grades.excellent) / side.rated * 100) + '%' : '—', 'best-rate');
+    line('Draw luck', side => side.draws ? signed(side.drawTotal / side.draws) : '—', 'draw-luck', 'pp per draw');
+    line('Points per turn', side => side.turns ? (side.points / side.turns).toFixed(1) : '—');
+    line('Sweeps', side => side.sweeps + (side.missed ? ' · ' + side.missed + ' missed' : ''), 'sweeps');
+    table.append(thead, body);
+    skill.append(bar, key, table);
+  }
+
+  const patterns = makePlayerPatterns(stats, signed);
+
+  const records = makeElement('section', 'ps-records');
+  records.append(makeElement('h3', 'ps-heading', 'Records'));
+  const grid = makeElement('div', 'ps-record-grid');
+  const result = game => ({ win: 'Won ', loss: 'Lost ', draw: 'Drew ' })[gameResult(game).kind] || '';
+  const row = (key, label, pick, value, note, explain) => {
+    if (!pick) return;
+    const { game } = pick, opponent = game.opponent || 'Opponent';
+    const node = makeElement('div', 'fun-feature ps-record');
+    const name = makeElement('small', 'fun-label', label);
+    const open = makeElement('button', 'ps-open');
+    open.type = 'button';
+    open.dataset.record = key;
+    const text = makeElement('span', 'ps-record-text');
+    const main = makeElement('span', 'fun-main');
+    main.append(makeElement('strong', 'fun-word', value), makeElement('span', 'fun-sub', note));
+    text.append(main, makeElement('span', 'fun-sub', 'vs ' + opponent + ' · ' + formatDate(game.timestamp)));
+    open.append(text, makeElement('span', 'ps-chevron', '›'));
+    open.lastChild.setAttribute('aria-hidden', 'true');
+    open.setAttribute('aria-label', label + ': ' + value + ' ' + note + '. Open the game against ' + opponent
+      + (Number.isInteger(pick.index) ? ' at turn ' + (pick.index + 1) : ''));
+    open.addEventListener('click', () => { gamesPager.record = key; void openGameAtTurn(game.id, pick.index); });
+    node.append(explain ? explainable(name, explain) : name, open);
+    grid.append(node);
+  };
+  const score = game => result(game) + game.my_score + '–' + game.opponent_score;
+  const { best } = stats;
+  row('word', 'Highest-scoring word', best.word, best.word?.word, best.word?.score + ' pts · turn ' + (best.word?.index + 1));
+  row('score', 'Highest-scoring game', best.score, String(best.score?.game.my_score), 'pts · ' + (best.score ? score(best.score.game) : ''));
+  row('lucky', 'Luckiest game', best.lucky, signed(best.lucky?.value ?? 0) + ' pp', 'from your draws · ' + (best.lucky ? score(best.lucky.game) : ''), 'game-luck');
+  row('unlucky', 'Unluckiest game', best.unlucky, signed(best.unlucky?.value ?? 0) + ' pp', 'from your draws · ' + (best.unlucky ? score(best.unlucky.game) : ''), 'game-luck');
+  row('played', 'Best-played game', best.played, signed(best.played?.value ?? 0) + ' pp', 'per move · ' + (best.played ? score(best.played.game) : ''), 'best-played');
+  row('comeback', 'Biggest comeback', best.comeback, 'From ' + (best.comeback?.value < 1 ? '<1' : Math.round(best.comeback?.value)) + '%',
+    'win chance on turn ' + (best.comeback?.index + 1), 'comeback');
+  row('margin', 'Biggest win', best.margin, 'By ' + best.margin?.value, best.margin ? score(best.margin.game) : '');
+  row('close', 'Closest game', best.close, best.close?.value ? 'By ' + best.close.value : 'Tied', best.close ? score(best.close.game) : '');
+  records.append(grid);
+
+  const waiting = stats.finished - stats.analyzed;
+  const status = makeElement('p', 'ps-status', (waiting
+    ? 'Skill and luck use the ' + stats.analyzed + ' of ' + stats.finished + ' finished games analyzed so far.'
+    : 'Based on ' + stats.finished + (stats.finished === 1 ? ' analyzed game.' : ' analyzed games.'))
+    + (stats.loaded < stats.finished ? ' Loading the plays of ' + (stats.finished - stats.loaded) + ' more.' : ''));
+  return [hero, skill, patterns, records, status].filter(Boolean);
+}
+// Where you usually lose win chance: by stage of the game, and by what the Best option had that your move didn't.
+function makePlayerPatterns(stats, signed) {
+  if (!stats.analyzed || !stats.sides[0].rated) return null;
+  const section = makeElement('section', 'ps-patterns');
+  section.append(makeElement('h3', 'ps-heading', 'Where you lose win chance'));
+  const stageNames = { opening: ['Opening', 'more than 60 tiles in the bag'], middle: ['Middle game', '22 to 60 in the bag'],
+    late: ['Late game', '1 to 21 in the bag'], empty: ['Endgame', 'bag empty'] };
+  const causeNames = { sweep: ['Missed a sweep', 'missing sweeps'], swap: ['Better to swap tiles', 'playing when a swap was better'],
+    score: ['Missed a higher score', 'missing higher-scoring plays'], position: ['Took points over position', 'taking points over position'],
+    similar: ['Better spot or leave', 'choosing the wrong play among similar scores'] };
+  const perMove = side => side.moves ? side.lost / side.moves : 0;
+  const stages = stats.stages.filter(item => item.sides[0].moves);
+  const lost = stats.causes.reduce((sum, item) => sum + item.lost, 0);
+  // A stage with only a few moves can't be called a habit.
+  const weakest = stages.filter(item => item.sides[0].moves >= 5).sort((a, b) => perMove(b.sides[0]) - perMove(a.sides[0]))[0];
+  const costliest = stats.causes.find(item => item.moves >= 3);
+  if (costliest && weakest) {
+    const summary = makeElement('p', 'ps-insight');
+    summary.append(makeElement('strong', '', 'Your costliest habit is ' + causeNames[costliest.cause][1] + '.'),
+      ' You give up the most per move in the ' + stageNames[weakest.stage][0].toLowerCase() + '.'
+      + (stats.analyzed < 10 ? ' That is from only ' + stats.analyzed + (stats.analyzed === 1 ? ' game' : ' games') + ', so it can still change.' : ''));
+    section.append(summary);
+  }
+  const bar = (share, top) => {
+    const track = makeElement('span', 'ps-bar' + (top ? ' ps-bar-top' : ''));
+    track.style.setProperty('--share', (share * 100).toFixed(1) + '%');
+    track.setAttribute('aria-hidden', 'true');
+    return track;
+  };
+  const group = (title, key) => {
+    const node = makeElement('div', 'ps-pattern-group');
+    node.append(explainable(makeElement('small', 'fun-label', title), key));
+    section.append(node);
+    return node;
+  };
+  const byStage = group('By stage · pp per move', 'stages');
+  const most = Math.max(.1, ...stages.map(item => perMove(item.sides[0])));
+  for (const item of stages) {
+    const [mine, theirs] = item.sides, row = makeElement('div', 'ps-pattern');
+    const text = makeElement('span', 'ps-pattern-text');
+    text.append(makeElement('b', '', stageNames[item.stage][0]), makeElement('small', '', stageNames[item.stage][1]
+      + (theirs.moves ? ' · opponents ' + signed(-perMove(theirs)) : '')));
+    row.append(text, makeElement('strong', 'ps-pattern-value', signed(-perMove(mine))), bar(perMove(mine) / most, item === weakest));
+    byStage.append(row);
+  }
+  if (stats.causes.length) {
+    const byCause = group('By what you missed · share of loss', 'causes');
+    for (const item of stats.causes) {
+      const { worst } = item, opponent = worst.game.opponent || 'Opponent', share = item.lost / lost;
+      const row = makeElement('button', 'ps-pattern ps-pattern-open');
+      row.type = 'button';
+      row.dataset.record = 'cause-' + item.cause;
+      const text = makeElement('span', 'ps-pattern-text');
+      text.append(makeElement('b', '', causeNames[item.cause][0]), makeElement('small', '', item.moves + (item.moves === 1 ? ' move' : ' moves')
+        + ' · worst: ' + worst.played + ', best ' + worst.best + ' (' + signed(-worst.value) + ')'));
+      row.append(text, makeElement('strong', 'ps-pattern-value', Math.round(share * 100) + '%'), makeElement('span', 'ps-chevron', '›'), bar(share, item === (costliest || stats.causes[0])));
+      row.setAttribute('aria-label', causeNames[item.cause][0] + ': ' + Math.round(share * 100) + '% of the win chance lost, ' + item.moves
+        + (item.moves === 1 ? ' move' : ' moves') + '. Open the worst one, turn ' + (worst.index + 1) + ' against ' + opponent);
+      row.addEventListener('click', () => { gamesPager.record = row.dataset.record; void openGameAtTurn(worst.game.id, worst.index); });
+      byCause.append(row);
+    }
+  }
+  return section;
+}
+// Open a game from Your stats, on the board at the play the record is about when there is one.
+async function openGameAtTurn(id, index) {
+  await openGame(id);
+  if (!Number.isInteger(index) || currentReview?.id !== id || !currentReview.turns[index]) return;
+  boardView = 'after';
+  chartPicks.set(currentReview, { index, phase: 'before-draw' });
+  moveListPicks.set(currentReview, index);
+  selectTurn(index);
+  if (document.body.dataset.reviewLayout === 'phone') window.CrossplayLayouts?.showPage(0, 'move');
+}
+// The two pages swipe sideways natively. Each keeps its own place down the page: while a swipe is under
+// way the other page is shifted so it arrives where you left it, and once it settles the window scrolls
+// there and the panel takes that page's height.
+const gamesPager = (() => {
+  const KEY = 'crossplay.gamesPage';
+  const track = byId('gamesTrack'), tabs = byId('gamesTabs');
+  const pages = { games: byId('gamesPage'), stats: byId('statsPage') };
+  const buttons = { games: byId('gamesTab'), stats: byId('statsTab') };
+  const places = {};
+  let page = 'games', target = null, moving = false, held = false, timer = 0;
+  try { if (sessionStorage.getItem(KEY) === 'stats') page = 'stats'; } catch (_) { /* storage can be off */ }
+  const other = name => name === 'games' ? 'stats' : 'games';
+  const behavior = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+  const visible = () => !pages.stats.hidden && track.clientWidth > 0;
+  const top = () => track.getBoundingClientRect().top + window.scrollY;
+  function paint() {
+    for (const name of Object.keys(pages)) {
+      const on = name === page;
+      buttons[name].setAttribute('aria-selected', String(on));
+      buttons[name].tabIndex = on ? 0 : -1;
+      pages[name].inert = !on;
+    }
+    tabs.style.setProperty('--tab-progress', String(page === 'stats' ? 1 : 0));
+  }
+  function resize() {
+    if (!visible() || moving) return;
+    track.style.height = pages[page].offsetHeight + 'px';
+  }
+  // Where the window will be once a page has settled: its own last place, or just under the tabs.
+  function placeOf(name) {
+    const tabsTop = top() - tabs.offsetHeight - 16;
+    if (window.scrollY <= tabsTop) return window.scrollY;
+    return Math.max(tabsTop, places[name] ?? 0);
+  }
+  function begin() {
+    if (moving) return;
+    moving = true;
+    places[page] = window.scrollY;
+    const next = pages[other(page)];
+    next.style.transform = 'translateY(' + (window.scrollY - placeOf(other(page))) + 'px)';
+    track.style.height = Math.max(pages[page].offsetHeight, window.scrollY + window.innerHeight - top()) + 'px';
+  }
+  function settle() {
+    clearTimeout(timer);
+    if (!moving || !visible()) return;
+    const next = target || (track.scrollLeft > track.clientWidth / 2 ? 'stats' : 'games');
+    const changed = next !== page, place = changed ? placeOf(next) : window.scrollY;
+    moving = false;
+    target = null;
+    page = next;
+    // A slow phone can still be part way through the scroll: finish it.
+    const left = page === 'stats' ? track.clientWidth : 0;
+    if (Math.abs(track.scrollLeft - left) > 2) track.scrollTo({ left, behavior: 'instant' });
+    for (const node of Object.values(pages)) node.style.transform = '';
+    paint();
+    resize();
+    if (changed) {
+      window.scrollTo({ top: place, behavior: 'instant' });
+      try { sessionStorage.setItem(KEY, page); } catch (_) { /* storage can be off */ }
+      if (page === 'stats') void loadGamesForStats();
+    }
+  }
+  function show(name) {
+    if (name === page || !visible()) return;
+    begin();
+    target = name;
+    track.scrollTo({ left: name === 'stats' ? track.clientWidth : 0, behavior: behavior() });
+    clearTimeout(timer);
+    timer = setTimeout(settle, 900);
+  }
+  // Back from a game, or after a resize: put the current page in view without animating.
+  function restore() {
+    if (!visible()) return;
+    moving = false;
+    target = null;
+    for (const node of Object.values(pages)) node.style.transform = '';
+    track.scrollTo({ left: page === 'stats' ? track.clientWidth : 0, behavior: 'instant' });
+    paint();
+    resize();
+    if (page !== 'stats') return;
+    void loadGamesForStats();
+    const row = api.record && pages.stats.querySelector('[data-record="' + api.record + '"]');
+    api.record = null;
+    if (row) { row.scrollIntoView({ block: 'center', behavior: 'instant' }); row.focus({ preventScroll: true }); }
+  }
+  // A finger on the track takes over from a tab's scroll.
+  track.addEventListener('touchstart', () => { held = true; target = null; }, { passive: true });
+  for (const type of ['touchend', 'touchcancel']) track.addEventListener(type, () => {
+    held = false;
+    if (moving) { clearTimeout(timer); timer = setTimeout(settle, 200); }
+  }, { passive: true });
+  track.addEventListener('scroll', () => {
+    if (!visible()) return;
+    const at = page === 'stats' ? track.clientWidth : 0;
+    if (!moving && Math.abs(track.scrollLeft - at) < 2) return;
+    begin();
+    tabs.style.setProperty('--tab-progress', Math.max(0, Math.min(1, track.scrollLeft / track.clientWidth)).toFixed(4));
+    clearTimeout(timer);
+    timer = setTimeout(() => { if (!held) settle(); }, 160);
+  }, { passive: true });
+  for (const name of Object.keys(buttons)) buttons[name].addEventListener('click', () => show(name));
+  tabs.addEventListener('keydown', event => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    const name = event.key === 'ArrowRight' ? 'stats' : 'games';
+    show(name);
+    buttons[name].focus({ preventScroll: true });
+  });
+  let width = 0;
+  new ResizeObserver(() => {
+    if (track.clientWidth === width) return;
+    width = track.clientWidth;
+    restore();
+  }).observe(track);
+  const pageSizes = new ResizeObserver(resize);
+  for (const node of Object.values(pages)) pageSizes.observe(node);
+  const api = {
+    get page() { return page; }, record: null, show, resize, restore,
+    // No finished games: one page, sized by its content.
+    reset() { moving = false; target = null; page = 'games'; paint(); track.style.height = ''; track.scrollLeft = 0; for (const node of Object.values(pages)) node.style.transform = ''; }
+  };
+  paint();
+  return api;
+})();
+// The background queue opens games one at a time as it analyzes them. Your stats wants every game's
+// plays and saved analysis, so opening it loads the rest, two at a time.
+let statsLoading = null;
+function loadGamesForStats() {
+  const queue = reviewQueue;
+  if (!queue || viewingSharedGame || statsLoading?.queue === queue) return statsLoading?.done;
+  const next = () => games.find(game => game.status === 'completed' && !queue.contexts.has(game.id) &&
+    !queue.loading.has(game.id) && !queue.errors.has(game.id));
+  const worker = async () => {
+    for (let game; gamesPager.page === 'stats' && !queue.closed && (game = next());) {
+      await queue.get(game.id).catch(() => {});
+      renderPlayerStats();
+    }
+  };
+  const run = { queue };
+  statsLoading = run;
+  run.done = Promise.all([worker(), worker()]).finally(() => { if (statsLoading === run) statsLoading = null; if (!queue.closed) queue.pump(); });
+  return run.done;
 }
 
 function gameShareUrl(token) {
@@ -5299,6 +5680,17 @@ const EXPLAIN = {
     'It also picks up sampling noise between the two estimates, so treat values within a point or two as noise.']],
   'pp': ['Percentage points', [
     'Win chance changes are in percentage points (pp): going from 60% to 45% is −15 pp. Summary rows show the average per move or draw, with the game total in brackets.']],
+  'typical-score': ['Typical game', ['The average final score, yours first, over every finished game in your list.']],
+  'stages': ['Stages of the game', [
+    'Your average win chance lost per graded move, by how many tiles were in the bag before the move. Shorter is better; the opponents’ average for the same stage is beside it.']],
+  'causes': ['What you missed', [
+    'Every move of yours graded Inaccuracy, Mistake or Blunder is compared with the Best option and counted once, in this order: Best was a sweep you didn’t play; Best was a swap; Best scored at least 5 points more; Best scored at least 5 points less, so it won on tiles kept or board position; or the scores were within 5 points.',
+    'The percentage is that group’s share of all the win chance those moves lost. Tap a row to open its worst move.']],
+  'game-luck': ['Luckiest and unluckiest games', [
+    'The total draw luck in your row of that game\u2019s Summary: the win chance your opening rack and every refill added or cost you, in percentage points. The opponent\u2019s draws are not counted.',
+    'Only fully analyzed games are compared.']],
+  'best-played': ['Best-played game', ['The analyzed game where your moves gave up the least win chance on average, compared with the Best option each turn.']],
+  'comeback': ['Biggest comeback', ['The win where your chance fell the lowest at any point on the win chance chart, before or after a move or a refill.']],
   'points-left': ['Points left on board', [
     'For each move: the score of the best analyzed option minus the score of the move played, never below 0. Best means best by win chance, so when the best option scored less than the play made, that turn counts as 0.',
     'Shown as the game total with the average per turn.']],
@@ -5636,7 +6028,8 @@ function closeGame() {
   if (url.href !== location.href) history.pushState({}, '', url);
   renderGames();
   window.scrollTo({ top: 0, behavior: 'instant' });
-  byId('gameList').querySelector('.game-card')?.focus({ preventScroll: true });
+  if (gamesPager.page === 'stats') gamesPager.restore();
+  else byId('gameList').querySelector('.game-card')?.focus({ preventScroll: true });
 }
 
 // A turn change on the phone pages swaps only the parts that show the turn (board panel, move card,
@@ -6181,9 +6574,11 @@ function qualityBand(loss) { return CrossplayReview.qualityBand(loss); }
 function topOptionIndices(moves, turn) { return CrossplayStats.topOptionIndices(moves, turn); }
 function topOptionIndex(moves, turn) { return topOptionIndices(moves, turn)[0] ?? 0; }
 function isTopMove(point) {
+  const turn = currentReview?.turns?.[point?.turnIndex];
+  return isTopMoveOf(point, turn, turn && altCandidates(turn)?.moves);
+}
+function isTopMoveOf(point, turn, moves) {
   if (!point || point.category !== 'best') return false;
-  const turn = currentReview?.turns?.[point.turnIndex];
-  const moves = turn && altCandidates(turn)?.moves;
   if (moves?.length) {
     const played = CrossplayReview.playedCandidateIndex(turn, moves);
     if (played >= 0) return topOptionIndices(moves, turn).includes(played);
