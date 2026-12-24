@@ -1,0 +1,47 @@
+# Phone apps and browser extension
+
+All three exist so that nobody has to copy an NYT cookie.
+
+| Folder | What it is |
+| --- | --- |
+| `android/`, `ios/` | Small native shells around the website's own files |
+| `shared/` | `app.js` answers the page's `/api/crossplay/` calls on the phone; `game-data.js` is the replay code from `crossplay_server.py` |
+| `../extension/` | The Chrome and Edge extension that connects the website on a computer |
+
+## How the apps work
+
+- `build_web.py` copies the website into the app, Quackle included, so nothing is downloaded at start and saved games open offline. **A change to the website reaches the apps only in a new build.**
+- **Sign in to NYT** opens NYT's own page inside the app. The session stays in the app's cookie store; native code adds it to requests, and no script can read it. When it expires, NYT's page opens again.
+- Without a website account, games and analysis are stored on the phone only, and older games stay after NYT stops listing them.
+- **Sync with website** signs in with Google and shares games and analysis with the website. The app also gives the website the NYT session, which it stores encrypted like a remembered cookie. This needs `app-sign-in.html` on the website.
+
+## The website's address
+
+It is in two places, and a test keeps them equal: `webOrigin` in `config.json`, and `matches` in `../extension/manifest.json`. After a change, publish new versions of the apps and the extension. Never use a wildcard such as `*.vercel.app` in `matches`: any site it covers could ask for the NYT session.
+
+## Build
+
+The **Phone apps** workflow builds both apps, checks them on a virtual Android phone and iPhone, and keeps the files under the run's Artifacts. It runs when `apps/` changes, or from **Run workflow**.
+
+On your own computer:
+
+```bash
+cd apps/android && gradle assembleDebug          # JDK 17, Android SDK 35, Gradle 8.11
+cd apps/ios && xcodegen && open Crosscheck.xcodeproj   # Mac with Xcode; brew install xcodegen
+```
+
+### Android signing
+
+Android installs an update only when it has the same signing key as the installed app. Keep the key safe and out of this repository. For signed builds in GitHub, add the repository secrets `CROSSCHECK_KEYSTORE_BASE64` and `CROSSCHECK_KEYSTORE_PASSWORD` (key alias `crosscheck`). Without them the workflow's APK is unsigned.
+
+### iPhone signing
+
+The workflow's `.ipa` is unsigned, and iPhones refuse it until it is signed. Open the project in Xcode and choose your team, or sign the file with a tool such as Sideloadly. A free Apple ID works for seven days at a time; TestFlight and the App Store need the paid Apple Developer Program.
+
+## Try the extension
+
+In Chrome or Edge, open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, and pick the `extension` folder. Then open the website: it connects by itself when that browser is signed in to NYT, and otherwise shows **Connect NYT**.
+
+## Tests
+
+`test_phone_app.py` runs the app's web layer with synthetic NYT data and checks `game-data.js` against the server's replay code. `test_nyt_extension.py` covers the extension. Both are part of `npm test`.

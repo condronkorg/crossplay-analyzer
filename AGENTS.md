@@ -10,6 +10,9 @@ Contributor guide for Crossplay Board Analyzer. It can review finished NYT Cross
 - `crossplay_server.py` — localhost static server and JSON proxy for NYT Crossplay requests. Local browser sessions are held in memory. In Vercel, Supabase Auth identifies users; the page can hold the NYT-S value in memory, or the function can decrypt a remembered per-user cookie from Supabase before making NYT requests.
 - `api/crossplay.py` — Vercel Python Function entry point for the review API.
 - `supabase-auth.js` and `supabase-config.js` — browser PKCE login and public Supabase project config.
+- `apps/` — Android and iPhone apps built from the website's files; `apps/README.md` covers building, signing, and the website address. Keep `apps/shared/game-data.js` equal to the replay code in `crossplay_server.py`.
+- `extension/` and `nyt-connect.js` — browser extension that connects NYT without a pasted cookie, and the page code that uses it.
+- `app-sign-in.html` — returns a Google sign-in to the phone app that started it.
 - `supabase/migrations/` — schema for per-user imported games, completed analyses, and encrypted NYT cookie storage.
 - `requirements.txt` — Python runtime dependencies for Vercel Functions.
 - `vercel.json` — Vercel route, region, function duration, and bundle configuration.

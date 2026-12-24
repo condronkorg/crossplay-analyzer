@@ -58,9 +58,7 @@ jobs:
           arch: x86_64
           profile: pixel_7
           ram-size: 4096M
-          script: |
-            adb install apps/android/app/build/outputs/apk/debug/app-debug.apk
-            python3 apps/check_android.py shots
+          script: bash apps/check_android.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -79,10 +77,9 @@ jobs:
       - run: python3 ../build_web.py build/www && xcodegen
       - name: Check the app on a virtual iPhone
         run: |
-          set -o pipefail
-          phone=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print(next(d['udid'] for name, devices in json.load(sys.stdin)['devices'].items() if 'iOS' in name for d in devices if d['name'].startswith('iPhone')))")
-          xcodebuild test -project Crosscheck.xcodeproj -scheme Crosscheck -destination "id=$phone" -derivedDataPath build/test | grep -E "APP CHECK|error:|Test Case|\*\*|failed"
           mkdir -p shots
+          phone=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print(next(d['udid'] for name, devices in json.load(sys.stdin)['devices'].items() if 'iOS' in name for d in devices if d['name'].startswith('iPhone')))")
+          xcodebuild test -project Crosscheck.xcodeproj -scheme Crosscheck -destination "id=$phone" -derivedDataPath build/test > shots/check.txt || { grep -E 'APP CHECK|error:|Test Case|failed' shots/check.txt; exit 1; }
           xcrun simctl boot "$phone" || true
           xcrun simctl bootstatus "$phone"
           xcrun simctl install "$phone" build/test/Build/Products/Debug-iphonesimulator/Crosscheck.app
@@ -90,6 +87,7 @@ jobs:
           sleep 15
           xcrun simctl io "$phone" screenshot shots/iphone-start.png
       - name: Build for real iPhones, unsigned
+        if: always()
         run: |
           xcodebuild build -quiet -project Crosscheck.xcodeproj -scheme Crosscheck -configuration Release -sdk iphoneos -derivedDataPath build/device CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=${{ github.run_number }}
           mkdir -p build/Payload
@@ -102,3 +100,23 @@ jobs:
           path: |
             apps/ios/build/Crosscheck-unsigned.ipa
             apps/ios/shots
+
+  # A draft is visible only to people who can push to this repository. Publish it by hand to release the apps.
+  draft-release:
+    needs: [android, iphone]
+    if: always()
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: apps-build-${{ github.run_number }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+      - run: |
+          find files -type f -exec mv -n {} . \;
+          rm -rf files
+          gh release create "$TAG" --draft --prerelease --target "$GITHUB_SHA" --title "Phone apps, build ${{ github.run_number }}" --notes "Built from $GITHUB_SHA." ./*
