@@ -9,12 +9,9 @@ on:
       - "apps/**"
       - ".github/workflows/apps.yml"
 
+# Write access is only for the draft release, which nobody outside the repository can see until it is published.
 permissions:
-  contents: read
-
-concurrency:
-  group: apps-${{ github.ref }}
-  cancel-in-progress: true
+  contents: write
 
 jobs:
   android:
@@ -46,7 +43,7 @@ jobs:
         with:
           name: crosscheck-android
           path: apps/android/app/build/outputs/apk/release/*.apk
-      - run: python3 -m pip install playwright
+      - run: python3 -m pip install websocket-client
       - name: Allow the emulator to use hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -64,6 +61,12 @@ jobs:
         with:
           name: android-screenshots
           path: shots
+      - name: Keep the files in a draft release
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: .
+        run: bash apps/draft_release.sh apps/android/app/build/outputs/apk/release/*.apk shots/*
 
   iphone:
     runs-on: macos-15
@@ -100,23 +103,9 @@ jobs:
           path: |
             apps/ios/build/Crosscheck-unsigned.ipa
             apps/ios/shots
-
-  # A draft is visible only to people who can push to this repository. Publish it by hand to release the apps.
-  draft-release:
-    needs: [android, iphone]
-    if: always()
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      TAG: apps-build-${{ github.run_number }}
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: files
-      - run: |
-          find files -type f -exec mv -n {} . \;
-          rm -rf files
-          gh release create "$TAG" --draft --prerelease --target "$GITHUB_SHA" --title "Phone apps, build ${{ github.run_number }}" --notes "Built from $GITHUB_SHA." ./*
+      - name: Keep the files in a draft release
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: .
+        run: bash apps/draft_release.sh apps/ios/build/Crosscheck-unsigned.ipa apps/ios/shots/*
