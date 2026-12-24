@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- icons/crosscheck.svg without its background, scaled to fit a round launcher icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="512" android:viewportHeight="512">
+    <group android:pivotX="256" android:pivotY="251" android:scaleX="0.8" android:scaleY="0.8" android:translateY="5">
+        <path android:fillColor="#590D3D28" android:pathData="M152,124h208a34,34 0 0 1 34,34v214a34,34 0 0 1 -34,34h-208a34,34 0 0 1 -34,-34v-214a34,34 0 0 1 34,-34z" />
+        <path android:fillColor="#C9B98E" android:pathData="M152,111h208a34,34 0 0 1 34,34v214a34,34 0 0 1 -34,34h-208a34,34 0 0 1 -34,-34v-214a34,34 0 0 1 34,-34z" />
+        <path android:fillColor="#F6F0DA" android:pathData="M152,105h208a34,34 0 0 1 34,34v204a34,34 0 0 1 -34,34h-208a34,34 0 0 1 -34,-34v-204a34,34 0 0 1 34,-34z" />
+        <path android:strokeColor="#2B2A24" android:strokeWidth="44" android:pathData="M182,160L314,318M314,160L182,318" />
+        <path android:strokeColor="#237653" android:strokeWidth="13" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M322,334l16,17l30,-36" />
+    </group>
+</vector>

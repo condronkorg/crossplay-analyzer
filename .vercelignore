@@ -25,3 +25,7 @@ supabase/.temp/
 .env*
 captures/
 *.har
+
+# Phone apps are built separately; see apps/README.md
+apps/
+extension/

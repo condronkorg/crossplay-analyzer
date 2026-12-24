@@ -49,7 +49,11 @@ window.CrossplayAuth = (() => {
     });
     let data = {};
     try { data = await response.json(); } catch (_) {}
-    if (!response.ok) throw new Error(data.msg || data.message || data.error_description || data.error || 'Supabase authentication failed.');
+    if (!response.ok) {
+      const error = new Error(data.msg || data.message || data.error_description || data.error || 'Supabase authentication failed.');
+      error.rejected = response.status >= 400 && response.status < 500 && response.status !== 429;
+      throw error;
+    }
     return data;
   }
 
@@ -103,7 +107,8 @@ window.CrossplayAuth = (() => {
         const refreshed = await authRequest('token?grant_type=refresh_token', { refresh_token: current.refresh_token });
         return saveSession(refreshed);
       } catch (error) {
-        clearSession();
+        // Being offline is not a sign-out: keep the login for the next try.
+        if (error.rejected) clearSession();
         throw error;
       } finally {
         refreshPromise = null;
@@ -132,15 +137,22 @@ window.CrossplayAuth = (() => {
     return session && session.access_token;
   }
 
-  async function signInWithGoogle() {
+  // The phone apps pass open(): it shows the sign-in page in the system browser and returns the final address.
+  async function signInWithGoogle({ redirectTo = location.origin + location.pathname, open } = {}) {
     if (!configured()) throw new Error('Supabase project configuration is missing.');
     const { verifier, challenge } = await createPkcePair();
-    sessionStorage.setItem(verifierKey, verifier);
     const url = new URL(config.url.replace(/\/$/, '') + '/auth/v1/authorize');
     url.searchParams.set('provider', 'google');
-    url.searchParams.set('redirect_to', location.origin + location.pathname);
+    url.searchParams.set('redirect_to', redirectTo);
     url.searchParams.set('code_challenge', challenge);
     url.searchParams.set('code_challenge_method', 's256');
+    if (open) {
+      const result = new URL(await open(url.toString())).searchParams;
+      if (!result.get('code')) throw new Error(result.get('error_description') || 'Google sign-in did not finish.');
+      saveSession(await authRequest('token?grant_type=pkce', { auth_code: result.get('code'), code_verifier: verifier }));
+      return;
+    }
+    sessionStorage.setItem(verifierKey, verifier);
     location.assign(url.toString());
   }
 

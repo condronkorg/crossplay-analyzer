@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Crosscheck</string>
+    <string name="nyt_title">Sign in to NYT</string>
+    <string name="nyt_hint">Use your email here. Google\'s button does not work inside apps, but the same email address does.</string>
+    <string name="cancel">Cancel</string>
+</resources>

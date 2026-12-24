@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Crosscheck: connect NYT",
+  "description": "Connects your NYT Crossplay games to Crosscheck without copying a cookie.",
+  "version": "1.0",
+  "minimum_chrome_version": "116",
+  "permissions": ["cookies", "storage"],
+  "host_permissions": ["https://*.nytimes.com/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    { "matches": ["https://crossplay-analyzer.vercel.app/*", "http://localhost/*", "http://127.0.0.1/*"], "js": ["content.js"], "run_at": "document_start" }
+  ],
+  "icons": { "192": "icons/icon-192.png", "512": "icons/icon-512.png" }
+}

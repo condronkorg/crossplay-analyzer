@@ -8729,6 +8729,9 @@ window.addEventListener('storage', event => {
   }
 });
 window.addEventListener('popstate', () => location.reload());
+</script>
+<script src="nyt-connect.js"></script>
+<script>
 start().then(async () => {
   const reviewId = new URL(location.href).searchParams.get('review');
   if (reviewId && !currentReview && !viewingSharedGame && (persistenceEnabled ? signedInUser : nytConfigured)) await openGame(reviewId);

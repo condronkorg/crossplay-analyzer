@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Crosscheck — Return to the app</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f5f7f3; color: #20332d; font: 16px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+  main { padding: 24px; text-align: center; }
+  a { display: inline-block; padding: 12px 20px; border-radius: 8px; background: #237653; color: #fff; font-weight: 600; text-decoration: none; }
+</style>
+</head>
+<body>
+<main>
+  <p id="message">Google sign-in finished.</p>
+  <a id="open" href="crosscheck://auth">Return to Crosscheck</a>
+</main>
+<script>
+  // Hands the one-time sign-in code to the phone app that started the sign-in. The code is useless
+  // without the secret that only that app holds (PKCE).
+  (() => {
+    const from = new URL(location.href), to = new URLSearchParams();
+    for (const name of ['code', 'error', 'error_description']) {
+      const value = from.searchParams.get(name) || new URLSearchParams(from.hash.slice(1)).get(name);
+      if (value) to.set(name, value);
+    }
+    history.replaceState({}, '', from.pathname);
+    if (to.has('error')) document.getElementById('message').textContent = 'Google sign-in did not finish.';
+    const link = 'crosscheck://auth?' + to;
+    document.getElementById('open').href = link;
+    location.replace(link);
+  })();
+</script>
+</body>
+</html>

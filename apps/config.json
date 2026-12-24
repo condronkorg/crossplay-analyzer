@@ -1,0 +1,4 @@
+{
+  "webOrigin": "https://crossplay-analyzer.vercel.app",
+  "nytSignInUrl": "https://myaccount.nytimes.com/auth/login?response_type=cookie&client_id=vi&redirect_uri=https%3A%2F%2Fwww.nytimes.com%2Fcrosswords"
+}

@@ -1,0 +1,104 @@
+name: Phone apps
+
+# Builds the Android and iPhone apps from the same files as the website, and checks each one on a virtual phone.
+# Download the results from the run's Artifacts. See apps/README.md for signing and releases.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "apps/**"
+      - ".github/workflows/apps.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apps-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CROSSCHECK_BUILD: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+      - name: Load the signing key
+        env:
+          KEYSTORE: ${{ secrets.CROSSCHECK_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.CROSSCHECK_KEYSTORE_PASSWORD }}
+        if: env.KEYSTORE != ''
+        run: |
+          echo "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/crosscheck.jks"
+          echo "CROSSCHECK_KEYSTORE=$RUNNER_TEMP/crosscheck.jks" >> "$GITHUB_ENV"
+          echo "CROSSCHECK_KEYSTORE_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
+      - run: gradle --no-daemon assembleRelease assembleDebug lintRelease
+        working-directory: apps/android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: crosscheck-android
+          path: apps/android/app/build/outputs/apk/release/*.apk
+      - run: python3 -m pip install playwright
+      - name: Allow the emulator to use hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          ram-size: 4096M
+          script: |
+            adb install apps/android/app/build/outputs/apk/debug/app-debug.apk
+            python3 apps/check_android.py shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-screenshots
+          path: shots
+
+  iphone:
+    runs-on: macos-15
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: apps/ios
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: python3 ../build_web.py build/www && xcodegen
+      - name: Check the app on a virtual iPhone
+        run: |
+          set -o pipefail
+          phone=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print(next(d['udid'] for name, devices in json.load(sys.stdin)['devices'].items() if 'iOS' in name for d in devices if d['name'].startswith('iPhone')))")
+          xcodebuild test -project Crosscheck.xcodeproj -scheme Crosscheck -destination "id=$phone" -derivedDataPath build/test | grep -E "APP CHECK|error:|Test Case|\*\*|failed"
+          mkdir -p shots
+          xcrun simctl boot "$phone" || true
+          xcrun simctl bootstatus "$phone"
+          xcrun simctl install "$phone" build/test/Build/Products/Debug-iphonesimulator/Crosscheck.app
+          xcrun simctl launch "$phone" org.crosscheck.app
+          sleep 15
+          xcrun simctl io "$phone" screenshot shots/iphone-start.png
+      - name: Build for real iPhones, unsigned
+        run: |
+          xcodebuild build -quiet -project Crosscheck.xcodeproj -scheme Crosscheck -configuration Release -sdk iphoneos -derivedDataPath build/device CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=${{ github.run_number }}
+          mkdir -p build/Payload
+          cp -R build/device/Build/Products/Release-iphoneos/Crosscheck.app build/Payload/
+          cd build && zip -qry Crosscheck-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crosscheck-iphone
+          path: |
+            apps/ios/build/Crosscheck-unsigned.ipa
+            apps/ios/shots

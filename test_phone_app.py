@@ -1,0 +1,219 @@
+"""The phone apps' web layer: replays match the server, and the page works with no server at all."""
+
+import json
+import subprocess
+import tempfile
+import threading
+import unittest
+import unittest.mock
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+import crossplay_server
+from apps.build_web import build
+from tools.mock_nyt import FIXTURE, MOCK_COOKIE, MockCrossplayClient
+
+ROOT = Path(__file__).resolve().parent
+WEB = 'https://crosscheck.example'
+GOOGLE_USER = {'id': 'synthetic-google-user', 'email': 'synthetic@example.com'}
+
+
+class GameDataTest(unittest.TestCase):
+    def test_reviews_match_the_server(self):
+        client = MockCrossplayClient(MOCK_COOKIE)
+        me = client.me()['user_id']
+        recent = client.recent_games()
+        games = [client.game(game['id'].lower()) for game in recent if game.get('game_status') == 'completed']
+        self.assertGreaterEqual(len(games), 2)
+        expected = {
+            'summaries': [crossplay_server.summarize_game(game, me) for game in recent],
+            'reviews': [crossplay_server.game_review(game, me) for game in games],
+        }
+        script = '''const D = require('./apps/shared/game-data.js');
+          const {subscription, games, me} = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+          console.log(JSON.stringify({summaries: D.recentGames(subscription).map(g => D.summarize(g, me)),
+            reviews: games.map(g => D.review(g, me))}));'''
+        run = subprocess.run(['node', '-e', script], cwd=ROOT, text=True, capture_output=True, check=True, input=json.dumps(
+            {'subscription': json.loads(FIXTURE.read_text())['subscription'], 'games': games, 'me': me}))
+        self.assertEqual(json.loads(run.stdout), expected)
+
+    def test_unfinished_games_and_incomplete_lists_are_refused(self):
+        script = '''const D = require('./apps/shared/game-data.js');
+          const errors = [() => D.review({game_status: 'active'}, 1), () => D.recentGames({msgs: []}), () => D.recentGames({})]
+            .map(run => { try { run(); return null; } catch (error) { return error.status; } });
+          console.log(JSON.stringify(errors));'''
+        run = subprocess.run(['node', '-e', script], cwd=ROOT, text=True, capture_output=True, check=True)
+        self.assertEqual(json.loads(run.stdout), [403, 502, 502])
+
+
+class QuietFiles(SimpleHTTPRequestHandler):
+    def log_message(self, format, *args):
+        pass
+
+
+class PhoneAppBrowserTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = tempfile.TemporaryDirectory()
+        with unittest.mock.patch.dict('os.environ', {'CROSSCHECK_WEB_ORIGIN': WEB}):
+            build(cls.folder.name)
+        cls.server = ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietFiles, directory=cls.folder.name))
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        cls.playwright = sync_playwright().start()
+        try:
+            cls.browser = cls.playwright.chromium.launch()
+        except Exception:
+            cls.browser = cls.playwright.chromium.launch(channel='chrome')
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.playwright.stop()
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.folder.cleanup()
+
+    def setUp(self):
+        self.connected = self.offline = self.expired = False
+        self.calls = []
+        self.web = {'configured': False, 'analysis': {}}
+        self.nyt = MockCrossplayClient(MOCK_COOKIE)
+        self.context = self.browser.new_context(viewport={'width': 412, 'height': 860}, has_touch=True, is_mobile=True)
+        self.context.expose_binding('nativeCall', self.native_call)
+        self.context.add_init_script('''window.CrosscheckNative = {post(text) {
+          const call = JSON.parse(text);
+          nativeCall(call).then(result => CrosscheckBridge.settle(call.id, result.ok, result.value));
+        }};''')
+        self.page = self.context.new_page()
+        self.errors = []
+        self.page.on('pageerror', lambda error: self.errors.append(str(error)))
+
+    def tearDown(self):
+        self.context.close()
+        self.assertEqual(self.errors, [])
+
+    def native_call(self, _source, call):
+        name, args = call['name'], call['args']
+        self.calls.append((name, args))
+        ok = lambda value=None: {'ok': True, 'value': value}
+        if self.offline and name in ('nyt.get', 'web.request'):
+            return {'ok': False, 'value': {'code': 'offline', 'message': 'offline'}}
+        if name == 'nyt.status':
+            return ok({'connected': self.connected})
+        if name == 'nyt.signIn':
+            self.connected, self.expired = True, False
+            return ok({'connected': True})
+        if name == 'nyt.signOut':
+            self.connected = False
+            return ok()
+        if name == 'nyt.get':
+            if self.expired or not self.connected:
+                return ok({'status': 401, 'body': ''})
+            return ok({'status': 200, 'body': json.dumps(self.nyt.get(args['path']))})
+        if name == 'web.request':
+            status, body = self.website(args)
+            return ok({'status': status, 'body': json.dumps(body)})
+        return ok()
+
+    def website(self, args):
+        self.assertEqual(args['origin'], WEB)
+        method, route = args['method'], args['path'].removeprefix('/api/crossplay/')
+        me = self.nyt.me()['user_id']
+        if route == 'status':
+            return 200, {'configured': self.web['configured'], 'auth_required': True, 'authenticated': True, 'email': GOOGLE_USER['email']}
+        if route == 'token' and method == 'PUT':
+            self.assertTrue(args['nytSession'])
+            self.web['configured'] = True
+            return 200, {'configured': True, 'remembered': True, **self.nyt.me()}
+        if route == 'me':
+            return 200, self.nyt.me()
+        if route.split('?')[0] in ('games', 'games/refresh'):
+            games = [crossplay_server.summarize_game(game, me) for game in self.nyt.recent_games()]
+            return 200, {'games': games, 'refresh': {'status': 'refreshed'}, 'next_cursor': None}
+        _, game_id, kind = route.split('/')
+        if kind == 'analysis':
+            self.web['analysis'].setdefault(game_id, {}).update(json.loads(args['body'])['turn_analyses'])
+            return 200, {'saved': True}
+        review = crossplay_server.game_review(self.nyt.game(game_id), me)
+        return 200, {**review, 'share_token': 'x' * 43, 'stored_analysis': None}
+
+    def open(self):
+        self.page.goto(f'http://127.0.0.1:{self.server.server_port}/')
+
+    def count(self, name):
+        return sum(call[0] == name for call in self.calls)
+
+    def sign_in(self):
+        self.open()
+        self.page.get_by_role('button', name='Sign in to NYT').click()
+        expect(self.page.locator('.game-card')).to_have_count(2)
+
+    def test_sign_in_needs_no_cookie_and_games_open_offline(self):
+        self.sign_in()
+        expect(self.page.locator('#cookieForm')).to_be_hidden()
+        expect(self.page.locator('#connectionState')).to_contain_text('NYT connected')
+        self.page.locator('.game-card').first.click()
+        expect(self.page.locator('#reviewPanel.reel-shell')).to_be_visible()
+        # A real engine result is saved on the phone.
+        self.page.wait_for_function('Object.keys(positionCache.results).length > 0', timeout=90000)
+        self.page.evaluate('flushAnalysisSave(currentReview, positionCache)')
+        self.offline = True
+        self.open()
+        expect(self.page.locator('.game-card')).to_have_count(2)
+        self.page.locator('.game-card').first.click()
+        expect(self.page.locator('#reviewPanel.reel-shell')).to_be_visible()
+        self.assertGreater(self.page.evaluate('Object.keys(currentReview.stored_analysis.turn_analyses).length'), 0)
+        expect(self.page.locator('.share-details')).to_be_hidden()
+
+    def test_back_leaves_the_game_then_the_app(self):
+        self.sign_in()
+        self.page.locator('.game-card').first.click()
+        expect(self.page.locator('body.game-open')).to_have_count(1)
+        self.assertTrue(self.page.evaluate('CrosscheckBridge.back()'))
+        expect(self.page.locator('body.game-open')).to_have_count(0)
+        self.assertFalse(self.page.evaluate('CrosscheckBridge.back()'))
+
+    def test_expired_session_shows_nyt_sign_in_and_continues(self):
+        self.sign_in()
+        self.expired = True
+        self.page.get_by_role('button', name='Refresh', exact=True).click()
+        expect(self.page.locator('#refreshStatus')).to_contain_text('Refresh completed')
+        self.assertEqual(self.count('nyt.signIn'), 2)
+
+    def test_signing_out_keeps_games_for_the_next_sign_in(self):
+        self.sign_in()
+        self.page.evaluate("document.getElementById('forgetButton').click()")
+        expect(self.page.locator('#connectionState')).to_contain_text('Signed out of NYT')
+        expect(self.page.locator('.game-card')).to_have_count(0)
+        self.assertFalse(self.connected)
+
+    def test_website_account_gets_the_nyt_session_and_waits_out_offline_saves(self):
+        self.connected = True
+        self.context.add_init_script('''localStorage.setItem('crossplay.supabase.session', JSON.stringify(
+          {access_token: 'synthetic', refresh_token: 'synthetic', expires_at: 4102444800, user: %s}));''' % json.dumps(GOOGLE_USER))
+        self.open()
+        expect(self.page.locator('.game-card')).to_have_count(2)
+        self.assertTrue(self.web['configured'])
+        requests = [args for name, args in self.calls if name == 'web.request']
+        self.assertTrue(all(args['headers']['Authorization'] == 'Bearer synthetic' for args in requests))
+        self.assertNotIn(MOCK_COOKIE, json.dumps(self.calls))
+        self.page.evaluate('getReviewQueue().concurrency = 0')
+        game_id = self.page.evaluate('games[0].id')
+        save = '''id => api('games/' + id + '/analysis', {method: 'PUT',
+          body: JSON.stringify({analysis_version: ANALYSIS_VERSION, turn_analyses: {offlineTurn: {saved: 1}}})})'''
+        self.offline = True
+        self.assertTrue(self.page.evaluate(save, game_id)['saved'])
+        self.assertNotIn('offlineTurn', self.web['analysis'].get(game_id, {}))
+        self.offline = False
+        self.page.evaluate("api('status')")
+        self.page.wait_for_timeout(500)
+        self.assertIn('offlineTurn', self.web['analysis'][game_id])
+        self.page.evaluate("id => openGame(id)", game_id)
+        expect(self.page.locator('.share-url')).to_have_value(WEB + '/?game=' + 'x' * 43)
+
+
+if __name__ == '__main__':
+    unittest.main()
