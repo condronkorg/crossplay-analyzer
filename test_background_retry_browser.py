@@ -66,5 +66,5 @@ class BackgroundRetryBrowserTest(unittest.TestCase):
           updateBackgroundStatus(); return byId('backgroundStatus').textContent;
         }''')
         self.assertIn('Analysis paused', text)
-        self.assertNotIn('Analysis pass finished', text)
+        self.assertNotIn('Move grading finished', text)
         self.assertNotIn('Keep this page open to continue', text)

@@ -195,7 +195,7 @@ class WinBarBrowserTest(unittest.TestCase):
                 expect(panel.locator('.win-opponent strong')).to_have_text(opponent)
                 expect(panel.locator('.win-turn-label')).to_contain_text('Best move preview')
                 expect(panel.get_by_role('img')).to_have_attribute('aria-label',
-                    f'Move analysis. Turn {int(index) + 1} of 6 · Best move preview. '
+                    f'Move analysis · Early. Turn {int(index) + 1} of 6 · Best move preview. '
                     f'You: {best}. Demo Cedar: {opponent}.')
                 expect(self.page.locator(f'.win-history-point[data-turn-index="{index}"]')).to_have_attribute(
                     'aria-label', f'Turn {int(index) + 1}. {"You" if index == "0" else "Demo Cedar"} moved. You: {recorded}. Full estimate. Select to review.')
@@ -228,7 +228,7 @@ class WinBarBrowserTest(unittest.TestCase):
           refreshMoveQualityPanel();
           refreshTrendPanel();
         }''')
-        expect(panel.locator('.win-estimate-state')).to_have_text('Move analysis')
+        expect(panel.locator('.win-estimate-state')).to_have_text('Move analysis · Early')
         expect(panel.locator('.win-you strong')).to_have_text('90.0%')
         expect(self.page.locator('.board-preview-note')).to_contain_text('AT at 8G')
         expect(self.page.locator('.board .tile')).to_have_count(2)
@@ -264,7 +264,7 @@ class WinBarBrowserTest(unittest.TestCase):
                 expect(panel.locator('.win-you strong')).to_have_text(final_chance)
                 self.page.get_by_role('button', name='Preview best move', exact=True).click()
                 expect(self.page.locator('.board-preview-note')).to_be_visible()
-                expect(panel.locator('.win-estimate-state')).to_have_text('Move analysis')
+                expect(panel.locator('.win-estimate-state')).to_have_text('Move analysis · Early')
                 expect(panel.locator('.win-you strong')).to_have_text('10.0%')
                 expect(panel.locator('.win-opponent strong')).to_have_text('90.0%')
                 expect(self.page.locator('.win-history-point[data-turn-index="5"]')).to_have_attribute('aria-pressed', 'true')
@@ -715,7 +715,7 @@ class WinBarBrowserTest(unittest.TestCase):
             'beforeWin': .58, 'afterWin': .53, 'drawCount': 1, 'provisional': True})
         self.set_points(points)
         rows = self.page.locator('.turn-row')
-        expect(rows.nth(0).locator('.turn-wp-played')).to_have_text('Analysis WP 50.0%')
+        expect(rows.nth(0).locator('.turn-wp-played')).to_have_text('Own-rack WP 50.0%')
         expect(rows.nth(0).locator('.turn-wp-change')).to_have_text('Change —')
         expect(rows.nth(0).locator('.turn-wp-loss')).to_have_text('Loss vs best 6.0 pp')
         # Previous owner after-draw .62 is .38 for the opponent; .58-.38=.20.
@@ -727,7 +727,7 @@ class WinBarBrowserTest(unittest.TestCase):
         rows.nth(1).click()
         selected = self.page.locator('.turn-meta .turn-wp-metrics')
         expect(selected.locator('.turn-wp-draw')).to_have_text('Draw Luck −5.0 pp · Early')
-        expect(selected.locator('.turn-wp-played')).to_have_text('Analysis WP 60.0%')
+        expect(selected.locator('.turn-wp-played')).to_have_text('Own-rack WP 60.0%')
         # Async draw updates must update the list and selected move without reselection.
         self.page.evaluate("""() => {
           Object.assign(trendResults.turns[1].draw, {mine:35, provisional:false});
@@ -754,7 +754,7 @@ class WinBarBrowserTest(unittest.TestCase):
           refreshMoveQualityPanel();
         }""")
         expect(rows.nth(2).locator('.turn-wp-change')).to_have_text('Change —')
-        expect(rows.nth(1).locator('.turn-wp-played')).to_have_text('Analysis WP —')
+        expect(rows.nth(1).locator('.turn-wp-played')).to_have_text('Own-rack WP —')
         expect(rows.nth(1).locator('.turn-wp-loss')).to_have_text('Loss vs best —')
         # A pass has no refill and provides its move estimate as the next baseline.
         self.page.evaluate("""() => {

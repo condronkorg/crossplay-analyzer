@@ -165,6 +165,56 @@ class HindsightBrowserTest(unittest.TestCase):
             self.page.evaluate('backlogController.abort();pauseReviewAnalysis(currentReview);quacklePool.stop()')
             self.page.wait_for_function('!testHindsightContext.hindsightRunning')
 
+    def test_chart_keeps_early_values_and_marks_stay_early_until_everything_is_final(self):
+        """The final chart pass uses a new policy; until its values are in, the early ones stay on the chart."""
+        self.install_review()
+        result=self.page.evaluate("""async()=>{
+          const c=testHindsightContext,turns=currentReview.turns,seen=[],request=workerRequest;
+          const prepare=ensurePositionAnalysis;
+          // The early pass sees another Best than the full pass, so the two passes have different policies.
+          ensurePositionAnalysis=async(review,turn,kind,options)=>{
+            const had=c.cache.get(turn,kind),result=await prepare(review,turn,kind,options);
+            if(kind==='preview'&&!had&&turn.mine){result.best=result.selected;result.moves=[result.selected];}
+            return result;
+          };
+          const policies=new Set();
+          workerRequest=async(type,p,options)=>{
+            const trend=deriveWinTrend(c),progress=analysisProgress(c);
+            policies.add(p.policy.id);
+            seen.push({pass:policies.size,known:trend.points.filter(v=>Number.isFinite(v.mine)).length,
+              provisional:trend.points.every(v=>!Number.isFinite(v.mine)||v.provisional||v.terminal),
+              early:turnIsEarly(0,{provisional:false}),done:progress.done,percent:progress.percent,
+              text:analysisStatusText(currentReview),card:gameAnalysisProgress(currentReview.id)?.label});
+            return request(type,p,options);
+          };
+          await runHindsightTimeline(c);
+          c.cache.errors.clear();
+          const between=turnIsEarly(0,{provisional:false});
+          // The last step: every option's win chance with both racks known.
+          for(const turn of turns){
+            const input=perfectInfoInput(turn,c.cache.get(turn,'review'),currentReview);
+            if(input)c.cache.errors.delete(input.key),c.cache.results[input.key]={};
+          }
+          const opening=analysisStatusText(currentReview);c.openingState='done';
+          return {seen,opening,points:c.trend.points.length,between,after:turnIsEarly(0,{provisional:false}),
+            text:analysisStatusText(currentReview),card:gameAnalysisProgress(currentReview.id)?.label};
+        }""")
+        last=[step for step in result['seen'] if step['pass']==2]
+        self.assertTrue(last)
+        self.assertEqual(last[0]['known'],result['points'])  # nothing empties when the final pass starts
+        self.assertTrue(last[0]['provisional'])
+        for step in result['seen']:
+            self.assertTrue(step['early'])
+            self.assertFalse(step['done'])
+            self.assertLess(step['percent'],100)
+            self.assertIn(str(step['percent'])+'%',step['text'])
+            self.assertIn(str(step['percent'])+'%',step['card'])
+        self.assertTrue(result['between'])
+        self.assertFalse(result['after'])
+        self.assertIn('opening draw is still being finalized',result['opening'])
+        self.assertEqual(result['text'],'Analysis complete. All moves are final.')
+        self.assertEqual(result['card'],'Analyzed')
+
     def test_known_racks_chart_is_independent_of_grades_and_deduplicates_states(self):
         self.install_review()
         self.page.evaluate("""async()=>{
