@@ -19,7 +19,7 @@ result=0
 while read -r version phone; do
   xcodebuild test-without-building -project Crosscheck.xcodeproj -scheme Crosscheck \
     -destination "id=$phone" -derivedDataPath build/test < /dev/null > "shots/iphone-$version.txt" 2>&1 || result=1
-  grep -E 'APP CHECK|error|Test Case' "shots/iphone-$version.txt" | cut -c1-900
+  grep -E 'APP CHECK|APP PAGE|error|Test Case' "shots/iphone-$version.txt" | cut -c1-1500
   xcrun simctl bootstatus "$phone" -b > /dev/null < /dev/null
   xcrun simctl install "$phone" build/test/Build/Products/Debug-iphonesimulator/Crosscheck.app < /dev/null
   xcrun simctl launch "$phone" org.crosscheck.app < /dev/null
