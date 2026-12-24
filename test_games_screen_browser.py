@@ -37,6 +37,14 @@ class GamesScreenBrowserTest(unittest.TestCase):
         self.page.evaluate('renderGames()')
         self.assertEqual(self.page.evaluate('gamesPage.scrollTop'), 900)
 
+    def test_the_list_fades_only_where_it_goes_on_past_an_edge(self):
+        self.open_list()
+        self.page.evaluate(MANY_GAMES)
+        edges = "() => ['more-above', 'more-below'].filter(name => document.querySelector('.games-viewport').classList.contains(name)).join()"
+        for top, expected in ((0, 'more-below'), (400, 'more-above,more-below'), (99999, 'more-above')):
+            self.page.evaluate('top => { gamesPage.scrollTop = top; }', top)
+            self.page.wait_for_function('expected => (%s)() === expected' % edges, arg=expected)
+
     def test_manage_shows_the_account_actions_on_a_phone(self):
         self.open_list()
         forget = self.page.locator('#forgetButton')

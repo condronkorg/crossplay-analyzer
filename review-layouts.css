@@ -119,6 +119,20 @@ body.game-open #reviewPanel.reel-shell {
 .reel-anchor { position: absolute; left: 0; width: 1px; pointer-events: none; scroll-snap-align: start; scroll-snap-stop: always; }
 .reel-moving { scroll-snap-type: none !important; }
 
+/* ---------- Edge fade: cards sliding past the bottom of the screen ----------
+   Put edge-fade on the box that cuts the cards off, and edge-fade-on while they move: the cards then
+   fade into the page color (the phone's bottom bar has the same one) instead of being cut off hard.
+   At rest there is no fade. Add edge-fade-top where cards also slide out under the top edge. */
+.edge-fade { --edge-fade-color: var(--paper); --edge-fade-size: 56px; position: relative; }
+.edge-fade::after, .edge-fade-top::before {
+  content: ''; position: absolute; z-index: 3; left: 0; right: 0; height: var(--edge-fade-size); opacity: 0; pointer-events: none;
+  transition: opacity .18s ease-out;
+  --edge-fade-stops: var(--edge-fade-color) 0%, color-mix(in srgb, var(--edge-fade-color) 78%, transparent) 30%, color-mix(in srgb, var(--edge-fade-color) 32%, transparent) 65%, transparent 100%;
+}
+.edge-fade::after { bottom: 0; background: linear-gradient(to top, var(--edge-fade-stops)); }
+.edge-fade-top::before { top: 0; background: linear-gradient(to bottom, var(--edge-fade-stops)); }
+.edge-fade-on::after, .edge-fade-on::before { opacity: 1; }
+
 /* ---------- Pages ---------- */
 .reel-page { box-sizing: border-box; display: flex; flex-direction: column; min-height: 100%; padding: 6px 10px 10px; background: var(--paper); }
 .reel-card {
@@ -1501,7 +1515,11 @@ body[data-review-layout="phone"]:not(.game-open) .masthead .site-nav { order: 2;
     .workspace { flex: 1 1 0; display: flex; flex-direction: column; min-height: 0; }
     .games-panel { flex: 1 1 0; display: flex; flex-direction: column; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
     .games-tabs { max-width: none; margin: 0 10px 8px; }
-    .games-track { flex: 1 1 0; align-items: stretch; height: auto !important; min-height: 0; }
+    .games-viewport { flex: 1 1 0; display: flex; min-height: 0; }
+    .games-track { flex: 1 1 0; align-items: stretch; height: auto !important; min-width: 0; min-height: 0; }
+    /* A card fades into the page while there is more of it past that edge; at its end it shows its own border. */
+    .games-viewport::before { height: 32px; }
+    .games-viewport.more-below::after, .games-viewport.more-above::before { opacity: 1; }
     .games-page {
       flex: 0 0 calc(100% - 20px); margin: 0 10px max(10px, env(safe-area-inset-bottom)); padding: 12px 12px 16px;
       border: 1px solid var(--line); border-radius: var(--reel-radius); background: var(--surface);

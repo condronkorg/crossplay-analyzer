@@ -823,6 +823,7 @@
         <button id="gamesTab" type="button" role="tab" aria-selected="true" aria-controls="gamesPage">Games</button>
         <button id="statsTab" type="button" role="tab" aria-selected="false" aria-controls="statsPage" tabindex="-1">Your stats</button>
       </div>
+      <div class="games-viewport edge-fade edge-fade-top">
       <div id="gamesTrack" class="games-track">
         <div id="gamesPage" class="games-page">
           <div id="refreshStatus" class="analysis-note" role="status"></div>
@@ -831,6 +832,7 @@
           <div id="gameList" class="game-list"><div class="empty-state">Connect your NYT account to load recent games.</div></div>
         </div>
         <div id="statsPage" class="games-page player-stats" hidden></div>
+      </div>
       </div>
     </section>
 
@@ -1343,6 +1345,7 @@ function renderGames() {
   }
   list.replaceChildren(cards);
   renderPlayerStats();
+  gamesPager.resize();
   refreshGameProgress();
 }
 
@@ -1700,12 +1703,21 @@ const gamesPager = (() => {
       buttons[name].tabIndex = on ? 0 : -1;
       pages[name].inert = !on;
     }
+    markEdges();
     tabs.style.setProperty('--tab-progress', String(page === 'stats' ? 1 : 0));
   }
   function resize() {
     if (!visible() || moving) return;
+    markEdges();
     track.style.height = pages[page].offsetHeight + 'px';
   }
+  // Phones: whether the card on screen goes on past the top or bottom edge, where it fades out.
+  function markEdges() {
+    const node = pages[page], hidden = node.scrollHeight - node.clientHeight;
+    track.parentElement.classList.toggle('more-above', node.scrollTop > 2);
+    track.parentElement.classList.toggle('more-below', hidden - node.scrollTop > 2);
+  }
+  for (const node of Object.values(pages)) node.addEventListener('scroll', markEdges, { passive: true });
   // Where the window will be once a page has settled: its own last place, or just under the tabs.
   function placeOf(name) {
     const tabsTop = top() - tabs.offsetHeight - 16;
