@@ -9,9 +9,8 @@ on:
       - "apps/**"
       - ".github/workflows/apps.yml"
 
-# Write access is only for the draft release, which nobody outside the repository can see until it is published.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   android:
@@ -61,12 +60,6 @@ jobs:
         with:
           name: android-screenshots
           path: shots
-      - name: Keep the files in a draft release
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        working-directory: .
-        run: bash apps/draft_release.sh apps/android/app/build/outputs/apk/release/*.apk shots/*
 
   iphone:
     runs-on: macos-15
@@ -94,9 +87,3 @@ jobs:
           path: |
             apps/ios/build/Crosscheck-unsigned.ipa
             apps/ios/shots
-      - name: Keep the files in a draft release
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        working-directory: .
-        run: bash apps/draft_release.sh apps/ios/build/Crosscheck-unsigned.ipa apps/ios/shots/*
