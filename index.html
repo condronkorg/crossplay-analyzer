@@ -4091,7 +4091,6 @@ function makeMoveDetails(review) {
   const panel = makeElement('section', 'move-stats move-details-v' + (d.turn.mine ? ' mine' : ' theirs'));
   panel.setAttribute('aria-label', 'Move details');
   const moveName = m => (m.word || '—') + (m.position ? ' ' + m.position : '');
-  const they = d.turn.mine ? (d.actor === 'You' ? 'you' : d.actor) : d.actor;
 
   // Score: before → after for the mover, with the points, and the opponent's score.
   const score = makeElement('div', 'md-score');
@@ -4103,54 +4102,65 @@ function makeMoveDetails(review) {
   const points = makeElement('span', 'md-points', (d.scores.points >= 0 ? '+' : '−') + Math.abs(d.scores.points) + ' pts');
   score.append(side(d.actor, d.scores.mover, d.scores.mover + d.scores.points), points, side(d.opponentName, d.scores.other));
 
-  // Played and Best: the words, their points and the tiles kept. The grade sits on the played move.
-  const pair = makeElement('div', 'md-pair');
+  // Played and Best: the words, their points and the tiles kept. The grade sits on the played move,
+  // the board preview on the Best one. When they are the same move, one card says so.
+  const pair = makeElement('div', 'md-pair' + (d.same ? ' md-pair-one' : ''));
   const card = (label, m, points, extra) => {
     const c = makeElement('div', 'md-move ' + (label === 'Played' ? 'md-move-played' : 'md-move-best'));
+    const top = makeElement('div', 'md-move-top');
+    top.append(makeElement('small', '', label));
+    if (extra) top.append(extra);
     const word = makeElement('strong', '');
-    if (/^[A-Za-z]{2,15}$/.test(String(m.word || ''))) {
+    if (/^[A-Za-z]{2,15}$/.test(String(m?.word || ''))) {
       const define = makeElement('button', 'define-word', m.word); define.type = 'button'; define.dataset.define = m.word; word.append(define);
-    } else word.append(m.word || '—');
-    if (m.position) word.append(' ' + m.position);
-    c.append(makeElement('small', '', label), word, makeElement('span', '', (points ?? '—') + ' pts · keeps ' + (m.leave || 'nothing')));
-    if (extra) c.append(extra);
+    } else word.append(m?.word || '—');
+    if (m?.position) word.append(' ' + m.position);
+    c.append(top, word, makeElement('span', '', m ? (points ?? '—') + ' pts · keeps ' + (m.leave || 'nothing') : 'Working it out'));
     return c;
   };
+  const early = turnIsEarly(currentTurnIndex, d.point);
   const grade = d.graded ? makeElement('span', 'md-grade quality-chip quality-' + d.point.category + (isTopMove(d.point) ? ' grade-top' : ''),
-    gradeLabel(d.point) + (turnIsEarly(review.turns.indexOf(d.turn), d.point) ? ' · early' : '')) : makeElement('span', 'md-grade md-pending', d.point?.category === 'unrated' ? 'Unrated' : 'Grading…');
-  pair.append(card('Played', d.played, d.scores.points, grade));
-  if (d.best && !d.same) pair.append(card('Best', d.best, d.best.score));
-  else if (d.graded) pair.append(makeElement('div', 'md-move md-same', 'This was the Best move'));
-  const parts = [score, pair];
+    gradeLabel(d.point) + (early ? ' · early' : '')) : makeElement('span', 'md-grade md-pending', d.point?.category === 'unrated' ? 'Unrated' : 'Grading…');
+  let preview = null;
   if (d.best && !d.same && candidatePreview(d.turn, d.best)) {
-    const b = makeElement('button', 'preview-best-move md-preview', previewBestMove ? 'Return to played move' : 'Preview best move');
-    b.type = 'button';
-    b.setAttribute('aria-pressed', String(previewBestMove));
-    b.addEventListener('click', () => {
+    preview = makeElement('button', 'preview-best-move md-preview', previewBestMove ? 'Undo preview' : 'Preview');
+    preview.type = 'button';
+    preview.title = previewBestMove ? 'Return the board to the played move' : 'Show the best move on the board';
+    preview.setAttribute('aria-label', previewBestMove ? 'Return to played move' : 'Preview best move');
+    preview.setAttribute('aria-pressed', String(previewBestMove));
+    preview.addEventListener('click', () => {
       previewCandidate = null; stopContinuation(); previewBestMove = !previewBestMove; renderReview();
       byId('reviewPanel').querySelector('.preview-best-move')?.focus({ preventScroll: true });
     });
-    parts.push(b);
   }
+  pair.append(card('Played', d.played, d.scores.points, grade));
+  // The Best card and the Best rows are there from the start, so results arriving later fill them in
+  // instead of pushing the rest of the page down.
+  const showBest = !d.same && d.point?.category !== 'unrated';
+  if (showBest) pair.append(card('Best', d.best, d.best?.score, preview));
+  const parts = [score, pair];
 
-  const section = (title, src, note, ...rows) => {
+  // The heading's i opens the longer account of where the section's numbers come from.
+  const section = (title, src, explain, note, ...rows) => {
     const sec = makeElement('div', 'md-section');
-    const h = makeElement('h4', '', title); if (src) h.append(' ', tag(src));
-    sec.append(h); if (note) sec.append(makeElement('p', 'md-section-note', note));
-    sec.append(...rows.filter(Boolean));
+    const h = makeElement('h4', '');
+    h.append(explain ? explainable(makeElement('span', '', title), explain) : title);
+    if (src) h.append(' ', tag(src));
+    if (note) h.append(makeElement('small', 'md-section-note', note));
+    sec.append(h, ...rows.filter(Boolean));
     return sec;
   };
-  const row = (label, value, change, note) => {
-    const r = makeElement('div', 'md-row');
-    r.append(makeElement('span', 'md-label', label), makeElement('b', 'md-value', value),
+  const row = (label, value, change, { explain = '', early = false } = {}) => {
+    const r = makeElement('div', 'md-row' + (early ? ' early-value' : ''));
+    const name = makeElement('span', 'md-label');
+    name.append(explain ? explainable(makeElement('span', '', label), explain) : label);
+    r.append(name, makeElement('b', 'md-value', value),
       makeElement('em', 'md-change md-tone-' + tone(change), Number.isFinite(change) ? pp(change) : ''));
-    if (note) r.append(makeElement('small', 'md-note', note));
     return r;
   };
 
   // 1. The decision: Played vs Best on the mover's own view, the numbers that grade the move.
-  const showBest = d.best && !d.same;
-  const table = makeElement('table', 'md-compare');
+  const table = makeElement('table', 'md-compare' + (d.own.early ? ' early-value' : ''));
   const head = makeElement('tr');
   head.append(makeElement('th', ''), makeElement('th', '', 'Played'), ...(showBest ? [makeElement('th', '', 'Best'), makeElement('th', '', 'Difference')] : []));
   const line = (label, played, best, diff) => {
@@ -4163,29 +4173,27 @@ function makeMoveDetails(review) {
   const tbody = makeElement('tbody');
   tbody.append(line('Win chance', pc(d.own.played), pc(d.own.best), d.graded ? -d.own.loss : null),
     line('Equity', num(d.equity.played), num(d.equity.best), Number.isFinite(d.equity.played) && Number.isFinite(d.equity.best) ? d.equity.played - d.equity.best : null));
-  table.append(thead, tbody);
-  parts.push(section('The decision', 'own', 'Graded on what ' + they + ' knew: ' + (d.actor === 'You' ? 'your' : 'their') + ' own rack only.'
-    + (Number.isFinite(d.own.samples) ? ' ' + d.own.samples + ' simulated games per option, ' + (d.own.moves ?? '—') + ' options.' : ''), table));
+  // With one column there is nothing to tell apart, so no column heads.
+  table.append(...(showBest ? [thead] : []), tbody);
+  parts.push(section('The decision', 'own', 'decision',
+    Number.isFinite(d.own.samples) ? d.own.samples + ' games × ' + (d.own.moves ?? '—') + ' options' : '', table));
 
-  // 2. What happened, with both racks known: the chart's values around this move.
-  parts.push(section('What actually happened', 'both', 'Both racks known, as on the Win chance chart.',
+  // 2. What happened, with both racks known: the chart's values around this move and its draw.
+  parts.push(section('What actually happened', 'both', 'win-chance', '',
     row('Before the move', pc(d.both.before)),
-    row('After the move', pc(d.both.after), Number.isFinite(d.both.after) && Number.isFinite(d.both.before) ? d.both.after - d.both.before : null, d.both.early ? 'Early estimate' : ''),
-    showBest ? row('If Best had been played', pc(d.both.bestFull), Number.isFinite(d.both.gap) ? d.both.gap : null, Number.isFinite(d.both.gap) ? '' : 'Still being worked out') : null,
-    row('Hidden-rack impact', '', d.wpa.hidden, 'From the opponent\'s actual rack, not the decision')));
+    row('After the move', pc(d.both.after), Number.isFinite(d.both.after) && Number.isFinite(d.both.before) ? d.both.after - d.both.before : null, { early: d.both.early }),
+    d.wpa.hasDraw ? row('After the draw', pc(d.both.drawn), d.wpa.draw, { explain: 'draw-luck' }) : null,
+    makeInspectorDraw(d.turn),
+    showBest ? row('If Best had been played', pc(d.both.bestFull), Number.isFinite(d.both.gap) ? d.both.gap : null) : null,
+    row('Hidden-rack impact', '', d.wpa.hidden, { explain: 'hidden-rack' })));
 
-  // 3. The draw: the tiles, and what they did to the win chance.
-  parts.push(d.wpa.hasDraw
-    ? section('The draw', 'both', '', makeInspectorDraw(d.turn), row('After the draw', pc(d.both.drawn), d.wpa.draw, 'The change is the draw luck'))
-    : section('The draw', null, 'No tiles drawn after this move.'));
-
-  // 4. Board facts not shown above.
-  const facts = makeElement('div', 'md-facts');
+  // 3. Board facts not shown above.
+  const facts = makeElement('div', 'md-section md-facts');
   const fact = (label, value) => { const x = makeElement('span', 'md-fact'); x.append(makeElement('small', '', label), makeElement('b', '', value)); facts.append(x); };
   fact('Tiles in bag', (d.bag.before ?? '—') + (d.bag.after != null && Number.isFinite(Number(d.bag.after)) ? ' → ' + d.bag.after : ''));
   fact('Sweep', d.sweep === 'played' ? 'Played ★' : d.sweep === 'missed' ? 'Missed ☆' : 'None');
   if (d.words.length) fact('Words formed', d.words.join(' · '));
-  parts.push(section('On the board', null, '', facts));
+  parts.push(facts);
   panel.append(...parts);
   return panel;
 }
@@ -6336,10 +6344,12 @@ function makeWalkthroughTools(review) {
   const rated = personalQualityPoints(review).filter(point => Number.isFinite(point.loss)).length;
   tools.append(makeElement('span', 'walkthrough-progress', 'Turn ' + (currentTurnIndex + 1) + ' of ' + review.turns.length +
     ' · ' + (moveQualityResults ? flagged.length + ' of your moves flagged · ' + rated + ' rated' : 'Analyze move quality to flag mistakes')));
-  for (const [direction, label] of [[-1, '← Previous flagged move'], [1, 'Next flagged move →']]) {
+  for (const [direction, label] of [[-1, ['← Previous', ' flagged move', '']], [1, ['Next', ' flagged move', ' →']]]) {
     const point = direction < 0 ? flagged.filter(point => point.turnIndex < currentTurnIndex).at(-1)
       : flagged.find(point => point.turnIndex > currentTurnIndex);
-    const button = makeElement('button', direction < 0 ? 'previous-flagged' : 'next-flagged', label);
+    const button = makeElement('button', direction < 0 ? 'previous-flagged' : 'next-flagged');
+    // The phone's Move details page hides the middle part, so the tools fit on one line.
+    button.append(label[0], makeElement('span', 'flagged-rest', label[1]), label[2]);
     button.type = 'button';
     button.disabled = !point;
     button.addEventListener('click', () => selectTurn(point.turnIndex, direction < 0 ? '.previous-flagged' : '.next-flagged'));
@@ -7002,7 +7012,7 @@ function refreshMoveQualityPanel() {
 function refreshLayoutParts() {
   if (!firstInPanelBatch('layout')) return;
   const parts = [['.move-timeline', review => makeMoveTimeline(review), true], ['.game-chart', review => makeMoveTimeline(review, 'game'), true],
-    ['.move-table-panel', makeMoveTable], ['.summary-panel', makeSummary], ['.move-list-panel', makeMoveList], ['.luck-page', makeLuckPage], ['.fun-panel', makeFunStats], ['.game-hero', makeGameHero], ['.key-moments', makeKeyMoments], ['.move-stats', makeMoveStats]];
+    ['.move-table-panel', makeMoveTable], ['.summary-panel', makeSummary], ['.move-list-panel', makeMoveList], ['.luck-page', makeLuckPage], ['.fun-panel', makeFunStats], ['.game-hero', makeGameHero], ['.key-moments', makeKeyMoments], ['.move-stats', makeMoveStats, true]];
   for (const [selector, make, inPlace] of parts) {
     const current = byId('reviewPanel').querySelector(selector);
     if (!current) continue;
