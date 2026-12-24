@@ -1518,6 +1518,9 @@ body[data-review-layout="phone"]:not(.game-open) .masthead .site-nav { order: 2;
   }
 }
 
+/* Room for the holiday lights that hang under the header. */
+html[data-skin="holiday"] body.games-cards[data-review-layout="phone"]:not(.game-open) .masthead { margin-bottom: 10px; }
+
 /* A tapped card answers at once; if its game takes a moment to load, it pulses until it opens. */
 .game-card { transition: transform .12s ease-out; }
 .game-card:active { transform: scale(.98); }
