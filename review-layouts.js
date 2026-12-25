@@ -436,6 +436,8 @@
         .map(node => ({ node, top: node.scrollTop, left: node.scrollLeft }));
       body.style.zoom = '';
       body.classList.remove('reel-scroll');
+      // The Summary's result goes beside or under the scores, which changes the height measured next.
+      body.querySelectorAll('.score-head-row').forEach(row => window.fitScoreHead?.(row));
       // The body can clip its own content (a long Highlights list) while the card looks full but not over.
       const extra = Math.max(card.scrollHeight - card.clientHeight, body.scrollHeight - body.clientHeight);
       if (extra > 1) {

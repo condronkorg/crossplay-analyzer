@@ -206,6 +206,25 @@ class PhoneAppBrowserTest(unittest.TestCase):
         self.page.wait_for_timeout(500)
         self.assertEqual(len(self.web['saves']), sent)
 
+    def test_a_saved_game_opens_at_once_and_then_gets_the_websites_analysis(self):
+        self.connected = True
+        self.use_website_account()
+        self.context.add_init_script("addEventListener('DOMContentLoaded', () => { getReviewQueue().concurrency = 0; })")
+        self.open()
+        expect(self.page.locator('.game-card')).to_have_count(2)
+        game = self.page.evaluate("games.find(game => game.status === 'completed').id")
+        self.page.evaluate("id => api('games/' + id + '/review')", game)
+        version = self.page.evaluate('ANALYSIS_VERSION')
+        self.web['stored'][game] = {'version': version, 'win_trend': None, 'move_quality': None, 'turn_analyses': {'webTurn': {'from': 'web'}}}
+        result = self.page.evaluate('''async id => {
+          const newer = new Promise(resolve => { takeOverAnalysis = async (game, stored) => resolve([game, Object.keys(stored.turn_analyses)]); });
+          const opened = (await api('games/' + id + '/review')).stored_analysis;
+          return {opened, newer: await newer};
+        }''', game)
+        self.assertEqual(result, {'opened': None, 'newer': [game, ['webTurn']]})
+        stored = self.page.evaluate("async id => (await api('games/' + id + '/review')).stored_analysis", game)
+        self.assertIn('webTurn', stored['turn_analyses'])
+
     def test_analysis_from_another_side_of_the_game_is_not_sent(self):
         self.sign_in()
         self.page.evaluate('getReviewQueue().concurrency = 0')

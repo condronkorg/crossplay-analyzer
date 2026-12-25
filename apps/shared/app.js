@@ -268,10 +268,42 @@
         if (id && await store.get(carriedKey(key)) !== user.id && await store.get(key)) ids.add(id);
       }
       for (const id of ids) {
-        try { await webApi(user, 'GET', 'games/' + id + '/review', headers); }
+        try { await webReview(user, id, headers); }
         catch (error) { if (![403, 404].includes(error.status)) throw error; }
       }
     })().catch(error => { carrying = null; throw error; });
+  }
+  async function webWithSession(method, route, headers, body) {
+    try { return await web(method, route, headers, body); }
+    catch (error) {
+      if (![401, 409].includes(error.status) || !/NYT/.test(error.message) || !await nytConnected()) throw error;
+      await shareNytSession(headers);
+      return web(method, route, headers, body);
+    }
+  }
+  const clears = new Map();  // how often each game's analysis was cleared, so an older answer cannot bring it back
+  async function webReview(user, id, headers) {
+    const prefix = 'web/' + user.id + '/', route = 'games/' + id + '/review', cleared = clears.get(id);
+    const result = await webWithSession('GET', route, headers);
+    const known = await carryOver(user, id, result);
+    const analysis = await update(prefix + 'analysis/' + id, saved =>
+      clears.get(id) === cleared ? combineAnalysis(known, saved) : saved || null);
+    await store.set(prefix + 'response/' + route, { ...result, stored_analysis: null });
+    void sendWaitingAnalysis(user, headers).catch(() => {});
+    return { ...result, stored_analysis: analysis };
+  }
+  // Asks the website for newer analysis of a game that was opened from storage. The game on screen goes first.
+  const refreshing = new Map();
+  let refreshTurn = Promise.resolve();
+  function refreshAnalysis(id, load, shown) {
+    const run = async () => {
+      const { stored_analysis: latest } = await load();
+      const known = shown?.turn_analyses || {};
+      if (Object.keys(latest?.turn_analyses || {}).some(key => !known[key])) await takeOverAnalysis(id, latest);
+    };
+    if (refreshing.has(id)) return;
+    const work = activeGameId === id ? run() : refreshTurn = refreshTurn.then(run).catch(() => {});
+    refreshing.set(id, work.catch(() => {}).finally(() => refreshing.delete(id)));
   }
   async function webApi(user, method, route, headers, body) {
     const prefix = 'web/' + user.id + '/';
@@ -299,33 +331,25 @@
       await store.remove(waitingKey(user, match[1]));
       await sending?.catch(() => {});
       const result = await web(method, route, headers);
+      clears.set(match[1], (clears.get(match[1]) || 0) + 1);
       await update(analysisKey, () => null);
       return result;
     }
     const cacheKey = prefix + 'response/' + route;
     if (match) {
-      // A finished game never changes, so a fully analyzed one opens from storage.
+      // A finished game never changes, so one this phone has opened before comes from storage at once.
       const [saved, analysis] = [await store.get(cacheKey), await store.get(analysisKey)];
-      if (saved && analysisDone(analysis)) return { ...saved, stored_analysis: analysis };
+      if (saved) {
+        if (!analysisDone(analysis)) void refreshAnalysis(match[1], () => webReview(user, match[1], headers), analysis);
+        return { ...saved, stored_analysis: analysis || null };
+      }
+      return webReview(user, match[1], headers);
     }
     try {
-      let result;
-      try { result = await web(method, route, headers, body); }
-      catch (error) {
-        if (![401, 409].includes(error.status) || !/NYT/.test(error.message) || !await nytConnected()) throw error;
-        await shareNytSession(headers);
-        result = await web(method, route, headers, body);
-      }
+      const result = await webWithSession(method, route, headers, body);
       if (route === 'status' && result.authenticated && !result.configured && await nytConnected()) {
         await shareNytSession(headers);
         result.configured = true;
-      }
-      if (match) {
-        const known = await carryOver(user, match[1], result);
-        const analysis = await update(analysisKey, saved => combineAnalysis(known, saved));
-        await store.set(cacheKey, { ...result, stored_analysis: null });
-        void sendWaitingAnalysis(user, headers).catch(() => {});
-        return { ...result, stored_analysis: analysis };
       }
       if (method === 'GET') await store.set(cacheKey, result);
       void sendWaitingAnalysis(user, headers).catch(() => {});
@@ -335,7 +359,7 @@
       if (!offline(error) || method !== 'GET') throw error;
       const saved = await store.get(cacheKey);
       if (!saved) throw error;
-      return match ? { ...saved, stored_analysis: await store.get(analysisKey) || null } : saved;
+      return saved;
     }
   }
 
