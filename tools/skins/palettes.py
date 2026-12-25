@@ -437,3 +437,24 @@ SKINS = {('sage', 'light'): SAGE_LIGHT, ('sage', 'dark'): SAGE_DARK, ('pastel', 
 for (_s, _m), _p in SKINS.items():
     if _m == 'dark' and _s not in ('classic', 'deluxe', 'holiday', 'fourth', 'valentine', 'stpatrick', 'halloween', 'newyear'):
         _p.update({'rack-tile': '#d8cfb6', 'rack-tile-ink': '#1d1b15', 'rack-tile-edge': '#9f957a'})
+
+# The heat map in Play it out: the glow on the board's empty squares, and the darker line that marks the same
+# play on the page around it. Away from the grade colors, so a likely square never looks like a graded tile.
+HEAT = {'sage': (('#0f8f8a', '#0f8f8a'), ('#3cc9bd', '#3cc9bd')),        # teal
+        'pastel': (('#e5539c', '#d23f8a'), ('#ff8fca', '#ff8fca')),      # bubblegum
+        'wood': (('#a86a00', '#a86a00'), ('#f2b544', '#f2b544')),        # honey
+        'mono': (('#141414', '#141414'), ('#ffffff', '#ffffff')),        # ink, or white
+        'classic': (('#7a1730', '#7a1730'), ('#ffc861', '#ffc861')),     # maroon, or lamplight
+        'deluxe': (('#ffc22e', '#a07a1c'), ('#ffc22e', '#ffc22e')),      # gold leaf
+        'holiday': (('#cdeeff', '#3885aa'), ('#cdeeff', '#cdeeff')),     # frost
+        'fourth': (('#ffffff', '#5a7dbb'), ('#ffffff', '#ffffff')),      # white stars
+        'valentine': (('#e6209a', '#e6209a'), ('#ff2ea6', '#ff2ea6')),   # rose
+        'stpatrick': (('#ffd54a', '#a07a10'), ('#ffd54a', '#ffd54a')),   # pot of gold
+        'halloween': (('#9dff4f', '#4c8a14'), ('#9dff4f', '#9dff4f')),   # witch's brew
+        'newyear': (('#ffd27a', '#94793a'), ('#ffd27a', '#ffd27a'))}     # champagne
+def _mix(a, b, part):
+    a, b = (h.lstrip('#') if len(h) == 7 else ''.join(c * 2 for c in h.lstrip('#')) for h in (a, b))
+    return '#' + ''.join(f'{round(int(a[i:i+2], 16) * part + int(b[i:i+2], 16) * (1 - part)):02x}' for i in (0, 2, 4))
+for (_s, _m), _p in SKINS.items():
+    _heat, _line = HEAT[_s][_m == 'dark']
+    _p.update({'heat': _heat, 'heat-line': _line, 'heat-soft': _mix(_line, _p['surface'], .18)})
