@@ -172,6 +172,18 @@ test('takeaway: a win turns on the opponent’s error, and a swing nobody mispla
   assert.equal(gameTakeaway([...entries, entry(3, true, 0, 100, 30)], 'win').turning, null, 'the lead must be kept');
 });
 
+test('takeaway: the turning play is named early only when refining cannot change it', () => {
+  const early = (...values) => ({ ...entry(...values), refining: true });
+  const clear = gameTakeaway([early(0, true, 9, 90, 20), early(1, false, 0, 20, 18)], 'loss');
+  assert.deepEqual([clear.turning.index, clear.unsure], [0, false]);
+  // Turn 2 dips close enough to 50 that it may be where the game really got away.
+  const close = gameTakeaway([early(0, true, 9, 90, 20), early(1, true, 6, 40, 30)], 'loss');
+  assert.deepEqual([close.turning, close.unsure], [null, true]);
+  assert.deepEqual(close.moves.map(item => item.index), [0, 1], 'the moves to work on do not wait');
+  const final = gameTakeaway([entry(0, true, 9, 90, 20), entry(1, true, 6, 40, 30)], 'loss');
+  assert.deepEqual([final.turning.index, final.unsure], [0, false]);
+});
+
 test('takeaway: at most two mistakes, else one inaccuracy, else nothing', () => {
   const four = [5, 9, 30, 6].map((loss, index) => entry(index, true, loss, 60, 60));
   assert.deepEqual(gameTakeaway(four, 'draw').moves.map(item => item.index), [2, 1]);

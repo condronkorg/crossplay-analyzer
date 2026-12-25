@@ -56,19 +56,39 @@
   // moves: your mistakes and blunders, costliest first; failing those, your single largest inaccuracy.
   // Your own turning play always leads the list.
   const TAKEAWAY_ERROR = 2, TAKEAWAY_COSTLY = 5, TAKEAWAY_SWING = 10;
-  function gameTakeaway(entries, result) {
-    let turning = null;
-    if (result === 'win' || result === 'loss') {
-      const ahead = value => result === 'win' ? value >= 50 : value < 50;
-      const swings = entries.filter(entry => Number.isFinite(entry.before) && Number.isFinite(entry.after));
-      const last = swings.filter(entry => !ahead(entry.before) || !ahead(entry.after)).at(-1);
-      if (last && ahead(last.after) && last.mine === (result === 'loss') && last.loss >= TAKEAWAY_ERROR &&
-          Math.abs(last.after - last.before) >= TAKEAWAY_SWING) turning = last;
+  // The win chances of entries marked `refining` can still move by up to TAKEAWAY_SHIFT points. While that
+  // could change the turning play, none is named and `unsure` is set.
+  const TAKEAWAY_SHIFT = 15;
+  function turningPlays(entries, result) {
+    if (result !== 'win' && result !== 'loss') return [null];
+    const swings = entries.filter(entry => Number.isFinite(entry.before) && Number.isFinite(entry.after));
+    const shift = entry => entry.refining ? TAKEAWAY_SHIFT : 0;
+    // Win chances for the eventual winner, whose lead starts at 50.
+    const chance = value => result === 'win' ? value : 100 - value;
+    const leads = value => result === 'win' ? value >= 50 : value > 50;
+    // Only an unfinished game's chance is an estimate: 0 and 100 are known.
+    const could = (value, by) => value <= 0 || value >= 100 ? value : value + by;
+    const found = new Set();
+    // Every play that could be the last one before the lead was kept for good, from the end.
+    for (const entry of [...swings].reverse()) {
+      const before = chance(entry.before), after = chance(entry.after), by = shift(entry);
+      const change = Math.abs(entry.after - entry.before);
+      const mayTrail = !leads(could(before, -by)) || !leads(could(after, -by));
+      if (mayTrail) {
+        const error = leads(could(after, by)) && entry.mine === (result === 'loss') && entry.loss >= TAKEAWAY_ERROR;
+        if (error && change + by >= TAKEAWAY_SWING) found.add(entry);
+        if (!error || change - by < TAKEAWAY_SWING) found.add(null);
+      }
+      if (!leads(could(before, by)) || !leads(could(after, by))) return [...found];  // certainly trailed here
     }
+    return [...found.add(null)];
+  }
+  function gameTakeaway(entries, result) {
+    const possible = turningPlays(entries, result), unsure = possible.length > 1, turning = unsure ? null : possible[0];
     const errors = entries.filter(entry => entry.mine && Number.isFinite(entry.loss) && entry.loss >= TAKEAWAY_ERROR)
       .sort((a, b) => (b === turning) - (a === turning) || b.loss - a.loss || a.index - b.index);
     const costly = errors.filter(entry => entry === turning || entry.loss >= TAKEAWAY_COSTLY).slice(0, 2);
-    return { turning, moves: costly.length ? costly : errors.slice(0, 1), costly: costly.length };
+    return { turning, moves: costly.length ? costly : errors.slice(0, 1), costly: costly.length, unsure };
   }
 
   // An inflected word is only as rare as its base: a more common base form (plural, -men, -ed, -ing,

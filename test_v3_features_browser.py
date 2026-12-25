@@ -139,7 +139,7 @@ class V3FeaturesBrowserTest(unittest.TestCase):
         }'''
         takeaway = self.page.locator('.takeaway')
         self.page.evaluate(set_values, [index, better, True])
-        expect(takeaway).to_contain_text('Ready once every move is fully checked')
+        expect(takeaway).to_contain_text('Ready once every move is graded')
         expect(takeaway.locator('.takeaway-move')).to_have_count(0)
         self.page.evaluate(set_values, [index, better, False])
         expect(takeaway).to_contain_text(f'on turn {index + 1} is where the game got away.')
