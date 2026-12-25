@@ -22,7 +22,7 @@ names = {'sage': 'Sage: the original tool', 'pastel': 'Pastel: soft tile tints',
          'deluxe': 'Deluxe: walnut, navy and gold, like a modern deluxe board',
          'holiday': 'Holiday: a snowy pine board in a candy-cane frame',
          'fourth': 'Fourth of July: a denim-blue board with red and white piping',
-         'valentine': "Valentine's: a chocolate box with a lace edge",
+         'valentine': "Valentine's: a blush board in a chocolate frame",
          'stpatrick': "St. Patrick's: an emerald board in a gold braid",
          'halloween': 'Halloween: a midnight-plum board with cobwebs',
          'newyear': "New Year's: a black-tie board in marquee lights"}
