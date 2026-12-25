@@ -608,7 +608,7 @@ body:not(.review-unified) .board-rack { display: none; }
 .summary-panel { display: flex; flex-direction: column; gap: 10px; }
 .score-head { padding: 10px 12px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); }
 .score-head-meta { margin: 0 0 4px; color: var(--muted); font-size: 11px; font-weight: 650; text-align: center; }
-.score-head-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: 6px; }
+.score-head-row { display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); align-items: end; gap: 6px; }
 .score-side { display: flex; align-items: flex-end; gap: 9px; min-width: 0; }
 .score-side.player-theirs { flex-direction: row-reverse; text-align: right; }
 .score-badge-wrap { position: relative; display: grid; justify-items: center; padding-top: 16px; }
@@ -978,12 +978,14 @@ body.review-unified .luck-page { display: flex; flex-direction: column; gap: 12p
 .luck-rack-cell small { color: var(--muted); font-size: 10px; font-weight: 600; }
 .luck-stats-table .luck-rack { font-size: 12px; letter-spacing: .04em; }
 .score-race-you { stroke-width: 2.8; }
-/* Narrow phones: smaller avatars and scores. If the result still doesn't fit between them
-   (fitScoreHeads in index.html), the header stacks it under the scores, with the record below. */
+/* Narrow phones: smaller avatars and scores. If the result doesn't fit between them on
+   one line (fitScoreHead in index.html), it takes two; if that is still too wide, the header stacks it under the scores, with the record below. */
 @media (max-width: 380px) {
   .score-big { font-size: 30px; }
   .score-side .player-avatar { width: 34px; height: 34px; font-size: 13px; }
 }
+.score-head-row.score-head-wrapped .score-verdict { padding: 4px 8px; border-radius: 12px; line-height: 1.25; text-align: center; }
+.score-head-row.score-head-wrapped .score-verdict > span { display: block; }
 .score-head-row.score-head-stacked { grid-template-columns: 1fr 1fr; row-gap: 6px; }
 .score-head-row.score-head-stacked .score-verdict { grid-column: 1 / -1; grid-row: 2; justify-self: center; }
 .score-head-row.score-head-stacked .score-record { grid-column: 1 / -1; grid-row: 3; }

@@ -4676,25 +4676,31 @@ function summaryPlayers(review) {
   });
 }
 
-// The result sits between the two scores when it fits; otherwise it goes under them.
-// Each side's natural width is its avatar plus its score, measured whatever the layout.
+// The result sits between the two scores: on one line when it fits, else on two,
+// and only under them when two lines are still too wide. Each side's natural width is its avatar plus
+// its score or name, measured whatever the layout.
 // Fonts that arrive after the first layout (the Classic serif swaps in) widen the text without
 // resizing the row, so every row is checked again once they load.
 // The width counted is the one at full size, so a page scaled down to fit gives the same answer.
 // Returns whether the result moved.
 function fitScoreHead(row) {
   if (!row.isConnected || !row.clientWidth) return false;
-  const natural = side => [...side.children].reduce((sum, child) => sum + child.scrollWidth, 0) + (parseFloat(getComputedStyle(side).columnGap) || 0);
   const sides = row.querySelectorAll('.score-side'), verdict = row.querySelector('.score-verdict');
   if (sides.length !== 2 || !verdict) return false;
+  const natural = side => side.querySelector('.score-badge-wrap').scrollWidth + (parseFloat(getComputedStyle(side).columnGap) || 0)
+    + Math.max(...[...side.querySelector('.score-text').children].map(line => line.scrollWidth));
   const body = row.closest('.reel-body'), zoom = parseFloat(body?.style.zoom) || 1;
   const width = row.clientWidth - (zoom === 1 ? 0 : body.clientWidth * (1 - zoom));
-  const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
-  const need = natural(sides[0]) + natural(sides[1]) + verdict.scrollWidth + 2 * gap + 8;
-  const stacked = need > width;
-  if (row.classList.contains('score-head-stacked') === stacked) return false;
-  row.classList.toggle('score-head-stacked', stacked);
-  return true;
+  const layouts = ['', 'score-head-wrapped', 'score-head-stacked'];
+  const before = layouts.findLast(name => !name || row.classList.contains(name));
+  const use = name => layouts.forEach(each => each && row.classList.toggle(each, each === name));
+  const fits = name => {
+    use(name);
+    return natural(sides[0]) + natural(sides[1]) + verdict.scrollWidth + 2 * (parseFloat(getComputedStyle(row).columnGap) || 0) + (name ? 0 : 8) <= width;
+  };
+  const after = fits('') ? '' : fits('score-head-wrapped') ? 'score-head-wrapped' : 'score-head-stacked';
+  use(after);
+  return after !== before;
 }
 // The pages fit it themselves before they measure (fitPages); a change after that measures them again.
 const refitScoreHeads = (rows = document.querySelectorAll('.score-head-row')) => {
@@ -4868,8 +4874,12 @@ function makeSummary(review) {
 
   const head = makeElement('div', 'score-head');
   const margin = Number.isFinite(review.my_score) && Number.isFinite(review.opponent_score) ? Math.abs(review.my_score - review.opponent_score) : null;
-  const verdict = result.kind === 'win' ? you + (you === 'You' ? ' won' : ' won') + (margin !== null ? ' by ' + margin : '')
-    : result.kind === 'loss' ? opponent + ' won' + (margin !== null ? ' by ' + margin : '') : result.kind === 'draw' ? 'Tie game' : 'Game complete';
+  const winner = result.kind === 'win' ? you : result.kind === 'loss' ? opponent : null;
+  const verdict = makeElement('span', 'score-verdict');
+  // In two parts, each its own line when one line is too wide: "You won / by 23", "Condronk / won by 23".
+  const parts = !winner ? (result.kind === 'draw' ? ['Tie', 'game'] : ['Game', 'complete'])
+    : margin === null ? [winner, 'won'] : winner === 'You' ? ['You won', 'by ' + margin] : [winner, 'won by ' + margin];
+  parts.forEach((part, index) => verdict.append(index ? ' ' : '', makeElement('span', '', part)));
   const record = headToHead(review);
   head.append(makeElement('p', 'score-head-meta', formatDate(review.timestamp) + ' · ' + review.turns.length + ' turns'));
   const row = makeElement('div', 'score-head-row');
@@ -4890,7 +4900,7 @@ function makeSummary(review) {
     node.append(badge, text);
     return node;
   };
-  row.append(side(true), makeElement('span', 'score-verdict', verdict), side(false));
+  row.append(side(true), verdict, side(false));
   fitScoreHeads.observe(row);
   if (record) {
     const box = makeElement('div', 'score-record');

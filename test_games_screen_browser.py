@@ -106,11 +106,10 @@ class GamesScreenBrowserTest(unittest.TestCase):
 
     def test_the_summary_opens_at_its_final_size(self):
         self.open_list()
-        # Long scores leave no room for the result between them, so it goes underneath.
         self.page.evaluate("""() => {
           const queue = getReviewQueue(), get = queue.get.bind(queue);
           queue.pump = () => {};
-          queue.get = async id => { const context = await get(id); context.review.my_score = 1418; context.review.opponent_score = 1019; return context; };
+          queue.get = async id => { const context = await get(id); Object.assign(context.review, changes); return context; };
           window.sizes = new Set();
           const watch = () => {
             const head = document.querySelector('.reel-shell .score-head'), body = head?.closest('.reel-body');
@@ -119,12 +118,38 @@ class GamesScreenBrowserTest(unittest.TestCase):
           };
           watch();
         }""")
+        # The result takes two lines between the scores, or goes underneath when even that is too wide.
+        for opponent, layout in (('Condronk', 'score-head-wrapped'), ('A very long player name', 'score-head-stacked')):
+            with self.subTest(layout):
+                self.page.evaluate("opponent => { window.changes = { my_score: 395, opponent_score: 418, opponent }; }", opponent)
+                self.page.locator('.game-card').first.click()
+                expect(self.page.locator(f'.reel-shell .{layout}')).to_have_count(1)
+                self.page.wait_for_timeout(700)
+                self.page.evaluate('renderReview()')
+                self.page.wait_for_timeout(200)
+                self.assertEqual(self.page.evaluate('sizes.size'), 1, self.page.evaluate('[...sizes]'))
+                self.page.evaluate('closeGame()')
+                review_browser.settle_screen(self.page)
+                self.page.evaluate('sizes.clear()')
+
+    def test_the_result_never_touches_the_scores(self):
+        self.open_list()
+        self.page.evaluate('getReviewQueue().pump = () => {}')
         self.page.locator('.game-card').first.click()
-        expect(self.page.locator('.reel-shell .score-head-stacked')).to_have_count(1)
-        self.page.wait_for_timeout(700)
-        self.page.evaluate('renderReview()')
-        self.page.wait_for_timeout(200)
-        self.assertEqual(self.page.evaluate('sizes.size'), 1, self.page.evaluate('[...sizes]'))
+        review_browser.settle_screen(self.page)
+        for width in (320, 360, 412):
+            self.page.set_viewport_size({'width': width, 'height': 780})
+            for mine, theirs in ((418, 395), (395, 418), (400, 400)):
+                overlap = self.page.evaluate("""([mine, theirs]) => {
+                  Object.assign(currentReview, { my_score: mine, opponent_score: theirs, opponent: 'Condronk' });
+                  renderReview();
+                  return new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => {
+                    const row = document.querySelector('.reel-shell .score-head-row'), pill = row.querySelector('.score-verdict').getBoundingClientRect();
+                    const text = [...row.querySelectorAll('.score-text')].map(node => node.getBoundingClientRect());
+                    done(text.some(box => box.bottom > pill.top && box.top < pill.bottom && box.right > pill.left && box.left < pill.right));
+                  })));
+                }""", [mine, theirs])
+                self.assertFalse(overlap, (width, mine, theirs))
 
     def test_nothing_overflows_from_small_phones_to_desktop(self):
         self.open_list()
