@@ -35,6 +35,7 @@
       this.batchJobs = new Map();
       this.batchOptions = new Map();
       this.generation = 0;
+      this.held = false;
     }
 
     // Higher priorities run first; equal priorities run in request order.
@@ -391,7 +392,18 @@
       return true;
     }
 
+    // While held, running requests finish but waiting ones stay in the queue.
+    hold() {
+      this.held = true;
+    }
+
+    release() {
+      this.held = false;
+      this.schedule();
+    }
+
     schedule() {
+      if (this.held) return;
       this.queue.sort((a, b) => b.priority - a.priority || a.order - b.order);
       for (const slot of this.slots) {
         if (!this.queue.length) return;

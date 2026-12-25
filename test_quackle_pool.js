@@ -92,6 +92,22 @@ test('workers start only for waiting work and run requests in parallel', async (
   assert.deepEqual(await Promise.all([first, ...rest]), [1, 2, 3, 4]);
 });
 
+test('a held pool finishes running work and starts waiting work only on release', async () => {
+  const { pool, log } = makePool(1);
+  const first = pool.run('one'), second = pool.run('two');
+  await settle();
+  pool.hold();
+  reply(log, log.requests[0], 1);
+  assert.equal(await first, 1);
+  await settle();
+  assert.equal(log.requests.length, 0);
+  pool.release();
+  assert.equal(log.requests[0].type, 'two');
+  reply(log, log.requests[0], 2);
+  assert.equal(await second, 2);
+  pool.stop();
+});
+
 test('higher priorities run first and cancelled queued work never reaches a worker', async () => {
   const { pool, log } = makePool(1);
   const busy = pool.run('kibitz', { name: 'busy' });

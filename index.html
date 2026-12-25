@@ -2196,7 +2196,19 @@ for (const type of ['pointerup', 'pointercancel']) {
 function pressing() {
   return pressedAt > 0 && performance.now() - pressedAt < 1500;
 }
+// Sliding through the turns gets the main thread to itself for as long as it lasts: no panel redraws, and
+// the engine starts no new work (what is already running finishes). Letting go catches everything up.
+let sliding = false;
+function setSliding(on) {
+  if (sliding === on) return;
+  sliding = on;
+  if (on) quacklePool?.hold(); else quacklePool?.release();
+}
 function refreshVisiblePanels() {
+  if (sliding) {
+    if (!deferredPanelRefresh) deferredPanelRefresh = setTimeout(() => { deferredPanelRefresh = 0; refreshVisiblePanels(); }, 120);
+    return;
+  }
   // The analysis panel is cheap and can start follow-up work (perfect-information odds), so it stays
   // current as soon as results arrive.
   refreshPositionPanel();
@@ -3432,6 +3444,7 @@ function markScrubber(index) {
   lastScrubIndex = index;
 }
 document.addEventListener('pointerdown', event => {
+  if (event.isPrimary) { turnScrubDrag = null; setSliding(false); }  // a slide whose end never arrived
   if (!event.isPrimary || event.button !== 0 || !event.target.closest?.('.reel-shell .turn-scrubber')) return;
   turnScrubDrag = {id: event.pointerId, x: event.clientX, moved: false, frame: 0, index: null};
 });
@@ -3440,6 +3453,7 @@ document.addEventListener('pointermove', event => {
   if (!drag || event.pointerId !== drag.id) return;
   if (!drag.moved && Math.abs(event.clientX - drag.x) < 6) return;
   drag.moved = true;
+  setSliding(true);
   drag.index = scrubberTurnAt(event.clientX);
   if (!drag.frame) drag.frame = requestAnimationFrame(() => {
     drag.frame = 0;
@@ -3467,6 +3481,7 @@ for (const type of ['pointerup', 'pointercancel']) document.addEventListener(typ
   const drag = turnScrubDrag;
   if (!drag || event.pointerId !== drag.id) return;
   turnScrubDrag = null;
+  setSliding(false);
   cancelAnimationFrame(drag.frame);
   if (!drag.moved) return;
   const index = type === 'pointerup' ? scrubberTurnAt(event.clientX) ?? currentTurnIndex : currentTurnIndex;
@@ -4094,7 +4109,10 @@ function scrubPreview(selection) {
   reviewChartPins.set(review, {x: index, phase});
   boardView = phase === 'opening' ? 'before' : 'after';
   const turn = review.turns[index];
-  if (changed || viewChanged) board.replaceWith(makeTurnBoard(turn, qualityPointForTurn(index))[0]);
+  if (changed || viewChanged) {
+    const next = makeTurnBoard(turn, qualityPointForTurn(index))[0];
+    if (!swapChangedSquares(board, next)) board.replaceWith(next);
+  }
   panel.querySelector('.board-winbar')?.replaceWith(makeRestingWinBar(review));
   panel.querySelector('.win-change')?.replaceWith(makeWinChangeLine(review));
   panel.querySelector('.player-header')?.replaceWith(makePlayerHeader(review, turn));
@@ -4125,6 +4143,7 @@ document.addEventListener('pointermove', event => {
   if (!drag || event.pointerId !== drag.id) return;
   if (!drag.moved && Math.abs(event.clientX - drag.x) < 6) return;
   drag.moved = true;
+  setSliding(true);
   drag.selection = timelineSelectionAt(drag.chart, event.clientX);
   if (!drag.frame) drag.frame = requestAnimationFrame(() => {
     drag.frame = 0;
@@ -4136,6 +4155,7 @@ document.addEventListener('pointerup', event => {
   const drag = timelineDrag;
   if (!drag || event.pointerId !== drag.id) return;
   timelineDrag = null;
+  setSliding(false);
   timelineClickCancelled = drag.moved;
   cancelAnimationFrame(drag.frame);
   const selection = timelineSelectionAt(drag.chart, event.clientX);
@@ -4146,6 +4166,7 @@ document.addEventListener('pointercancel', event => {
   if (drag?.id !== event.pointerId) return;
   cancelAnimationFrame(drag.frame);
   timelineDrag = null;
+  setSliding(false);
   timelineClickCancelled = drag.moved;
   if (drag.previewed) selectTimelineTurn(currentTurnIndex, boardTimelinePhase(currentReview));
 });
@@ -5452,7 +5473,11 @@ function makeAltCard(review) {
     altArrowState.set(turnIndex, { left, right });
   };
   const turnIndex = currentTurnIndex;
-  strip.addEventListener('scroll', showArrows, { passive: true });
+  // The row's place is noted as it scrolls: reading it at redraw time would lay the whole page out twice.
+  strip.addEventListener('scroll', () => {
+    if (strip.isConnected) altStripScroll.set(turnIndex, strip.scrollLeft);
+    showArrows();
+  }, { passive: true });
   if (typeof ResizeObserver === 'function') new ResizeObserver(showArrows).observe(strip);
   wrap.append(strip, ...arrows);
   card.append(wrap);
@@ -5477,8 +5502,6 @@ function makeRestingWinBar(review) {
 function refreshAltCard() {
   const current = byId('reviewPanel')?.querySelector('.alt-card');
   if (!current || !currentReview) return;
-  const strip = current.querySelector('.alt-strip');
-  if (strip) altStripScroll.set(currentTurnIndex, strip.scrollLeft);
   current.replaceWith(makeAltCard(currentReview));
 }
 
@@ -7052,6 +7075,23 @@ function drawEquityLossChart(points, totalTurns) {
   return svg;
 }
 
+// Bring the board on screen to another turn by swapping only the squares that differ: most stay the same
+// from one turn to the next, and laying out the whole board again is what a slide spends its time on.
+function swapChangedSquares(current, next) {
+  const board = current.querySelector('.cp-board'), nextBoard = next.querySelector('.cp-board');
+  const squares = node => [...node.children].filter(child => !child.classList.contains('score-badge'));
+  if (!board || !nextBoard) return false;
+  const before = squares(board), after = squares(nextBoard);
+  if (before.length !== after.length) return false;
+  board.className = nextBoard.className;
+  board.setAttribute('aria-label', nextBoard.getAttribute('aria-label'));
+  before.forEach((square, index) => { if (!square.isEqualNode(after[index])) square.replaceWith(after[index]); });
+  board.querySelector('.score-badge')?.remove();
+  const badge = nextBoard.querySelector('.score-badge');
+  if (badge) board.append(badge);
+  return true;
+}
+
 // When a redraw shows the same position, copy each square's classes and labels onto the board already on
 // screen instead of swapping it out: the tiles keep their elements, so a drop animation in progress
 // carries on. Returns false (and changes nothing) when the squares differ.
@@ -8458,7 +8498,10 @@ function reviewMove(turn, move) {
 }
 
 function workerRequest(type, payload = {}, options = {}) {
-  if (!quacklePool) quacklePool = QuackleWorkerPool.forBrowser();
+  if (!quacklePool) {
+    quacklePool = QuackleWorkerPool.forBrowser();
+    if (sliding) quacklePool.hold();
+  }
   return quacklePool.run(type, payload, options);
 }
 
