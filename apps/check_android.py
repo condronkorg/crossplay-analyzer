@@ -29,7 +29,7 @@ def screenshot(name):
 
 def check_launch():
     """Android's launch screen and the page's loading screen must show the tile in the same place."""
-    recording = subprocess.Popen(['adb', 'shell', 'screenrecord', '--time-limit', '8', '/sdcard/launch.mp4'])
+    recording = subprocess.Popen(['adb', 'shell', 'screenrecord', '--time-limit', '25', '/sdcard/launch.mp4'])
     time.sleep(1.5)
     adb('shell', 'am', 'start', '-W', '-n', f'{APP}/org.crosscheck.app.MainActivity')
     recording.wait(timeout=60)
@@ -45,7 +45,7 @@ def check_launch():
         if len(rows) and len(columns):
             places.append((number, int(columns[0]), int(rows[0]), int(columns[-1]), int(rows[-1])))
     changes = [place for index, place in enumerate(places) if not index or place[1:] != places[index - 1][1:]]
-    print('LAUNCH tile (frame, left, top, right, bottom)', changes)
+    print('LAUNCH tile (frame, left, top, right, bottom)', changes, 'last seen', places[-1:], 'of', number + 1, 'frames')
     # Signed out, the tile then glides up. Until it does, it only breathes by a few pixels.
     middle = height / 2
     if not places or abs((places[0][2] + places[0][4]) / 2 - middle) > height * .02:
