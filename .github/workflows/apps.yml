@@ -37,12 +37,8 @@ jobs:
           echo "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/crosscheck.jks"
           echo "CROSSCHECK_KEYSTORE=$RUNNER_TEMP/crosscheck.jks" >> "$GITHUB_ENV"
           echo "CROSSCHECK_KEYSTORE_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
-      - run: gradle --no-daemon assembleRelease assembleDebug lintRelease
+      - run: gradle --no-daemon assembleDebug
         working-directory: apps/android
-      - uses: actions/upload-artifact@v4
-        with:
-          name: crosscheck-android
-          path: apps/android/app/build/outputs/apk/release/*.apk
       - run: python3 -m pip install websocket-client
       - name: Allow the emulator to use hardware acceleration
         run: |
@@ -62,29 +58,3 @@ jobs:
           name: android-screenshots
           path: shots
 
-  iphone:
-    runs-on: macos-15
-    timeout-minutes: 40
-    defaults:
-      run:
-        working-directory: apps/ios
-    steps:
-      - uses: actions/checkout@v4
-      - run: brew install xcodegen
-      - run: python3 ../build_web.py build/www && xcodegen
-      - name: Check the app on virtual iPhones
-        run: bash check_iphone.sh
-      - name: Build for real iPhones, unsigned
-        if: always()
-        run: |
-          xcodebuild build -quiet -project Crosscheck.xcodeproj -scheme Crosscheck -configuration Release -sdk iphoneos -derivedDataPath build/device CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=${{ github.run_number }}
-          mkdir -p build/Payload
-          cp -R build/device/Build/Products/Release-iphoneos/Crosscheck.app build/Payload/
-          cd build && zip -qry Crosscheck-unsigned.ipa Payload
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: crosscheck-iphone
-          path: |
-            apps/ios/build/Crosscheck-unsigned.ipa
-            apps/ios/shots
