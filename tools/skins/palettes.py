@@ -389,7 +389,7 @@ HALLOWEEN_DARK = skin(CLASSIC_DARK,
  cp_preview='#4a3268', cp_preview_line='#f3bd78', cp_preview_ink='#fff',
  rack_tile='#bdb9b8', rack_tile_ink='#1c1226', rack_tile_edge='#77717f', board_frame='#07030c', board_frame_pad='8px')
 
-# New Year's: a black-tie board with a marquee of gold bulbs. The players are champagne and black. The gold stays in the trim,
+# New Year's: a black-tie board in a gold art deco frame. The players are champagne and black. The gold stays in the trim,
 # and the squares are charcoal, smoke and midnight blue, so a yellow tile always means an Inaccuracy.
 NEWYEAR_LIGHT = skin(CLASSIC_LIGHT,
  paper='#f7f4ec', surface='#fffefa', surface_2='#f6f3ea', surface_3='#ece7d9', hover='#f4f0e5', selected='#ebe4d0',
@@ -406,7 +406,7 @@ NEWYEAR_LIGHT = skin(CLASSIC_LIGHT,
  cp_best='#4aae6b', cp_top='#9a72ec', cp_inaccuracy='#f0c53c', cp_mistake='#ef8a3a', cp_blunder='#d6524f',
  cp_empty_ink='#9a9eae', cp_coord='#f0d898', board_under='#15161c', cp_badge_bg='#fdf6e2', cp_badge_ink='#17181f',
  cp_preview='#454a60', cp_preview_line='#f0d898', cp_preview_ink='#fff',
- rack_tile='#e9d8a6', rack_tile_ink='#1b1c24', rack_tile_edge='#a98f4c', board_frame='#101116', board_frame_pad='9px')
+ rack_tile='#e9d8a6', rack_tile_ink='#1b1c24', rack_tile_edge='#a98f4c', board_frame='#101116', board_frame_pad='11px')
 
 NEWYEAR_DARK = skin(CLASSIC_DARK,
  paper='#08090d', surface='#12131a', surface_2='#1a1c25', surface_3='#252833', hover='#1f212b', selected='#30333f',
@@ -422,7 +422,7 @@ NEWYEAR_DARK = skin(CLASSIC_DARK,
  cp_theirs_letter='#08090d', cp_best='#4aae6b', cp_top='#9a72ec', cp_inaccuracy='#f0c53c', cp_mistake='#ef8a3a', cp_blunder='#d6524f',
  cp_empty_ink='#858999', cp_coord='#ecd28c', board_under='#0c0d12', cp_badge_bg='#f6f1e2', cp_badge_ink='#12131a',
  cp_preview='#3a3e52', cp_preview_line='#f0d898', cp_preview_ink='#fff',
- rack_tile='#dcc98f', rack_tile_ink='#17181f', rack_tile_edge='#8f7738', board_frame='#050609', board_frame_pad='9px')
+ rack_tile='#dcc98f', rack_tile_ink='#17181f', rack_tile_edge='#8f7738', board_frame='#050609', board_frame_pad='11px')
 
 SKINS = {('sage', 'light'): SAGE_LIGHT, ('sage', 'dark'): SAGE_DARK, ('pastel', 'light'): PASTEL_LIGHT, ('pastel', 'dark'): PASTEL_DARK,
          ('wood', 'light'): WOOD_LIGHT, ('wood', 'dark'): WOOD_DARK, ('mono', 'light'): MONO_LIGHT, ('mono', 'dark'): MONO_DARK,

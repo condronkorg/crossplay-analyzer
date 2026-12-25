@@ -552,7 +552,7 @@
   --board-frame-pad: 8px; --board-under: #120a1c;
 }
 
-/* New Year's: a black-tie board in marquee lights, light */
+/* New Year's: a black-tie board in a gold art deco frame, light */
 :root[data-skin="newyear"]:not([data-theme="dark"]) body:not([data-review-layout="classic"]) {
   --paper: #f7f4ec; --surface: #fffefa; --surface-2: #f6f3ea; --surface-3: #ece7d9; --hover: #f4f0e5;
   --selected: #ebe4d0; --line: #e2dbc8; --line-soft: #ece7d9; --line-strong: #b5a77f; --ink: #17181f; --muted: #625e54;
@@ -574,10 +574,10 @@
   --cp-preview-line: #f0d898; --cp-preview-ink: #fff; --cp-empty-ink: #9a9eae; --cp-coord: #f0d898;
   --cp-shade: rgba(60, 35, 10, .3); --cp-lift: rgba(40, 25, 10, .45); --cp-badge-bg: #fdf6e2; --cp-badge-ink: #17181f;
   --rack-tile: #e9d8a6; --rack-tile-ink: #1b1c24; --rack-tile-edge: #a98f4c; --board-frame: #101116;
-  --board-frame-pad: 9px; --board-under: #15161c;
+  --board-frame-pad: 11px; --board-under: #15161c;
 }
 
-/* New Year's: a black-tie board in marquee lights, dark */
+/* New Year's: a black-tie board in a gold art deco frame, dark */
 :root[data-skin="newyear"][data-theme="dark"] body:not([data-review-layout="classic"]) {
   color-scheme: dark;
   --paper: #08090d; --surface: #12131a; --surface-2: #1a1c25; --surface-3: #252833; --hover: #1f212b;
@@ -600,7 +600,7 @@
   --cp-preview-line: #f0d898; --cp-preview-ink: #fff; --cp-empty-ink: #858999; --cp-coord: #ecd28c;
   --cp-shade: rgba(0, 0, 0, .4); --cp-lift: rgba(0, 0, 0, .6); --cp-badge-bg: #f6f1e2; --cp-badge-ink: #12131a;
   --rack-tile: #dcc98f; --rack-tile-ink: #17181f; --rack-tile-edge: #8f7738; --board-frame: #050609;
-  --board-frame-pad: 9px; --board-under: #0c0d12;
+  --board-frame-pad: 11px; --board-under: #0c0d12;
 }
 
 /* Dark modes: a dark square on a dark page gets a light halo, like the chart markers, so the opponent's mark still reads. */

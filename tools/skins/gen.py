@@ -25,7 +25,7 @@ names = {'sage': 'Sage: the original tool', 'pastel': 'Pastel: soft tile tints',
          'valentine': "Valentine's: a blush board in a chocolate frame",
          'stpatrick': "St. Patrick's: an emerald board in a gold braid",
          'halloween': 'Halloween: a midnight-plum board with cobwebs',
-         'newyear': "New Year's: a black-tie board in marquee lights"}
+         'newyear': "New Year's: a black-tie board in a gold art deco frame"}
 for (s, m), p in SKINS.items():
     if (s, m) == ('sage', 'light'): continue
     diff = {k: v for k, v in p.items() if SAGE_LIGHT[k] != v}
