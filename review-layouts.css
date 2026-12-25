@@ -1717,8 +1717,9 @@ html[data-entry] .entry { visibility: visible; pointer-events: auto; }
 @media (min-width: 700px) and (min-height: 640px) { .entry[data-view="sign-in"] .entry-top { flex: 0 0 auto; margin-top: auto; } .entry-sign-in { margin-bottom: auto; } }
 @media (max-height: 640px) { .entry[data-view="sign-in"] { .entry-tile { zoom: .7; } .entry-logo { gap: 12px; } .entry-top { padding: 4px 0 16px; } } }
 @media (prefers-reduced-motion: no-preference) {
-  .entry[data-view="loading"] .entry-tile { animation: entry-breathe 1.5s .6s ease-in-out infinite; }
-  .entry[data-view="loading"] .entry-tile path { animation: entry-check 1.5s .6s ease-in-out infinite; }
+  /* Only while it can be seen: a hidden endless animation would still use the battery. */
+  :is(html[data-entry="loading"] .entry, .entry.leaving[data-view="loading"]) .entry-tile { animation: entry-breathe 1.5s .6s ease-in-out infinite; }
+  :is(html[data-entry="loading"] .entry, .entry.leaving[data-view="loading"]) .entry-tile path { animation: entry-check 1.5s .6s ease-in-out infinite; }
   .entry[data-view="sign-in"] .entry-sign-in { animation: entry-rise .45s .1s cubic-bezier(.2, .8, .3, 1) backwards; }
   /* A start that is over in a moment shows only the logo, not a line of text that blinks. */
   .entry-status { animation: entry-fade .3s .4s backwards; }

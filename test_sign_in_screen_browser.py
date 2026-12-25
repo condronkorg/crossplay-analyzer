@@ -68,6 +68,7 @@ class SignInScreenBrowserTest(unittest.TestCase):
         frames = self.page.evaluate('frames_')
         self.assertEqual(len({top for top, _ in frames}), 1)
         self.assertTrue(any(0.1 < opacity < 0.9 for _, opacity in frames))
+        self.assertEqual(self.page.evaluate("document.getAnimations().filter(a => a.effect.target.closest('#entry')).length"), 0)
 
     def test_slow_load_can_be_skipped(self):
         self.connect()
