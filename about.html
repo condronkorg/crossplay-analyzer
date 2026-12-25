@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="About Crosscheck: version, credits and licenses.">
+<title>About — Crosscheck</title>
+<link rel="icon" href="favicon.ico" sizes="48x48">
+<link rel="icon" href="icons/crosscheck.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Crosscheck">
+<link rel="stylesheet" href="review-skins.css">
+<link rel="stylesheet" href="site-chrome.css">
+<script src="review-skins.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { line-height: 1.65; }
+  a { color: var(--green); }
+  h1, h2 { color: var(--ink); line-height: 1.25; }
+  h1 { margin: 0 0 6px; font-size: 1.9rem; }
+  h2 { margin: 28px 0 8px; font-size: 1.18rem; }
+  p, ul { margin: 10px 0; }
+  ul { padding-left: 24px; }
+  li { margin: 5px 0; }
+  .updated, .note { color: var(--muted); font-size: .9rem; }
+  .panel { padding: 22px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+  @media (max-width: 600px) { .panel { padding: 17px; } }
+</style>
+</head>
+<body class="site-page">
+<main class="container">
+  <header class="masthead">
+    <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">X<span class="brand-check">✓</span></span> <span class="brand-name">cross<b>check</b></span></a>
+    <nav class="site-nav" aria-label="Main navigation"><a href="index.html">Game review</a><a href="screenshot.html">Screenshot analyzer</a><a href="manual.html">Manual board</a></nav>
+  </header>
+  <article class="panel">
+    <h1>About Crosscheck</h1>
+    <p id="appVersion" class="updated">Website version. It updates by itself.</p>
+    <p>Crosscheck replays your finished NYT Crossplay games on the board, grades every move, and shows the plays that would have given you a better chance to win.</p>
+
+    <h2>Credits and licenses</h2>
+    <p>Moves are analyzed by <a href="https://github.com/quackle/quackle">Quackle</a>, an open-source crossword game engine licensed under the GNU General Public License.</p>
+    <p>Crosscheck is open source under the <a href="https://github.com/condronkorg/crossplay-analyzer/blob/main/LICENSE">GNU Affero General Public License v3.0</a>. You can read the <a href="https://github.com/condronkorg/crossplay-analyzer">source code on GitHub</a>.</p>
+    <p class="note">Crosscheck is not affiliated with, sponsored by, or endorsed by The New York Times Company.</p>
+
+    <h2>More</h2>
+    <ul>
+      <li><a href="privacy.html">Privacy</a></li>
+      <li><a href="terms.html">Terms</a></li>
+      <li><a href="screenshot.html">Screenshot analyzer</a></li>
+      <li><a href="manual.html">Manual board</a></li>
+    </ul>
+  </article>
+  <footer class="site-footer"><span>Crosscheck · Powered by Quackle</span><span><a href="about.html">About</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></span></footer>
+</main>
+<script>
+  // Only the phone apps have a build number (see apps/build_web.py).
+  const app = window.CROSSCHECK_APP_CONFIG;
+  if (app) document.getElementById('appVersion').textContent = 'App build ' + app.build;
+</script>
+</body>
+</html>

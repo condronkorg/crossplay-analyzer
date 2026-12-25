@@ -288,8 +288,12 @@ public final class MainActivity extends Activity {
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
         web.evaluateJavascript("Boolean(window.CrosscheckBridge && CrosscheckBridge.back())", handled -> {
+            if ("true".equals(handled)) return;
+            String page = Uri.parse(String.valueOf(web.getUrl())).getLastPathSegment();
+            boolean home = page == null || page.equals("index.html");
             // Going to the background keeps a running analysis and the loaded engine.
-            if (!"true".equals(handled)) moveTaskToBack(true);
+            if (home || !web.canGoBack()) moveTaskToBack(true);
+            else web.goBack();
         });
     }
 
