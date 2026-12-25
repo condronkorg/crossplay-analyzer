@@ -139,6 +139,32 @@ test('an unreadable worker response rejects the request and allows a retry', asy
   assert.equal(await retry, 'recovered');
 });
 
+test('a phone freezing the page does not time out running work', async t => {
+  const {pool, log} = makePool(1);
+  const running = pool.run('kibitz');
+  await settle();
+  const real = {setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout};
+  t.after(() => Object.assign(globalThis, real));
+  const timers = [];
+  globalThis.setTimeout = (run, delay) => { timers.push({run, delay}); return timers.length; };
+  globalThis.clearTimeout = () => {};
+  const next = pool.run('kibitz');
+  reply(log, log.requests.at(-1), 'first');
+  assert.equal(await running, 'first');
+  let failure = null;
+  next.catch(error => { failure = error; });
+  // However long the page was frozen, only the one timer that was waiting fires when it comes back.
+  assert.equal(timers.length, 1);
+  timers.shift().run();
+  await Promise.resolve();
+  assert.equal(failure, null);
+  assert.equal(log.workers[0].terminated, false);
+  let waited = 5000;
+  while (timers.length) { const timer = timers.shift(); waited += timer.delay; timer.run(); }
+  await assert.rejects(next, /timed out/);
+  assert.equal(waited, pool.timeout);
+});
+
 test('stop rejects queued and running work and terminates workers', async () => {
   const { pool, log } = makePool(1);
   const running = pool.run('kibitz');
