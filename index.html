@@ -1488,6 +1488,7 @@ function renderPlayerStats() {
   document.body.classList.toggle('games-cards', Boolean(finished.length));  // phones: the full-screen games view
   if (document.body.classList.contains('game-open')) return;
   byId('gamesTabs').classList.toggle('hidden', !finished.length);
+  const appearing = page.hidden && finished.length;
   page.hidden = !finished.length;
   if (!finished.length) {
     playerStatsShown = '';
@@ -1495,6 +1496,8 @@ function renderPlayerStats() {
     gamesPager.reset();
     return;
   }
+  // After a reload on Your stats the tab is already lit, but the page could not be scrolled to until now.
+  if (appearing) gamesPager.restore();
   const stats = CrossplayPlayerStats.summarize(finished.map(game => ({ game, result: gameResult(game).kind, stats: gameStatsFor(game) })));
   const signature = JSON.stringify(stats);
   // Rebuilding under a finger would lose the tap; the next progress check tries again.
@@ -1762,7 +1765,7 @@ const gamesPager = (() => {
   }
   // A hidden page forgets how far it was scrolled: note it before a game covers the list, put it back after.
   let left = null;
-  function leave() { left = { window: window.scrollY, games: pages.games.scrollTop, stats: pages.stats.scrollTop }; }
+  function leave() { settle(); left = { window: window.scrollY, games: pages.games.scrollTop, stats: pages.stats.scrollTop }; }
   function comeBack() {
     restore();
     if (!left) return;

@@ -58,6 +58,42 @@ class PlayerStatsBrowserTest(unittest.TestCase):
         self.expect_page('stats')
         expect(record).to_be_focused()
 
+    def test_browser_back_from_a_game_shows_the_page_its_tab_says(self):
+        self.go_back_from_a_record(layouts.PHONE)
+
+    def test_browser_back_on_a_desktop_shows_the_page_its_tab_says(self):
+        self.go_back_from_a_record(layouts.DESKTOP)
+
+    def go_back_from_a_record(self, size):
+        self.open_list(size)
+        self.page.evaluate('getReviewQueue().pump = () => {}')
+        self.page.locator('#statsTab').click()
+        self.expect_page('stats')
+        self.page.locator('[data-record="word"]').click()
+        expect(self.page.locator('#reviewPanel.reel-shell')).to_have_count(1)
+        self.page.go_back()  # reloads the games screen
+        expect(self.page.locator('.ps-hero')).to_be_visible()
+        self.expect_page('stats')
+        self.page.locator('#gamesTab').click()
+        self.expect_page('games')
+
+    def test_a_record_tapped_before_the_swipe_settles_still_leads_back_to_the_stats(self):
+        self.open_list()
+        self.page.evaluate('getReviewQueue().pump = () => {}')
+        self.page.locator('#statsTab').click()
+        self.expect_page('stats')
+        self.page.locator('#gamesTab').click()
+        self.expect_page('games')
+        self.page.evaluate('''() => {
+          gamesTrack.scrollTo({left: gamesTrack.clientWidth, behavior: 'instant'});
+          gamesTrack.dispatchEvent(new Event('scroll'));
+          document.querySelector('[data-record="word"]').click();
+        }''')
+        expect(self.page.locator('#reviewPanel.reel-shell')).to_have_count(1)
+        review_browser.settle_screen(self.page)
+        self.page.locator('.back-to-games').click()
+        self.expect_page('stats')
+
     def test_nothing_overflows_on_a_narrow_phone_or_a_desktop(self):
         self.open_list({'width': 360, 'height': 740})
         self.page.locator('#statsTab').click()
