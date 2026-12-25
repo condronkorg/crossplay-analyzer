@@ -1596,7 +1596,10 @@ body[data-review-layout="classic"] .explore-continuation { display: inline-block
 .line-start, .line-start:hover:not(:disabled) { position: relative; flex: none; height: 24px; margin: -3px 0; padding: 0 11px; border: 0; border-radius: 999px; background: var(--ink); color: var(--surface); font-size: 12px; font-weight: 700; white-space: nowrap; }
 .line-start::after, .line-done::after { content: ''; position: absolute; inset: -9px -8px; }
 .reel-shell .turn-panel.line-open > :is(.turn-scrubber, .turn-controls, .move-timeline, .board-legend, .board-key, .walkthrough-tools) { display: none !important; }
-.line-bar { display: grid; gap: 7px; width: 100%; min-width: 0; }
+.line-bar { display: grid; gap: 7px; align-content: space-between; box-sizing: border-box; width: 100%; height: var(--line-bar-height, 67px); min-width: 0; }
+.alt-card.line-card { min-height: var(--line-card-height, 0); align-content: start; }
+/* The same height whether it ends in a grade or a button, so picking an option doesn't nudge the board. */
+.alt-head { box-sizing: border-box; height: 22px; }
 .line-crumbs { display: flex; align-items: center; gap: 5px; height: 26px; min-width: 0; }
 .line-crumb, .line-crumb:hover:not(:disabled) { min-width: 0; height: 25px; overflow: hidden; padding: 0 9px; border: 1px solid var(--line); border-radius: 8px; font-size: 12.5px; font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
 .line-crumb.line-play, .line-crumb.line-play:hover:not(:disabled) { border-color: var(--cp-preview-line); background: var(--cp-preview); color: var(--cp-preview-ink); }
@@ -1633,3 +1636,7 @@ body[data-review-layout="classic"] .explore-continuation { display: inline-block
 }
 @keyframes line-drop { from { opacity: 0; transform: translateY(-22px) scale(1.25); } }
 @keyframes line-heat-in { from { opacity: 0; } }
+@media (max-width: 380px) {
+  .line-crumbs { gap: 3px; }
+  .line-crumb, .line-crumb:hover:not(:disabled), .line-done, .line-done:hover:not(:disabled) { padding: 0 6px; font-size: 11.5px; letter-spacing: 0; }
+}

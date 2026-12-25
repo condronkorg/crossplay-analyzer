@@ -360,6 +360,59 @@ class ReviewLayoutsTest(unittest.TestCase):
         self.wait_for({'tab': 'move', 'panes': {'game': 0, 'move': 0}})
         expect(self.page.get_by_role('button', name='Return to played move')).to_have_count(1)
 
+    def test_board_stays_put_while_an_alternative_is_played_out(self):
+        self.open_game()
+        for size in [PHONE, {'width': 360, 'height': 640}]:
+            with self.subTest(size=size):
+                self.page.set_viewport_size(size)
+                review_browser.settle_screen(self.page)
+                self.page.evaluate("""() => {
+                  CrossplayLayouts.showTab('move');
+                  // Answers wait until the test lets them through, so the board is measured while each one loads.
+                  window.answer = null;
+                  window.workerRequest = (type, payload) => new Promise(resolve => {
+                    const run = () => {
+                      const grid = JSON.parse(payload.gridJson || JSON.stringify(payload.turn.grid));
+                      const word = (tiles, square, score) => ({action: 'place', position: square, tiles, score, win: .4, equity: 1, staticEquity: 1});
+                      const row = grid.findIndex((line, at) => /^\\.+$/.test(line) && at > 0) + 1;
+                      const tile = String(payload.rack || '').replace(/[^A-Z]/g, '');
+                      const moves = [word(tile.slice(0, 2), row + 'A', 12), word(tile.slice(0, 1), row + 'H', 5)];
+                      resolve(type !== 'sampleFollowUps' ? {moves} : {finished: false, certain: false,
+                        samples: Array.from({length: 40}, () => ({rack: payload.turn.rack, move: word(payload.turn.rack[0], '15O', 9)}))});
+                    };
+                    window.answer = run;
+                  });
+                  const turn = currentReview.turns[currentTurnIndex];
+                  previewCandidate = {action: 'pass', position: '', tiles: '', score: 0};
+                  renderReview();
+                  window.testTurn = turn;
+                }""")
+                review_browser.settle_screen(self.page)
+                board = self.page.locator('.turn-panel .cp-board')
+                before = board.bounding_box()
+
+                def steady(step):
+                    review_browser.settle_screen(self.page)
+                    now = board.bounding_box()
+                    for key in before:
+                        self.assertAlmostEqual(now[key], before[key], delta=.6, msg=step + ' ' + key)
+
+                self.page.evaluate("startPlayLine(testTurn, previewCandidate)")
+                expect(self.page.locator('.line-bar')).to_have_count(1)
+                steady('waiting for replies')
+                for _ in range(3):
+                    self.page.evaluate("async () => { const run = answer; answer = null; run?.(); await new Promise(done => setTimeout(done, 60)); }")
+                expect(self.page.locator('.line-card .alt-option').first).to_be_visible()
+                steady('replies')
+                self.page.evaluate("document.querySelector('.line-card .alt-option').click()")
+                steady('waiting for draws')
+                self.page.evaluate("answer()")
+                expect(self.page.locator('.line-heat-button')).to_have_count(1)
+                steady('next plays')
+                self.page.evaluate("document.querySelector('.line-done').click()")
+                expect(self.page.locator('.line-bar')).to_have_count(0)
+                steady('done')
+
     def test_a_scrolled_page_stays_put_while_analysis_refreshes_it(self):
         self.use_saved_analysis()
         self.open_game({'width': 390, 'height': 480})

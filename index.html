@@ -2924,7 +2924,19 @@ function redrawPlayLine(drop = null) {
   if (!renderTurn()) renderReview();
   lineDrop = null;
 }
+// The line's controls and cards take exactly the room of the ones they replace, so nothing on the page moves.
+function holdLineSpace() {
+  const root = byId('reviewPanel');
+  // Sizes inside a page that was zoomed to fit are in the page's own pixels.
+  const zoom = Number(root.querySelector('.alt-card')?.closest('.reel-body')?.style.zoom) || 1;
+  const box = selector => root.querySelector(selector)?.getBoundingClientRect();
+  const shown = ['.turn-panel > .turn-scrubber', '.turn-panel > .turn-controls'].map(box).filter(rect => rect?.height);
+  const card = box('.alt-card');
+  if (shown.length) root.style.setProperty('--line-bar-height', (Math.max(...shown.map(rect => rect.bottom)) - Math.min(...shown.map(rect => rect.top))) / zoom + 'px');
+  if (card?.height) root.style.setProperty('--line-card-height', card.height / zoom + 'px');
+}
 function startPlayLine(turn, move) {
+  if (!playLine()) holdLineSpace();
   stopContinuation();
   stopAutoplay();
   const nextTurn = currentReview.turns.slice(currentTurnIndex + 1).find(next => next.mine !== turn.mine);
