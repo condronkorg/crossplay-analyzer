@@ -1640,7 +1640,11 @@ body[data-review-layout="classic"] .explore-continuation { display: inline-block
 .line-heat-button[aria-pressed="true"]::before { opacity: 1; }
 .line-wait { flex: none; color: var(--muted); font-size: 11px; font-weight: 600; }
 .line-fresh, .line-fresh:hover:not(:disabled) { border-style: dashed; justify-items: center; }
-.line-drew { color: var(--muted); font-weight: 650; }
+/* Two small tabs in the card's header, with a taller area to tap than they show. */
+.line-sort { flex: none; display: flex; gap: 2px; padding: 1px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); }
+.line-sort button, .line-sort button:hover:not(:disabled) { position: relative; height: 18px; padding: 0 10px; border: 0; border-radius: 999px; background: none; box-shadow: none; color: var(--muted); font-size: 11.5px; font-weight: 700; line-height: 18px; }
+.line-sort button::after { content: ''; position: absolute; inset: -9px 0; }
+.line-sort button[aria-pressed="true"], .line-sort button[aria-pressed="true"]:hover:not(:disabled) { background: var(--ink); color: var(--on-ink); }
 /* The alternative keeps the preview look; the reply takes its player's colors; the next play matches the heat map. */
 .cp-board .tile.line-play { outline-style: solid; }
 .cp-board .tile:is(.line-opponent, .line-you, .line-next) { text-shadow: none; outline-style: solid; }

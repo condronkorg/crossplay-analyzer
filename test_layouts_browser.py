@@ -377,7 +377,7 @@ class ReviewLayoutsTest(unittest.TestCase):
                       const row = grid.findIndex((line, at) => /^\\.+$/.test(line) && at > 0) + 1;
                       const tile = String(payload.rack || '').replace(/[^A-Z]/g, '');
                       const moves = [word(tile.slice(0, 2), row + 'A', 12), word(tile.slice(0, 1), row + 'H', 5)];
-                      resolve(type !== 'sampleFollowUps' ? {moves} : {finished: false, certain: false,
+                      resolve(payload.numMoves === 1 ? {moves: [{...payload.played, win: .4}]} : type !== 'sampleFollowUps' ? {moves} : {finished: false, certain: false,
                         samples: Array.from({length: payload.draws}, (_, i) => ({rack: payload.turn.rack.slice(1) + 'AEI'[i % 3], move: word(payload.turn.rack[0], '15O', 9)}))});
                     };
                     window.answer = run;
@@ -409,13 +409,20 @@ class ReviewLayoutsTest(unittest.TestCase):
                 self.page.evaluate("() => { const run = answer; answer = null; run(); }")
                 expect(self.page.locator('.line-heat-button')).to_have_count(1)
                 steady('next plays')
-                expect(self.page.locator('.line-say')).to_contain_text('over 40 possible draws')
-                for _ in range(4):
+                expect(self.page.locator('.line-say')).to_contain_text('over 40 possible draws so far')
+                for _ in range(10):
                     self.page.wait_for_function('() => Boolean(window.answer)')
                     self.page.evaluate("() => { const run = answer; answer = null; run(); }")
-                expect(self.page.locator('.line-say')).to_contain_text('over 200 possible draws')
-                expect(self.page.locator('.line-wait')).to_have_count(0)
+                expect(self.page.locator('.line-say')).to_contain_text('over 1,000 possible draws.')
                 steady('more draws')
+                expect(self.page.locator('.line-card .alt-option[data-play] .alt-win')).to_have_text('Win …')
+                self.page.wait_for_function('() => Boolean(window.answer)')
+                self.page.evaluate("() => { const run = answer; answer = null; run(); }")
+                expect(self.page.locator('.line-card .alt-option[data-play] .alt-win')).to_have_text('Win 40%')
+                self.page.get_by_role('button', name='Highest win chance first').click()
+                expect(self.page.get_by_role('button', name='Highest win chance first')).to_have_attribute('aria-pressed', 'true')
+                steady('win chances')
+                self.page.evaluate("lineSort = 'likely'")
                 self.page.evaluate("document.querySelector('.line-done').click()")
                 expect(self.page.locator('.line-bar')).to_have_count(0)
                 steady('done')

@@ -285,7 +285,7 @@
       // The last turn of the game is only about points.
       if (last) plays.sort((a, b) => b.score - a.score);
       const best = plays[0];
-      samples.push({ rack, move: best ? { action: 'place', position: best.position, tiles: best.tiles, score: best.score }
+      samples.push({ rack, move: best ? { action: 'place', position: best.position, tiles: best.tiles, score: best.score, equity: best.equity }
         : { action: 'pass', position: '', tiles: '', score: 0 } });
     }
     return { finished: false, certain: sameRack(samples), samples };
@@ -336,10 +336,12 @@
   // One alternative played out on the review board: the play itself, the other player's best replies from the
   // tiles they really held, then the next play over many possible draws. The page draws it; this keeps its state.
   const playKey = sample => sample.word + sample.move.position;
-  const FIRST_DRAWS = 40, MOST_DRAWS = 200;
+  // The heat map shows after 40 draws and sharpens twice: 1,000 draws put every square within about 2 points.
+  const DRAW_STAGES = [40, 200, 1000], MOST_DRAWS = DRAW_STAGES.at(-1);
+  const NEXT_SAMPLES = 64, CARDS = 8;
   class Line {
-    constructor({ turn, turnIndex, move, opponentRack, seed, request, wordOf, onChange, held = () => false, settled = async () => {} }) {
-      Object.assign(this, { turn, turnIndex, move, opponentRack, seed, request, wordOf, onChange, held, settled });
+    constructor({ turn, turnIndex, move, opponentRack, seed, request, wordOf, onChange, held = () => false, settled = async () => {}, sort = 'likely' }) {
+      Object.assign(this, { turn, turnIndex, move, opponentRack, seed, request, wordOf, onChange, held, settled, sort });
       this.controller = new AbortController();
       this.replies = [];
       this.replyAt = null;    // the reply shown on the board
@@ -416,20 +418,21 @@
       this.loadPlays(reply);
     }
 
-    // A first look at the next play comes quickly, then the rest of the draws arrive together, so the numbers
-    // change once. When there are few enough possible draws, each is tried once and the numbers are exact.
+    // A first look at the next play comes quickly, then the numbers sharpen in a couple of steps. When there are few enough possible draws, each is tried once and the numbers are exact.
     async loadPlays(reply) {
       const { grid, rack, bag_count, final_turns_remaining, mover_score, other_score } = this.turn;
       const possible = countDraws(bag_count, drawSize(grid, rack, bag_count, this.move), MOST_DRAWS);
       const exact = possible <= MOST_DRAWS, total = Math.min(possible, MOST_DRAWS);
       const found = reply.found ||= [];
-      if (found.length >= total) return;
+      if (found.length >= total) return this.loadWins(reply);
+      const stage = () => Math.min(total, DRAW_STAGES.find(draws => draws > found.length));
       reply.loading = true;
       try {
         while (found.length < total) {
+          const goal = stage();
           const batch = await this.request('sampleFollowUps', { turn: { grid, rack, bag_count, final_turns_remaining, mover_score, other_score },
             opponentRack: this.base.racks[1], moves: [this.move, reply.move].map(({ action, position, tiles, score }) => ({ action, position, tiles, score })),
-            from: found.length, draws: Math.min(FIRST_DRAWS, total - found.length), exact, seed: this.seed }, { signal: this.controller.signal });
+            from: found.length, draws: Math.min(100, stage() - found.length), exact, seed: this.seed }, { signal: this.controller.signal });
           if (this.dead) return;
           if (batch.error) throw new Error(batch.error);
           for (const sample of batch.samples) {
@@ -439,9 +442,10 @@
           found.push(...batch.samples);
           const complete = found.length >= total;
           // The page says when a change won't get in the way of what someone is doing.
-          if (reply.next && complete) await this.settled();
+          if (found.length < goal) { if (this.reply !== reply) return; continue; }
+          if (reply.next) await this.settled();
           if (this.dead) return;
-          if (!reply.next || complete) this.setPlays(reply, exact, complete);
+          this.setPlays(reply, exact, complete);
           // Another reply is on the board now: this one goes on when it is picked again.
           if (this.reply !== reply) return;
         }
@@ -451,7 +455,47 @@
         if (reply.next) { reply.next.complete = true; this.onChange(); }
         else { reply.error = error.message; this.onChange('heat'); }
       } finally { reply.loading = false; }
+      if (!this.dead && this.reply === reply) this.loadWins(reply);
     }
+
+    // Win chances for the plays on the cards, for whoever makes the play and from what they could see. Each is
+    // simulated with a typical draw that leads to it. Values appear as they come; the cards sort once at the end.
+    async loadWins(reply) {
+      if (!reply.next?.complete || reply.next.finished) return;
+      const wins = reply.wins ||= new Map(), position = reply.position;
+      const wanted = [...this.plays('likely'), ...this.plays('best')].filter(item => {
+        const key = playKey(item), fresh = !wins.has(key);
+        if (fresh) wins.set(key, null);
+        return fresh;
+      });
+      if (!wanted.length) return;
+      await Promise.all(wanted.map(async item => {
+        const { action, position: square, tiles } = item.move;
+        let win = NaN;
+        try {
+          const result = item.rack ? await this.request('simulateReview', { gridJson: JSON.stringify(position.grid), rack: item.rack,
+            playerScore: position.scores[position.actor], opponentScore: position.scores[1 - position.actor], bagCount: position.bag.length,
+            finalTurnsRemaining: position.finalTurns || 0, numMoves: 1, iterations: NEXT_SAMPLES, seed: position.seed,
+            played: { action, position: square, tiles } }, { signal: this.controller.signal }) : { moves: [] };
+          win = result.moves?.find(move => move.action === action && (action !== 'place' || move.position === square && move.tiles === tiles))?.win ?? NaN;
+        } catch { /* The card shows a dash. */ }
+        if (this.dead) return;
+        wins.set(playKey(item), win);
+        if (this.reply === reply) this.onChange('wins');
+      }));
+      if (this.dead || this.reply !== reply) return;
+      await this.settled();
+      if (this.dead || this.reply !== reply) return;
+      if (this.sampleAt !== null || this.held()) this.keepOrder(); else reply.order = null;
+      this.onChange('refine');
+    }
+
+    winOf(item) { return this.reply?.wins?.get(playKey(item)); }
+    setSort(sort) { this.sort = sort; if (this.reply) this.reply.order = null; }
+    setSquare(square) { this.square = square; this.sampleAt = null; if (this.reply) this.reply.order = null; this.loadWins(this.reply); }
+    pickSample(index) { this.keepOrder(); this.sampleAt = index; }
+    // Cards someone is using stay in place; only their numbers change.
+    keepOrder() { this.reply.order = { square: this.square, sort: this.sort, keys: this.plays().map(playKey) }; }
 
     setPlays(reply, exact, complete) {
       const before = reply.next, samples = reply.found.slice(), heat = new Map();
@@ -459,36 +503,49 @@
       const most = Math.max(1, ...heat.values());
       const next = { finished: false, certain: sameRack(samples), exact: exact && complete, complete, samples,
         heat: new Map([...heat].map(([key, count]) => [key, count / most])), heatBefore: before?.heat || null };
-      // Cards someone is using stay in place; only their numbers change.
-      if (before && this.reply === reply && (this.square || this.sampleAt !== null || this.held())) {
-        next.order = { square: this.square, keys: this.plays().slice(0, 8).map(playKey) };
-      }
+      if (before && this.reply === reply && (this.sampleAt !== null || this.held())) this.keepOrder();
       reply.next = next;
       if (this.reply === reply) this.onChange(before ? 'refine' : 'heat');
     }
 
-    // The possible next plays, most common first, within the picked square when there is one.
-    plays() {
-      const groups = new Map();
-      (this.reply?.next?.samples || []).forEach((sample, index) => {
+    // The next plays on the cards, within the picked square when there is one. Most likely first, where plays that
+    // show the same percentage go by win chance; or best first, by win chance alone.
+    plays(sort = this.sort) {
+      const samples = this.reply?.next?.samples || [], groups = new Map();
+      samples.forEach((sample, index) => {
         if (this.square && !sample.squares.includes(this.square)) return;
         const key = playKey(sample), group = groups.get(key);
-        if (group) group.count++;
-        else groups.set(key, { ...sample, index, count: 1 });
+        if (group) group.push(index);
+        else groups.set(key, [index]);
       });
-      const order = this.reply?.next?.order;
-      const place = item => { const at = order && order.square === this.square ? order.keys.indexOf(playKey(item)) : -1; return at < 0 ? Infinity : at; };
-      return [...groups.values()].sort((a, b) => (place(a) === place(b) ? 0 : place(a) - place(b)) || b.count - a.count || b.move.score - a.move.score);
+      const equity = index => samples[index].move.equity ?? samples[index].move.score;
+      const items = [...groups.values()].map(found => {
+        // The same play is worth more or less with what is left on the rack: the middle one stands for it.
+        const index = found.slice().sort((a, b) => equity(b) - equity(a) || a - b)[found.length >> 1];
+        return { ...samples[index], index, count: found.length, share: Math.round(found.length / samples.length * 100),
+          value: found.reduce((sum, at) => sum + equity(at), 0) / found.length };
+      });
+      const byKey = new Map(items.map(item => [playKey(item), item])), order = this.reply?.order;
+      const natural = items.sort((a, b) => (sort === 'best' ? 0 : b.share - a.share) || b.value - a.value || b.count - a.count).slice(0, CARDS);
+      if (order && order.square === this.square && order.sort === sort) {
+        const kept = order.keys.map(key => byKey.get(key)).filter(Boolean);
+        return [...kept, ...natural.filter(item => !kept.includes(item))].slice(0, CARDS);
+      }
+      const wins = natural.map(item => this.winOf(item));
+      // Not sorted by win chance before they all have one, so the cards don't shuffle while the values come in.
+      if (!wins.length || !wins.every(win => win !== null && win !== undefined)) return natural;
+      const win = item => this.winOf(item) || 0;
+      return natural.sort((a, b) => (sort === 'best' ? 0 : b.share - a.share) || win(b) - win(a) || b.count - a.count);
     }
 
     redraw() {
       const pool = (this.reply?.next?.samples || []).map((sample, index) => ({ sample, index }))
         .filter(({ sample, index }) => index !== this.sampleAt && (!this.square || sample.squares.includes(this.square)));
-      if (pool.length) this.sampleAt = pool[Math.floor(Math.random() * pool.length)].index;
+      if (pool.length) this.pickSample(pool[Math.floor(Math.random() * pool.length)].index);
     }
   }
 
-  const api = { start, play, analyze, Explorer, Line, sampleFollowUps, placedSquares };
+  const api = { start, play, analyze, Explorer, Line, playKey, sampleFollowUps, placedSquares };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MoveContinuation = api;
 })(globalThis);

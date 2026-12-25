@@ -2954,12 +2954,13 @@ function makeTurnBoard(turn, qualityPoint) {
 
 // Playing out an alternative on the Board page (MoveContinuation.Line): the board, racks and win bar show the
 // line, and its controls take the place of the turn slider and buttons, so the board keeps its size.
-let lineHeat = true, lineDrop = null;
+let lineHeat = true, lineSort = 'likely', lineDrop = null;
 function playLine() {
   return continuationExplorer instanceof MoveContinuation.Line && continuationExplorer.turnIndex === currentTurnIndex ? continuationExplorer : null;
 }
 function redrawPlayLine(drop = null) {
-  const place = () => { const line = playLine(); return line && [line.replyAt, line.square].join(); };
+  if (drop === 'wins') { showLineWins(playLine()); return; }
+  const place = () => { const line = playLine(); return line && [line.replyAt, line.square, line.sort].join(); };
   const strip = () => byId('reviewPanel').querySelector('.line-card .alt-strip');
   const left = strip()?.scrollLeft || 0, from = strip()?.dataset.place;
   lineDrop = drop;
@@ -2967,6 +2968,22 @@ function redrawPlayLine(drop = null) {
   lineDrop = null;
   // The cards stay where they were scrolled to while they show the same list.
   if (left && from === place() && strip()) strip().scrollLeft = left;
+}
+function lineShare(count, total) {
+  const share = Math.round(count / total * 100);
+  return share || !count ? share + '%' : '<1%';
+}
+// The win chance on a card for the next play, for whoever makes it.
+function lineWinText(win) {
+  return win === null || win === undefined ? 'Win …' : Number.isFinite(win) ? 'Win ' + Math.round(win * 100) + '%' : 'Win —';
+}
+// Win chances come in one by one: they are filled in where the cards are.
+function showLineWins(line) {
+  for (const card of byId('reviewPanel').querySelectorAll('.line-card .alt-option[data-play]')) {
+    const win = line.reply?.wins?.get(card.dataset.play), node = card.querySelector('.alt-win');
+    node.textContent = lineWinText(win);
+    node.classList.toggle('early-value', win === null || win === undefined);
+  }
 }
 // Resolves once nothing is pressed, sliding or dropping, so new numbers never replace what is being used.
 let lineScrolledAt = -Infinity;
@@ -2999,7 +3016,8 @@ function startPlayLine(turn, move) {
       request: (type, payload, options) => workerRequest(type, payload, { ...options, priority: ANALYSIS_PRIORITY.view + ++viewRequestSequence }),
       onChange: drop => { if (playLine()) redrawPlayLine(drop); },
       held: () => byId('reviewPanel').querySelector('.line-card .alt-strip')?.scrollLeft > 4,
-      settled: lineSettled
+      settled: lineSettled,
+      sort: lineSort
     });
   } catch (error) { console.warn('This play cannot be played out:', error.message); return; }
   redrawPlayLine();
@@ -3046,7 +3064,7 @@ function renderLineBoard(line, preview) {
       cell.append(glow);
       cell.classList.add('line-spot');
       if (line.square === key) cell.classList.add('picked');
-      cell.addEventListener('click', () => { line.square = line.square === key ? null : key; line.sampleAt = null; redrawPlayLine(); });
+      cell.addEventListener('click', () => { line.setSquare(line.square === key ? null : key); redrawPlayLine(); });
     }
   }
   return node;
@@ -3082,15 +3100,15 @@ function makeLineBar(review, line) {
     const average = Math.round(hits.reduce((sum, item) => sum + item.move.score, 0) / Math.max(1, hits.length));
     if (line.square) {
       const [at, column] = line.square.split(',').map(Number);
-      text.append(makeElement('b', '', hits.length + ' of ' + all.length + ' draws'), (hits.length === 1 ? ' uses ' : ' use ') + COLUMNS[column] + (at + 1) + ', averaging ' + average + '. Tap it again to clear.');
-    } else text.append(makeElement('b', '', next + ' averages ' + average), ' over ' + (reply.next.exact ? 'all ' : '') + all.length + ' possible draws.');
+      text.append(makeElement('b', '', lineShare(hits.length, all.length) + ' of draws'), ' use ' + COLUMNS[column] + (at + 1) + ', averaging ' + average + '. Tap it again to clear.');
+    } else text.append(makeElement('b', '', next + ' averages ' + average), ' over ' + (reply.next.exact ? 'all ' : '') + all.length.toLocaleString('en-US') + ' possible draws' + (reply.next.complete ? '.' : ' so far…'));
   }
   row.append(text);
   if (reply?.next && !reply.next.certain) {
     const heat = makeElement('button', 'line-heat-button', 'Heat map');
     heat.type = 'button';
     heat.setAttribute('aria-pressed', String(lineHeat));
-    heat.addEventListener('click', () => { lineHeat = !lineHeat; line.square = null; redrawPlayLine(lineHeat ? 'heat' : null); });
+    heat.addEventListener('click', () => { lineHeat = !lineHeat; if (line.square) line.setSquare(null); redrawPlayLine(lineHeat ? 'heat' : null); });
     row.append(heat);
   }
   bar.append(crumbs, row);
@@ -3105,10 +3123,24 @@ function makeLineCard(review, line) {
   card.setAttribute('aria-label', label);
   const head = makeElement('div', 'alt-head');
   head.append(makeElement('span', 'alt-title', label));
-  if (reply?.next && !reply.next.complete) head.append(makeElement('span', 'line-wait', 'Trying more draws…'));
+  if (reply?.next?.samples.length && !reply.next.certain) {
+    const sorts = makeElement('div', 'line-sort');
+    sorts.setAttribute('role', 'group');
+    sorts.setAttribute('aria-label', 'Sort the next plays');
+    for (const [sort, name, title] of [['likely', 'Likely', 'Most likely first, then by win chance'], ['best', 'Best', 'Highest win chance first']]) {
+      const button = makeElement('button', '', name);
+      button.type = 'button';
+      button.title = title;
+      button.setAttribute('aria-label', title);
+      button.setAttribute('aria-pressed', String(line.sort === sort));
+      button.addEventListener('click', () => { lineSort = sort; line.setSort(sort); redrawPlayLine(); });
+      sorts.append(button);
+    }
+    head.append(sorts);
+  }
   if (!reply && line.replies.length && !line.final && !line.error) head.append(makeElement('span', 'line-wait', 'Working out win chances…'));
   const strip = makeElement('div', 'alt-strip');
-  strip.dataset.place = [line.replyAt, line.square].join();
+  strip.dataset.place = [line.replyAt, line.square, line.sort].join();
   strip.addEventListener('scroll', () => { lineScrolledAt = performance.now(); }, { passive: true });
   strip.setAttribute('role', 'group');
   strip.setAttribute('aria-label', label);
@@ -3137,11 +3169,12 @@ function makeLineCard(review, line) {
       const fresh = option('Try', '↻', 'New draw', makeElement('span', 'alt-win', 'random tiles'), null, () => { line.redraw(); redrawPlayLine('play'); });
       fresh.classList.add('line-fresh');
     }
-    for (const item of line.plays().slice(0, 8)) {
-      const drawn = minusTiles(item.rack, line.kept.join('')).join('');
-      option(next.certain ? 'Best play' : item.count + ' of ' + next.samples.length + ' draws', item.word, [item.move.position, item.move.score + ' pts'].filter(Boolean).join(' · '),
-        makeElement('span', 'alt-win line-drew', next.certain ? 'certain' : 'draw ' + drawn), Boolean(sample && sample.word === item.word && sample.move.position === item.move.position),
-        () => { line.sampleAt = item.index; redrawPlayLine('play'); });
+    for (const item of line.plays()) {
+      const win = line.winOf(item);
+      const card = option(next.certain ? 'Best play' : lineShare(item.count, next.samples.length) + ' of draws', item.word, [item.move.position, item.move.score + ' pts'].filter(Boolean).join(' · '),
+        makeElement('span', 'alt-win' + (win === null || win === undefined ? ' early-value' : ''), lineWinText(win)), Boolean(sample && sample.word === item.word && sample.move.position === item.move.position),
+        () => { line.pickSample(item.index); redrawPlayLine('play'); });
+      card.dataset.play = MoveContinuation.playKey(item);
     }
   } else strip.append(makeElement('p', 'alt-wait', reply.next ? 'No turns are left after this reply.' : reply.error ? 'No plays to show.' : 'Trying possible draws…'));
   const wrap = makeElement('div', 'alt-strip-wrap');
@@ -7730,7 +7763,10 @@ function currentWinPoint(review, view = boardView) {
   if (inspectedPhase === 'opening') point = trendResults?.opening;
   if(view==='before' && !reviewChartPins.get(review))point=trendResults?.turns?.[currentTurnIndex]?.before;
   const line = playLine(), replyWin = line && lineWin(line, line.reply);
-  if (Number.isFinite(replyWin)) point = { mine: replyWin * 100, preview: true, selectedPreview: true, provisional: !line.final };
+  // With an example of the next play on the board, the win chance after that play.
+  const nextWin = line?.sample && line.winOf(line.sample);
+  if (Number.isFinite(nextWin)) point = { mine: (turn.mine ? nextWin : 1 - nextWin) * 100, preview: true, selectedPreview: true, provisional: false };
+  else if (Number.isFinite(replyWin)) point = { mine: replyWin * 100, preview: true, selectedPreview: true, provisional: !line.final };
   else if (preview) {
     const known = Number.isFinite(preview.win);
     point = {
