@@ -1472,7 +1472,8 @@ body[data-review-layout="phone"] .reel-page[data-page="detail"] .flagged-rest { 
 .ps-tile { align-content: start; }
 .ps-big { font-size: 26px; font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ps-heading { margin: 0 0 8px; font-size: 15px; }
-.ps-grades { display: flex; gap: 2px; height: 14px; border-radius: 5px; overflow: hidden; }
+/* Ringed like the grade marks in the key below it; the ring color also fills the gaps between grades. */
+.ps-grades { display: flex; gap: 2px; box-sizing: border-box; height: 18px; margin: 0 1px; border: 1.5px solid var(--you-ring); border-radius: 6px; background: var(--you-ring); box-shadow: 0 0 0 1px var(--you-outline); overflow: hidden; }
 .ps-grades > i { flex: 1 1 0; min-width: 3px; background: var(--g); }
 .ps-grade-key { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 9px 0 8px; padding: 0; list-style: none; font-size: 12px; }
 .ps-grade-key :is(span, b) { line-height: 1.2; }
