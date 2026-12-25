@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [35]
+        api: [35, 36]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -46,8 +46,6 @@ jobs:
       - run: gradle --no-daemon assembleDebug
         working-directory: apps/android
       - run: python3 -m pip install websocket-client
-      - run: |
-          mkdir /tmp/wv && cd /tmp/wv && curl -sSfo w.zip https://commondatastorage.googleapis.com/chromium-browser-snapshots/AndroidDesktop_x64/1782227/chrome-android-desktop.zip && unzip -q w.zip 'chrome-android-desktop/apks/SystemWebView.apk' && rm w.zip
       - name: Allow the emulator to use hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -58,7 +56,7 @@ jobs:
           target: default
           arch: x86_64
           profile: pixel_7
-          emulator-options: -writable-system -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           ram-size: 4096M
           script: bash apps/check_android.sh
       - uses: actions/upload-artifact@v4

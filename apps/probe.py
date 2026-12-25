@@ -70,6 +70,17 @@ def front(): adb('shell','am','start','-W','-n',f'{APP}/org.crosscheck.app.MainA
 def attempt(n,f):
     try: f(); check(n)
     except Exception as e: print('!!',n,repr(e)[:300],flush=True)
+def cdp(m,**k):
+    ws.send(json.dumps({'id':1,'method':m,'params':k})); return json.loads(ws.recv())
+def rest(kind,sel):
+    q=box(sel); R={'x':200,'y':90,'id':1}; F=lambda f:{'x':q['x']+q['w']*f,'y':q['y']+q['h']/2,'id':2}
+    t=lambda k,*p:cdp('Input.dispatchTouchEvent',type=k,touchPoints=list(p)); out=[]
+    t('touchStart',R); t('touchStart',R,F(.1))
+    for k in range(1,9): t('touchMove',R,F(.1+k/10)); time.sleep(.15); out.append(ev(PICK[kind]))
+    t('touchEnd',R); t('touchEnd'); time.sleep(.5); print('== thumb resting',kind,out,flush=True)
+page('chart'); rest('chart',C); page('board'); rest('slider','.turn-scrubber')
+b4=ev('CrossplayLayouts.tab'); page('chart'); at="[...document.querySelectorAll('.reel-page')].findIndex(p=>Math.abs(p.getBoundingClientRect().left)<5&&Math.abs(p.getBoundingClientRect().top-document.querySelector('.reel-page').parentElement.getBoundingClientRect().top)<20&&p.offsetWidth)"
+q=box(C); X=str(round(ox+(q['x']+q['w']/2)*dpr)); Y=oy+(q['y']+q['h']/2)*dpr; n0=ev(at); adb('shell','input','swipe',X,str(round(Y)),X,str(round(Y-700)),'250'); time.sleep(1.5); print('== vertical swipe on chart, page',n0,'->',ev(at),flush=True)
 attempt('home while touching',lambda:(sh('input motionevent DOWN 540 1200','input motionevent MOVE 540 1220','input keyevent HOME','sleep 1','input motionevent UP 540 1220'),time.sleep(1),front()))
 attempt('busy page',lambda:(page('board'),ev("setTimeout(()=>{const t=performance.now();while(performance.now()-t<3500);},300);1"),sh('input swipe 200 1600 900 1600 900','input swipe 900 1600 200 1600 500'),time.sleep(4)))
 attempt('reload game',lambda:(ev("closeGame()"),time.sleep(1.5),tap('.game-card'),time.sleep(5)))
