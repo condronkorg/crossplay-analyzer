@@ -55,6 +55,8 @@
   .account-state { color: var(--muted); font-size: 12px; }
   .account-state.connected { color: var(--green); }
   .account-state.connected::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; background: var(--green); }
+  .account-detail { order: -1; flex-basis: 100%; color: var(--muted); font-size: 12px; }
+  .account:not(.connected.expanded) .account-detail { display: none; }
   .account-state.error { color: var(--down-ink); }
   .account-form { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
   .account-form input { flex: 1; min-width: 180px; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--paper); color: var(--ink); }
@@ -789,6 +791,7 @@
       </div>
       <button id="accountSettingsButton" class="hidden" type="button" aria-expanded="false" aria-controls="cookieForm accountHelp">Manage connection</button>
       <div class="account-actions">
+        <span id="connectionDetail" class="account-detail"></span>
         <button id="googleSignInButton" class="hidden" type="button">Sign in with Google</button>
         <button id="signOutButton" class="hidden" type="button">Sign out</button>
         <button id="forgetButton" class="danger-button hidden" type="button">Forget cookie</button>
@@ -1117,8 +1120,9 @@ function updateAccountUi(username) {
   if (username) rememberUsername(username);
   else accountUsername ||= savedUsername();
   const signedIn = persistenceEnabled && signedInUser;
-  setConnection(!accountUsername ? (signedIn ? 'Signed in with Google · ' : '') + 'NYT cookie connected'
-    : signedIn ? 'Signed in as ' + accountUsername + ' · NYT connected' : 'NYT connected as ' + accountUsername, 'connected');
+  setConnection(accountUsername ? 'Signed in as ' + accountUsername : signedIn ? 'Signed in with Google' : 'NYT connected', 'connected');
+  // How it is connected only matters in the menu. A connection that needs attention takes the line above instead.
+  byId('connectionDetail').textContent = 'NYT connected' + (signedIn ? ' · Google account connected' : '');
   byId('forgetButton').classList.remove('hidden');
   byId('refreshButton').disabled = false;
   byId('saveCookieButton').textContent = 'Replace cookie';

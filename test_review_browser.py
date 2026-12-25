@@ -155,7 +155,7 @@ class ReviewBrowserTest(unittest.TestCase):
 
     def test_connect_replay_refresh_reload_and_forget(self):
         self.open_game()
-        expect(self.page.locator('#connectionState')).to_have_text('NYT connected as Demo Player')
+        expect(self.page.locator('#connectionState')).to_have_text('Signed in as Demo Player')
         expect(self.page.locator('#cookieInput')).to_have_value('')
         expect(self.page.locator('#gameCount')).to_have_text('2 finished · 1 in progress hidden')
         expect(self.page.locator('.game-card')).to_have_count(2)
@@ -188,7 +188,7 @@ class ReviewBrowserTest(unittest.TestCase):
         expect(self.page.get_by_role('combobox', name='Select game turn')).to_have_value('5')
         expect(self.page.locator('#sharedBanner')).to_be_hidden()
         self.assertIn('?review=mockgame01', self.page.url)
-        expect(self.page.locator('#connectionState')).to_have_text('NYT connected as Demo Player')
+        expect(self.page.locator('#connectionState')).to_have_text('Signed in as Demo Player')
         expect(self.page.locator('.game-card')).to_have_count(2)
         cookies = self.context.cookies()
         session = next(cookie for cookie in cookies if cookie['name'] == 'crossplay_session')
@@ -242,7 +242,7 @@ class ReviewBrowserTest(unittest.TestCase):
 
     def test_empty_account(self):
         self.connect(EMPTY_COOKIE)
-        expect(self.page.locator('#connectionState')).to_contain_text('NYT connected as Demo Player')
+        expect(self.page.locator('#connectionState')).to_contain_text('Signed in as Demo Player')
         expect(self.page.locator('#gameCount')).to_have_text('0 finished')
         expect(self.page.locator('#gameList')).to_contain_text('No recent Crossplay games')
 

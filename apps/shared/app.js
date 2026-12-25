@@ -382,7 +382,7 @@
   // ── Fit the page to the app ────────────────────────────────────────────
   const wording = text => String(text)
     .replace(/Not connected\. Paste your NYT-S cookie to load games\./, 'Sign in to NYT to load your games.')
-    .replace(/Connect your NYT cookie/g, 'Sign in to NYT').replace(/NYT cookie connected/g, 'NYT connected')
+    .replace(/Connect your NYT cookie/g, 'Sign in to NYT')
     .replace(/(Saved )?(NYT )?cookie could not be used/g, 'NYT sign-in needs attention')
     .replace(/Cookie forgotten for this browser\./, 'Signed out of NYT. Your saved games stay on this phone.')
     .replace(/NYT cookie forgotten\./, 'Signed out of NYT.').replace(/NYT cookie/g, 'NYT session');
