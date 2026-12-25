@@ -2223,6 +2223,17 @@ function setSliding(on) {
   sliding = on;
   if (on) quacklePool?.hold(); else quacklePool?.release();
 }
+// Swiping between the review's pages: a redraw in the middle makes the page stutter, so it waits until they rest.
+let pagesMovedAt = -Infinity, touching = false;
+document.addEventListener('scroll', event => {
+  if (event.target.matches?.('.reel-pane, .reel-track')) pagesMovedAt = performance.now();
+}, { capture: true, passive: true });
+for (const type of ['touchstart', 'touchend', 'touchcancel']) {
+  document.addEventListener(type, event => { touching = event.touches.length > 0; }, { capture: true, passive: true });
+}
+function pagesMoving() {
+  return performance.now() - pagesMovedAt < (touching ? 1500 : 180);  // a finger may pause halfway
+}
 // Follow a finger or the mouse along the turn slider or a chart. begin(area) returns move(x), called once the
 // drag has left its starting point, and end(x, moved, target), with x null when the browser took the touch away.
 // Fingers are followed by their own touch and not as "the primary pointer": a palm or thumb resting on the screen
@@ -2285,7 +2296,7 @@ function followDrags(selector, begin) {
   });
 }
 function refreshVisiblePanels() {
-  if (sliding) {
+  if (sliding || pagesMoving()) {
     if (!deferredPanelRefresh) deferredPanelRefresh = setTimeout(() => { deferredPanelRefresh = 0; refreshVisiblePanels(); }, 120);
     return;
   }

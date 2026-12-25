@@ -1126,7 +1126,8 @@ body[data-review-layout="phone"] .reel-page[data-page="board"] .turn-scrubber .s
 body[data-review-layout="phone"] .reel-page[data-page="options"] .reel-body { min-height: 0; }
 body[data-review-layout="phone"] .reel-page[data-page="options"] .analysis-panel { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
 body[data-review-layout="phone"] .reel-page[data-page="options"] .position-output { flex: 1 1 auto; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
-.moves-scroll { flex: 1 1 auto; min-height: 60px; overflow-y: auto; overscroll-behavior-y: contain; }
+/* No overscroll containment: a swipe that starts at the list's end moves the pages, under the finger. */
+.moves-scroll { flex: 1 1 auto; min-height: 60px; overflow-y: auto; }
 .moves-scroll { margin-top: 4px; }
 /* The header sticks from the first pixel (no table margin above it to scroll away first), and separate borders keep
    its bottom line on the header itself, so rows never peek through between the header and the list. */
@@ -1419,7 +1420,7 @@ body.review-unified .game-card-avatar.opponent-tile[data-tone="5"] { --pc: var(-
 .md-section .md-row + .inspector-draw { border-top: 0; padding-top: 0; }
 /* A page too long to fit (Move details on a short phone) scrolls inside its card. */
 .reel-card:has(> .reel-scroll) { min-height: 0; overflow: hidden; }
-.reel-body.reel-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
+.reel-body.reel-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: none; }
 /* Move details on phones: tighter rhythm so it fits more screens. */
 body[data-review-layout="phone"] .reel-page[data-page="detail"] .reel-body { gap: 8px; }
 body[data-review-layout="phone"] .move-details-v .md-score { margin: 0 0 6px; padding: 5px 10px; }

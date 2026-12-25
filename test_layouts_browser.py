@@ -766,6 +766,60 @@ class ReviewLayoutsTest(unittest.TestCase):
             self.page.wait_for_timeout(900)
         cdp.detach()
 
+    def test_swiping_back_from_all_options_follows_the_finger_and_holds_redraws(self):
+        self.open_game()
+        self.page.get_by_role('tab', name='Board').click()
+        self.page.wait_for_timeout(1200)
+        cdp = self.context.new_cdp_session(self.page)
+        pane = "document.querySelector('.reel-pane[data-pane=move]')"
+        touch = lambda kind, *points: cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': list(points)})
+
+        def open_options(scrolled):
+            # A list longer than its page, so that it scrolls by itself.
+            return self.page.evaluate("""([pane, scrolled]) => {
+              const node = eval(pane), page = node.querySelector('.reel-page[data-page=options]');
+              node.scrollTop = [...node.querySelectorAll(':scope > .reel-page')].slice(0, -1).reduce((sum, item) => sum + item.offsetHeight, 0);
+              let list = page.querySelector('.moves-scroll');
+              if (!list) { list = document.createElement('div'); list.className = 'moves-scroll'; page.querySelector('.reel-body').append(list); }
+              list.style.cssText = 'flex:none;height:220px';
+              if (!list.querySelector('.filler')) list.insertAdjacentHTML('beforeend', '<div class="filler" style="height:900px"></div>');
+              list.scrollTop = scrolled;
+              return new Promise(done => setTimeout(() => {
+                const box = list.getBoundingClientRect();
+                done({x: box.x + 80, y: box.y + 30, top: node.scrollTop, height: node.clientHeight});
+              }, 700));
+            }""", [pane, scrolled])
+
+        at = open_options(0)
+        touch('touchStart', {'x': at['x'], 'y': at['y']})
+        for step in range(1, 11):
+            touch('touchMove', {'x': at['x'], 'y': at['y'] + step * 12})
+            self.page.wait_for_timeout(30)
+        # The finger is still down: the page has moved with it, not ahead of it to the end.
+        moved = at['top'] - self.page.evaluate(pane + '.scrollTop')
+        self.assertGreater(moved, 60)
+        self.assertLess(moved, 130)
+        self.assertEqual(self.page.evaluate("""() => {
+          const draw = refreshPositionPanel; let draws = 0;
+          refreshPositionPanel = () => { draws++; };
+          try { refreshVisiblePanels(); } finally { refreshPositionPanel = draw; }
+          return draws;
+        }"""), 0)
+        touch('touchEnd')
+        self.page.wait_for_timeout(1000)
+        self.assertFalse(self.page.evaluate('pagesMoving()'))
+
+        # In the middle of the list the same swipe scrolls the list, not the pages.
+        at = open_options(400)
+        touch('touchStart', {'x': at['x'], 'y': at['y']})
+        for step in range(1, 11):
+            touch('touchMove', {'x': at['x'], 'y': at['y'] + step * 12})
+            self.page.wait_for_timeout(16)
+        touch('touchEnd')
+        self.page.wait_for_timeout(700)
+        self.assertAlmostEqual(self.page.evaluate(pane + '.scrollTop'), at['top'], delta=1)
+        cdp.detach()
+
     def test_board_speed_button_paces_the_drop_and_is_remembered(self):
         self.open_game({'width': 360, 'height': 740})
         self.page.evaluate('CrossplayLayouts.showTab("move"); selectTurn(0)')

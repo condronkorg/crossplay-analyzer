@@ -519,14 +519,15 @@
   }, { passive: true });
 
   // A list that scrolls inside its page (All options, a long Move details) hands the swipe on: at its top or bottom, a further
-  // swipe the same way goes to the previous or next page instead of doing nothing.
+  // swipe the same way goes to the previous or next page. Browsers do this themselves, and smoothly even while the page is
+  // busy; the scripted move is only for one that leaves the pages where they are.
   let edgeSwipe = null;
   document.addEventListener('touchstart', event => {
     const list = event.target.closest?.('.reel-page :is(.moves-scroll, .reel-scroll)');
     edgeSwipe = null;
     if (!list || event.touches.length !== 1 || layout() !== 'phone') return;
     const atTop = list.scrollTop <= 1, atBottom = list.scrollTop + list.clientHeight >= list.scrollHeight - 1;
-    if (atTop || atBottom) edgeSwipe = { list, y: event.touches[0].clientY, atTop, atBottom, done: false };
+    if (atTop || atBottom) edgeSwipe = { list, y: event.touches[0].clientY, from: list.closest('.reel-pane').scrollTop, atTop, atBottom, done: false };
   }, { passive: true });
   document.addEventListener('touchmove', event => {
     const swipe = edgeSwipe;
@@ -536,7 +537,9 @@
     if (!step) return;
     swipe.done = true;
     const pane = swipe.list.closest('.reel-pane');
-    goPage(pane, currentPage(pane) + step, true);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (Math.abs(pane.scrollTop - swipe.from) < 1) goPage(pane, currentPage(pane) + step, true);
+    }));
   }, { passive: true });
   document.addEventListener('touchend', () => { edgeSwipe = null; }, { passive: true });
 
