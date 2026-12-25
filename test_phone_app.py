@@ -340,6 +340,8 @@ class PhoneAppBrowserTest(unittest.TestCase):
         self.open()
         expect(self.page.locator('.game-card')).to_have_count(2)
         self.assertTrue(self.web['configured'])
+        # The player's name, not the Google address.
+        expect(self.page.locator('#connectionState')).to_have_text('Signed in as Demo Player · NYT connected')
         requests = [args for name, args in self.calls if name == 'web.request']
         self.assertTrue(all(args['headers']['Authorization'] == 'Bearer synthetic' for args in requests))
         self.assertNotIn(MOCK_COOKIE, json.dumps(self.calls))

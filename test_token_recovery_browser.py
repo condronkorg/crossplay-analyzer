@@ -59,7 +59,7 @@ class TokenRecoveryBrowserTest(unittest.TestCase):
         self.assertEqual(self.page.evaluate('recoveryRequests[1].path'), '/api/crossplay/games/refresh')
         self.assertFalse(self.page.evaluate("'X-NYT-S' in recoveryRequests[1].options.headers"))
         self.finish_import(1)
-        expect(self.page.locator('#connectionState')).to_contain_text('NYT cookie connected')
+        expect(self.page.locator('#connectionState')).to_contain_text('NYT connected')
         self.assertTrue(self.page.evaluate('nytConfigured'))
         self.assertFalse(self.page.evaluate("recoveryRequests.some(r => r.path.endsWith('/token'))"))
         expect(self.page.locator('.game-card')).to_have_count(2)
@@ -78,7 +78,7 @@ class TokenRecoveryBrowserTest(unittest.TestCase):
         expect(self.page.locator('.game-card')).to_have_count(2)
         expect(self.page.locator('#refreshStatus')).to_contain_text('Checking NYT')
         self.finish_import(1)
-        expect(self.page.locator('#connectionState')).to_contain_text('NYT cookie connected')
+        expect(self.page.locator('#connectionState')).to_contain_text('Signed in with Google · NYT cookie connected')
         self.assertTrue(self.page.evaluate('persistenceEnabled'))
         self.assertFalse(self.page.evaluate("getReviewQueue().contexts.has('old-local-context')"))
         self.assertTrue(self.page.evaluate('[...getReviewQueue().contexts.values()].every(c=>c.owner===analysisOwner())'))
@@ -106,7 +106,7 @@ class TokenRecoveryBrowserTest(unittest.TestCase):
         self.reply(1)
         self.page.wait_for_function('recoveryRequests.length === 3')
         self.finish_import(2)
-        expect(self.page.locator('#connectionState')).to_contain_text('NYT cookie connected')
+        expect(self.page.locator('#connectionState')).to_contain_text('NYT connected')
 
     def test_second_recovery_wins_and_account_change_rejects_late_status(self):
         self.prepare_recovery()
@@ -117,10 +117,10 @@ class TokenRecoveryBrowserTest(unittest.TestCase):
         self.reply(1)
         self.page.wait_for_function('recoveryRequests.length === 3')
         self.finish_import(2)
-        expect(self.page.locator('#connectionState')).to_contain_text('NYT cookie connected')
+        expect(self.page.locator('#connectionState')).to_contain_text('NYT connected')
         self.reply(0,{'error':'Old response'},503)
         self.page.evaluate('new Promise(r=>setTimeout(r,0))')
-        expect(self.page.locator('#connectionState')).to_contain_text('NYT cookie connected')
+        expect(self.page.locator('#connectionState')).to_contain_text('NYT connected')
         self.page.evaluate("nytConfigured=false; void refreshGames()")
         self.page.wait_for_function('recoveryRequests.length === 4')
         self.page.evaluate("signedInUser={id:'different-account'};clearAccountUi('Account changed')")
@@ -188,7 +188,7 @@ class TokenRecoveryBrowserTest(unittest.TestCase):
         self.reply(1)
         self.page.wait_for_function('recoveryRequests.length === 3')
         self.finish_import(2)
-        expect(self.page.locator('#connectionState')).to_contain_text('NYT cookie connected')
+        expect(self.page.locator('#connectionState')).to_contain_text('NYT connected')
         expect(self.page.get_by_role('button',name='Sign in with Google',exact=True)).to_be_hidden()
 
     def test_successful_refresh_clears_a_transient_saved_cookie_warning(self):
@@ -198,7 +198,7 @@ class TokenRecoveryBrowserTest(unittest.TestCase):
         self.page.wait_for_function('recoveryRequests.length === 1')
         self.assertEqual(self.page.evaluate('recoveryRequests[0].path'),'/api/crossplay/games/refresh')
         self.finish_import(0)
-        expect(self.page.locator('#connectionState')).to_contain_text('NYT cookie connected')
+        expect(self.page.locator('#connectionState')).to_contain_text('NYT connected')
         expect(self.page.locator('#cookieForm')).to_be_hidden()
         self.assertTrue(self.page.evaluate('nytConfigured'))
 

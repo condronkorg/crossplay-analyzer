@@ -1089,11 +1089,13 @@ function setGameMessage(message) {
   byId('gameList').replaceChildren(makeElement('div', 'empty-state', message));
 }
 
+let accountUsername = '';
 function updateAccountUi(username) {
   nytConfigured = true;
-  const signedInLabel = persistenceEnabled && signedInUser
-    ? 'Signed in as ' + (signedInUser.email || 'Google account') + ' · ' : '';
-  setConnection(signedInLabel + (username ? 'NYT connected as ' + username : 'NYT cookie connected'), 'connected');
+  accountUsername = username || accountUsername;
+  const signedIn = persistenceEnabled && signedInUser;
+  setConnection(!accountUsername ? (signedIn ? 'Signed in with Google · ' : '') + 'NYT cookie connected'
+    : signedIn ? 'Signed in as ' + accountUsername + ' · NYT connected' : 'NYT connected as ' + accountUsername, 'connected');
   byId('forgetButton').classList.remove('hidden');
   byId('refreshButton').disabled = false;
   byId('saveCookieButton').textContent = 'Replace cookie';
@@ -1112,6 +1114,7 @@ function updateAuthUi() {
 function showNytDisconnected(message, state = '') {
   nytConfigured = false;
   activeNytCookie = '';
+  accountUsername = '';
   setConnection(message, state);
   byId('forgetButton').classList.add('hidden');
   byId('saveCookieButton').textContent = 'Connect';
@@ -1143,6 +1146,7 @@ function clearAccountUi(message) {
   trendResults = null;
   moveQualityResults = null;
   activeNytCookie = '';
+  accountUsername = '';
   nytConfigured = false;
   setConnection(message || 'Not connected', message && /could not|expired|error/i.test(message) ? 'error' : '');
   byId('forgetButton').classList.add('hidden');
@@ -9482,7 +9486,8 @@ byId('cookieForm').addEventListener('submit', async event => {
     if (!persistenceEnabled) clearAccountUi();
     activeNytCookie = data.remembered ? '' : token.replace(/^NYT-S=/, '').trim().replace(/^"|"$/g, '');
     input.value = '';
-    updateAccountUi(data.username || '');
+    accountUsername = '';
+    updateAccountUi(data.username);
     if (refreshInProgress || (!persistenceEnabled && signedInUser)) await refreshGames();
     else await loadGames({ refresh: true });
   } catch (error) {
@@ -9602,7 +9607,7 @@ async function openSharedGameWithOptionalOwner(shareToken) {
         if (privateReview.id === sharedReview.id && privateReview.share_token === shareToken) {
           updateAuthUi();
           if (state.configured) updateAccountUi(privateReview.my_name || '');
-          else showNytDisconnected('Signed in as ' + (signedInUser.email || 'Google account') + '. Your saved games remain available.');
+          else showNytDisconnected('Signed in with Google. Your saved games remain available.');
           await openGame(privateReview.id, {preloadedReview: privateReview});
           await loadGames();
           return;
@@ -9682,7 +9687,7 @@ async function start() {
       else if (state.email && !signedInUser.email) signedInUser.email = state.email;
       updateAuthUi();
       if (!state.configured) {
-        showNytDisconnected('Signed in as ' + (signedInUser.email || 'Google account') + '. Connect your NYT cookie to import games.');
+        showNytDisconnected('Signed in with Google. Connect your NYT cookie to import games.');
         await loadGames();
         return;
       }
