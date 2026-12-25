@@ -65,6 +65,7 @@ class SignInScreenBrowserTest(unittest.TestCase):
         self.page.reload()
         expect(self.page.locator('.entry.leaving')).to_have_count(1)
         expect(self.page.locator('.entry.leaving')).to_have_count(0)
+        self.assertGreater(self.page.evaluate('performance.now() - entrySeenAt'), 1600)
         frames = self.page.evaluate('frames_')
         self.assertEqual(len({top for top, _ in frames}), 1)
         self.assertTrue(any(0.1 < opacity < 0.9 for _, opacity in frames))

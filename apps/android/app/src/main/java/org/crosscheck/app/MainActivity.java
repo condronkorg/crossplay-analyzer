@@ -85,6 +85,7 @@ public final class MainActivity extends Activity {
         SplashScreenView screen = (SplashScreenView) launchScreen;
         launchScreen = null;
         screen.animate().alpha(0).setDuration(180).withEndAction(screen::remove);
+        web.evaluateJavascript("window.entrySeenAt = performance.now()", null);
     }
 
     private void pageIsShown() {

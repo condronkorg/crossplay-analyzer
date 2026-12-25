@@ -779,6 +779,9 @@
 <script>
   // The loading screen is up from the first paint. A shared game opens for anyone, so it goes straight there.
   if (!new URLSearchParams(location.search).has('game')) document.documentElement.dataset.entry = 'loading';
+  // When the logo came into view. The Android app sets it again once its launch screen is gone.
+  window.entrySeenAt = Infinity;
+  requestAnimationFrame(() => requestAnimationFrame(() => { entrySeenAt = Math.min(entrySeenAt, performance.now()); }));
 </script>
 </head>
 <body>
@@ -1067,7 +1070,7 @@ function setConnection(message, state = '') {
 // or the sign-in screen when there is no account to load. <html data-entry> is 'loading', 'sign-in' or absent.
 const ENTRY_CONTROLS = ['appNytButton', 'appSyncButton', 'nytConnectButton', 'googleSignInButton', 'cookieForm', 'signOutButton'];
 const ENTRY_SLOW_MS = 8000;
-const ENTRY_SHORTEST_MS = 600;
+const ENTRY_SHORTEST_MS = 1600;  // long enough to see the check draw itself once
 let entryStarting = true;    // start() is still finding out who is signed in
 let entryUnavailable = false;  // the server didn't answer: the games screen says so and offers Refresh
 let entrySlowTimer = 0;
@@ -1091,6 +1094,7 @@ function showEntry(kind) {
   document.querySelector('main').inert = Boolean(kind);
   if (kind) stopLeavingEntry();
   if (kind === 'sign-in') {
+    quickEntry = true;  // the logo has been in view all along
     // The real buttons and form move here, so signing in works the same in both places.
     for (const id of ENTRY_CONTROLS) {
       const node = byId(id);
@@ -1129,27 +1133,38 @@ function putEntryControlsBack() {
 // The screen keeps its layout (data-view) until it is gone: first the logo clears, then the games come through.
 // Only opacity moves, so the browser can keep the fade smooth while the page behind is busy.
 let entryLeaving = null;
+const QUICK_ENTRY_KEY = 'crossplay.quickEntry';
+let quickEntry = false;
+try { quickEntry = sessionStorage.getItem(QUICK_ENTRY_KEY) === '1'; sessionStorage.removeItem(QUICK_ENTRY_KEY); } catch (_) { /* private mode */ }
 function leaveEntry() {
   const entry = byId('entry'), leaving = entryLeaving = { animations: [] };
   entry.classList.add('leaving');
   delete document.documentElement.dataset.entry;
+  entry.classList.add('holding');
   const begin = () => {
     if (entryLeaving !== leaving) return;
+    entry.classList.remove('holding');
     const fade = (node, options) => leaving.animations.push(node.animate({ opacity: [1, 0] }, { fill: 'forwards', easing: 'ease-in-out', ...options }));
     for (const part of entry.children) fade(part, { duration: 220 });
     fade(entry, { duration: 380, delay: 140 });
     leaving.animations.at(-1).finished.then(() => { if (entryLeaving === leaving) stopLeavingEntry(); }, () => {});
   };
-  // Start once the games behind it have been drawn, and not before a quick start has shown the logo for a moment.
-  const wait = Math.max(0, ENTRY_SHORTEST_MS - performance.now());
-  setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(begin)), wait);
+  // Start once the games behind it have been drawn and the logo has been in view for long enough. Going back from
+  // a game loads the page again, and that doesn't wait.
+  const hold = () => {
+    if (entryLeaving !== leaving) return;
+    const left = quickEntry ? 0 : ENTRY_SHORTEST_MS - (performance.now() - entrySeenAt);
+    if (left > 0) setTimeout(hold, Math.min(left, 100));
+    else requestAnimationFrame(begin);
+  };
+  requestAnimationFrame(hold);
 }
 function stopLeavingEntry() {
   if (!entryLeaving) return;
   const { animations } = entryLeaving;
   entryLeaving = null;
   putEntryControlsBack();
-  byId('entry').classList.remove('leaving');
+  byId('entry').classList.remove('leaving', 'holding');
   for (const animation of animations) animation.cancel();
 }
 function watchSlowEntry() {
@@ -10225,7 +10240,10 @@ window.addEventListener('storage', event => {
     }
   }
 });
-window.addEventListener('popstate', () => location.reload());
+window.addEventListener('popstate', () => {
+  try { sessionStorage.setItem(QUICK_ENTRY_KEY, '1'); } catch (_) { /* private mode */ }
+  location.reload();
+});
 </script>
 <script src="nyt-connect.js"></script>
 <script>
