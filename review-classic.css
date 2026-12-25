@@ -138,8 +138,10 @@ html[data-skin="classic"] body:not([data-review-layout="classic"]) .alt-word { f
 /* Holiday skin: a pine board in a candy-cane frame, snow falling over the page, a string of lights under the
    top bar, a Santa hat for the winner's crown, and snowflakes for the sweep burst. All of it is decoration
    (no pointer events) and stands still for people who ask for reduced motion. */
-html[data-skin="holiday"] body:not([data-review-layout="classic"]) { --snow: rgba(120, 160, 182, .55); --cane-white: #fff8f0; --bulb-glow: .55; --bulb-base: #2c5443; }
-html[data-skin="holiday"][data-theme="dark"] body:not([data-review-layout="classic"]) { --snow: rgba(255, 255, 255, .75); --cane-white: #ece6da; --bulb-glow: 1; --bulb-base: #86a697; }
+html[data-skin="holiday"] body:not([data-review-layout="classic"]) { --snow: rgba(120, 160, 182, .55); --cane-white: #fff8f0; --bulb-glow: .55;
+  --light-wire: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 16' preserveAspectRatio='none'%3E%3Cpath d='M0 .8Q60 12.8 120 .8' fill='none' stroke='%2313372a' stroke-opacity='.6' stroke-width='.9' vector-effect='non-scaling-stroke'/%3E%3Cpath d='M10.3 2.26h3.4v3.6h-3.4zM34.3 5.14h3.4v3.6h-3.4zM58.3 6.10h3.4v3.6h-3.4zM82.3 5.14h3.4v3.6h-3.4zM106.3 2.26h3.4v3.6h-3.4z' fill='%232c5443'/%3E%3C/svg%3E"); }
+html[data-skin="holiday"][data-theme="dark"] body:not([data-review-layout="classic"]) { --snow: rgba(255, 255, 255, .75); --cane-white: #ece6da; --bulb-glow: 1;
+  --light-wire: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 16' preserveAspectRatio='none'%3E%3Cpath d='M0 .8Q60 12.8 120 .8' fill='none' stroke='%23eef5f1' stroke-opacity='.6' stroke-width='.9' vector-effect='non-scaling-stroke'/%3E%3Cpath d='M10.3 2.26h3.4v3.6h-3.4zM34.3 5.14h3.4v3.6h-3.4zM58.3 6.10h3.4v3.6h-3.4zM82.3 5.14h3.4v3.6h-3.4zM106.3 2.26h3.4v3.6h-3.4z' fill='%2386a697'/%3E%3C/svg%3E"); }
 /* Candy-cane frame with a soft inner rim, so the pine board looks set into it. */
 html[data-skin="holiday"] body:not([data-review-layout="classic"]) .board-scroll {
   background: repeating-linear-gradient(-45deg, var(--board-frame) 0 7px, var(--cane-white) 7px 14px);
@@ -182,24 +184,19 @@ html[data-skin="holiday"] body:not([data-review-layout="classic"])::before {
 @keyframes holiday-snow { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-150px, 600px, 0); } }
 /* A string of lights hanging under the top bar (and the home page header), in the grade colors from Best to
    Blunder. `round` stretches the pattern to repeat a whole number of times, so no bulb is cut off at the end.
-   The first layer is the sockets: a short strip that joins each bulb to the wire. */
+   --light-wire draws the wire and its sockets: each span is a catenary with a 6px sag
+   (the curve in the SVG is within .01px of cosh at this depth), and every light hangs at the wire's height there. */
 html[data-skin="holiday"] body:not([data-review-layout="classic"]) :is(.reel-shell > .review-topbar, .masthead) { position: relative; }
 html[data-skin="holiday"] body:not([data-review-layout="classic"]) :is(.reel-shell > .review-topbar, .masthead)::after {
-  content: ''; position: absolute; left: 0; right: 0; bottom: -8px; height: 13px; z-index: 5; pointer-events: none;
+  content: ''; position: absolute; left: 0; right: 0; bottom: -10.5px; height: 16px; z-index: 5; pointer-events: none;
   background:
-    linear-gradient(90deg, transparent calc(10% - 1.75px), var(--bulb-base) calc(10% - 1.75px) calc(10% + 1.75px), transparent calc(10% + 1.75px),
-      transparent calc(30% - 1.75px), var(--bulb-base) calc(30% - 1.75px) calc(30% + 1.75px), transparent calc(30% + 1.75px),
-      transparent calc(50% - 1.75px), var(--bulb-base) calc(50% - 1.75px) calc(50% + 1.75px), transparent calc(50% + 1.75px),
-      transparent calc(70% - 1.75px), var(--bulb-base) calc(70% - 1.75px) calc(70% + 1.75px), transparent calc(70% + 1.75px),
-      transparent calc(90% - 1.75px), var(--bulb-base) calc(90% - 1.75px) calc(90% + 1.75px), transparent calc(90% + 1.75px)),
-    radial-gradient(ellipse 3px 4.5px at 10% 8.5px, var(--cp-top) 90%, transparent),
-    radial-gradient(ellipse 3px 4.5px at 30% 8.5px, var(--cp-best) 90%, transparent),
-    radial-gradient(ellipse 3px 4.5px at 50% 8.5px, var(--cp-inaccuracy) 90%, transparent),
-    radial-gradient(ellipse 3px 4.5px at 70% 8.5px, var(--cp-mistake) 90%, transparent),
-    radial-gradient(ellipse 3px 4.5px at 90% 8.5px, var(--cp-blunder) 90%, transparent),
-    radial-gradient(ellipse 62.5% 5px at 50% -2px, transparent 88%, color-mix(in srgb, var(--ink) 55%, transparent) 90% 97%, transparent);
-  background-size: 120px 4.75px, 120px 13px, 120px 13px, 120px 13px, 120px 13px, 120px 13px, 120px 13px;
-  background-position: 0 .75px, 0 0, 0 0, 0 0, 0 0, 0 0, 0 0; background-repeat: round no-repeat;
+    var(--light-wire),
+    radial-gradient(ellipse 2.8px 4.1px at 10% 8.2px, var(--cp-top) 90%, transparent),
+    radial-gradient(ellipse 2.8px 4.1px at 30% 11.0px, var(--cp-best) 90%, transparent),
+    radial-gradient(ellipse 2.8px 4.1px at 50% 12.0px, var(--cp-inaccuracy) 90%, transparent),
+    radial-gradient(ellipse 2.8px 4.1px at 70% 11.0px, var(--cp-mistake) 90%, transparent),
+    radial-gradient(ellipse 2.8px 4.1px at 90% 8.2px, var(--cp-blunder) 90%, transparent);
+  background-size: 120px 16px; background-repeat: round no-repeat;
   filter: drop-shadow(0 0 calc(3px * var(--bulb-glow)) rgba(255, 220, 150, calc(.9 * var(--bulb-glow))));
   animation: holiday-twinkle 1.6s steps(1) infinite;
 }
