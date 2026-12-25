@@ -1,6 +1,13 @@
 /* Site chrome shared by every page: the Crosscheck header, footer and the ◐ skins menu.
    Page layout rules are scoped to body.site-page so the review page (index.html) keeps its own. */
 
+/* On touch screens a long press must not select the interface. Typing fields and the pages meant for reading
+   (About, Privacy, Terms) keep it. */
+@media (pointer: coarse) {
+  body { -webkit-user-select: none; user-select: none; }
+  input, textarea, [contenteditable], article { -webkit-user-select: text; user-select: text; }
+}
+
 /* The ◐ menu: skins and light or dark (review-skins.js). */
 .skin-menu { position: relative; flex: none; }
 .skin-menu > summary {

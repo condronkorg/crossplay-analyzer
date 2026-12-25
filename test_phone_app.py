@@ -278,6 +278,27 @@ class PhoneAppBrowserTest(unittest.TestCase):
         self.page.locator('#accountHelp').get_by_role('link', name='About').click()
         expect(self.page.locator('#appVersion')).to_have_text('App build test')
 
+    def test_text_can_be_selected_only_where_it_is_useful(self):
+        self.sign_in()
+
+        def select(selector):
+            # Chrome on a computer doesn't select on a long press, but a double click selects a word by the same rules.
+            self.page.evaluate('getSelection().removeAllRanges()')
+            box = self.page.locator(selector).first.bounding_box()
+            self.page.mouse.dblclick(box['x'] + 25, box['y'] + 10)
+            return self.page.evaluate('getSelection().toString()')
+
+        # The tapped word, without what a tap does there.
+        self.page.evaluate("addEventListener('click', event => event.stopImmediatePropagation(), true)")
+        self.assertEqual(select('.game-card-top span'), '')
+        self.assertEqual(select('#connectionState'), '')
+        self.page.evaluate("openGame(games.find(game => game.status === 'completed').id)")
+        expect(self.page.locator('#reviewPanel.reel-shell')).to_be_visible()
+        self.assertEqual(select('#reviewPanel .reel-page[data-page="summary"] .summary-stats th:not(:empty)'), '')
+        self.assertEqual(self.page.evaluate("getComputedStyle(document.getElementById('cookieInput')).userSelect"), 'text')
+        self.page.goto(f'http://127.0.0.1:{self.server.server_port}/about.html')
+        self.assertNotEqual(select('article p:nth-of-type(2)'), '')
+
     def test_back_leaves_the_game_then_the_app(self):
         self.sign_in()
         self.page.locator('.game-card').first.click()
