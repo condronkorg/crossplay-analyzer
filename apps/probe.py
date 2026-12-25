@@ -30,13 +30,13 @@ print('session',ev("Boolean(CrossplayAuth.getSession())"))
 print('games',ev("(typeof start==='function'?start():loadGames({refresh:true})).then(()=>games.length)"))
 time.sleep(4)
 HOOK="""(()=>{window.E=[];if(!window.hooked){hooked=1;for(const t of ['pointerdown','pointermove','pointerup','pointercancel','touchstart','touchmove','touchend','touchcancel','contextmenu','click'])
- document.addEventListener(t,e=>{E.push({t,x:Math.round(e.clientX??e.touches?.[0]?.clientX??-1),y:Math.round(e.clientY??e.touches?.[0]?.clientY??-1),at:String(e.target.className?.baseVal??e.target.className??e.target.nodeName).slice(0,30),ms:Math.round(performance.now())})},{capture:true,passive:true});
+ document.addEventListener(t,e=>{E.push({t,x:Math.round(e.clientX??e.touches?.[0]?.clientX??-1),y:Math.round(e.clientY??e.touches?.[0]?.clientY??-1),at:String(e.target.className?.baseVal??e.target.className??e.target.nodeName).slice(0,30),p:e.isPrimary,id:e.pointerId,ms:Math.round(performance.now())})},{capture:true,passive:true});
  window.LT=[];new PerformanceObserver(l=>l.getEntries().forEach(e=>LT.push(Math.round(e.duration)))).observe({entryTypes:['longtask']});}})()"""
 ev(HOOK)
 import re
 ui=adb('exec-out','uiautomator','dump','/dev/tty').decode(errors='replace')
 m=re.search(r'android\.webkit\.WebView"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]',ui); print('webview',m and m.groups())
-ox,oy=(int(m[1]),int(m[2])) if m else (0,int(sys.argv[1]) if len(sys.argv)>1 else 0)
+ox,oy=(int(m[1]),int(m[2])) if m else (0,136)
 dpr=ev('devicePixelRatio'); print('dpr',dpr,ev('innerWidth+"x"+innerHeight+" "+hardwareConcurrencyNow',) if False else ev('innerWidth+"x"+innerHeight+" "+navigator.userAgent'))
 print('touch-action',ev("(()=>{const o=[];for(let n=document.querySelector('.game-chart .mt-area');n;n=n.parentElement)o.push((n.className||n.tagName)+'='+getComputedStyle(n).touchAction);return o.join(' > ')})()"))
 box=lambda s: ev("(r=>({x:r.x,y:r.y,w:r.width,h:r.height}))([...document.querySelectorAll(%s)].find(e=>e.offsetWidth).getBoundingClientRect())"%json.dumps(s))
@@ -51,18 +51,33 @@ def drag(name,sel,f0,f1,kind,ms=900,fy=.5,hold=0):
     else: adb('shell','input','swipe',*P(f0),*P(f1),str(ms))
     time.sleep(1.2); e=ev('E'); c=collections.Counter(x['t'] for x in e)
     can=[x['ms']-e[0]['ms'] for x in e if 'cancel' in x['t']]
-    print('==',label,name,'picked',ev('seen'),dict(c),'cancel at',can,'last move',max([x['ms']-e[0]['ms'] for x in e if x['t']=='pointermove'] or [0]),'up',[x['ms']-e[0]['ms'] for x in e if x['t']=='pointerup'],'on',e[0]['at'] if e else None,'longtasks',ev('[LT.length,Math.max(0,...LT)]'),flush=True)
+    print('==',label,name,'picked',ev('seen'),dict(c),'cancel at',can,'last move',max([x['ms']-e[0]['ms'] for x in e if x['t']=='pointermove'] or [0]),'up',[x['ms']-e[0]['ms'] for x in e if x['t']=='pointerup'],'primary',sorted({(x.get('p'),x.get('id')) for x in e if x['t'].startswith('pointer')},key=str),'longtasks',ev('[LT.length,Math.max(0,...LT)]'),flush=True)
 def tap(sel):
     q=box(sel); adb('shell','input','tap',str(round(ox+(q['x']+q['w']/2)*dpr)),str(round(oy+(q['y']+q['h']/2)*dpr)))
 shot(label+'-games.png'); print('card',box('.game-card')); tap('.game-card'); time.sleep(6); print('open',ev("document.body.className"),'change',ev("document.documentElement.dataset.screenChange||''"),'err',ev('ERR'))
-def swipeup():
-    adb('shell','input','swipe','540','1900','540','900','250'); time.sleep(1.5)
-swipeup(); shot(label+'-chart.png')
-print('page',ev("Math.round(document.querySelector('.game-chart').getBoundingClientRect().top)"))
-C='.game-chart .mt-plot'
-def all_():
-    drag('chart swipe',C,.1,.9,'chart'); drag('chart swipe back',C,.9,.1,'chart'); drag('chart slow',C,.1,.9,'chart',ms=2500); drag('chart hold',C,.1,.9,'chart',hold=.8); drag('chart hold back',C,.9,.1,'chart',hold=.1)
-all_()
-q=box('[role=tab]:nth-of-type(2)') ; tap('[role=tab]:nth-of-type(2)'); time.sleep(3); shot(label+'-board.png')
-for a in (dict(),dict(ms=2500),dict(hold=.8),dict(hold=.1)): drag('slider %s'%a,'.turn-scrubber',.1,.9,'slider',**a); drag('slider back %s'%a,'.turn-scrubber',.9,.1,'slider')
-print('state',ev("JSON.stringify({tab:CrossplayLayouts.tab,engines:quacklePool?.slots.length,queue:quacklePool?.queue.length,sliding:typeof sliding==='undefined'?null:sliding,web:P.web,err:ERR,errN:ERR.length})"))
+C='.game-chart .mt-plot'; G="input swipe"
+def sh(*c): adb('shell','; '.join(c))
+def page(k):
+    ev("[...document.querySelectorAll('[role=tab]')].find(t=>/%s/.test(t.textContent))?.click()"%('Game' if k=='chart' else 'Board')); time.sleep(1.5)
+    if k=='chart': ev("document.querySelector('.reel-page[data-page=chart]').scrollIntoView()"); time.sleep(.8)
+def check(why):
+    if not ev("document.body.classList.contains('game-open')"): ev("void openGame('preview01')"); time.sleep(4)
+    page('chart'); drag(why+' > chart',C,.1,.9,'chart'); drag(why+' > chart back',C,.9,.1,'chart',ms=1500)
+    page('board'); drag(why+' > slider','.turn-scrubber',.1,.9,'slider',ms=1500); drag(why+' > slider back','.turn-scrubber',.9,.1,'slider')
+check('fresh'); page('chart'); shot(label+'-chart.png')
+drag('hold chart',C,.1,.9,'chart',hold=.8); drag('hold chart back',C,.9,.1,'chart',hold=.8)
+def front(): adb('shell','am','start','-W','-n',f'{APP}/org.crosscheck.app.MainActivity'); time.sleep(2)
+def attempt(n,f):
+    try: f(); check(n)
+    except Exception as e: print('!!',n,repr(e)[:300],flush=True)
+print(adb('shell','cmd','overlay','list').decode().count('gestural')); 
+try: adb('shell','cmd','overlay','enable-exclusive','--category','com.android.internal.systemui.navbar.gestural'); time.sleep(6)
+except Exception as e: print('overlay',e)
+ui=adb('exec-out','uiautomator','dump','/dev/tty').decode(errors='replace'); m=re.search(r'android\.webkit\.WebView"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]',ui); print('webview',m and m.groups())
+attempt('edge back',lambda:(sh('input swipe 2 1200 600 1200 250'),time.sleep(2),front()))
+attempt('home swipe',lambda:(sh('input swipe 540 2395 540 900 200'),time.sleep(2),front()))
+attempt('home while touching',lambda:(sh('input motionevent DOWN 540 1200','input motionevent MOVE 540 1220','input keyevent HOME','sleep 1','input motionevent UP 540 1220'),time.sleep(1),front()))
+attempt('shade while touching',lambda:(sh('input motionevent DOWN 540 1200','cmd statusbar expand-notifications','sleep 1','input motionevent UP 540 1200','cmd statusbar collapse'),time.sleep(2)))
+attempt('busy page',lambda:(page('board'),ev("setTimeout(()=>{const t=performance.now();while(performance.now()-t<3500);},300);1"),sh('input swipe 200 1600 900 1600 900','input swipe 900 1600 200 1600 500'),time.sleep(4)))
+attempt('reload game',lambda:(ev("closeGame()"),time.sleep(1.5),tap('.game-card'),time.sleep(5)))
+print('state',ev("JSON.stringify({tab:CrossplayLayouts.tab,err:ERR})"))

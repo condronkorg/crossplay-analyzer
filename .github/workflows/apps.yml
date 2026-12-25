@@ -43,10 +43,8 @@ jobs:
           echo "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/crosscheck.jks"
           echo "CROSSCHECK_KEYSTORE=$RUNNER_TEMP/crosscheck.jks" >> "$GITHUB_ENV"
           echo "CROSSCHECK_KEYSTORE_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
-      - run: |
-          git worktree add /tmp/b9 c68c43d
-          (cd /tmp/b9/apps/android && gradle --no-daemon assembleDebug && cp app/build/outputs/apk/debug/app-debug.apk /tmp/b9.apk)
-          cd apps/android && gradle --no-daemon assembleDebug
+      - run: gradle --no-daemon assembleDebug
+        working-directory: apps/android
       - run: python3 -m pip install websocket-client
       - name: Allow the emulator to use hardware acceleration
         run: |
