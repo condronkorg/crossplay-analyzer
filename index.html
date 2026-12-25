@@ -2256,9 +2256,12 @@ let pagesMovedAt = -Infinity, touching = false;
 document.addEventListener('scroll', event => {
   if (event.target.matches?.('.reel-pane, .reel-track')) pagesMovedAt = performance.now();
 }, { capture: true, passive: true });
-for (const type of ['touchstart', 'touchend', 'touchcancel']) {
-  document.addEventListener(type, event => { touching = event.touches.length > 0; }, { capture: true, passive: true });
-}
+const followTouches = event => { touching = event.touches.length > 0; };
+for (const type of ['touchstart', 'touchend', 'touchcancel']) document.addEventListener(type, followTouches, { capture: true, passive: true });
+// A touch ends on the node it began on. If a redraw took that node off the page, the document never hears of it.
+document.addEventListener('touchstart', event => {
+  for (const type of ['touchend', 'touchcancel']) event.target.addEventListener(type, followTouches, { once: true, passive: true });
+}, { capture: true, passive: true });
 function pagesMoving() {
   return performance.now() - pagesMovedAt < (touching ? 1500 : 180);  // a finger may pause halfway
 }
@@ -2975,14 +2978,14 @@ function lineShare(count, total) {
 }
 // The win chance on a card for the next play, for whoever makes it.
 function lineWinText(win) {
-  return win === null || win === undefined ? 'Win …' : Number.isFinite(win) ? 'Win ' + Math.round(win * 100) + '%' : 'Win —';
+  return win === undefined ? 'Win …' : Number.isFinite(win) ? 'Win ' + Math.round(win * 100) + '%' : 'Win —';
 }
 // Win chances come in one by one: they are filled in where the cards are.
 function showLineWins(line) {
   for (const card of byId('reviewPanel').querySelectorAll('.line-card .alt-option[data-play]')) {
     const win = line.reply?.wins?.get(card.dataset.play), node = card.querySelector('.alt-win');
     node.textContent = lineWinText(win);
-    node.classList.toggle('early-value', win === null || win === undefined);
+    node.classList.toggle('early-value', win === undefined);
   }
 }
 // Resolves once nothing is pressed, sliding or dropping, so new numbers never replace what is being used.
@@ -3081,7 +3084,7 @@ function makeLineBar(review, line) {
     button.addEventListener('click', () => { if (current) return; back(); redrawPlayLine(); });
     crumbs.append(button);
   };
-  crumb('line-play', line.wordOf(line.turn.grid, line.move), line.move.score, !reply, () => { line.replyAt = line.sampleAt = line.square = null; });
+  crumb('line-play', line.wordOf(line.turn.grid, line.move), line.move.score, !reply, () => line.pickReply(null));
   if (reply) crumb(line.turn.mine ? 'line-opponent' : 'line-you', reply.word, reply.move.score, !sample, () => { line.sampleAt = null; });
   if (sample) crumb('line-next', sample.word, sample.move.score, true, () => {});
   const done = makeElement('button', 'line-done', 'Done');
@@ -3172,7 +3175,7 @@ function makeLineCard(review, line) {
     for (const item of line.plays()) {
       const win = line.winOf(item);
       const card = option(next.certain ? 'Best play' : lineShare(item.count, next.samples.length) + ' of draws', item.word, [item.move.position, item.move.score + ' pts'].filter(Boolean).join(' · '),
-        makeElement('span', 'alt-win' + (win === null || win === undefined ? ' early-value' : ''), lineWinText(win)), Boolean(sample && sample.word === item.word && sample.move.position === item.move.position),
+        makeElement('span', 'alt-win' + (win === undefined ? ' early-value' : ''), lineWinText(win)), Boolean(sample && sample.word === item.word && sample.move.position === item.move.position),
         () => { line.pickSample(item.index); redrawPlayLine('play'); });
       card.dataset.play = MoveContinuation.playKey(item);
     }

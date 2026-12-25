@@ -274,7 +274,7 @@ function lineWith(plays, extra = {}) {
   const reply = { found: samples, next: { samples: samples.slice(), heat: new Map(), complete: true },
     position: { grid: [], scores: [0, 0], actor: 0, bag: [], finalTurns: null, seed: 1 } };
   return Object.assign(Object.create(Line.prototype), { replies: [reply], replyAt: 0, square: null, sampleAt: null, sort: 'likely',
-    controller: new AbortController(), held: () => false, settled: async () => {}, onChange() {} }, extra);
+    controller: new AbortController(), work: new AbortController(), held: () => false, settled: async () => {}, onChange() {} }, extra);
 }
 const words = line => line.plays().map(item => item.word);
 
@@ -307,4 +307,29 @@ test('cards in use keep their order when more draws or win chances arrive', () =
   assert.deepEqual(line.plays().map(item => item.word + item.count), ['ONE3', 'TWO9']);
   line.setSquare('0,0');
   assert.deepEqual(words(line), ['TWO', 'ONE']);
+});
+
+test('picking another reply drops the work for the first one, which goes on when it is picked again', async () => {
+  const asked = [];
+  const answers = [];
+  const line = lineWith([['ONE', 5, 9], ['TWO', 4, 8], ['SIX', 3, 7], ['TEN', 2, 6]], {
+    request: (type, payload, { signal }) => new Promise((resolve, reject) => {
+      asked.push(payload.played.tiles);
+      answers.push(() => resolve({ moves: [{ ...payload.played, win: .5 }] }));
+    }) });
+  const [first] = line.replies;
+  line.replies.push({ move: {}, position: { finished: true } });
+  line.loadPlays = reply => line.loadWins(reply);
+  line.pickReply(0);
+  assert.deepEqual(asked, ['ONE', 'TWO']);  // two at a time
+  line.pickReply(1);
+  answers.splice(0).forEach(answer => answer());
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.deepEqual(asked, ['ONE', 'TWO']);
+  assert.equal(first.wins.size, 2);  // what had begun is kept
+  line.pickReply(0);
+  assert.deepEqual(asked, ['ONE', 'TWO', 'SIX', 'TEN']);
+  answers.splice(0).forEach(answer => answer());
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.ok(line.plays().every(item => line.winOf(item) === .5));
 });

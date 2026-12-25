@@ -335,6 +335,7 @@
 
   // One alternative played out on the review board: the play itself, the other player's best replies from the
   // tiles they really held, then the next play over many possible draws. The page draws it; this keeps its state.
+  const keyOf = move => [move.action, move.position, move.tiles].join(':');
   const playKey = sample => sample.word + sample.move.position;
   // The heat map shows after 40 draws and sharpens twice: 1,000 draws put every square within about 2 points.
   const DRAW_STAGES = [40, 200, 1000], MOST_DRAWS = DRAW_STAGES.at(-1);
@@ -343,6 +344,7 @@
     constructor({ turn, turnIndex, move, opponentRack, seed, request, wordOf, onChange, held = () => false, settled = async () => {}, sort = 'likely' }) {
       Object.assign(this, { turn, turnIndex, move, opponentRack, seed, request, wordOf, onChange, held, settled, sort });
       this.controller = new AbortController();
+      this.work = new AbortController();  // for the reply on the board; put down when another one is picked
       this.replies = [];
       this.replyAt = null;    // the reply shown on the board
       this.sampleAt = null;   // the example draw shown on the board
@@ -357,7 +359,7 @@
       this.loadReplies();
     }
     get dead() { return this.controller.signal.aborted; }
-    dispose() { this.controller.abort(); }
+    dispose() { this.controller.abort(); this.work.abort(); }
     used(grid, move) { return move.action === 'place' ? placedSquares(grid, move).length : move.action === 'exchange' ? move.tiles.length : 0; }
     get reply() { return this.replyAt === null ? null : this.replies[this.replyAt]; }
     get sample() { return this.sampleAt === null ? null : this.reply?.next?.samples[this.sampleAt] || null; }
@@ -373,15 +375,25 @@
         if (this.dead) return;
         if (quick.error) throw new Error(quick.error);
         this.setReplies(quick.moves.filter(move => move.action === 'place'));
-        for (const iterations of [24, 64]) {
+        const simulate = async (iterations, numMoves, played = { action: 'pass', position: '', tiles: '' }) => {
           const result = await this.request('simulateReview', { ...payload, bagCount: base.bag.length,
-            finalTurnsRemaining: base.finalTurns || 0, numMoves: 8, iterations, seed: base.seed,
-            played: { action: 'pass', position: '', tiles: '' } }, { signal: this.controller.signal });
-          if (this.dead) return;
+            finalTurnsRemaining: base.finalTurns || 0, numMoves, iterations, seed: base.seed, played }, { signal: this.controller.signal });
           if (result.error) throw new Error(result.error);
-          this.final = iterations === 64;
-          this.setReplies(result.moves.slice().sort((a, b) => b.win - a.win || b.equity - a.equity));
-        }
+          return result.moves;
+        };
+        const byWin = moves => moves.slice().sort((a, b) => b.win - a.win || b.equity - a.equity);
+        const early = byWin(await simulate(24, 8));
+        if (this.dead) return;
+        this.setReplies(early);
+        // A request that has started can't be stopped, so the long pass goes one move at a time: whatever someone
+        // taps next waits for one of them at most. Late in the game the engine pool already splits the work itself.
+        const steady = base.bag.length <= 21 ? await simulate(64, 8) : await Promise.all(early.slice(0, 6).map(async move => {
+          const { action, position, tiles } = move;
+          return { ...move, ...(await simulate(64, 1, { action, position, tiles })).find(made => keyOf(made) === keyOf(move)) };
+        }));
+        if (this.dead) return;
+        this.final = true;
+        this.setReplies(byWin(steady));
       } catch (error) {
         if (this.dead) return;
         this.error = error.message;
@@ -391,7 +403,6 @@
 
     // Four different words at most. Once a reply is on the board the list keeps its order and only its numbers change.
     setReplies(moves) {
-      const keyOf = move => [move.action, move.position, move.tiles].join(':');
       const seen = new Set(), list = [];
       for (const move of moves) {
         const word = this.wordOf(this.base.grid, move);
@@ -409,89 +420,102 @@
     }
 
     pickReply(index) {
+      this.work.abort();
+      this.work = new AbortController();
       this.replyAt = index;
       this.sampleAt = this.square = null;
       const reply = this.reply;
-      if (!reply || reply.loading) return;
+      if (!reply) return;
       reply.position ||= play(this.base, reply.move);
       if (reply.position.finished) { reply.next = { finished: true, certain: true, samples: [] }; return; }
       this.loadPlays(reply);
     }
 
-    // A first look at the next play comes quickly, then the numbers sharpen in a couple of steps. When there are few enough possible draws, each is tried once and the numbers are exact.
+    // A first look at the next play comes quickly, then the numbers sharpen in a couple of steps. When there are
+    // few enough possible draws, each is tried once and the numbers are exact. Picking another reply stops this
+    // one where it is; it goes on from there when it is picked again.
     async loadPlays(reply) {
-      const { grid, rack, bag_count, final_turns_remaining, mover_score, other_score } = this.turn;
+      const { grid, rack, bag_count, final_turns_remaining, mover_score, other_score } = this.turn, { signal } = this.work;
       const possible = countDraws(bag_count, drawSize(grid, rack, bag_count, this.move), MOST_DRAWS);
       const exact = possible <= MOST_DRAWS, total = Math.min(possible, MOST_DRAWS);
       const found = reply.found ||= [];
-      if (found.length >= total) return this.loadWins(reply);
       const stage = () => Math.min(total, DRAW_STAGES.find(draws => draws > found.length));
-      reply.loading = true;
+      if (found.length && reply.next?.samples.length !== found.length) this.setPlays(reply, exact, found.length >= total);
       try {
         while (found.length < total) {
           const goal = stage();
           const batch = await this.request('sampleFollowUps', { turn: { grid, rack, bag_count, final_turns_remaining, mover_score, other_score },
             opponentRack: this.base.racks[1], moves: [this.move, reply.move].map(({ action, position, tiles, score }) => ({ action, position, tiles, score })),
-            from: found.length, draws: Math.min(100, stage() - found.length), exact, seed: this.seed }, { signal: this.controller.signal });
-          if (this.dead) return;
+            from: found.length, draws: Math.min(100, goal - found.length), exact, seed: this.seed }, { signal });
+          if (signal.aborted) return;
           if (batch.error) throw new Error(batch.error);
           for (const sample of batch.samples) {
             sample.word = this.wordOf(reply.position.grid, sample.move);
             sample.squares = placedSquares(reply.position.grid, sample.move).map(([row, col]) => row + ',' + col);
           }
           found.push(...batch.samples);
-          const complete = found.length >= total;
+          if (found.length < goal) continue;
           // The page says when a change won't get in the way of what someone is doing.
-          if (found.length < goal) { if (this.reply !== reply) return; continue; }
           if (reply.next) await this.settled();
-          if (this.dead) return;
-          this.setPlays(reply, exact, complete);
-          // Another reply is on the board now: this one goes on when it is picked again.
-          if (this.reply !== reply) return;
+          if (signal.aborted) return;
+          this.setPlays(reply, exact, found.length >= total);
         }
       } catch (error) {
-        if (this.dead) return;
+        if (signal.aborted) return;
         // The first draws are still good without the rest.
         if (reply.next) { reply.next.complete = true; this.onChange(); }
         else { reply.error = error.message; this.onChange('heat'); }
-      } finally { reply.loading = false; }
-      if (!this.dead && this.reply === reply) this.loadWins(reply);
+      }
+      this.loadWins(reply);
     }
 
     // Win chances for the plays on the cards, for whoever makes the play and from what they could see. Each is
-    // simulated with a typical draw that leads to it. Values appear as they come; the cards sort once at the end.
+    // simulated with a typical draw that leads to it, two at a time and the cards on screen first. Values appear
+    // as they come; the cards sort once they all have one. A newer call takes over from this one.
     async loadWins(reply) {
-      if (!reply.next?.complete || reply.next.finished) return;
-      const wins = reply.wins ||= new Map(), position = reply.position;
-      const wanted = [...this.plays('likely'), ...this.plays('best')].filter(item => {
-        const key = playKey(item), fresh = !wins.has(key);
-        if (fresh) wins.set(key, null);
-        return fresh;
-      });
-      if (!wanted.length) return;
-      await Promise.all(wanted.map(async item => {
+      const { signal } = this.work, run = this.winRun = {};
+      const current = () => !signal.aborted && this.winRun === run;
+      if (!reply?.next?.complete || reply.next.finished) return;
+      const wins = reply.wins ||= new Map(), started = reply.started ||= new Map(), position = reply.position;
+      const simulate = async (item, key) => {
         const { action, position: square, tiles } = item.move;
         let win = NaN;
         try {
           const result = item.rack ? await this.request('simulateReview', { gridJson: JSON.stringify(position.grid), rack: item.rack,
             playerScore: position.scores[position.actor], opponentScore: position.scores[1 - position.actor], bagCount: position.bag.length,
             finalTurnsRemaining: position.finalTurns || 0, numMoves: 1, iterations: NEXT_SAMPLES, seed: position.seed,
-            played: { action, position: square, tiles } }, { signal: this.controller.signal }) : { moves: [] };
+            played: { action, position: square, tiles } }, { signal }) : { moves: [] };
           win = result.moves?.find(move => move.action === action && (action !== 'place' || move.position === square && move.tiles === tiles))?.win ?? NaN;
-        } catch { /* The card shows a dash. */ }
-        if (this.dead) return;
-        wins.set(playKey(item), win);
-        if (this.reply === reply) this.onChange('wins');
-      }));
-      if (this.dead || this.reply !== reply) return;
-      await this.settled();
-      if (this.dead || this.reply !== reply) return;
-      if (this.sampleAt !== null || this.held()) this.keepOrder(); else reply.order = null;
-      this.onChange('refine');
+        } catch {
+          // Put down before it began: it is asked for again next time. Any other failure shows as a dash.
+          if (signal.aborted) { started.delete(key); return; }
+        }
+        wins.set(key, win);
+        if (!this.dead && this.reply === reply) this.onChange('wins');
+      };
+      for (const sort of [this.sort, this.sort === 'best' ? 'likely' : 'best']) {
+        const left = this.plays(sort).filter(item => !wins.has(playKey(item)));
+        if (!left.length) continue;
+        const lane = async () => {
+          while (left.length && current()) {
+            const item = left.shift(), key = playKey(item);
+            if (!started.has(key)) started.set(key, simulate(item, key));
+            await started.get(key);
+            if (!wins.has(key)) left.push(item);
+          }
+        };
+        await Promise.all([lane(), lane()]);
+        if (!current()) return;
+        if (sort !== this.sort) return;
+        await this.settled();
+        if (!current()) return;
+        if (this.sampleAt !== null || this.held()) this.keepOrder(); else reply.order = null;
+        this.onChange('refine');
+      }
     }
 
     winOf(item) { return this.reply?.wins?.get(playKey(item)); }
-    setSort(sort) { this.sort = sort; if (this.reply) this.reply.order = null; }
+    setSort(sort) { this.sort = sort; if (this.reply) this.reply.order = null; this.loadWins(this.reply); }
     setSquare(square) { this.square = square; this.sampleAt = null; if (this.reply) this.reply.order = null; this.loadWins(this.reply); }
     pickSample(index) { this.keepOrder(); this.sampleAt = index; }
     // Cards someone is using stay in place; only their numbers change.
@@ -533,7 +557,7 @@
       }
       const wins = natural.map(item => this.winOf(item));
       // Not sorted by win chance before they all have one, so the cards don't shuffle while the values come in.
-      if (!wins.length || !wins.every(win => win !== null && win !== undefined)) return natural;
+      if (!wins.length || !wins.every(win => win !== undefined)) return natural;
       const win = item => this.winOf(item) || 0;
       return natural.sort((a, b) => (sort === 'best' ? 0 : b.share - a.share) || win(b) - win(a) || b.count - a.count);
     }
