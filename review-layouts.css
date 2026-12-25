@@ -1578,7 +1578,7 @@ html:is([data-skin="holiday"], [data-skin="fourth"], [data-skin="valentine"], [d
 [data-screen-change="close"]::view-transition-new(root) { animation-name: screen-return; }
 [data-screen-change="switch"]::view-transition-old(root) { animation-name: screen-clear; }
 [data-screen-change="switch"]::view-transition-new(root) { animation-name: screen-return; }
-::view-transition { background: var(--paper); }
+::view-transition { background: var(--screen-paper, var(--paper)); }
 @keyframes screen-clear { 30%, to { opacity: 0; } }
 @keyframes screen-rise { from { opacity: 0; transform: scale(.9); } 20% { opacity: 0; } 75% { opacity: 1; } }
 @keyframes screen-sink { 35%, to { opacity: 0; transform: scale(.94); } }
