@@ -1,4 +1,4 @@
-"""Your stats, the page beside the games list. The sums have node tests in test_player_stats.js."""
+"""Stats, the page beside the games list. The sums have node tests in test_player_stats.js."""
 import unittest
 
 from playwright.sync_api import expect

@@ -841,10 +841,10 @@
       <div class="section-heading">
         <h2>Finished games</h2>
       </div>
-      <div id="gamesTabs" class="games-tabs hidden" role="tablist" aria-label="Games and your stats">
-        <div class="games-tab-indicator" aria-hidden="true"><div class="games-tab-lit"><span>Games</span><span>Your stats</span></div></div>
+      <div id="gamesTabs" class="games-tabs hidden" role="tablist" aria-label="Games and stats">
+        <div class="games-tab-indicator" aria-hidden="true"><div class="games-tab-lit"><span>Games</span><span>Stats</span></div></div>
         <button id="gamesTab" type="button" role="tab" aria-selected="true" aria-controls="gamesPage">Games</button>
-        <button id="statsTab" type="button" role="tab" aria-selected="false" aria-controls="statsPage" tabindex="-1">Your stats</button>
+        <button id="statsTab" type="button" role="tab" aria-selected="false" aria-controls="statsPage" tabindex="-1">Stats</button>
       </div>
       <div class="games-viewport edge-fade edge-fade-top">
       <div id="gamesTrack" class="games-track">
@@ -1606,7 +1606,7 @@ function refreshGameProgress() {
   if (reviewQueue) gameProgressTimer = setTimeout(refreshGameProgress, 1500);
 }
 
-// ---------- Your stats: the page beside the games list ----------
+// ---------- Stats: the page beside the games list ----------
 // Swipe the list sideways (or use the tabs) for averages and records over your games. The numbers are
 // worked out in player-stats.js from the same saved analysis the game pages show.
 const playerStatsMemo = new WeakMap();
@@ -1639,7 +1639,7 @@ function renderPlayerStats() {
     gamesPager.reset();
     return;
   }
-  // After a reload on Your stats the tab is already lit, but the page could not be scrolled to until now.
+  // After a reload on Stats the tab is already lit, but the page could not be scrolled to until now.
   if (appearing) gamesPager.restore();
   const stats = CrossplayPlayerStats.summarize(finished.map(game => ({ game, result: gameResult(game).kind, stats: gameStatsFor(game) })));
   const signature = JSON.stringify(stats);
@@ -1823,7 +1823,7 @@ function makePlayerPatterns(stats, signed) {
   }
   return section;
 }
-// Open a game from Your stats, on the board at the play the record is about when there is one.
+// Open a game from Stats, on the board at the play the record is about when there is one.
 function openGameAtTurn(id, index, from) {
   return openGame(id, { from, turn: index });
 }
@@ -1967,7 +1967,7 @@ const gamesPager = (() => {
   paint();
   return api;
 })();
-// The background queue opens games one at a time as it analyzes them. Your stats wants every game's
+// The background queue opens games one at a time as it analyzes them. Stats wants every game's
 // plays and saved analysis, so opening it loads the rest, two at a time.
 let statsLoading = null;
 function loadGamesForStats() {

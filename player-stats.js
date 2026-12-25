@@ -1,4 +1,4 @@
-/* Your stats: averages and records across games, with no DOM or page state, so the node tests in
+/* Stats: averages and records across games, with no DOM or page state, so the node tests in
    test_player_stats.js can check them directly. index.html draws the result beside the games list. */
 (function(root) {
   'use strict';
