@@ -2959,9 +2959,21 @@ function playLine() {
   return continuationExplorer instanceof MoveContinuation.Line && continuationExplorer.turnIndex === currentTurnIndex ? continuationExplorer : null;
 }
 function redrawPlayLine(drop = null) {
+  const place = () => { const line = playLine(); return line && [line.replyAt, line.square].join(); };
+  const strip = () => byId('reviewPanel').querySelector('.line-card .alt-strip');
+  const left = strip()?.scrollLeft || 0, from = strip()?.dataset.place;
   lineDrop = drop;
   if (!renderTurn()) renderReview();
   lineDrop = null;
+  // The cards stay where they were scrolled to while they show the same list.
+  if (left && from === place() && strip()) strip().scrollLeft = left;
+}
+// Resolves once nothing is pressed, sliding or dropping, so new numbers never replace what is being used.
+let lineScrolledAt = -Infinity;
+async function lineSettled() {
+  const busy = () => pressing() || sliding || touching || pagesMoving() || performance.now() - lineScrolledAt < 250 ||
+    byId('reviewPanel').querySelector('.turn-panel .cp-board')?.getAnimations?.({ subtree: true }).some(animation => animation.playState === 'running');
+  while (playLine() && busy()) await new Promise(done => setTimeout(done, 120));
 }
 // The line's controls and cards take exactly the room of the ones they replace, so nothing on the page moves.
 function holdLineSpace() {
@@ -2985,7 +2997,9 @@ function startPlayLine(turn, move) {
       move: { action: move.action || 'place', position: move.position || '', tiles: move.tiles || '', score: move.score },
       wordOf: (grid, play) => play.action === 'pass' ? 'Pass' : play.action === 'exchange' ? 'Swap ' + play.tiles : candidateWord({ grid }, play),
       request: (type, payload, options) => workerRequest(type, payload, { ...options, priority: ANALYSIS_PRIORITY.view + ++viewRequestSequence }),
-      onChange: drop => { if (playLine()) redrawPlayLine(drop); }
+      onChange: drop => { if (playLine()) redrawPlayLine(drop); },
+      held: () => byId('reviewPanel').querySelector('.line-card .alt-strip')?.scrollLeft > 4,
+      settled: lineSettled
     });
   } catch (error) { console.warn('This play cannot be played out:', error.message); return; }
   redrawPlayLine();
@@ -3024,8 +3038,11 @@ function renderLineBoard(line, preview) {
       cell.classList.toggle('last-play', kind === latest);
       if (kind === latest && lineDrop === 'play') cell.classList.add('line-drop');
     } else if (heat?.has(key)) {
-      const glow = makeElement('i', 'line-heat' + (lineDrop === 'heat' ? ' line-heat-in' : ''));
-      glow.style.opacity = String(((.14 + .7 * heat.get(key)) * (sample ? .45 : 1)).toFixed(3));
+      // More draws change the glow from what it was, not from nothing.
+      const glow = makeElement('i', 'line-heat' + (lineDrop === 'heat' || lineDrop === 'refine' ? ' line-heat-in' : ''));
+      const strength = share => String(((.14 + .7 * share) * (sample ? .45 : 1)).toFixed(3));
+      glow.style.opacity = strength(heat.get(key));
+      if (lineDrop === 'refine' && reply.next.heatBefore?.has(key)) glow.style.setProperty('--heat-from', strength(reply.next.heatBefore.get(key)));
       cell.append(glow);
       cell.classList.add('line-spot');
       if (line.square === key) cell.classList.add('picked');
@@ -3058,7 +3075,7 @@ function makeLineBar(review, line) {
   if (line.error || reply?.error) text.textContent = 'This line could not be worked out. Tap Done and try again.';
   else if (line.base.finished || reply?.next?.finished) text.textContent = 'That is the end of the game.';
   else if (!reply) text.append(makeElement('b', '', (they === 'your' ? 'Your' : they) + ' best replies'), ' with ' + (they === 'your' ? 'your' : 'their') + ' real tiles. Tap one to play it.');
-  else if (!reply.next) text.textContent = 'Trying 40 possible draws…';
+  else if (!reply.next) text.textContent = 'Trying possible draws…';
   else if (reply.next.certain) text.append(makeElement('b', '', next + ' is ' + reply.next.samples[0].word), '. No tiles are left to draw, so this is certain.');
   else {
     const all = reply.next.samples, hits = line.square ? all.filter(item => item.squares.includes(line.square)) : all;
@@ -3066,7 +3083,7 @@ function makeLineBar(review, line) {
     if (line.square) {
       const [at, column] = line.square.split(',').map(Number);
       text.append(makeElement('b', '', hits.length + ' of ' + all.length + ' draws'), (hits.length === 1 ? ' uses ' : ' use ') + COLUMNS[column] + (at + 1) + ', averaging ' + average + '. Tap it again to clear.');
-    } else text.append(makeElement('b', '', next + ' averages ' + average), ' over ' + all.length + ' possible draws.');
+    } else text.append(makeElement('b', '', next + ' averages ' + average), ' over ' + (reply.next.exact ? 'all ' : '') + all.length + ' possible draws.');
   }
   row.append(text);
   if (reply?.next && !reply.next.certain) {
@@ -3088,8 +3105,11 @@ function makeLineCard(review, line) {
   card.setAttribute('aria-label', label);
   const head = makeElement('div', 'alt-head');
   head.append(makeElement('span', 'alt-title', label));
+  if (reply?.next && !reply.next.complete) head.append(makeElement('span', 'line-wait', 'Trying more draws…'));
   if (!reply && line.replies.length && !line.final && !line.error) head.append(makeElement('span', 'line-wait', 'Working out win chances…'));
   const strip = makeElement('div', 'alt-strip');
+  strip.dataset.place = [line.replyAt, line.square].join();
+  strip.addEventListener('scroll', () => { lineScrolledAt = performance.now(); }, { passive: true });
   strip.setAttribute('role', 'group');
   strip.setAttribute('aria-label', label);
   const option = (rank, word, where, value, on, pick) => {

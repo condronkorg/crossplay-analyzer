@@ -224,10 +224,55 @@ test('a played-out line keeps the known tiles, marks the unknown ones and sample
   line.pickReply(0);
   await done;
   assert.equal(line.reply.next.samples.length, 40);
+  assert.equal(line.reply.next.complete, false);
   assert.equal(line.reply.next.certain, false);
   assert.equal(line.plays()[0].count, 40);
+  // The rest of the draws arrive in one go.
+  await new Promise(resolve => { line.onChange = resolve; });
+  assert.equal(line.reply.next.samples.length, 200);
+  assert.equal(line.reply.next.complete, true);
+  assert.equal(line.plays()[0].count, 200);
   line.square = '0,0';
   assert.equal(line.plays().length, 0);
+});
+
+test('a small bag tries every possible draw once', async () => {
+  const { TILE_COUNTS: counts } = require('./luck-analysis.js');
+  const pool = Object.entries(counts).flatMap(([tile, count]) => Array(count).fill(tile));
+  for (const tile of 'ACERSTUAEINRST') pool.splice(pool.indexOf(tile), 1);
+  const bag = pool.splice(0, 6), filled = pool.map(tile => tile === '?' ? 'a' : tile).join('');
+  // Leave the bottom row empty for the plays.
+  const grid = Array.from({ length: 15 }, (_, row) => filled.slice(row * 14, row * 14 + 14).padEnd(15, '.'));
+  const late = { grid, rack: 'ACERSTU', mover_score: 0, other_score: 0, bag_count: 6, final_turns_remaining: 0 };
+  const first = { action: 'place', position: '15A', tiles: 'CAT', score: 10 }, reply = { action: 'pass', position: '', tiles: '', score: 0 };
+  const asked = [];
+  const line = new Line({ turn: late, turnIndex: 0, move: first, opponentRack: 'AEINRST', seed: 7, wordOf: (_, play) => play.tiles, onChange() {},
+    request: async (type, payload) => {
+      if (type !== 'sampleFollowUps') return { moves: [reply] };
+      asked.push(payload.draws);
+      return sampleFollowUps(payload, () => ({ moves: [{ action: 'place', position: '14A', tiles: 'E', score: 1 }] }));
+    } });
+  line.replies = [{ move: reply, word: 'Pass' }];
+  await new Promise(resolve => { line.onChange = () => { if (line.reply?.next?.complete) resolve(); }; line.pickReply(0); });
+  const drawn = line.reply.next.samples.map(sample => [...sample.rack.slice(4)].sort().join(''));
+  assert.deepEqual(asked, [20]);  // 6 tiles, 3 at a time
+  assert.equal(line.reply.next.exact, true);
+  const expected = [];
+  for (let a = 0; a < 6; a++) for (let b = a + 1; b < 6; b++) for (let c = b + 1; c < 6; c++) expected.push([bag[a], bag[b], bag[c]].sort().join(''));
+  assert.deepEqual(drawn.sort(), expected.sort());
+});
+
+test('cards in use keep their order when more draws arrive', () => {
+  const line = Object.create(Line.prototype);
+  const sample = (word, times) => Array.from({ length: times }, () => ({ word, rack: 'ACERST' + word[0], squares: ['0,0'], move: { position: '1A', score: 5 } }));
+  const reply = { next: { samples: [...sample('ONE', 3), ...sample('TWO', 2)], heat: new Map() }, found: [...sample('ONE', 3), ...sample('TWO', 9)] };
+  Object.assign(line, { replies: [reply], replyAt: 0, square: null, sampleAt: 0, held: () => false, onChange() {} });
+  line.setPlays(reply, false, true);
+  assert.deepEqual(line.plays().map(item => item.word + item.count), ['ONE3', 'TWO9']);
+  line.sampleAt = null;
+  reply.next = { samples: reply.next.samples.slice(0, 5), heat: new Map() };
+  line.setPlays(reply, false, true);
+  assert.deepEqual(line.plays().map(item => item.word), ['TWO', 'ONE']);
 });
 
 test('an empty bag makes the next play certain and a finished line has none', () => {

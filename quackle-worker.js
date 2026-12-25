@@ -382,7 +382,7 @@ self.addEventListener('message', async event => {
         payload.numMoves,
       );
     } else if (type === 'sampleFollowUps') {
-      if (!integerBetween(payload.draws, 1, 100) || !integerBetween(payload.seed, 0, 0xffffffff) ||
+      if (!integerBetween(payload.draws, 1, 100) || !integerBetween(payload.from ?? 0, 0, 1000) || !integerBetween(payload.seed, 0, 0xffffffff) ||
           !Array.isArray(payload.moves) || payload.moves.length !== 2) throw new Error('Invalid follow-up request.');
       result = MoveContinuation.sampleFollowUps(payload, (...args) => module.kibitz(...args));
     } else if (type === 'simulateKibitz') {

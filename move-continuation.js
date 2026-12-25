@@ -262,19 +262,25 @@
 
   // The next play after a reply, over many possible draws. The reply line is certain (both racks are known in a
   // review), but the tiles drawn after a different play are not, so each sample deals the unseen tiles again.
+  // Draws from..from+draws-1 come back, so more can be asked for later. With exact they are taken from every
+  // possible draw, each once, instead of at random.
   // kibitz is one quick move generation: (gridJson, rack, playerScore, opponentScore, count) -> { moves }.
-  function sampleFollowUps({ turn, opponentRack, moves, draws, seed }, kibitz) {
-    const samples = [];
-    for (let i = 0; i < draws; i++) {
-      let position = start(turn, opponentRack, (Math.imul(i, 2654435761) + seed) >>> 0);
+  function sampleFollowUps({ turn, opponentRack, moves, draws, seed, from = 0, exact = false }, kibitz) {
+    const samples = [], known = new Map();
+    const every = exact ? everyDraw(start(turn, opponentRack, seed), moves[0], seed) : null;
+    for (let i = from; i < (every ? Math.min(every.length, from + draws) : from + draws); i++) {
+      let position = start(turn, opponentRack, every ? seed : (Math.imul(i, 2654435761) + seed) >>> 0);
+      if (every) position.bag = every[i];
       for (const move of moves) position = play(position, move);
       if (position.finished) return { finished: true, certain: true, samples: [] };
       // Nothing left to draw from by the time the next play comes round: every sample is the same.
       const rack = position.racks[position.actor];
       const last = position.finalTurns === 1;
-      const result = rack ? kibitz(JSON.stringify(position.grid), rack, position.scores[position.actor],
-        position.scores[1 - position.actor], last ? 60 : 12) : { moves: [] };
+      const key = [...rack].sort().join('');
+      const result = known.get(key) || (rack ? kibitz(JSON.stringify(position.grid), rack, position.scores[position.actor],
+        position.scores[1 - position.actor], last ? 60 : 12) : { moves: [] });
       if (result.error) throw new Error(result.error);
+      known.set(key, result);
       const plays = (result.moves || []).filter(move => move.action === 'place');
       // The last turn of the game is only about points.
       if (last) plays.sort((a, b) => b.score - a.score);
@@ -282,7 +288,35 @@
       samples.push({ rack, move: best ? { action: 'place', position: best.position, tiles: best.tiles, score: best.score }
         : { action: 'pass', position: '', tiles: '', score: 0 } });
     }
-    return { finished: false, certain: new Set(samples.map(sample => [...sample.rack].sort().join(''))).size === 1, samples };
+    return { finished: false, certain: sameRack(samples), samples };
+  }
+  const sameRack = samples => new Set(samples.map(sample => [...sample.rack].sort().join(''))).size === 1;
+
+  // How many different draws of some tiles a bag allows, counting no further than the limit.
+  function countDraws(bag, tiles, limit) {
+    let count = 1;
+    for (let i = 1; i <= Math.min(tiles, bag - tiles); i++) {
+      count = count * (bag - i + 1) / i;
+      if (count > limit) return Infinity;
+    }
+    return count;
+  }
+
+  // The bag dealt every possible way to the player of this move: one bag per draw with the drawn tiles in front,
+  // in a mixed order so that the first few are a fair sample.
+  function everyDraw(position, move, seed) {
+    const bag = position.bag, size = drawSize(position.grid, position.racks[0], bag.length, move), picks = [];
+    const pick = (chosen, next) => {
+      if (chosen.length === size) { picks.push(chosen); return; }
+      for (let i = next; i <= bag.length - (size - chosen.length); i++) pick([...chosen, i], i + 1);
+    };
+    pick([], 0);
+    shuffle(picks, seed);
+    return picks.map(chosen => [...chosen.map(i => bag[i]), ...bag.filter((_, i) => !chosen.includes(i))]);
+  }
+  function drawSize(grid, rack, bag, move) {
+    const used = move.action === 'place' ? placedSquares(grid, move).length : move.action === 'exchange' ? move.tiles.length : 0;
+    return used ? Math.min(7 - rack.length + used, bag) : 0;
   }
 
   // The squares a play fills, as [row, col, tile].
@@ -301,14 +335,16 @@
 
   // One alternative played out on the review board: the play itself, the other player's best replies from the
   // tiles they really held, then the next play over many possible draws. The page draws it; this keeps its state.
+  const playKey = sample => sample.word + sample.move.position;
+  const FIRST_DRAWS = 40, MOST_DRAWS = 200;
   class Line {
-    constructor({ turn, turnIndex, move, opponentRack, seed, request, wordOf, onChange }) {
-      Object.assign(this, { turn, turnIndex, move, opponentRack, seed, request, wordOf, onChange });
+    constructor({ turn, turnIndex, move, opponentRack, seed, request, wordOf, onChange, held = () => false, settled = async () => {} }) {
+      Object.assign(this, { turn, turnIndex, move, opponentRack, seed, request, wordOf, onChange, held, settled });
       this.controller = new AbortController();
       this.replies = [];
       this.replyAt = null;    // the reply shown on the board
       this.sampleAt = null;   // the example draw shown on the board
-      this.square = null;     // the gold square the next plays are narrowed to
+      this.square = null;     // the heat map square the next plays are narrowed to
       this.final = false;     // the replies have their full samples
       this.error = null;
       this.base = play(start(turn, opponentRack, seed), move);
@@ -374,26 +410,61 @@
       this.replyAt = index;
       this.sampleAt = this.square = null;
       const reply = this.reply;
-      if (!reply || reply.next || reply.loading) return;
+      if (!reply || reply.loading) return;
       reply.position ||= play(this.base, reply.move);
       if (reply.position.finished) { reply.next = { finished: true, certain: true, samples: [] }; return; }
-      reply.loading = true;
+      this.loadPlays(reply);
+    }
+
+    // A first look at the next play comes quickly, then the rest of the draws arrive together, so the numbers
+    // change once. When there are few enough possible draws, each is tried once and the numbers are exact.
+    async loadPlays(reply) {
       const { grid, rack, bag_count, final_turns_remaining, mover_score, other_score } = this.turn;
-      this.request('sampleFollowUps', { turn: { grid, rack, bag_count, final_turns_remaining, mover_score, other_score },
-        opponentRack: this.opponentRack, moves: [this.move, reply.move].map(({ action, position, tiles, score }) => ({ action, position, tiles, score })),
-        draws: 40, seed: this.seed }, { signal: this.controller.signal }).then(next => {
-        if (this.dead) return;
-        const heat = new Map();
-        for (const sample of next.samples) {
-          sample.word = this.wordOf(reply.position.grid, sample.move);
-          sample.squares = placedSquares(reply.position.grid, sample.move).map(([row, col]) => row + ',' + col);
-          for (const key of sample.squares) heat.set(key, (heat.get(key) || 0) + 1);
+      const possible = countDraws(bag_count, drawSize(grid, rack, bag_count, this.move), MOST_DRAWS);
+      const exact = possible <= MOST_DRAWS, total = Math.min(possible, MOST_DRAWS);
+      const found = reply.found ||= [];
+      if (found.length >= total) return;
+      reply.loading = true;
+      try {
+        while (found.length < total) {
+          const batch = await this.request('sampleFollowUps', { turn: { grid, rack, bag_count, final_turns_remaining, mover_score, other_score },
+            opponentRack: this.base.racks[1], moves: [this.move, reply.move].map(({ action, position, tiles, score }) => ({ action, position, tiles, score })),
+            from: found.length, draws: Math.min(FIRST_DRAWS, total - found.length), exact, seed: this.seed }, { signal: this.controller.signal });
+          if (this.dead) return;
+          if (batch.error) throw new Error(batch.error);
+          for (const sample of batch.samples) {
+            sample.word = this.wordOf(reply.position.grid, sample.move);
+            sample.squares = placedSquares(reply.position.grid, sample.move).map(([row, col]) => row + ',' + col);
+          }
+          found.push(...batch.samples);
+          const complete = found.length >= total;
+          // The page says when a change won't get in the way of what someone is doing.
+          if (reply.next && complete) await this.settled();
+          if (this.dead) return;
+          if (!reply.next || complete) this.setPlays(reply, exact, complete);
+          // Another reply is on the board now: this one goes on when it is picked again.
+          if (this.reply !== reply) return;
         }
-        const most = Math.max(1, ...heat.values());
-        next.heat = new Map([...heat].map(([key, count]) => [key, count / most]));
-        reply.next = next;
-      }).catch(error => { if (!this.dead) reply.error = error.message; })
-        .finally(() => { reply.loading = false; if (!this.dead) this.onChange('heat'); });
+      } catch (error) {
+        if (this.dead) return;
+        // The first draws are still good without the rest.
+        if (reply.next) { reply.next.complete = true; this.onChange(); }
+        else { reply.error = error.message; this.onChange('heat'); }
+      } finally { reply.loading = false; }
+    }
+
+    setPlays(reply, exact, complete) {
+      const before = reply.next, samples = reply.found.slice(), heat = new Map();
+      for (const sample of samples) for (const key of sample.squares) heat.set(key, (heat.get(key) || 0) + 1);
+      const most = Math.max(1, ...heat.values());
+      const next = { finished: false, certain: sameRack(samples), exact: exact && complete, complete, samples,
+        heat: new Map([...heat].map(([key, count]) => [key, count / most])), heatBefore: before?.heat || null };
+      // Cards someone is using stay in place; only their numbers change.
+      if (before && this.reply === reply && (this.square || this.sampleAt !== null || this.held())) {
+        next.order = { square: this.square, keys: this.plays().slice(0, 8).map(playKey) };
+      }
+      reply.next = next;
+      if (this.reply === reply) this.onChange(before ? 'refine' : 'heat');
     }
 
     // The possible next plays, most common first, within the picked square when there is one.
@@ -401,11 +472,13 @@
       const groups = new Map();
       (this.reply?.next?.samples || []).forEach((sample, index) => {
         if (this.square && !sample.squares.includes(this.square)) return;
-        const key = sample.word + sample.move.position, group = groups.get(key);
+        const key = playKey(sample), group = groups.get(key);
         if (group) group.count++;
         else groups.set(key, { ...sample, index, count: 1 });
       });
-      return [...groups.values()].sort((a, b) => b.count - a.count || b.move.score - a.move.score);
+      const order = this.reply?.next?.order;
+      const place = item => { const at = order && order.square === this.square ? order.keys.indexOf(playKey(item)) : -1; return at < 0 ? Infinity : at; };
+      return [...groups.values()].sort((a, b) => (place(a) === place(b) ? 0 : place(a) - place(b)) || b.count - a.count || b.move.score - a.move.score);
     }
 
     redraw() {

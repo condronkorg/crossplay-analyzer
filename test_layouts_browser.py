@@ -378,12 +378,12 @@ class ReviewLayoutsTest(unittest.TestCase):
                       const tile = String(payload.rack || '').replace(/[^A-Z]/g, '');
                       const moves = [word(tile.slice(0, 2), row + 'A', 12), word(tile.slice(0, 1), row + 'H', 5)];
                       resolve(type !== 'sampleFollowUps' ? {moves} : {finished: false, certain: false,
-                        samples: Array.from({length: 40}, () => ({rack: payload.turn.rack, move: word(payload.turn.rack[0], '15O', 9)}))});
+                        samples: Array.from({length: payload.draws}, (_, i) => ({rack: payload.turn.rack.slice(1) + 'AEI'[i % 3], move: word(payload.turn.rack[0], '15O', 9)}))});
                     };
                     window.answer = run;
                   });
                   const turn = currentReview.turns[currentTurnIndex];
-                  previewCandidate = {action: 'pass', position: '', tiles: '', score: 0};
+                  previewCandidate = {action: 'place', position: '15A', tiles: turn.rack.slice(0, 2), score: 4};
                   renderReview();
                   window.testTurn = turn;
                 }""")
@@ -406,9 +406,16 @@ class ReviewLayoutsTest(unittest.TestCase):
                 steady('replies')
                 self.page.evaluate("document.querySelector('.line-card .alt-option').click()")
                 steady('waiting for draws')
-                self.page.evaluate("answer()")
+                self.page.evaluate("() => { const run = answer; answer = null; run(); }")
                 expect(self.page.locator('.line-heat-button')).to_have_count(1)
                 steady('next plays')
+                expect(self.page.locator('.line-say')).to_contain_text('over 40 possible draws')
+                for _ in range(4):
+                    self.page.wait_for_function('() => Boolean(window.answer)')
+                    self.page.evaluate("() => { const run = answer; answer = null; run(); }")
+                expect(self.page.locator('.line-say')).to_contain_text('over 200 possible draws')
+                expect(self.page.locator('.line-wait')).to_have_count(0)
+                steady('more draws')
                 self.page.evaluate("document.querySelector('.line-done').click()")
                 expect(self.page.locator('.line-bar')).to_have_count(0)
                 steady('done')
