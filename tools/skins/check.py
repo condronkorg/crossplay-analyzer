@@ -22,13 +22,14 @@ def sim(h, kind):
     out = [max(0, min(1, m[i][0]*r + m[i][1]*g + m[i][2]*b)) for i in range(3)]
     return lab_from_lin(*out)
 def de(a, b): return math.dist(a, b)
+def over(a, b, part): return '#' + ''.join(f'{round(255 * (x * part + y * (1 - part))):02x}' for x, y in zip(rgb(a), rgb(b)))
 TEXT = [('ink','paper'),('ink','surface'),('ink','surface-2'),('muted','surface'),('muted','surface-2'),('muted','paper'),
         ('on-ink','ink'),('up-ink','up-soft'),('down-ink','down-soft'),('up-ink','surface'),('down-ink','surface'),
         ('g-best-ink','surface'),('g-inaccuracy-ink','surface'),('g-mistake-ink','surface'),('g-blunder-ink','surface'),
         ('g-inaccuracy-ink','g-inaccuracy-soft'),('g-mistake-ink','g-mistake-soft'),('g-blunder-ink','g-blunder-soft'),
         ('you-ink','you-fill'),('opp-ink','opp-fill'),('cp-badge-ink','cp-badge-bg'),('on-accent','green'),('green','surface'),
         ('cp-3l-ink','cp-3l-bg'),('cp-2l-ink','cp-2l-bg'),('cp-2w-ink','cp-2w-bg'),('cp-3w-ink','cp-3w-bg'),('cp-empty-ink','cp-square'),
-        ('cp-theirs-letter','cp-best'),('cp-theirs-letter','cp-top'),('cp-theirs-letter','cp-inaccuracy'),('cp-theirs-letter','cp-mistake'),('cp-theirs-letter','cp-blunder'),('cp-theirs-letter','cp-gray')]
+        ('cp-theirs-letter','cp-best'),('cp-theirs-letter','cp-top'),('cp-theirs-letter','cp-inaccuracy'),('cp-theirs-letter','cp-mistake'),('cp-theirs-letter','cp-blunder'),('cp-theirs-letter','cp-gray'),('ink','heat-soft')]
 GR = ['cp-top', 'cp-best','cp-inaccuracy','cp-mistake','cp-blunder','cp-gray']
 PREM = ['cp-3l-bg','cp-2l-bg','cp-2w-bg','cp-3w-bg','cp-square']
 bad = 0
@@ -45,6 +46,12 @@ for (s, m), p in SKINS.items():
         for b in PREM:
             d = de(lab(p[a]), lab(p[b])); dd = min(de(sim(p[a], k), sim(p[b], k)) for k in MAT)
             if d < 15 or dd < 8: issues.append(f'{a}~{b} dE {d:.0f} cvd {dd:.0f}')
+    # The heat map has to show on every kind of square, and its line on the page.
+    for sq in PREM:
+        d = min(de(lab(over(p['heat'], p[sq], .5)), lab(p[sq])), *(de(sim(over(p['heat'], p[sq], .5), k), sim(p[sq], k)) for k in MAT))
+        if d < 12: issues.append(f'heat on {sq} dE {d:.0f}')
+    c = cr(p['heat-line'], p['surface'])
+    if c < 3: issues.append(f'heat-line/surface {c:.2f}<3')
     if m == 'dark':
         for g in GR:
             c = cr(p['on-grade'], p[g])
