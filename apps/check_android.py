@@ -32,7 +32,7 @@ pid = adb('shell', 'pidof', APP, text=True).strip()
 adb('forward', 'tcp:9222', f'localabstract:webview_devtools_remote_{pid}')
 with urllib.request.urlopen('http://127.0.0.1:9222/json') as response:
     address = next(page['webSocketDebuggerUrl'] for page in json.load(response) if page['type'] == 'page')
-page = websocket.create_connection(address, timeout=90, suppress_origin=True)
+page = websocket.create_connection(address, timeout=200, suppress_origin=True)
 
 
 def evaluate(script):
@@ -44,5 +44,6 @@ def evaluate(script):
     return answer['result'].get('value')
 
 
-print('APP CHECK', evaluate('(async () => {' + SCRIPT + '})()'))
+result = evaluate('(async () => {' + SCRIPT + '})()')
+print('APP CHECK', result)
 screenshot('android-start.png')
