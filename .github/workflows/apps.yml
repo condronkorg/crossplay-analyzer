@@ -18,9 +18,15 @@ env:
 jobs:
   android:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [35, 36]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -37,8 +43,10 @@ jobs:
           echo "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/crosscheck.jks"
           echo "CROSSCHECK_KEYSTORE=$RUNNER_TEMP/crosscheck.jks" >> "$GITHUB_ENV"
           echo "CROSSCHECK_KEYSTORE_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
-      - run: gradle --no-daemon assembleDebug
-        working-directory: apps/android
+      - run: |
+          git worktree add /tmp/b9 c68c43d
+          (cd /tmp/b9/apps/android && gradle --no-daemon assembleDebug && cp app/build/outputs/apk/debug/app-debug.apk /tmp/b9.apk)
+          cd apps/android && gradle --no-daemon assembleDebug
       - run: python3 -m pip install websocket-client
       - name: Allow the emulator to use hardware acceleration
         run: |
@@ -46,7 +54,7 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           profile: pixel_7
@@ -55,6 +63,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: android-screenshots
+          name: android-screenshots-${{ matrix.api }}
           path: shots
 
