@@ -152,9 +152,12 @@ class V3FeaturesBrowserTest(unittest.TestCase):
         self.reload_on(2026, 12, 20)
         self.page.evaluate("CrossplaySkins.set('wood')")
         self.page.evaluate("CrossplaySkins.set('holiday')")
+        # The score box shows the year being welcomed on both sides of midnight.
+        year = lambda: self.page.evaluate("document.documentElement.style.getPropertyValue('--new-year')")
         # Both are offered on December 31, and New Year's arrives with a dot without changing the skin in use.
         menu = self.reload_on(2026, 12, 31)
         expect(menu).to_have_class(dotted)
+        self.assertEqual(year(), '"2027"')
         expect(html).to_have_attribute('data-skin', 'holiday')
         menu.locator('summary').click()
         expect(menu.locator(holiday)).to_be_visible()
@@ -162,6 +165,7 @@ class V3FeaturesBrowserTest(unittest.TestCase):
         # At midnight Holiday gives way to the skin before it, and the dot stays cleared.
         menu = self.reload_on(2027, 1, 1)
         expect(html).to_have_attribute('data-skin', 'wood')
+        self.assertEqual(year(), '"2027"')
         expect(menu).not_to_have_class(dotted)
         # Going from Holiday to New Year's still remembers the everyday skin; next December 31 the dot is back.
         self.reload_on(2027, 12, 31)

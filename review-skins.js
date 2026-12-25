@@ -67,6 +67,9 @@
     root.dataset.skin = skin;
     root.dataset.theme = mode === 'auto' ? (media.matches ? 'dark' : 'light') : mode;
     root.dataset.board = board;
+    // The year the New Year's skin welcomes: next year's until the end of December, then this one's.
+    const now = new Date();
+    root.style.setProperty('--new-year', `"${now.getFullYear() + (now.getMonth() >= 6 ? 1 : 0)}"`);
     document.querySelectorAll('.skin-menu').forEach(sync);
   }
 
