@@ -10,6 +10,11 @@
 .skin-menu > summary::before { content: ''; width: 16px; height: 16px; border: 2px solid currentColor; border-radius: 50%; background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
 .skin-menu > summary::-webkit-details-marker { display: none; }
 .masthead .skin-menu { margin-left: auto; }
+/* A dot on the button when a seasonal skin has just come out, and a New tag beside it in the menu. */
+.skin-menu.has-new-skin > summary { position: relative; }
+.skin-menu.has-new-skin > summary::after { content: ''; position: absolute; top: -3px; right: -3px; width: 10px; height: 10px; border: 2px solid var(--paper); border-radius: 50%; background: #d8343f; box-sizing: content-box; }
+.skin-new { margin-left: 2px; padding: 1px 6px; border-radius: 99px; background: #c62f3a; color: #fff; font-size: 10px; font-weight: 750; vertical-align: 1px; }
+.skin-new[hidden] { display: none; }
 .skin-panel {
   position: absolute; right: 0; top: 44px; z-index: 40; display: grid; gap: 10px; width: min(320px, calc(100vw - 20px)); padding: 12px;
   border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink);

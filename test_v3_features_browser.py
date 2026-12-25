@@ -3,6 +3,7 @@
 Runs the phone layout with the synthetic Demo Cedar game. The rules themselves have node tests in
 test_review_stats.js; these check that the page shows them.
 """
+import datetime
 import re
 import unittest
 
@@ -85,6 +86,62 @@ class V3FeaturesBrowserTest(unittest.TestCase):
         self.assertNotEqual(looks['sage', 'light']['crown'], looks['deluxe', 'light']['crown'])
         self.assertIn('gradient', looks['deluxe', 'dark']['crown'])
         self.page.evaluate("CrossplaySkins.set('sage'); CrossplaySkins.setTheme('light')")
+
+    def reload_on(self, year, month, day):
+        self.page.clock.set_fixed_time(datetime.datetime(year, month, day, 12))
+        self.page.reload()
+        return self.page.locator('.masthead .skin-menu')
+
+    def saved(self, key):
+        return self.page.evaluate('key => localStorage.getItem("crossplay." + key)', key)
+
+    def test_the_holiday_skin_is_offered_only_in_december(self):
+        html = self.page.locator('html')
+        holiday = '[data-skin-choice="holiday"]'
+        for year, month, day, count in [(2026, 11, 30, 0), (2026, 12, 1, 1), (2026, 12, 31, 1), (2027, 1, 1, 0)]:
+            menu = self.reload_on(year, month, day)
+            expect(menu).to_have_count(1)
+            expect(menu.locator(holiday)).to_have_count(count)
+        # Someone still on it when the season ends goes back to the skin they had before.
+        menu = self.reload_on(2026, 12, 20)
+        self.page.evaluate("CrossplaySkins.set('wood')")
+        menu.locator('summary').click()
+        menu.locator(holiday).click()
+        expect(html).to_have_attribute('data-skin', 'holiday')
+        self.reload_on(2026, 12, 31)
+        expect(html).to_have_attribute('data-skin', 'holiday')
+        self.reload_on(2027, 1, 1)
+        expect(html).to_have_attribute('data-skin', 'wood')
+        self.assertEqual(self.saved('skin'), 'wood')
+        # Without an earlier skin it goes back to the default.
+        self.page.evaluate("localStorage.clear(); localStorage.setItem('crossplay.skin', 'holiday')")
+        self.reload_on(2027, 1, 1)
+        expect(html).to_have_attribute('data-skin', 'sage')
+        # The preview address works all year and saves nothing.
+        self.page.goto(self.page.url.split('?')[0] + '?skin=holiday')
+        expect(html).to_have_attribute('data-skin', 'holiday')
+        expect(self.page.locator('.masthead .skin-menu').locator(holiday)).to_have_attribute('aria-pressed', 'true')
+        self.assertEqual(self.saved('skin'), 'sage')
+
+    def test_a_dot_marks_a_seasonal_skin_until_the_menu_is_opened(self):
+        dotted = re.compile(r'\bhas-new-skin\b')
+        menu = self.reload_on(2026, 11, 30)
+        expect(menu).not_to_have_class(dotted)
+        menu = self.reload_on(2026, 12, 1)
+        summary, tag = menu.locator('summary'), menu.locator('.skin-new')
+        expect(menu).to_have_class(dotted)
+        expect(summary).to_have_attribute('aria-label', 'Colors and dark mode: new look available')
+        # Opening the menu clears the dot; the tag stays readable until it closes.
+        summary.click()
+        expect(tag).to_be_visible()
+        expect(menu).not_to_have_class(dotted)
+        summary.click()
+        summary.click()
+        expect(menu.locator('[data-skin-choice="holiday"]')).to_be_visible()
+        expect(tag).to_be_hidden()
+        expect(self.reload_on(2026, 12, 2)).not_to_have_class(dotted)
+        # It comes back with the next season.
+        expect(self.reload_on(2027, 12, 1)).to_have_class(dotted)
 
     def test_all_options_show_the_grade_each_option_would_earn(self):
         self.use_saved_analysis()

@@ -11,13 +11,43 @@
     { id: 'deluxe', name: 'Deluxe', note: 'Walnut, navy and gold', square: '#1f3359', ink: '#f3e7c8', tiles: ['#c99a36', '#3d74c4', '#9ec0e6', '#5a3a22'] },
     { id: 'holiday', name: 'Holiday', note: 'Snow, pine and candy canes', square: '#1f4f3a', ink: '#fffaf0', tiles: ['#c62f3a', '#fffaf0', '#f0c53c', '#1d6b45'] }
   ];
+  // Seasonal skins: first and last day as [month, day], both included, by the device's own date. To add one,
+  // add its skin above and a row here. Outside its season a skin leaves the menu, and anyone using it goes back
+  // to the skin they had before. ?skin= still previews it all year.
+  const SEASONS = {
+    holiday: { start: [12, 1], end: [12, 31] }
+  };
   const MODES = [['light', 'Light'], ['dark', 'Dark'], ['auto', 'Auto']];
   const root = document.documentElement;
   const params = new URLSearchParams(location.search);
   const stored = key => { try { return localStorage.getItem('crossplay.' + key); } catch (_) { return null; } };
   const store = (key, value) => { try { localStorage.setItem('crossplay.' + key, value); } catch (_) { /* private mode */ } };
+  const known = id => SKINS.some(item => item.id === id);
+  // The year the skin's current season began, or 0 outside it. A season may run over New Year.
+  function seasonYear(id, now = new Date()) {
+    const season = SEASONS[id];
+    if (!season) return 0;
+    const day = now.getMonth() * 100 + 100 + now.getDate();
+    const start = season.start[0] * 100 + season.start[1], end = season.end[0] * 100 + season.end[1];
+    if (start <= end) return day >= start && day <= end ? now.getFullYear() : 0;
+    return day >= start ? now.getFullYear() : day <= end ? now.getFullYear() - 1 : 0;
+  }
+  const available = id => !SEASONS[id] || seasonYear(id) > 0;
+  // A saved seasonal skin whose season is over gives way to the one used before it.
+  if (known(stored('skin')) && !available(stored('skin'))) {
+    const before = stored('skinBefore');
+    store('skin', known(before) && !SEASONS[before] ? before : 'sage');
+  }
+  // A seasonal skin is new until the menu has been opened, or the skin picked, during this year's season.
+  const seen = {};
+  const isNew = id => id !== skin && seasonYear(id) > 0 && (seen[id] || stored('seen.' + id)) !== String(seasonYear(id));
+  function markSeen(id) {
+    if (!seasonYear(id)) return;
+    seen[id] = String(seasonYear(id));
+    store('seen.' + id, seen[id]);
+  }
   const pick = (key, fallback, valid) => [params.get(key), stored(key)].find(valid) || fallback;
-  let skin = pick('skin', 'sage', value => SKINS.some(item => item.id === value));
+  let skin = pick('skin', 'sage', known);
   let mode = pick('theme', 'light', value => MODES.some(([id]) => id === value));
   // Board tiles: 'graded' (colored by move grade) or 'clean' (plain tiles in the skin's rack color).
   let board = pick('board', 'graded', value => value === 'graded' || value === 'clean');
@@ -31,14 +61,24 @@
   }
 
   function sync(menu) {
+    const fresh = SKINS.some(item => isNew(item.id));
+    const summary = menu.querySelector('summary');
+    menu.classList.toggle('has-new-skin', fresh);
+    summary.title = fresh ? 'Colors and dark mode: new look available' : 'Colors and dark mode';
+    summary.setAttribute('aria-label', summary.title);
+    // Opening the menu clears the dot; the New tags stay until it closes, so they can be read.
+    menu.querySelectorAll('.skin-new').forEach(tag => { tag.hidden = !isNew(tag.dataset.skinNew) && (tag.hidden || !menu.open); });
     menu.querySelectorAll('[data-skin-choice]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.skinChoice === skin)));
     menu.querySelectorAll('[data-theme-choice]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.themeChoice === mode)));
     menu.querySelectorAll('[data-board-choice]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.boardChoice === board)));
   }
 
   function set(next) {
-    if (!SKINS.some(item => item.id === next)) return;
+    if (!known(next)) return;
+    const saved = stored('skin');
+    if (SEASONS[next] && known(saved) && !SEASONS[saved]) store('skinBefore', saved);
     skin = next;
+    markSeen(skin);
     store('skin', skin);
     apply();
   }
@@ -57,13 +97,11 @@
     apply();
   }
 
-  // The menu's contents: four skins, each with a strip of its grade colors, then Light / Dark / Auto.
+  // The menu's contents: the skins on offer today, each with a strip of its grade colors, then Light / Dark / Auto.
   function fillPicker(details) {
     details.classList.add('skin-menu');
     const summary = details.querySelector('summary') || details.appendChild(document.createElement('summary'));
     summary.textContent = '';
-    summary.setAttribute('aria-label', 'Colors and dark mode');
-    summary.title = 'Colors and dark mode';
     const panel = document.createElement('div');
     panel.className = 'skin-panel';
     const heading = document.createElement('p');
@@ -72,6 +110,7 @@
     const grid = document.createElement('div');
     grid.className = 'skin-grid';
     for (const item of SKINS) {
+      if (!available(item.id) && item.id !== skin) continue;
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'skin-choice';
@@ -89,6 +128,14 @@
       name.textContent = item.name;
       const note = document.createElement('small');
       note.textContent = item.note;
+      if (SEASONS[item.id]) {
+        const tag = document.createElement('span');
+        tag.className = 'skin-new';
+        tag.dataset.skinNew = item.id;
+        tag.textContent = 'New';
+        tag.hidden = true;
+        name.append(' ', tag);
+      }
       button.append(swatch, name, note);
       button.addEventListener('click', () => set(item.id));
       grid.append(button);
@@ -119,6 +166,10 @@
     }
     panel.append(heading, grid, modes, tiles);
     details.append(panel);
+    details.addEventListener('toggle', () => {
+      if (details.open) SKINS.forEach(item => { if (isNew(item.id)) markSeen(item.id); });
+      document.querySelectorAll('.skin-menu').forEach(sync);
+    });
     sync(details);
     return details;
   }
