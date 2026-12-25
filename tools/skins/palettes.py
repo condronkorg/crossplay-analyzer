@@ -284,7 +284,7 @@ FOURTH_DARK = skin(CLASSIC_DARK,
  cp_preview='#33538f', cp_preview_line='#fff', cp_preview_ink='#fff',
  rack_tile='#f3f0e6', rack_tile_ink='#101f3f', rack_tile_edge='#6b80ad', board_frame='#b02234', board_frame_pad='8px')
 
-# Valentine's: a box of chocolates. A blush board (chocolate in dark mode) in a smooth chocolate frame with a thin pink line.
+# Valentine's: a box of chocolates. A blush board (chocolate in dark mode) in a smooth chocolate frame of pink hearts.
 # The players are cream and chocolate, and the pinks stay pale or berry, so red on a mark always means a Blunder.
 VALENTINE_LIGHT = skin(CLASSIC_LIGHT,
  paper='#fdf3f4', surface='#fffdfb', surface_2='#fcf3f4', surface_3='#f8e7ea', hover='#fbeff1', selected='#f8e1e7',
@@ -301,7 +301,7 @@ VALENTINE_LIGHT = skin(CLASSIC_LIGHT,
  cp_best='#419a5e', cp_top='#8259d8', cp_inaccuracy='#e2b22c', cp_mistake='#de7a2e', cp_blunder='#c8403f',
  cp_empty_ink='#9a6b75', cp_coord='#8a4259', board_under='#f3d3d9', cp_badge_bg='#54302a', cp_badge_ink='#fff4ec',
  cp_preview='#f4bccb', cp_preview_line='#93355c', cp_preview_ink='#432326',
- rack_tile='#7a4a3a', rack_tile_ink='#fff1e6', rack_tile_edge='#4a271e', board_frame='#5f362c', board_frame_pad='8px')
+ rack_tile='#7a4a3a', rack_tile_ink='#fff1e6', rack_tile_edge='#4a271e', board_frame='#5f362c', board_frame_pad='11px')
 
 VALENTINE_DARK = skin(CLASSIC_DARK,
  paper='#170b0d', surface='#231316', surface_2='#2d1a1e', surface_3='#3a2328', hover='#321e22', selected='#4a2933',
@@ -317,7 +317,7 @@ VALENTINE_DARK = skin(CLASSIC_DARK,
  cp_theirs_letter='#160a0b', cp_best='#4aae6b', cp_top='#9a72ec', cp_inaccuracy='#f0c53c', cp_mistake='#ef8a3a', cp_blunder='#d6524f',
  cp_empty_ink='#b98d80', cp_coord='#fff1ef', board_under='#26130e', cp_badge_bg='#fbeeec', cp_badge_ink='#3a1c1c',
  cp_preview='#7a4152', cp_preview_line='#ffc4d4', cp_preview_ink='#fff',
- rack_tile='#8a5a48', rack_tile_ink='#fff3ea', rack_tile_edge='#4a271e', board_frame='#754739', board_frame_pad='8px')
+ rack_tile='#8a5a48', rack_tile_ink='#fff3ea', rack_tile_edge='#4a271e', board_frame='#754739', board_frame_pad='11px')
 
 # St. Patrick's: a deep emerald board in a gold braid. The board stays far darker than the green Excellent tiles, and the
 # gold trim stays off the squares, so neither reads as a grade.

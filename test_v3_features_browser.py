@@ -136,6 +136,16 @@ class V3FeaturesBrowserTest(unittest.TestCase):
         self.reload_on(2027, 7, 16)
         expect(self.page.locator('html')).to_have_attribute('data-skin', 'deluxe')
 
+    def test_the_other_seasonal_skins_are_offered_only_on_their_dates(self):
+        seasons = {'newyear': [(12, 31, 0), (1, 1, 1), (1, 7, 1), (1, 8, 0)],
+                   'valentine': [(1, 31, 0), (2, 1, 1), (2, 14, 1), (2, 15, 0)],
+                   'stpatrick': [(3, 9, 0), (3, 10, 1), (3, 17, 1), (3, 18, 0)],
+                   'halloween': [(9, 30, 0), (10, 1, 1), (10, 31, 1), (11, 1, 0)]}
+        for skin, days in seasons.items():
+            for month, day, count in days:
+                with self.subTest(skin=skin, month=month, day=day):
+                    expect(self.reload_on(2027, month, day).locator(f'[data-skin-choice="{skin}"]')).to_have_count(count)
+
     def test_a_dot_marks_a_seasonal_skin_until_the_menu_is_opened(self):
         dotted = re.compile(r'\bhas-new-skin\b')
         menu = self.reload_on(2026, 11, 30)
