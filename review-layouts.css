@@ -113,9 +113,10 @@ body.game-open #reviewPanel.reel-shell {
 }
 /* Pages stick as the next one slides over them; anchors in the pages' places do the snapping. */
 .reel-page { position: sticky; top: var(--stick-top, 0px); }
-/* The page sliding up casts a shadow on the one it covers. The shadow is on the page, not its card,
-   so a page at rest has the same plain strip under the tabs as the first one. */
-.reel-page + .reel-page { box-shadow: 0 -10px 24px color-mix(in srgb, var(--shadow) 14%, transparent); }
+/* The page sliding up fades out the one it covers, in the page color, so the card underneath isn't cut
+   off hard. Only while it moves: at rest it would show as a gradient along the bottom of the screen. */
+.reel-page + .reel-page { transition: box-shadow .15s; }
+.reel-sliding > .reel-page + .reel-page { box-shadow: 0 -16px 18px 2px var(--paper); }
 .reel-anchor { position: absolute; left: 0; width: 1px; pointer-events: none; scroll-snap-align: start; scroll-snap-stop: always; }
 .reel-moving { scroll-snap-type: none !important; }
 
@@ -1375,22 +1376,23 @@ body.review-unified .game-card-avatar.opponent-tile[data-tone="5"] { --pc: var(-
 .md-score-side b { font-size: 17px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .md-points { padding: 3px 9px; border-radius: 999px; font-weight: 800; font-size: 14px; color: var(--up-ink); background: color-mix(in srgb, var(--up-ink) 14%, var(--surface)); white-space: nowrap; }
 .md-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.md-move { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 9px 11px; border-radius: 12px; background: var(--surface-2); }
+.md-move { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding: 8px 11px; border-radius: 12px; background: var(--surface-2); }
+.md-pair-one { grid-template-columns: 1fr; }
+.md-move-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 22px; }
 .md-move small { color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
 .md-move strong { font-size: 16px; }
 .md-move > span { color: var(--muted); font-size: 11.5px; }
-.md-move .md-grade { align-self: flex-start; margin-top: 4px; font-size: 11px; }
+.md-move .md-grade { font-size: 11px; white-space: nowrap; }
 .md-pending { color: var(--muted); font-size: 11px; }
-.md-same { justify-content: center; color: var(--muted); font-size: 12px; }
-.md-preview { margin-top: 8px; }
-.md-section { margin-top: 10px; padding: 2px 12px 8px; border-radius: 12px; background: var(--surface-2); }
-.md-section h4 { margin: 9px 0 2px; font-size: 12px; font-weight: 750; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
-.md-section-note { margin: 0 0 4px; color: var(--muted); font-size: 11px; line-height: 1.4; }
+.move-details-v .md-preview { padding: 2px 9px; font-size: 11px; line-height: 1.5; }
+.md-section { margin-top: 8px; padding: 2px 12px 5px; border-radius: 12px; background: var(--surface-2); }
+.md-section h4 { display: flex; align-items: center; gap: 5px; margin: 7px 0 2px; font-size: 12px; font-weight: 750; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.md-section h4 .md-src { margin-left: 0; }
+.md-section-note { margin-left: auto; font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; overflow: hidden; text-overflow: ellipsis; }
 .md-row { display: grid; grid-template-columns: 1fr auto 4.6em; align-items: baseline; gap: 0 8px; padding: 6px 0; border-top: 1px solid var(--line); }
 .md-label { font-size: 13px; }
 .md-value { font-size: 15px; font-variant-numeric: tabular-nums; text-align: right; }
 .md-change { font-style: normal; font-size: 12px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
-.md-note { grid-column: 1 / -1; color: var(--muted); font-size: 11px; }
 .md-tone-up, .md-compare td.md-tone-up { color: var(--up-ink); }
 .md-tone-down, .md-compare td.md-tone-down { color: var(--down-ink); }
 .md-compare { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
@@ -1398,29 +1400,43 @@ body.review-unified .game-card-avatar.opponent-tile[data-tone="5"] { --pc: var(-
 .md-compare thead th { border-top: 0; padding-top: 2px; color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
 .md-compare tbody th { padding-left: 0; text-align: left; font-size: 13px; font-weight: 500; }
 .md-compare td { font-weight: 750; }
-.md-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; margin: 4px 0 2px; }
+.md-facts { display: flex; flex-wrap: wrap; gap: 4px 20px; padding-top: 6px; }
 .md-fact { display: flex; flex-direction: column; min-width: 0; }
-.md-fact:nth-child(3) { grid-column: 1 / -1; }
 .md-fact small { color: var(--muted); font-size: 10.5px; }
 .md-fact b { font-size: 13.5px; overflow-wrap: anywhere; }
-.md-section .inspector-draw { margin: 4px 0 4px; }
+.md-section .inspector-draw { min-height: 27px; margin: 0; padding: 4px 0; border-top: 1px solid var(--line); }
+.md-section .md-row + .inspector-draw { border-top: 0; padding-top: 0; }
 /* A page too long to fit (Move details on a short phone) scrolls inside its card. */
 .reel-card:has(> .reel-scroll) { min-height: 0; overflow: hidden; }
 .reel-body.reel-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
 /* Move details on phones: tighter rhythm so it fits more screens. */
 body[data-review-layout="phone"] .reel-page[data-page="detail"] .reel-body { gap: 8px; }
 body[data-review-layout="phone"] .move-details-v .md-score { margin: 0 0 6px; padding: 5px 10px; }
-body[data-review-layout="phone"] .move-details-v .md-move { padding: 6px 10px; }
+body[data-review-layout="phone"] .move-details-v .md-pair { gap: 6px; }
+body[data-review-layout="phone"] .move-details-v .md-move { padding: 5px 10px 6px; }
 body[data-review-layout="phone"] .move-details-v .md-move strong { font-size: 15px; }
-body[data-review-layout="phone"] .move-details-v .md-move .md-grade { margin-top: 2px; }
-body[data-review-layout="phone"] .move-details-v .md-preview { margin-top: 6px; padding: 5px 10px; font-size: 12px; }
-body[data-review-layout="phone"] .move-details-v .md-section { margin-top: 6px; padding: 0 10px 4px; }
-body[data-review-layout="phone"] .move-details-v .md-section h4 { margin: 6px 0 1px; }
-body[data-review-layout="phone"] .move-details-v :is(.md-row, .md-compare th, .md-compare td) { padding-top: 4px; padding-bottom: 4px; }
-body[data-review-layout="phone"] .move-details-v .md-note { font-size: 10.5px; }
-body[data-review-layout="phone"] .reel-page[data-page="detail"] .walkthrough-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
-body[data-review-layout="phone"] .reel-page[data-page="detail"] .walkthrough-tools .walkthrough-progress { flex: 1 0 100%; font-size: 11px; }
-body[data-review-layout="phone"] .reel-page[data-page="detail"] .walkthrough-tools button { padding: 5px 9px; font-size: 12px; }
+body[data-review-layout="phone"] .move-details-v .md-section { margin-top: 6px; padding: 5px 10px 2px; }
+body[data-review-layout="phone"] .move-details-v .md-section h4 { margin: 0 0 2px; }
+body[data-review-layout="phone"] .move-details-v .md-facts { padding: 5px 10px; }
+body[data-review-layout="phone"] .move-details-v :is(.md-row, .md-compare th, .md-compare td) { padding-top: 3px; padding-bottom: 3px; }
+/* Short screens: names beside the scores instead of above them, and closer rows. */
+@media (max-height: 740px) {
+  body[data-review-layout="phone"] .move-details-v .md-score { padding: 4px 10px; }
+  body[data-review-layout="phone"] .move-details-v .md-score-side { flex-direction: row; align-items: baseline; gap: 6px; }
+  body[data-review-layout="phone"] .move-details-v .md-score-side:last-child { justify-content: flex-end; }
+  body[data-review-layout="phone"] .move-details-v .md-score-side b { font-size: 15px; }
+  body[data-review-layout="phone"] .move-details-v :is(.md-row, .md-compare th, .md-compare td) { padding-top: 2px; padding-bottom: 2px; }
+}
+/* The turn and the rack before it share a line, and so do the flagged-move tools. */
+body[data-review-layout="phone"] .reel-page[data-page="detail"] .turn-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; }
+body[data-review-layout="phone"] .reel-page[data-page="detail"] .turn-rack { margin: 0; }
+body[data-review-layout="phone"] .reel-page[data-page="detail"] .turn-rack .rack-label { display: none; }
+body[data-review-layout="phone"] .reel-page[data-page="detail"] .walkthrough-tools { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; margin: 0; }
+body[data-review-layout="phone"] .reel-page[data-page="detail"] .walkthrough-progress { flex: 1 1 auto; order: 1; min-width: 0; font-size: 11px; line-height: 1.3; text-align: center; }
+body[data-review-layout="phone"] .reel-page[data-page="detail"] .next-flagged { order: 2; }
+body[data-review-layout="phone"] .reel-page[data-page="detail"] .walkthrough-tools button { flex: none; padding: 5px 9px; font-size: 12px; }
+/* Hidden from sight only: a screen reader still hears "Previous flagged move". */
+body[data-review-layout="phone"] .reel-page[data-page="detail"] .flagged-rest { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* ---------- Your stats: a second page beside the games list ---------- */
 .games-panel .games-tabs { max-width: 420px; margin: 0 3px 12px; }

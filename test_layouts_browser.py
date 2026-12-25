@@ -358,7 +358,44 @@ class ReviewLayoutsTest(unittest.TestCase):
         self.wait_for({'tab': 'move', 'panes': {'game': 0, 'move': 1}})
         self.page.locator('.reel-page[data-page="detail"] .preview-best-move').click()
         self.wait_for({'tab': 'move', 'panes': {'game': 0, 'move': 0}})
-        expect(self.page.locator('.preview-best-move')).to_have_text('Return to played move')
+        expect(self.page.get_by_role('button', name='Return to played move')).to_have_count(1)
+
+    def test_a_scrolled_page_stays_put_while_analysis_refreshes_it(self):
+        self.use_saved_analysis()
+        self.open_game({'width': 390, 'height': 480})
+        for tab, index, key in (('move', 1, 'detail'), ('game', 4, 'fun')):
+            with self.subTest(key):
+                self.page.evaluate('([index, tab]) => CrossplayLayouts.showPage(index, tab)', [index, tab])
+                before, after = self.page.evaluate('''async key => {
+                  const body = document.querySelector('.reel-page[data-page="' + key + '"] .reel-body');
+                  const frame = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+                  await frame();
+                  body.scrollTop = 40;
+                  const before = body.scrollTop;
+                  for (let at = 0; at < 12; at++) {
+                    refreshMoveQualityPanel(); refreshTrendPanel(); CrossplayLayouts.refit();
+                    await frame();
+                  }
+                  return [before, body.scrollTop];
+                }''', key)
+                self.assertGreater(before, 20, key + ' does not scroll')
+                self.assertAlmostEqual(before, after, delta=1)
+
+    def test_pages_fade_only_while_one_slides_over_another(self):
+        self.use_saved_analysis()
+        self.open_game()
+        look = '''top => {
+          const pane = document.querySelector('.reel-pane[data-pane="game"]');
+          pane.classList.add('reel-moving');
+          pane.scrollTop = pane.clientHeight * top;
+          return new Promise(done => setTimeout(() => done([getComputedStyle(document.querySelector('.reel-viewport'), '::after').opacity,
+            getComputedStyle(pane.querySelectorAll('.reel-page')[1]).boxShadow]), 400));
+        }'''
+        self.assertEqual(self.page.evaluate(look, 0), ['0', 'none'])
+        opacity, shadow = self.page.evaluate(look, .5)
+        self.assertEqual(opacity, '1')
+        self.assertNotEqual(shadow, 'none')
+        self.assertEqual(self.page.evaluate(look, 1), ['0', 'none'])
 
     def test_pages_survive_background_refreshes_and_turn_changes(self):
         self.use_saved_analysis()
