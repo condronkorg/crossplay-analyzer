@@ -1391,9 +1391,14 @@ function analysisProgress(context) {
   context.finished = progress.done ? {basis, progress} : null;
   return progress;
 }
+// A turn that failed and isn't already being tried again.
+function turnNeedsRetry(context, point) {
+  return retryableTurn(point) && !['pending', 'pending-preview', 'running', 'running-preview'].includes(context.states[point.turnIndex]);
+}
 function analysisFailed(context) {
   return Boolean(context.error || context.cache.saveError || context.states.includes('error') || context.openingState === 'error' ||
-    context.trend?.state === 'error' || context.quality?.points?.some(retryableTurn));
+    (context.trend?.state === 'error' && context.states.every(state => state === 'done')) ||
+    context.quality?.points?.some(point => turnNeedsRetry(context, point)));
 }
 function countAnalysisProgress(context) {
   const turns = context.review.turns.map((_, index) => turnSteps(context, index));
@@ -2119,7 +2124,8 @@ function suspendAnalysisForRefresh({ abortRequests = true } = {}) {
         }
         return ['running', 'running-preview', 'error'].includes(state) ? 'pending-preview' : state;
       };
-      snapshot.contexts.set(id, {...context, cancelled: false,
+      // Failed turns run again after the refresh, so their old error must not outlive them.
+      snapshot.contexts.set(id, {...context, cancelled: false, error: null,
         hindsightRunning:false,hindsightController:null,hindsightRestart:false,hindsightResume:Boolean(context.hindsightRunning),
         quality: estimate(context.quality), trend: estimate(context.trend),
         openingState: ['running', 'running-preview', 'error'].includes(context.openingState)
@@ -2224,6 +2230,24 @@ function firstInPanelBatch(part) {
   panelRefreshBatch.add(part);
   return true;
 }
+let backgroundRetriedAt = null;
+const CHART_KEY = '["private-best-state-v1"';
+function chartFailureReason(context) {
+  for (const [key, reason] of context.cache.errors || []) if (key.startsWith(CHART_KEY)) return reason;
+  return 'Some win chances could not be calculated.';
+}
+// Clears failed chart positions so that the chart is calculated again; the finished ones are kept.
+function retryWinChart(context) {
+  if (context.trend?.state !== 'error') return;
+  for (const key of [...context.cache.errors.keys()]) if (key.startsWith(CHART_KEY)) context.cache.errors.delete(key);
+  context.states = [...context.states];  // lets finishBackgroundGames try this game again
+  context.trend = deriveWinTrend(context);
+  syncVisibleContext(context);
+  if (context.review !== currentReview) return;  // finishBackgroundGames takes the other games
+  if (context.hindsightRunning) context.hindsightRestart = true;
+  else if (timelinePolicyFailure(context)) context.hindsightAwaitingPrivate = true;
+  else void runHindsightTimeline(context);
+}
 function updateBackgroundStatus() {
   const queue = reviewQueue;
   if (!queue || viewingSharedGame) return;
@@ -2243,7 +2267,7 @@ function updateBackgroundStatus() {
       done++;
       if (!analysisFailed(context) && !context.paused && !analysisProgress(context).done) finishing++;
     }
-    if (context.openingError || context.quality?.opening?.retryable) {
+    if (context.openingError || (context.quality?.opening?.retryable && !queue.openingPending(context))) {
       failures.add(id);
       details.push({id, label: 'Initial rack draw failed', reason: context.openingError || context.quality.opening.reason});
     }
@@ -2252,7 +2276,12 @@ function updateBackgroundStatus() {
       const turns = context.states.flatMap((state, index) => state === 'error' ? [index + 1] : []);
       details.push({id, label: turns.length ? 'Turn ' + turns.join(', ') : 'Analysis failed', reason: context.error});
     }
+    if (context.trend?.state === 'error' && !points.some(retryableTurn)) {
+      failures.add(id);
+      details.push({id, label: 'Win chance chart failed', reason: chartFailureReason(context)});
+    }
     for (const point of points) {
+      if (retryableTurn(point) && !turnNeedsRetry(context, point)) continue;
       if (point.category === 'unrated' || point.retryable) {
         details.push({id, label: 'Turn ' + (point.turnIndex + 1) + (point.retryable ? ' · Retry available' : ' · Unrated'),
           reason: point.reason || 'No win estimate is available for this move.'});
@@ -2260,7 +2289,7 @@ function updateBackgroundStatus() {
       if (point.draw?.retryable) details.push({id, label: 'Turn ' + (point.turnIndex + 1) + ' · Draw failed',
         reason: point.draw.reason || 'The rack draw could not be analyzed.'});
     }
-    if (context.cache.saveError || context.error || points.some(point => point.retryable || point.draw?.retryable)) failures.add(id);
+    if (context.cache.saveError || context.error || points.some(point => turnNeedsRetry(context, point))) failures.add(id);
   }
   const ids = queue.orderedIds();
   const inProgress = queue.loading.size > 0 || ids.some(id => !queue.contexts.has(id) && !queue.errors.has(id)) ||
@@ -2275,8 +2304,10 @@ function updateBackgroundStatus() {
   const status = byId('backgroundStatus');
   const detailsOpen = Boolean(status.querySelector('details')?.open);
   status.replaceChildren(document.createTextNode(note +
-    (unrated ? ' Unrated moves have no win estimate. Retry counts games with a failed load, save, move, or draw.' : '') +
-    (failures.size ? ' ' + failures.size + ' games need a retry.' : '')));
+    (unrated ? ' Unrated moves have no win estimate. Retry counts games with a failed load, save, move, draw, or chart.' : '') +
+    (failures.size ? ' ' + failures.size + (failures.size === 1 ? ' game needs' : ' games need') + ' a retry.' : '') +
+    ((failures.size || catalogError) && backgroundRetriedAt && !inProgress && !finishing ? ' Last retry at ' +
+      backgroundRetriedAt.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) + ' did not fix this. The reasons are below.' : '')));
   if (catalogError) details.push({label: 'Saved game list failed', reason: catalogError});
   if (details.length) {
     const disclosure = makeElement('details');
@@ -7986,7 +8017,7 @@ function startWinTrend(review) {
   }
   reviewQueue?.pump();
   if(context.hindsightRunning && context.hindsightController?.signal.aborted)context.hindsightRestart=true;
-  for(const key of context.cache.errors.keys())if(key.startsWith('["private-best-state-v1"'))context.cache.errors.delete(key);
+  for(const key of context.cache.errors.keys())if(key.startsWith(CHART_KEY))context.cache.errors.delete(key);
   return runHindsightTimeline(context);
 }
 
@@ -9484,6 +9515,8 @@ byId('retryBackground').addEventListener('click', async () => {
   const queue = getReviewQueue();
   const saves = [...queue.contexts.values()].filter(context => context.cache.saveError)
     .map(context => flushAnalysisSave(context.review, context.cache));
+  backgroundRetriedAt = new Date();
+  for (const context of queue.contexts.values()) retryWinChart(context);
   queue.retry();
   if (catalogError) void loadAnalysisCatalog(queue);
   await Promise.all(saves);

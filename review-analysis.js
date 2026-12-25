@@ -340,6 +340,7 @@
             } finally {
               const complete = phase === 'preview' ? result?.complete === true : result?.complete !== false;
               context.states[index] = succeeded ? (complete ? 'done' : 'pending') : 'error';
+              if (succeeded && !context.states.includes('error')) context.error = null;
               if (!this.closed) await this.notifySettled(context);
             }
           };
@@ -372,6 +373,7 @@
             .filter(point => point.retryable || point.draw?.retryable).map(point => point.turnIndex));
           const retryOpening = Boolean(this.runOpening && context.openingState && context.openingState !== 'unavailable' &&
             (id || context.openingState === 'error' || context.quality?.opening?.retryable));
+          if (!context.states.includes('error')) context.error = null;
           if (!id && !retryOpening && !context.states.some((state, index) => state === 'error' || retryable.has(index))) continue;
           if (retryOpening && !['running', 'running-preview'].includes(context.openingState)) {
             context.openingState = this.preview ? 'pending-preview' : 'pending';

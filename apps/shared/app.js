@@ -345,6 +345,11 @@
   document.head.append(style);
   document.addEventListener('DOMContentLoaded', () => { setUpAuth(); setUpEngine(); setUpAccount(); shareAppearance(); });
 
+  // Asking for a retry is also asking to sign in again if the NYT session has ended.
+  document.addEventListener('click', event => {
+    if (event.target.closest?.('#retryBackground')) promptedForSignIn = false;
+  }, true);
+
   let refreshedAt = Date.now();
   document.addEventListener('visibilitychange', () => {
     if (document.hidden || Date.now() - refreshedAt < RESUME_REFRESH_MS || !document.getElementById('cookieForm')) return;

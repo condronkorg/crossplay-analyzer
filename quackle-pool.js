@@ -423,16 +423,25 @@
       task.id = ++this.nextId;
       slot.task = task;
       if (task.onStart) task.onStart();
-      task.timer = setTimeout(
-        () =>
-          this.fail(slot, new Error('Quackle request timed out. Try again to restart the engine.')),
-        this.timeout,
-      );
+      this.startTimer(slot, task);
       try {
         slot.worker.postMessage({ id: task.id, type: task.type, payload: task.payload });
       } catch (error) {
         this.fail(slot, error);
       }
+    }
+
+    // Phones freeze a page in the background, workers included. Only time in which the page was running
+    // counts, so a long pause doesn't fail every request the moment the page comes back.
+    startTimer(slot, task) {
+      const step = Math.min(5000, this.timeout);
+      let left = this.timeout;
+      const tick = () => {
+        left -= step;
+        if (left <= 0) this.fail(slot, new Error('Quackle request timed out. Try again to restart the engine.'));
+        else task.timer = setTimeout(tick, Math.min(step, left));
+      };
+      task.timer = setTimeout(tick, step);
     }
 
     receive(slot, data) {
