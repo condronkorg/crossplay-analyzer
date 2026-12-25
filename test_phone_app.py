@@ -79,7 +79,7 @@ class PhoneAppBrowserTest(unittest.TestCase):
     def setUp(self):
         self.connected = self.offline = self.expired = False
         self.calls = []
-        self.web = {'configured': False, 'analysis': {}}
+        self.web = {'configured': False, 'analysis': {}, 'stored': {}, 'saves': []}
         self.nyt = MockCrossplayClient(MOCK_COOKIE)
         self.context = self.browser.new_context(viewport={'width': 412, 'height': 860}, has_touch=True, is_mobile=True)
         self.context.expose_binding('nativeCall', self.native_call)
@@ -135,10 +135,17 @@ class PhoneAppBrowserTest(unittest.TestCase):
             return 200, {'games': games, 'refresh': {'status': 'refreshed'}, 'next_cursor': None}
         _, game_id, kind = route.split('/')
         if kind == 'analysis':
-            self.web['analysis'].setdefault(game_id, {}).update(json.loads(args['body'])['turn_analyses'])
+            if method == 'DELETE':
+                self.web['analysis'].pop(game_id, None)
+                self.web['stored'].pop(game_id, None)
+                return 200, {'cleared': True}
+            body = json.loads(args['body'])
+            self.assertLess(len(args['body']), 2097152)
+            self.web['saves'].append((game_id, body))
+            self.web['analysis'].setdefault(game_id, {}).update(body['turn_analyses'])
             return 200, {'saved': True}
         review = crossplay_server.game_review(self.nyt.game(game_id), me)
-        return 200, {**review, 'share_token': 'x' * 43, 'stored_analysis': None}
+        return 200, {**review, 'share_token': 'x' * 43, 'stored_analysis': self.web['stored'].get(game_id)}
 
     def open(self):
         self.page.goto(f'http://127.0.0.1:{self.server.server_port}/')
@@ -150,6 +157,84 @@ class PhoneAppBrowserTest(unittest.TestCase):
         self.open()
         self.page.get_by_role('button', name='Sign in to NYT').click()
         expect(self.page.locator('.game-card')).to_have_count(2)
+
+    def use_website_account(self):
+        self.context.add_init_script('''localStorage.setItem('crossplay.supabase.session', JSON.stringify(
+          {access_token: 'synthetic', refresh_token: 'synthetic', expires_at: 4102444800, user: %s}));''' % json.dumps(GOOGLE_USER))
+
+    def test_first_sync_sends_the_phones_analysis_and_keeps_the_websites(self):
+        self.sign_in()
+        self.page.evaluate('getReviewQueue().concurrency = 0')
+        ids = self.page.evaluate("games.filter(game => game.status === 'completed').map(game => game.id)")
+        version = self.page.evaluate('ANALYSIS_VERSION')
+        self.page.evaluate('''async ids => {
+          const done = source => ({state: 'done', points: [], source});
+          for (const id of ids) {
+            await api('games/' + id + '/review');
+            await api('games/' + id + '/analysis', {method: 'PUT', body: JSON.stringify({analysis_version: ANALYSIS_VERSION,
+              turn_analyses: {shared: {from: 'phone'}, big: {from: 'phone', fill: 'x'.repeat(900000)}, other: {from: 'phone', fill: 'x'.repeat(900000)}},
+              win_trend: done('phone'), move_quality: done('phone')})});
+          }
+        }''', ids)
+        self.web['stored'][ids[0]] = {'version': version, 'win_trend': None, 'move_quality': {'state': 'done', 'points': [], 'source': 'web'},
+                                      'turn_analyses': {'shared': {'from': 'web'}, 'webOnly': {'from': 'web'}}}
+        self.use_website_account()
+        self.context.add_init_script("addEventListener('DOMContentLoaded', () => { getReviewQueue().concurrency = 0; })")
+        self.open()
+        expect(self.page.locator('.game-card')).to_have_count(2)
+        for _ in range(100):
+            summaries = {game: body for game, body in self.web['saves'] if 'win_trend' in body}
+            if len(summaries) == 2:
+                break
+            self.page.wait_for_timeout(100)
+        self.assertEqual(set(summaries), set(ids))
+        self.assertEqual(set(self.web['analysis'][ids[0]]), {'big', 'other'})
+        self.assertNotIn('move_quality', summaries[ids[0]])
+        self.assertEqual(set(self.web['analysis'][ids[1]]), {'shared', 'big', 'other'})
+        self.assertEqual(summaries[ids[1]]['move_quality']['source'], 'phone')
+        stored = self.page.evaluate("async id => (await api('games/' + id + '/review')).stored_analysis", ids[0])
+        self.assertEqual(stored['turn_analyses']['shared']['from'], 'web')
+        self.assertEqual(set(stored['turn_analyses']), {'shared', 'webOnly', 'big', 'other'})
+        self.assertEqual((stored['win_trend']['source'], stored['move_quality']['source']), ('phone', 'web'))
+        # It is sent once, and clearing it on the website account does not bring it back.
+        self.page.wait_for_timeout(300)
+        sent = len(self.web['saves'])
+        self.page.evaluate("id => api('games/' + id + '/analysis', {method: 'DELETE'})", ids[0])
+        self.open()
+        expect(self.page.locator('.game-card')).to_have_count(2)
+        self.assertIsNone(self.page.evaluate("async id => (await api('games/' + id + '/review')).stored_analysis", ids[0]))
+        self.page.wait_for_timeout(500)
+        self.assertEqual(len(self.web['saves']), sent)
+
+    def test_analysis_from_another_side_of_the_game_is_not_sent(self):
+        self.sign_in()
+        self.page.evaluate('getReviewQueue().concurrency = 0')
+        game = self.page.evaluate('''async () => {
+          const id = games.find(game => game.status === 'completed').id;
+          await api('games/' + id + '/review');
+          await api('games/' + id + '/analysis', {method: 'PUT', body: JSON.stringify(
+            {analysis_version: ANALYSIS_VERSION, turn_analyses: {turn: {from: 'phone'}}})});
+          const db = await new Promise(resolve => { const open = indexedDB.open('crosscheck', 1); open.onsuccess = () => resolve(open.result); });
+          await new Promise(resolve => {
+            const work = db.transaction('data', 'readwrite'), data = work.objectStore('data');
+            work.oncomplete = resolve;
+            data.getAllKeys().onsuccess = event => {
+              const key = event.target.result.find(key => key.endsWith('/review/' + id));
+              data.get(key).onsuccess = found => {
+                for (const turn of found.target.result.turns) turn.mine = !turn.mine;
+                data.put(found.target.result, key);
+              };
+            };
+          });
+          return id;
+        }''')
+        self.use_website_account()
+        self.context.add_init_script("addEventListener('DOMContentLoaded', () => { getReviewQueue().concurrency = 0; })")
+        self.open()
+        expect(self.page.locator('.game-card')).to_have_count(2)
+        self.assertIsNone(self.page.evaluate("async id => (await api('games/' + id + '/review')).stored_analysis", game))
+        self.page.wait_for_timeout(500)
+        self.assertEqual(self.web['saves'], [])
 
     def test_sign_in_needs_no_cookie_and_games_open_offline(self):
         self.sign_in()
@@ -211,8 +296,7 @@ class PhoneAppBrowserTest(unittest.TestCase):
 
     def test_website_account_gets_the_nyt_session_and_waits_out_offline_saves(self):
         self.connected = True
-        self.context.add_init_script('''localStorage.setItem('crossplay.supabase.session', JSON.stringify(
-          {access_token: 'synthetic', refresh_token: 'synthetic', expires_at: 4102444800, user: %s}));''' % json.dumps(GOOGLE_USER))
+        self.use_website_account()
         self.open()
         expect(self.page.locator('.game-card')).to_have_count(2)
         self.assertTrue(self.web['configured'])

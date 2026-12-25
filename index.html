@@ -1177,6 +1177,7 @@ async function refreshGames() {
     if (manualRefreshState === state && state.owner === analysisOwner()) {
       manualRefreshState = null;
       resumeAnalysisAfterRefresh(state.snapshot);
+      void pickUpSavedAnalysis();
     }
   }
 }
@@ -2681,6 +2682,30 @@ function startBackgroundAnalysis(review = null) {
   if (review) { queue.select(review.id); void runHindsightTimeline(contextFor(review)); }
   else if (!viewingSharedGame) { queue.add(games); return loadAnalysisCatalog(queue); }
   return Promise.resolve();
+}
+
+// The phone app and the website share one account's analysis. Unfinished games that this page isn't working on
+// take over what the other one has saved since they were loaded, instead of analyzing the same moves again.
+async function pickUpSavedAnalysis() {
+  const queue = reviewQueue;
+  if (!persistenceEnabled || viewingSharedGame || analysisResetState?.busy || !queue) return;
+  const idle = context => !context.cancelled && !context.paused && context.review !== currentReview &&
+    !analysisProgress(context).refined && !countAnalysisProgress(context).busy &&
+    !String(context.openingState).startsWith('running') && !context.cache.pending.size &&
+    !context.cache.saveTimer && !context.cache.saveError &&
+    !Object.keys(context.cache.unsaved || {}).length && !Object.keys(context.cache.completed || {}).length;
+  for (const [id, context] of [...queue.contexts]) {
+    if (!idle(context)) continue;
+    let saved;
+    try { saved = await queue.load(id); } catch (_) { return; }
+    if (queue !== reviewQueue || queue.closed) return;
+    if (queue.contexts.get(id) !== context || !idle(context) ||
+        Object.keys(saved.cache.results).length <= Object.keys(context.cache.results).length) { saved.cancelled = true; continue; }
+    context.cancelled = true;
+    saved.paused = false;
+    queue.contexts.set(id, saved);
+  }
+  queue.pump();
 }
 
 async function refreshGamesIfDue() {
@@ -9621,9 +9646,16 @@ async function start() {
 }
 
 setInterval(refreshGamesIfDue, 60 * 60 * 1000);
+const AWAY_LONG_ENOUGH = 60 * 1000;
+let hiddenAt = Date.now();
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) refreshGamesIfDue();
-  else flushAllAnalysis();
+  if (document.hidden) {
+    hiddenAt = Date.now();
+    flushAllAnalysis();
+    return;
+  }
+  refreshGamesIfDue();
+  if (Date.now() - hiddenAt >= AWAY_LONG_ENOUGH) void pickUpSavedAnalysis();
 });
 window.addEventListener('pagehide', () => {
   flushAllAnalysis();
