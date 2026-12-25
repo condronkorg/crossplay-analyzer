@@ -114,6 +114,8 @@
   place-items: center;
   min-width: max(16px, 4.2cqw);
   height: max(16px, 4.2cqw);
+  /* Takes no room in its row, which on a small board is shorter than the badge. */
+  margin-top: calc(-1 * max(16px, 4.2cqw));
   padding: 0 .6cqw;
   border-radius: 999px;
   background: var(--cp-badge-bg);

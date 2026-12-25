@@ -3,6 +3,7 @@ importScripts('bag-emptying-analysis.js', 'luck-analysis.js', 'review-analysis.j
 importScripts('hindsight-timeline.js');
 importScripts('perfect-info-analysis.js');
 importScripts('policy-timeline.js');
+importScripts('move-continuation.js');
 
 const integerBetween = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
 const DEFAULT_REVIEW_SEED = 123456789;
@@ -380,6 +381,10 @@ self.addEventListener('message', async event => {
         payload.opponentScore,
         payload.numMoves,
       );
+    } else if (type === 'sampleFollowUps') {
+      if (!integerBetween(payload.draws, 1, 100) || !integerBetween(payload.seed, 0, 0xffffffff) ||
+          !Array.isArray(payload.moves) || payload.moves.length !== 2) throw new Error('Invalid follow-up request.');
+      result = MoveContinuation.sampleFollowUps(payload, (...args) => module.kibitz(...args));
     } else if (type === 'simulateKibitz') {
       if (!Number.isInteger(payload.bagCount) || !Number.isInteger(payload.finalTurnsRemaining)) {
         throw new Error('Bag count and final-turn state must be integers');
