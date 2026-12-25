@@ -216,11 +216,11 @@ class PhoneAppBrowserTest(unittest.TestCase):
         me['username'] = None
         self.open()
         state = self.page.locator('#connectionState')
-        expect(state).to_have_text('Signed in as Demo Player · NYT connected')
+        expect(state).to_have_text('Signed in as Demo Player')
         # The next visit knows it before any game loads.
         self.context.add_init_script("addEventListener('DOMContentLoaded', () => { makeReviewContext = () => new Promise(() => {}); })")
         self.open()
-        expect(state).to_have_text('Signed in as Demo Player · NYT connected')
+        expect(state).to_have_text('Signed in as Demo Player')
         self.page.evaluate("document.getElementById('forgetButton').click()")
         expect(state).to_contain_text('Signed out of NYT')
         self.assertIsNone(self.page.evaluate("localStorage.getItem('crossplay.username')"))
@@ -277,7 +277,7 @@ class PhoneAppBrowserTest(unittest.TestCase):
     def test_sign_in_needs_no_cookie_and_games_open_offline(self):
         self.sign_in()
         expect(self.page.locator('#cookieForm')).to_be_hidden()
-        expect(self.page.locator('#connectionState')).to_contain_text('NYT connected')
+        expect(self.page.locator('#connectionState')).to_contain_text('Signed in as Demo Player')
         self.page.locator('.game-card').first.click()
         expect(self.page.locator('#reviewPanel.reel-shell')).to_be_visible()
         # A real engine result is saved on the phone.
@@ -359,8 +359,14 @@ class PhoneAppBrowserTest(unittest.TestCase):
         self.open()
         expect(self.page.locator('.game-card')).to_have_count(2)
         self.assertTrue(self.web['configured'])
-        # The player's name, not the Google address.
-        expect(self.page.locator('#connectionState')).to_have_text('Signed in as Demo Player · NYT connected')
+        # The player's name, not the Google address. How it is connected is in the menu.
+        expect(self.page.locator('#connectionState')).to_have_text('Signed in as Demo Player')
+        detail = self.page.locator('#connectionDetail')
+        expect(detail).to_be_hidden()
+        self.page.locator('#accountSettingsButton').click()
+        expect(detail).to_have_text('NYT connected · Google account connected')
+        expect(detail).to_be_visible()
+        self.page.locator('#accountSettingsButton').click()
         requests = [args for name, args in self.calls if name == 'web.request']
         self.assertTrue(all(args['headers']['Authorization'] == 'Bearer synthetic' for args in requests))
         self.assertNotIn(MOCK_COOKIE, json.dumps(self.calls))
