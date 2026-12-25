@@ -356,9 +356,9 @@
     refreshedAt = Date.now();
     if (nytConfigured && !manualRefreshState) void loadGames({ refresh: true, background: true });
   });
-  // While the phone charges, stay on until the analysis queue is empty.
+  // While the phone charges, stay on until every game is analyzed and refined.
   setInterval(() => {
-    const busy = typeof reviewQueue !== 'undefined' && Boolean(reviewQueue?.running);
+    const busy = typeof reviewQueue !== 'undefined' && Boolean(reviewQueue?.running || finishingGames);
     void native('app.keepAwake', { on: busy }).catch(() => {});
   }, 20000);
 })();

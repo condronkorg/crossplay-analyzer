@@ -1361,9 +1361,9 @@ function makeOpponentTile(name) {
 }
 
 // One definition of "final" for every progress sign (the game cards' percentage, the half-filled early
-// marks and the Summary's status line). A turn goes through three steps, and is final once all are in:
-// its grade and draw at full strength, its win chance chart points (worked out again after every turn
-// has its full grade), and its options' win chances with both racks known.
+// marks, the Summary's status line and its takeaway). A move is final when its grade is, and its win
+// chances have been worked out with the final Best moves. After that the win chances are only refined with
+// more simulations, and its options get theirs with both racks known; `refined` says when that is over.
 function turnSteps(context, index) {
   const {review, cache} = context, turn = review.turns[index];
   const point = context.quality?.points.find(value => value.turnIndex === index);
@@ -1371,7 +1371,8 @@ function turnSteps(context, index) {
   const steps = [graded ? 1 : Number.isFinite(point?.playedWin) ? EARLY_STEP : 0];
   const position = context.trend?.turns?.[index];
   const states = position ? [position.before, position.move, ...(position.hasDraw ? [position.draw] : [])] : [null];
-  for (const value of states) steps.push(value?.unavailable ? 1 : !Number.isFinite(value?.mine) ? 0 : value.provisional ? EARLY_STEP : 1);
+  // A value kept from before the grades were final still follows the old Best moves.
+  for (const value of states) steps.push(value?.unavailable ? 1 : !Number.isFinite(value?.mine) ? 0 : value.oldPolicy ? EARLY_STEP : 1);
   const full = cache.get(turn, 'review');
   let known = false;
   if (!full) known = graded && point?.category === 'unrated';
@@ -1379,8 +1380,8 @@ function turnSteps(context, index) {
     const input = perfectInfoInput(turn, full, review);
     known = !input || Boolean(cache.results[input.key]) || cache.errors.has(input.key);
   }
-  steps.push(known ? 1 : 0);
-  return {graded, steps, final: steps.every(step => step === 1)};
+  const final = steps.every(step => step === 1);
+  return {graded, steps, final, refined: final && known && !states.some(value => value?.provisional)};
 }
 const EARLY_STEP = .25;  // an early value counts for a quarter of its step
 function analysisProgress(context) {
@@ -1388,7 +1389,7 @@ function analysisProgress(context) {
   const basis = [context.states, context.quality, context.trend, context.openingState, context.error, context.cache.saveError];
   if (context.finished?.basis.every((value, index) => value === basis[index])) return context.finished.progress;
   const progress = countAnalysisProgress(context);
-  context.finished = progress.done ? {basis, progress} : null;
+  context.finished = progress.refined ? {basis, progress} : null;
   return progress;
 }
 // A turn that failed and isn't already being tried again.
@@ -1410,6 +1411,7 @@ function countAnalysisProgress(context) {
   const done = !failed && !openingPending && final === turns.length;
   const fraction = done || !steps.length ? 1 : steps.reduce((sum, step) => sum + step, 0) / steps.length;
   return {total: turns.length, final, graded: turns.every(turn => turn.graded), failed, done, fraction,
+    refined: done && turns.every(turn => turn.refined),
     percent: done ? 100 : Math.min(99, Math.floor(fraction * 100)),
     busy: context.states.some(state => state === 'running' || state === 'running-preview') ||
       Boolean(context.hindsightRunning || context.perfectRunning)};
@@ -1421,12 +1423,18 @@ function turnIsEarly(index, point = qualityPointForTurn(index)) {
   const context = currentReview && contextFor(currentReview);
   return Boolean(context) && !turnSteps(context, index).final;
 }
+// Whether a win chance shown for the turn can still move a little. The grades no longer can once it is final.
+function turnIsRefining(index, point = qualityPointForTurn(index)) {
+  const context = point && currentReview && contextFor(currentReview);
+  return turnIsEarly(index, point) || Boolean(context) && !turnSteps(context, index).refined;
+}
 // The Summary's status line, from the same count as the marks and the game card's percentage.
 function analysisStatusText(review) {
   const context = contextFor(review);
   if (!context) return '';
   const progress = analysisProgress(context);
-  if (progress.done) return 'Analysis complete. All moves are final.';
+  if (progress.refined) return 'Analysis complete. All moves are final.';
+  if (progress.done) return 'Analysis complete. ' + (context.paused ? 'Refining win chances is paused.' : 'Still refining win chances; grades won’t change.');
   const count = progress.percent + '% · ' + progress.final + ' of ' + progress.total + ' moves final. ';
   if (progress.failed) return 'Some analysis needs a retry · ' + count;
   return (context.paused ? 'Analysis paused · ' : 'Analyzing · ') + count +
@@ -2252,7 +2260,7 @@ function updateBackgroundStatus() {
   const queue = reviewQueue;
   if (!queue || viewingSharedGame) return;
   refreshGameProgress();
-  let moves = 0, early = 0, total = 0, done = 0, unrated = 0, finishing = 0;
+  let moves = 0, early = 0, total = 0, done = 0, unrated = 0, finishing = 0, refining = 0;
   const failures = new Set(queue.errors.keys());
   const details = [];
   const gameLabel = id => 'vs ' + (queue.contexts.get(id)?.review.opponent || games.find(game => game.id === id)?.opponent || id);
@@ -2265,7 +2273,11 @@ function updateBackgroundStatus() {
     unrated += points.filter(point => point.category === 'unrated').length;
     if (context.states.every(state => state === 'done') && !queue.openingPending(context) && context.openingState !== 'error') {
       done++;
-      if (!analysisFailed(context) && !context.paused && !analysisProgress(context).done) finishing++;
+      if (!analysisFailed(context) && !context.paused) {
+        const progress = analysisProgress(context);
+        if (!progress.done) finishing++;
+        else if (!progress.refined) refining++;
+      }
     }
     if (context.openingError || (context.quality?.opening?.retryable && !queue.openingPending(context))) {
       failures.add(id);
@@ -2300,7 +2312,7 @@ function updateBackgroundStatus() {
   const note = ids.length ? 'Background analysis: ' + done + '/' + ids.length + ' games graded · ' + moves + '/' + total + ' loaded moves graded' +
     (finishing ? ' · ' + finishing + (finishing === 1 ? ' game' : ' games') + ' finishing win chances' : '') +
     (early ? ' · ' + early + ' early estimates awaiting full analysis' : '') + (unrated ? ' · ' + unrated + ' unrated' : '') +
-    (inProgress || finishing ? '. Keep this page open to continue.' : pausedWork ? '. Analysis paused.' : '. Analysis pass finished.') : '';
+    (inProgress || finishing ? '. Keep this page open to continue.' : pausedWork ? '. Analysis paused.' : refining ? '. Analysis finished; refining win chances.' : '. Analysis pass finished.') : '';
   const status = byId('backgroundStatus');
   const detailsOpen = Boolean(status.querySelector('details')?.open);
   status.replaceChildren(document.createTextNode(note +
@@ -2801,7 +2813,7 @@ function currentMovePreview(turn, point) {
   const full = board ? perfectWinOf(turn, previewBestMove ? (positionCache.get(turn, 'review') || positionCache.get(turn, 'preview'))?.best || move : move) : null;
   if (full !== null) { win = full; provisional = false; }
   // Until then it is the mover's own view, which the full-information value replaces.
-  provisional = provisional || turnIsEarly(currentTurnIndex, point);
+  provisional = provisional || turnIsRefining(currentTurnIndex, point);
   return board ? { ...board, move, win, provisional } : null;
 }
 
@@ -2946,7 +2958,7 @@ function makeGameOverview(review) {
   if (pending) status.push(pending + ' moves waiting for estimates.');
   else if (!failed && !early) {
     const context = contextFor(review);
-    status.push(!context || analysisProgress(context).done ? 'All moves are final.' : 'Grades are set; win chances are still being finalized.');
+    status.push(!context || analysisProgress(context).refined ? 'All moves are final.' : 'Grades are final; win chances are still being refined.');
   }
   if (early) status.push(early + ' early estimates; grades can change.');
   if (unrated) status.push(unrated + ' moves could not be rated.');
@@ -4576,8 +4588,9 @@ function headToHead(review) {
 }
 
 // ---------- Takeaway: why the game went the way it did, and what to play instead ----------
-// Shown under the score once every move is fully checked, so it never names a move that a later
-// estimate would clear. Which plays it picks is decided in review-stats.js (gameTakeaway).
+// Shown under the score once every grade is final, so it never names a move that a later estimate would
+// clear. The play the game turned on comes from the win chances, which are refined a little afterwards:
+// it is named early only where that can't change it. Which plays it picks is decided in review-stats.js (gameTakeaway).
 function takeawayEntries(review) {
   // The same "done" as the status line and the game card, so the Summary never disagrees with itself.
   const context = contextFor(review);
@@ -4585,8 +4598,9 @@ function takeawayEntries(review) {
   const entries = review.turns.map((turn, index) => {
     const point = qualityPointForTurn(index), position = trendResults?.turns?.[index];
     const before = position?.before, after = position?.move;
-    if (!point || point.provisional || !Number.isFinite(after?.mine) || after.provisional || before?.provisional) return null;
-    return { index, mine: Boolean(turn.mine), loss: point.category === 'unrated' ? null : point.loss, before: before?.mine, after: after.mine };
+    if (!point || point.provisional || !Number.isFinite(after?.mine) || after.oldPolicy || before?.oldPolicy) return null;
+    return { index, mine: Boolean(turn.mine), loss: point.category === 'unrated' ? null : point.loss, before: before?.mine, after: after.mine,
+      refining: Boolean(before?.provisional || after.provisional) };
   });
   return entries.every(Boolean) ? entries : null;
 }
@@ -4612,13 +4626,13 @@ function makeTakeaway(review, players) {
   const entries = takeawayEntries(review);
   if (!entries) {
     card.classList.add('takeaway-waiting');
-    card.append(makeElement('p', 'takeaway-headline', 'Ready once every move is fully checked.'));
+    card.append(makeElement('p', 'takeaway-headline', 'Ready once every move is graded.'));
     return card;
   }
   const kind = gameResult(review).kind;
   const you = viewingSharedGame ? review.my_name || 'Player' : 'You';
   const opponent = review.opponent || 'Opponent';
-  const { turning, moves, costly } = CrossplayStats.gameTakeaway(entries, kind);
+  const { turning, moves, costly, unsure } = CrossplayStats.gameTakeaway(entries, kind);
   const count = moves.length === 1 ? 'One move' : 'Two moves';
   const work = !moves.length ? '' : !costly ? 'One small thing to work on:' : count + ' to work on:';
   let headline;
@@ -4632,6 +4646,7 @@ function makeTakeaway(review, players) {
       : 'No big mistakes' + (theirs - mine >= 10 ? '; ' + opponent + ' drew better tiles. ' : '. ') + work;
   } else headline = (kind === 'win' ? you + ' won' : kind === 'draw' ? 'Tie game' : 'Game complete') + (moves.length ? '. ' + work : ' without a costly move.');
   card.append(makeElement('p', 'takeaway-headline', headline.trim()));
+  if (unsure) card.append(makeElement('p', 'takeaway-checking', 'Still checking which play decided it.'));
   for (const { index } of moves) {
     const turn = review.turns[index], point = qualityPointForTurn(index);
     const options = altCandidates(turn)?.moves || [];
@@ -5426,8 +5441,9 @@ function makeAltCard(review) {
     button.append(makeElement('strong', 'alt-word', name));
     button.append(makeElement('span', 'alt-where', [where, Number.isFinite(score) ? score + ' pts' : ''].filter(Boolean).join(' · ')));
     const win = Number.isFinite(winOf(move)) ? winOf(move) * 100 : null;
-    const value = makeElement('span', 'alt-win' + (early ? ' early-value' : ''));
-    if (early) value.title = 'Early estimate' + (fullInfo ? '' : ': from the mover’s own rack until both racks are worked out');
+    const refining = turnIsRefining(currentTurnIndex, point);
+    const value = makeElement('span', 'alt-win' + (refining ? ' early-value' : ''));
+    if (refining) value.title = 'Early estimate' + (fullInfo ? '' : ': from the mover’s own rack until both racks are worked out');
     if (simulated && win !== null) {
       value.append(document.createTextNode(win.toFixed(1) + '%'));
       if (!played && playedWin !== null) {
@@ -7263,7 +7279,7 @@ function shownWinLevels(review) {
   const best = !draw && !opening && !preview && after !== null && graded ? clamp(after + (turn.mine ? 1 : -1) * loss) : null;
   return { before, after, best, change, draw, opening, preview: Boolean(preview), final: Boolean(point?.actual), mine: Boolean(turn.mine),
     category: graded ? quality.category : null, loss, playedBest: graded && quality.loss < .05,
-    provisional: Boolean(beforePoint?.provisional || point?.provisional || (!draw && !opening && graded && turnIsEarly(currentTurnIndex, quality))),
+    provisional: Boolean(beforePoint?.provisional || point?.provisional || (!draw && !opening && graded && turnIsRefining(currentTurnIndex, quality))),
     boardBefore: boardView !== 'after' && !preview };
 }
 
@@ -8268,12 +8284,12 @@ function hindsightTimeline(context) {
     if (!result || !P.validResult(result,representative,result.iterationsRequested,policy)) {
       const reason=context.cache?.errors.get(fullKey) || context.cache?.errors.get(previewKey);
       const kept=earlyResult(state);
-      if(kept)return {...identity,mine:kept.win*100,theirs:(1-kept.win)*100,provisional:true,retryable:Boolean(reason),reason,samples:kept.samples};
+      if(kept)return {...identity,mine:kept.win*100,theirs:(1-kept.win)*100,provisional:true,oldPolicy:true,retryable:Boolean(reason),reason,samples:kept.samples};
       return {...identity,mine:null,retryable:Boolean(reason),reason};
     }
     const reason=(!input.full && dependencyFailure) || (result.samples<iterations?context.cache?.errors.get(fullKey):null);
     return {...identity,mine:result.win*100,theirs:(1-result.win)*100,
-      provisional:!input.full || result.samples<iterations,retryable:Boolean(reason),reason,samples:result.samples};
+      provisional:!input.full || result.samples<iterations,...(input.full?{}:{oldPolicy:true}),retryable:Boolean(reason),reason,samples:result.samples};
   };
   const turns=(graph?.turns || context.review.turns.map((_,index)=>H.turnStates(context.review,index))).map(states=>
     ({before:pointFor(states.before),move:pointFor(states.move),draw:pointFor(states.draw),hasDraw:Boolean(states.move?.pendingDraw),error:states.error}));
@@ -8304,15 +8320,16 @@ function ensureHindsightState(context, state, iterations, priority, policy) {
   return pending?request:request.finally(()=>{if(active()){context.trend=deriveWinTrend(context);syncVisibleContext(context);}});
 }
 
-async function runHindsightTimeline(context) {
+async function runHindsightTimeline(context, {quick = false} = {}) {
   if(!context||context.cancelled||context.paused||context.hindsightRunning||context.owner!==analysisOwner())return;
   context.hindsightRunning=true;
+  const background=quick?2:-5;  // a graded game gets its first chart before the next game's grades (1)
   const controller=new AbortController();context.hindsightController=controller;
   const ownerSignal=reviewQueue?.controller.signal,abort=()=>controller.abort();
   if(ownerSignal?.aborted)controller.abort();else ownerSignal?.addEventListener('abort',abort,{once:true});
   const active=()=>!controller.signal.aborted&&!context.cancelled&&!context.paused&&context.owner===analysisOwner();
   try {
-    for(const phase of ['preview','review']) {
+    for(const phase of quick?['preview']:['preview','review']) {
       let next=0;
       const prepare=async()=>{while(active()){
         const index=next++;if(index>=context.review.turns.length)return;
@@ -8328,7 +8345,7 @@ async function runHindsightTimeline(context) {
         if(context.states?.[index]==='error' || (point?.retryable&&!point.provisional) ||
             context.cache.errors.has(context.cache.key(turn,'review')) ||
             (phase==='preview'&&context.cache.errors.has(context.cache.key(turn,'preview'))))continue;
-        try { await ensurePositionAnalysis(context.review,turn,phase,{priority:currentReview===context.review?6:-5}); }
+        try { await ensurePositionAnalysis(context.review,turn,phase,{priority:currentReview===context.review?6:background}); }
         catch(error){if(error.name==='AbortError')return;}
       }};
       await Promise.all(Array.from({length:QuackleWorkerPool.browserSize()},prepare));
@@ -8348,7 +8365,7 @@ async function runHindsightTimeline(context) {
           const state=remaining.get(id);remaining.delete(id);
           const full=CrossplayPolicy.fullIterations(state),iterations=preview?64:full;
           if(context.cache.results[CrossplayPolicy.key(state,full,policy)])continue;
-          try {await ensureHindsightState(context,state,iterations,currentReview===context.review?(preview?6:2):-5,policy);}
+          try {await ensureHindsightState(context,state,iterations,currentReview===context.review?(preview?6:2):background,policy);}
           catch(error){if(error.name==='AbortError')return;}
           context.trend=deriveWinTrend(context);syncVisibleContext(context);
         }};
@@ -8359,23 +8376,25 @@ async function runHindsightTimeline(context) {
     if(active()){markAnalysisComplete('win_trend',context.trend,context.cache);syncVisibleContext(context);void flushAnalysisSave(context.review,context.cache);}
   } finally {
     ownerSignal?.removeEventListener('abort',abort);context.hindsightRunning=false;
-    context.perfectWork=runPerfectInfoBacklog(context);
+    // A game opened during its quick pass goes straight on to the full one.
+    if(quick&&context.review===currentReview&&!context.cancelled)context.hindsightRestart=true;
+    if(!quick)context.perfectWork=runPerfectInfoBacklog(context);
     if(context.hindsightRestart){context.hindsightRestart=false;queueMicrotask(()=>void runHindsightTimeline(context));}
   }
 }
 
-// Games that aren't open get the same final steps as the open one (the win chance chart, then the options
-// with both racks known), one game at a time in list order. Their engine work has the lowest priority, so
-// the open game and every game's grades come first.
+// Games that aren't open get the same last steps as the open one, one game at a time in list order. First
+// each graded game gets its quick win chance chart, which completes its analysis. When every game has that,
+// they are refined: the full chart, then the options with both racks known. The open game goes ahead of all.
 let finishingGames = null;
-const finishedOnce = new WeakSet();  // one attempt per run of grades: a retry replaces the states and so tries again
-function nextGameToFinish(queue) {
+const chartedOnce = new WeakSet(), finishedOnce = new WeakSet();  // one attempt per run of grades: a retry replaces the states and so tries again
+function nextGameToFinish(queue, once, waiting) {
   for (const id of queue.orderedIds()) {
     const context = queue.contexts.get(id);
-    if (!context || finishedOnce.has(context.states) || context.cancelled || context.paused || context.review === currentReview ||
+    if (!context || once.has(context.states) || context.cancelled || context.paused || context.review === currentReview ||
         context.hindsightRunning || queue.openingPending(context) ||
         !context.states.every(state => state === 'done')) continue;
-    if (!analysisFailed(context) && !analysisProgress(context).done) return context;
+    if (!analysisFailed(context) && waiting(analysisProgress(context))) return context;
   }
   return null;
 }
@@ -8384,11 +8403,14 @@ async function finishBackgroundGames() {
   if (!queue || queue.closed || viewingSharedGame || finishingGames === queue) return;
   finishingGames = queue;
   try {
-    let context;
-    while (reviewQueue === queue && !queue.closed && (context = nextGameToFinish(queue))) {
-      finishedOnce.add(context.states);
-      await runHindsightTimeline(context);
-      await context.perfectWork;
+    while (reviewQueue === queue && !queue.closed) {
+      const first = nextGameToFinish(queue, chartedOnce, progress => !progress.done);
+      // Refining waits until every game has its first results: a long refinement must not hold one up.
+      const context = first || (queue.running ? null : nextGameToFinish(queue, finishedOnce, progress => !progress.refined));
+      if (!context) break;
+      (first ? chartedOnce : finishedOnce).add(context.states);
+      await runHindsightTimeline(context, {quick: Boolean(first)});
+      if (!first) await context.perfectWork;
       if (reviewQueue === queue) updateBackgroundStatus();
     }
   } catch (_) { /* The game's own status shows what failed. */ }

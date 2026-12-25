@@ -1430,7 +1430,7 @@ class ReviewBrowserTest(unittest.TestCase):
         choose_game(self.page, 'Demo River')
         self.start_review()
         expect(self.page.locator('#engineStatus')).to_contain_text('277 simulations per move')
-        self.page.wait_for_function("reviewQueue.running === 0 && Array.from(reviewQueue.contexts.values()).every(c => !c.hindsightRunning && c.cache.pending.size === 0 && analysisProgress(c).done)", timeout=120_000)
+        self.page.wait_for_function("reviewQueue.running === 0 && Array.from(reviewQueue.contexts.values()).every(c => !c.hindsightRunning && c.cache.pending.size === 0 && analysisProgress(c).refined)", timeout=120_000)
         self.page.evaluate('Promise.all(Array.from(reviewQueue.contexts.values(), c => flushAnalysisSave(c.review, c.cache)))')
         self.context.add_init_script("window.engineCalls=[]; const post=Worker.prototype.postMessage; Worker.prototype.postMessage=function(data,...rest){engineCalls.push(data.type); return post.call(this,data,...rest);};")
         self.page.goto(self.base_url)
@@ -1443,18 +1443,24 @@ class ReviewBrowserTest(unittest.TestCase):
           startBackgroundAnalysis = window.automaticAnalysis;
           window.chartRuns = []; window.mostAtOnce = 0;
           const run = runHindsightTimeline;
-          runHindsightTimeline = context => {
-            const work = run(context);
-            chartRuns.push(context.review.id);
+          runHindsightTimeline = (context, options) => {
+            const work = run(context, options);
+            const others = [...reviewQueue.contexts.values()];
+            chartRuns.push([context.review.id, options?.quick ? 'quick' : 'full',
+              others.length === 2 && others.every(c => analysisProgress(c).done)]);
             mostAtOnce = Math.max(mostAtOnce, [...reviewQueue.contexts.values()].filter(c => c.hindsightRunning).length);
             return work;
           };
         }''')
         self.connect()
         self.page.wait_for_function('''() => reviewQueue?.contexts.size === 2 &&
-          [...reviewQueue.contexts.values()].every(c => analysisProgress(c).done)''', timeout=60_000)
+          [...reviewQueue.contexts.values()].every(c => analysisProgress(c).refined)''', timeout=60_000)
         self.assertIsNone(self.page.evaluate('currentReview'))
-        self.assertEqual(sorted(self.page.evaluate('chartRuns')), ['mockgame01', 'mockgame02'])
+        runs = self.page.evaluate('chartRuns')
+        self.assertEqual([kind for _, kind, _ in runs], ['quick', 'quick', 'full', 'full'])
+        self.assertEqual({game for game, _, _ in runs[:2]}, {'mockgame01', 'mockgame02'})
+        self.assertEqual({game for game, _, _ in runs[2:]}, {'mockgame01', 'mockgame02'})
+        self.assertTrue(runs[2][2], 'every game is analyzed before any is refined')
         self.assertEqual(self.page.evaluate('mostAtOnce'), 1)
         expect(self.page.locator('.game-progress-label', has_text=re.compile('^Analyzed$'))).to_have_count(2)
         expect(self.page.locator('#backgroundStatus')).to_contain_text('Analysis pass finished')
