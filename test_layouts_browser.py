@@ -695,6 +695,23 @@ class ReviewLayoutsTest(unittest.TestCase):
         self.page.wait_for_function('redraws > 0 && held === false')
         self.assertEqual(self.page.evaluate('currentTurnIndex'), turns - 1)
         self.assertTrue(self.page.evaluate('sameBoard()'))
+        # Letting go mid-swipe keeps what is on screen: a new scrubber or card would cut the glide and blink.
+        parts = "['.turn-scrubber', '.cp-board', '.alt-card'].map(part => document.querySelector('.reel-page[data-page=\"board\"] ' + part))"
+        touch('touchStart', x(turns - 1))
+        touch('touchMove', x(1))
+        self.page.wait_for_function('currentTurnIndex === 1')
+        self.page.evaluate('window.shown = ' + parts)
+        touch('touchEnd')
+        self.page.wait_for_timeout(600)
+        self.assertEqual(self.page.evaluate(parts + '.map((node, at) => node === shown[at])'), [True, True, True])
+        self.assertEqual(self.page.locator('.turn-scrubber:visible .current').get_attribute('data-turn-index'), '1')
+        # A last step that was never drawn is still part of the slide: no play drops in.
+        touch('touchStart', x(1))
+        self.page.evaluate('window.requestAnimationFrame = () => 0')
+        touch('touchMove', x(2))
+        touch('touchEnd')
+        self.page.wait_for_function('currentTurnIndex === 2')
+        self.assertTrue(self.page.evaluate('sameBoard()'))
         cdp.detach()
 
     def test_board_speed_button_paces_the_drop_and_is_remembered(self):

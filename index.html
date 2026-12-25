@@ -3424,24 +3424,16 @@ function makeTurnScrubber(review) {
   track.setAttribute('role', 'group');
   track.setAttribute('aria-label', 'Turns');
   review.turns.forEach((turn, index) => {
-    const info = boardTurnInfo(index);
-    const notch = makeElement('button', 'scrub-notch ' + (turn.mine ? 'notch-mine' : 'notch-theirs') +
-      (info.category ? ' grade-' + info.category + (info.top ? ' grade-top' : '') + (info.provisional ? ' grade-early' : ' grade-final') : ' grade-none') +
-      (index === currentTurnIndex ? ' current' : ''));
+    const notch = makeElement('button');
     notch.type = 'button';
     notch.dataset.turnIndex = index;
     notch.tabIndex = -1;
-    const word = turnWord(turn);
-    notch.title = 'Turn ' + (index + 1) + ' · ' + word + (info.category ? ' · ' + qualityLabel(info.category) + (info.provisional ? ' (early)' : '') : '');
-    notch.setAttribute('aria-label', notch.title);
-    if (index === currentTurnIndex) notch.setAttribute('aria-current', 'step');
+    showNotchGrade(notch, turn, index);
     notch.addEventListener('click', () => selectTurn(index, '.scrub-notch.current'));
-    // The phone Board page shows each turn as its player's mark (round = you, square = opponent) in the grade color.
-    notch.append(makePlayerMark(turn.mine, turnGradeClass(index)));
     track.append(notch);
   });
-  // The scrubber is rebuilt on every turn change. It is built showing the turn it showed before, then moved
-  // to the new turn a frame later, so the wave glides there (with a small sway) instead of jumping.
+  // A new scrubber is built showing the turn the last one showed, then moved to the new turn a frame later,
+  // so the wave glides there (with a small sway) instead of jumping.
   const from = lastScrubIndex != null && lastScrubIndex < review.turns.length ? lastScrubIndex : currentTurnIndex;
   applyScrubState(track, from);
   if (from !== currentTurnIndex) {
@@ -3452,6 +3444,28 @@ function makeTurnScrubber(review) {
   return track;
 }
 let lastScrubIndex = null;
+// The phone Board page shows each turn as its player's mark (round = you, square = opponent) in the grade color.
+function showNotchGrade(notch, turn, index) {
+  const info = boardTurnInfo(index);
+  notch.className = 'scrub-notch ' + (turn.mine ? 'notch-mine' : 'notch-theirs') +
+    (info.category ? ' grade-' + info.category + (info.top ? ' grade-top' : '') + (info.provisional ? ' grade-early' : ' grade-final') : ' grade-none') +
+    (notch.classList.contains('current') ? ' current' : '');
+  notch.title = 'Turn ' + (index + 1) + ' · ' + turnWord(turn) + (info.category ? ' · ' + qualityLabel(info.category) + (info.provisional ? ' (early)' : '') : '');
+  notch.setAttribute('aria-label', notch.title);
+  const mark = makePlayerMark(turn.mine, turnGradeClass(index));
+  if (notch.firstChild) notch.firstChild.className = mark.className; else notch.append(mark);
+}
+// Bring the scrubber on screen up to date without replacing it: a new one would cut the wave's glide short,
+// which shows as a flicker when a finger lets go mid-swipe or results arrive. False when it has other turns.
+function syncTurnScrubber(track, review) {
+  const notches = [...track.querySelectorAll('.scrub-notch')];
+  if (notches.length !== review.turns.length) return false;
+  notches.forEach((notch, index) => showNotchGrade(notch, review.turns[index], index));
+  const from = notches.findIndex(notch => notch.classList.contains('current'));
+  if (from !== currentTurnIndex) applyScrubState(track, currentTurnIndex, from < 0 ? 0 : Math.sign(currentTurnIndex - from));
+  lastScrubIndex = currentTurnIndex;
+  return true;
+}
 // Dock-style magnification: the two turns either side of the current one swell a little too. Signed so
 // the wave pushes its marks outward without moving the rest of the row. sway = step direction, or 0.
 function applyScrubState(track, index, sway = 0) {
@@ -3500,26 +3514,27 @@ document.addEventListener('pointermove', event => {
   drag.index = scrubberTurnAt(event.clientX);
   if (!drag.frame) drag.frame = requestAnimationFrame(() => {
     drag.frame = 0;
-    if (drag.index === null || drag.index === currentTurnIndex) return;
-    if (scrubPreview({index: drag.index, phase: 'before-draw'})) {
-      const panel = byId('reviewPanel');
-      const racks = panel.querySelectorAll('.turn-panel .board-rack');
-      if (racks.length === 2) { racks[0].replaceWith(makeBoardRack(currentReview, false)); racks[1].replaceWith(makeBoardRack(currentReview, true)); }
-      // Everything between the board and the scrubber follows too: the step buttons, the bag and the options card.
-      const controls = panel.querySelector('.turn-controls');
-      if (controls) {
-        const last = currentReview.turns.length - 1;
-        for (const [selector, off] of [['.first-turn', drag.index === 0], ['.previous-turn', drag.index === 0], ['.next-turn', drag.index >= last], ['.last-turn', drag.index >= last]])
-          { const button = controls.querySelector(selector); if (button) button.disabled = off; }
-        controls.querySelector('.rack-bag')?.replaceWith(makeBagChip(currentReview, false));
-        const autoplay = controls.querySelector('.autoplay-button');
-        if (autoplay) setAutoplayButton(autoplay);
-      }
-      refreshAltCard();
-      markScrubber(drag.index);
-    }
+    slideToTurn(drag.index);
   });
 });
+function slideToTurn(index) {
+  if (index === null || index === currentTurnIndex || !scrubPreview({index, phase: 'before-draw'})) return;
+  const panel = byId('reviewPanel');
+  const racks = panel.querySelectorAll('.turn-panel .board-rack');
+  if (racks.length === 2) { racks[0].replaceWith(makeBoardRack(currentReview, false)); racks[1].replaceWith(makeBoardRack(currentReview, true)); }
+  // Everything between the board and the scrubber follows too: the step buttons, the bag and the options card.
+  const controls = panel.querySelector('.turn-controls');
+  if (controls) {
+    const last = currentReview.turns.length - 1;
+    for (const [selector, off] of [['.first-turn', index === 0], ['.previous-turn', index === 0], ['.next-turn', index >= last], ['.last-turn', index >= last]])
+      { const button = controls.querySelector(selector); if (button) button.disabled = off; }
+    controls.querySelector('.rack-bag')?.replaceWith(makeBagChip(currentReview, false));
+    const autoplay = controls.querySelector('.autoplay-button');
+    if (autoplay) setAutoplayButton(autoplay);
+  }
+  refreshAltCard();
+  markScrubber(index);
+}
 for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, event => {
   const drag = turnScrubDrag;
   if (!drag || event.pointerId !== drag.id) return;
@@ -3532,6 +3547,9 @@ for (const type of ['pointerup', 'pointercancel']) document.addEventListener(typ
   const swallow = click => { click.stopPropagation(); click.preventDefault(); };
   document.addEventListener('click', swallow, {capture: true, once: true});
   setTimeout(() => document.removeEventListener('click', swallow, {capture: true}), 0);
+  // A finger lifted mid-swipe can leave the last step undrawn: take it as part of the slide, so letting go
+  // never drops a play onto the board or changes what the slide already shows.
+  slideToTurn(index);
   selectTurn(index);
 });
 
@@ -5549,7 +5567,16 @@ function makeRestingWinBar(review) {
 function refreshAltCard() {
   const current = byId('reviewPanel')?.querySelector('.alt-card');
   if (!current || !currentReview) return;
-  current.replaceWith(makeAltCard(currentReview));
+  swapAltCard(current, makeAltCard(currentReview));
+}
+// A card that says the same stays: a new copy would blink and lose a sideways scroll in progress.
+function swapAltCard(current, next) {
+  const content = card => {
+    const copy = card.cloneNode(true);
+    copy.querySelector('.alt-strip-wrap')?.classList.remove('alt-settling', 'can-left', 'can-right');
+    return copy;
+  };
+  if (!content(current).isEqualNode(content(next))) current.replaceWith(next);
 }
 
 // ---------- Scores & luck page ----------
@@ -6452,16 +6479,42 @@ function renderTurn() {
   const tools = parts.turnPanel.querySelector('.walkthrough-tools');
   if (tools && old.tools && !old.turnPanel.contains(old.tools)) old.tools.replaceWith(tools);
   old.header.replaceWith(header);
-  old.turnPanel.replaceWith(parts.turnPanel);
+  swapTurnPanel(old.turnPanel, parts.turnPanel, review);
   old.meta.replaceWith(parts.meta);
   old.analysis.replaceWith(parts.analysis);
-  old.altCard.replaceWith(parts.altCard);
+  swapAltCard(old.altCard, parts.altCard);
   old.moveStats.replaceWith(makeMoveStats(review));
   restoreReviewChartScroll();
   window.CrossplayLayouts?.refit();
   gamePagesStale = true;
   queueGamePagesCatchUp(1200);
   return true;
+}
+// Replace the board panel but keep the scrubber, and the board when it already shows this position, so
+// nothing that is on screen and still right blinks or loses its movement.
+function swapTurnPanel(current, next, review) {
+  const part = (root, selector) => root.querySelector(':scope > ' + selector);
+  const scrubber = part(current, '.turn-scrubber'), nextScrubber = part(next, '.turn-scrubber');
+  if (!scrubber || !nextScrubber || !syncTurnScrubber(scrubber, review)) return current.replaceWith(next);
+  const kept = new Map([[nextScrubber, scrubber]]);
+  const stage = part(current, '.board-stage'), nextStage = part(next, '.board-stage');
+  const board = stage && part(stage, '.board-scroll'), nextBoard = nextStage && part(nextStage, '.board-scroll');
+  if (board && nextBoard && board.isEqualNode(nextBoard)) {
+    kept.set(nextStage, stage);
+    replaceAround(stage, nextStage, new Map([[nextBoard, board]]));
+  }
+  replaceAround(current, next, kept);
+}
+// Give parent the children of next, leaving the kept ones (next's child -> parent's own) where they are.
+function replaceAround(parent, next, kept) {
+  parent.className = next.className;
+  const stay = new Set(kept.values());
+  for (const child of [...parent.childNodes]) if (!stay.has(child)) child.remove();
+  let place = parent.firstChild;
+  for (const child of [...next.childNodes]) {
+    if (kept.has(child)) place = kept.get(child).nextSibling;
+    else parent.insertBefore(child, place);
+  }
 }
 function queueGamePagesCatchUp(wait) {
   clearTimeout(gamePagesTimer);
@@ -7195,7 +7248,8 @@ function refreshMoveQualityPanel() {
       }
       if (previewBestMove || previewCandidate) byId('reviewPanel').querySelector('.board-legend')?.replaceWith(legend);
     }
-    byId('reviewPanel').querySelector('.turn-scrubber')?.replaceWith(makeTurnScrubber(currentReview));
+    const scrubber = byId('reviewPanel').querySelector('.turn-scrubber');
+    if (scrubber && !syncTurnScrubber(scrubber, currentReview)) scrubber.replaceWith(makeTurnScrubber(currentReview));
     byId('reviewPanel').querySelector('.board-winbar')?.replaceWith(makeRestingWinBar(currentReview));
     byId('reviewPanel').querySelector('.win-change')?.replaceWith(makeWinChangeLine(currentReview));
     byId('reviewPanel').querySelector('.luck-panel')?.replaceWith(makeLuckPanel(currentReview));
