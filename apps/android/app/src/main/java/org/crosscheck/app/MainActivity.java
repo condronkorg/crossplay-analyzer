@@ -11,9 +11,11 @@ import android.content.IntentFilter;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.BatteryManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
@@ -26,10 +28,12 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.window.SplashScreenView;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -44,6 +48,7 @@ public final class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final int NYT_SIGN_IN = 1;
     private static final int CHOOSE_FILE = 2;
+    private static final int LONGEST_LAUNCH_MS = 3000;
     private static final Map<String, String> TYPES = Map.of(
         "html", "text/html", "js", "text/javascript", "css", "text/css", "json", "application/json",
         "wasm", "application/wasm", "svg", "image/svg+xml", "png", "image/png", "ico", "image/x-icon", "txt", "text/plain");
@@ -55,6 +60,8 @@ public final class MainActivity extends Activity {
     private ValueCallback<Uri[]> fileCallback;
     private Integer nytCall;
     private Integer authCall;
+    private View launchScreen;
+    private boolean pageShown;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -62,7 +69,41 @@ public final class MainActivity extends Activity {
         root = new FrameLayout(this);
         setContentView(root);
         Screen.fitInsideSystemBars(this, root, getColor(R.color.paper));
+        if (Build.VERSION.SDK_INT >= 31) {
+            getSplashScreen().setOnExitAnimationListener(screen -> {
+                launchScreen = screen;
+                clearLaunchScreen();
+            });
+            handler.postDelayed(this::pageIsShown, LONGEST_LAUNCH_MS);
+        }
         showWeb();
+    }
+
+    // Android's launch screen stays until the page has drawn its own tile in the same place, then fades.
+    private void clearLaunchScreen() {
+        if (Build.VERSION.SDK_INT < 31 || !pageShown || launchScreen == null) return;
+        SplashScreenView screen = (SplashScreenView) launchScreen;
+        launchScreen = null;
+        screen.animate().alpha(0).setDuration(180).withEndAction(screen::remove);
+    }
+
+    private void pageIsShown() {
+        pageShown = true;
+        clearLaunchScreen();
+    }
+
+    // The launch screen centers its tile on the whole screen, the page on the part between the system bars.
+    private void lineUpLoadingScreen(WebView view) {
+        int[] place = new int[2];
+        view.getLocationInWindow(place);
+        float shift = getWindow().getDecorView().getHeight() / 2f - (place[1] + view.getHeight() / 2f);
+        float pixels = shift / getResources().getDisplayMetrics().density;
+        view.evaluateJavascript(String.format(Locale.ROOT,
+            "document.documentElement.style.setProperty('--entry-shift', '%.2fpx')", pixels),
+            done -> view.postVisualStateCallback(0, new WebView.VisualStateCallback() {
+                @Override
+                public void onComplete(long id) { pageIsShown(); }
+            }));
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -95,6 +136,11 @@ public final class MainActivity extends Activity {
             } catch (IOException e) {
                 return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", Map.of(), new ByteArrayInputStream(new byte[0]));
             }
+        }
+
+        @Override
+        public void onPageCommitVisible(WebView view, String url) {
+            if (!pageShown) lineUpLoadingScreen(view);
         }
 
         // The bridge is only for the bundled files: every other page opens in the browser.

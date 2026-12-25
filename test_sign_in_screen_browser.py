@@ -51,6 +51,24 @@ class SignInScreenBrowserTest(unittest.TestCase):
         # The account's form is back in its own place.
         self.assertTrue(self.page.evaluate("Boolean(document.querySelector('.account > #cookieForm'))"))
 
+    def test_logo_stays_in_place_while_the_loading_screen_fades(self):
+        self.connect()
+        self.page.add_init_script("""addEventListener('DOMContentLoaded', () => {
+          window.frames_ = [];
+          const watch = () => {
+            const entry = document.getElementById('entry'), style = getComputedStyle(entry);
+            if (style.visibility === 'visible') frames_.push([entry.querySelector('.entry-name').getBoundingClientRect().top, Number(style.opacity)]);
+            requestAnimationFrame(watch);
+          };
+          watch();
+        })""")
+        self.page.reload()
+        expect(self.page.locator('.entry.leaving')).to_have_count(1)
+        expect(self.page.locator('.entry.leaving')).to_have_count(0)
+        frames = self.page.evaluate('frames_')
+        self.assertEqual(len({top for top, _ in frames}), 1)
+        self.assertTrue(any(0.1 < opacity < 0.9 for _, opacity in frames))
+
     def test_slow_load_can_be_skipped(self):
         self.connect()
         self.page.clock.install()

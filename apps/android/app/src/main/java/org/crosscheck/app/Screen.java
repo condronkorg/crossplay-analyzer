@@ -32,6 +32,8 @@ final class Screen {
         activity.getWindow().setStatusBarColor(color);
         activity.getWindow().setNavigationBarColor(color);
         boolean light = Color.luminance(color) > 0.4;
+        // The next launch screen is as light or dark as the look in use.
+        if (Build.VERSION.SDK_INT >= 31) activity.getSplashScreen().setSplashScreenTheme(light ? R.style.App : R.style.App_DarkLaunch);
         if (Build.VERSION.SDK_INT >= 30) {
             int dark = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
             WindowInsetsController controller = activity.getWindow().getInsetsController();

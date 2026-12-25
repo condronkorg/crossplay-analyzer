@@ -782,7 +782,7 @@
 </script>
 </head>
 <body>
-<section id="entry" class="entry" aria-label="Crosscheck">
+<section id="entry" class="entry" data-view="loading" aria-label="Crosscheck">
   <div class="entry-top">
     <div class="entry-logo">
       <span class="entry-tile" aria-hidden="true">X<svg viewBox="0 0 20 16"><path d="M2 8.5 7.5 14 18 2"/></svg></span>
@@ -1067,6 +1067,7 @@ function setConnection(message, state = '') {
 // or the sign-in screen when there is no account to load. <html data-entry> is 'loading', 'sign-in' or absent.
 const ENTRY_CONTROLS = ['appNytButton', 'appSyncButton', 'nytConnectButton', 'googleSignInButton', 'cookieForm', 'signOutButton'];
 const ENTRY_SLOW_MS = 8000;
+const ENTRY_SHORTEST_MS = 600;
 let entryStarting = true;    // start() is still finding out who is signed in
 let entryUnavailable = false;  // the server didn't answer: the games screen says so and offers Refresh
 let entrySlowTimer = 0;
@@ -1088,6 +1089,7 @@ function syncEntry() {
 function showEntry(kind) {
   const root = document.documentElement, entry = byId('entry'), before = root.dataset.entry || null;
   document.querySelector('main').inert = Boolean(kind);
+  if (kind) stopLeavingEntry();
   if (kind === 'sign-in') {
     // The real buttons and form move here, so signing in works the same in both places.
     for (const id of ENTRY_CONTROLS) {
@@ -1106,26 +1108,49 @@ function showEntry(kind) {
     byId('entryHint').classList.toggle('hidden', !hint);
   }
   if (kind === before) return;
-  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const logo = entry.querySelector('.entry-logo'), top = logo.getBoundingClientRect().top;
-  for (const animation of entry.getAnimations()) animation.cancel();
-  if (kind) root.dataset.entry = kind;
-  else delete root.dataset.entry;
-  if (kind !== 'sign-in') {
-    for (const putBack of entryPlaces.values()) putBack();
-    entryPlaces.clear();
-  }
   clearTimeout(entrySlowTimer);
   byId('entrySkip').classList.add('hidden');
-  if (kind === 'loading') watchSlowEntry();
+  if (!kind) { leaveEntry(); return; }
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const logo = entry.querySelector('.entry-logo'), tile = entry.querySelector('.entry-tile');
+  const top = logo.getBoundingClientRect().top, lift = getComputedStyle(tile).transform;
+  root.dataset.entry = entry.dataset.view = kind;
+  if (kind === 'loading') { putEntryControlsBack(); watchSlowEntry(); }
   if (!before || calm) return;
-  if (!kind) {
-    entry.animate([{ visibility: 'visible', opacity: 1 }, { visibility: 'visible', opacity: 0 }], { duration: 240, easing: 'ease-out' });
-    return;
-  }
-  // The logo glides to its place on the next screen.
-  const moved = top - logo.getBoundingClientRect().top;
-  logo.animate([{ transform: `translateY(${moved}px)` }, { transform: 'none' }], { duration: 480, easing: 'cubic-bezier(.3, .8, .3, 1)' });
+  // The logo glides to its place on the next screen, from wherever its loading movement had it.
+  const glide = { duration: 480, easing: 'cubic-bezier(.3, .8, .3, 1)' };
+  logo.animate([{ transform: `translateY(${top - logo.getBoundingClientRect().top}px)` }, { transform: 'none' }], glide);
+  if (lift !== 'none') tile.animate([{ transform: lift }, { transform: 'none' }], glide);
+}
+function putEntryControlsBack() {
+  for (const putBack of entryPlaces.values()) putBack();
+  entryPlaces.clear();
+}
+// The screen keeps its layout (data-view) until it is gone: first the logo clears, then the games come through.
+// Only opacity moves, so the browser can keep the fade smooth while the page behind is busy.
+let entryLeaving = null;
+function leaveEntry() {
+  const entry = byId('entry'), leaving = entryLeaving = { animations: [] };
+  entry.classList.add('leaving');
+  delete document.documentElement.dataset.entry;
+  const begin = () => {
+    if (entryLeaving !== leaving) return;
+    const fade = (node, options) => leaving.animations.push(node.animate({ opacity: [1, 0] }, { fill: 'forwards', easing: 'ease-in-out', ...options }));
+    for (const part of entry.children) fade(part, { duration: 220 });
+    fade(entry, { duration: 380, delay: 140 });
+    leaving.animations.at(-1).finished.then(() => { if (entryLeaving === leaving) stopLeavingEntry(); }, () => {});
+  };
+  // Start once the games behind it have been drawn, and not before a quick start has shown the logo for a moment.
+  const wait = Math.max(0, ENTRY_SHORTEST_MS - performance.now());
+  setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(begin)), wait);
+}
+function stopLeavingEntry() {
+  if (!entryLeaving) return;
+  const { animations } = entryLeaving;
+  entryLeaving = null;
+  putEntryControlsBack();
+  byId('entry').classList.remove('leaving');
+  for (const animation of animations) animation.cancel();
 }
 function watchSlowEntry() {
   entrySlowTimer = setTimeout(() => byId('entrySkip').classList.remove('hidden'), ENTRY_SLOW_MS);

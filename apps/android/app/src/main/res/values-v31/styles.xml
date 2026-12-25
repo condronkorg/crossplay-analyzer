@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and later: the launch screen shows the loading screen's tile, at its size and place. -->
+<resources>
+    <style name="App" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#237653</item>
+        <item name="android:windowBackground">@color/paper</item>
+        <item name="android:windowSplashScreenBackground">@color/paper</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_tile</item>
+    </style>
+    <!-- For the next launch after a dark look was in use (Screen.setBarColor). -->
+    <style name="App.DarkLaunch">
+        <item name="android:windowSplashScreenBackground">@color/paper_dark</item>
+    </style>
+</resources>

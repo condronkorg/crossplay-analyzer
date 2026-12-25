@@ -1670,12 +1670,14 @@ body[data-review-layout="classic"] .explore-continuation { display: inline-block
 
 /* ---------- Loading and sign-in screen (showEntry in index.html) ---------- */
 html[data-entry] { overflow: hidden; }
+html:has(.entry.leaving) { overflow: hidden; }
 .entry {
   position: fixed; inset: 0; z-index: 50; visibility: hidden; display: flex; flex-direction: column; box-sizing: border-box;
   padding: max(20px, env(safe-area-inset-top)) 26px max(20px, env(safe-area-inset-bottom)); overflow-y: auto; background: var(--paper); color: var(--ink);
   pointer-events: none;
 }
 html[data-entry] .entry { visibility: visible; pointer-events: auto; }
+.entry.leaving { visibility: visible; }
 .entry-top { position: relative; flex: 1 0 auto; display: grid; place-content: center; padding: 16px 0 28px; }
 .entry-logo { display: grid; justify-items: center; gap: 22px; }
 .entry-tile {
@@ -1688,9 +1690,12 @@ html[data-entry] .entry { visibility: visible; pointer-events: auto; }
 .entry-name { font-size: 34px; font-weight: 780; letter-spacing: -1.4px; line-height: 1; }
 .entry-name b { color: var(--green); font-weight: inherit; }
 .entry-status { position: absolute; top: 100%; left: 50%; display: grid; justify-items: center; gap: 16px; width: max-content; transform: translateX(-50%); color: var(--muted); }
-html[data-entry="loading"] .entry-top { flex: 0 0 auto; margin: auto 0; }
+.entry[data-view="loading"] .entry-top {
+  /* The tile is in the exact middle of the screen, where Android's launch screen shows it (MainActivity.java). */
+  position: absolute; top: calc(50% - 56px + var(--entry-shift, 0px)); left: 0; right: 0; padding: 0 0 28px;
+}
 .entry > .skin-menu { position: absolute; top: max(14px, env(safe-area-inset-top)); right: 14px; }
-html:not([data-entry="sign-in"]) .entry > .skin-menu, html[data-entry="loading"] .entry-sign-in, html[data-entry="sign-in"] .entry-status { display: none; }
+.entry:not([data-view="sign-in"]) > .skin-menu, .entry[data-view="loading"] .entry-sign-in, .entry[data-view="sign-in"] .entry-status { display: none; }
 .entry-sign-in { flex: none; display: grid; gap: 11px; width: 100%; max-width: 340px; margin: 0 auto; text-align: center; }
 .entry-sign-in h1 { font-size: 22px; letter-spacing: -.6px; }
 #entryMessage { min-height: 21px; text-wrap: balance; color: var(--muted); }
@@ -1709,16 +1714,17 @@ html:not([data-entry="sign-in"]) .entry > .skin-menu, html[data-entry="loading"]
 .entry-links a { padding: 4px 0; color: var(--muted); text-decoration: none; }
 .entry-links a:hover { text-decoration: underline; }
 /* Wide screens: one centered group instead of buttons far below the logo. */
-@media (min-width: 700px) and (min-height: 640px) { html[data-entry="sign-in"] .entry-top { flex: 0 0 auto; margin-top: auto; } .entry-sign-in { margin-bottom: auto; } }
-@media (max-height: 640px) { html[data-entry="sign-in"] { .entry-tile { zoom: .7; } .entry-logo { gap: 12px; } .entry-top { padding: 4px 0 16px; } } }
+@media (min-width: 700px) and (min-height: 640px) { .entry[data-view="sign-in"] .entry-top { flex: 0 0 auto; margin-top: auto; } .entry-sign-in { margin-bottom: auto; } }
+@media (max-height: 640px) { .entry[data-view="sign-in"] { .entry-tile { zoom: .7; } .entry-logo { gap: 12px; } .entry-top { padding: 4px 0 16px; } } }
 @media (prefers-reduced-motion: no-preference) {
-  html[data-entry="loading"] .entry-tile { animation: entry-breathe 1.5s ease-in-out infinite; }
-  html[data-entry="loading"] .entry-tile path { animation: entry-check 1.5s ease-in-out infinite; }
-  html[data-entry="sign-in"] .entry-sign-in { animation: entry-rise .45s .1s cubic-bezier(.2, .8, .3, 1) backwards; }
+  .entry[data-view="loading"] .entry-tile { animation: entry-breathe 1.5s .6s ease-in-out infinite; }
+  .entry[data-view="loading"] .entry-tile path { animation: entry-check 1.5s .6s ease-in-out infinite; }
+  .entry[data-view="sign-in"] .entry-sign-in { animation: entry-rise .45s .1s cubic-bezier(.2, .8, .3, 1) backwards; }
   /* A start that is over in a moment shows only the logo, not a line of text that blinks. */
   .entry-status { animation: entry-fade .3s .4s backwards; }
 }
 @keyframes entry-breathe { 50% { transform: translateY(-5px); } }
-@keyframes entry-check { 0% { stroke-dashoffset: 24; } 40%, 85% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+/* Both start from the still tile that the launch screen shows. */
+@keyframes entry-check { 0%, 30% { stroke-dashoffset: 0; opacity: 1; } 45% { stroke-dashoffset: 0; opacity: 0; } 46% { stroke-dashoffset: 24; opacity: 0; } 47% { stroke-dashoffset: 24; opacity: 1; } 90%, 100% { stroke-dashoffset: 0; opacity: 1; } }
 @keyframes entry-rise { from { opacity: 0; transform: translateY(26px); } }
 @keyframes entry-fade { from { opacity: 0; } }

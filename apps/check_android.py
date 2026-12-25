@@ -11,7 +11,9 @@ import time
 import urllib.request
 from pathlib import Path
 
-import websocket  # pip install websocket-client
+import imageio_ffmpeg  # pip install websocket-client numpy imageio-ffmpeg
+import numpy
+import websocket
 
 APP = 'org.crosscheck.app.debug'
 SCRIPT = (Path(__file__).parent / 'shared' / 'check-app.js').read_text()
@@ -25,9 +27,34 @@ def screenshot(name):
     (Path(sys.argv[1]) / name).write_bytes(adb('exec-out', 'screencap', '-p'))
 
 
+def check_launch():
+    """Android's launch screen and the page's loading screen must show the tile in the same place."""
+    recording = subprocess.Popen(['adb', 'shell', 'screenrecord', '--time-limit', '8', '/sdcard/launch.mp4'])
+    time.sleep(1.5)
+    adb('shell', 'am', 'start', '-W', '-n', f'{APP}/org.crosscheck.app.MainActivity')
+    recording.wait(timeout=60)
+    video = Path(sys.argv[1]) / 'android-launch.mp4'
+    adb('pull', '/sdcard/launch.mp4', str(video))
+    width, height = (int(side) for side in adb('shell', 'wm', 'size', text=True).split()[-1].split('x'))
+    raw = subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), '-v', 'error', '-i', str(video), '-r', '30', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
+                         check=True, capture_output=True).stdout
+    places = []
+    for number, frame in enumerate(numpy.frombuffer(raw, numpy.uint8).reshape(-1, height, width, 3).astype(int)):
+        cream = numpy.abs(frame - (243, 236, 216)).max(axis=2) < 7
+        rows, columns = (numpy.flatnonzero(cream.sum(axis=axis) > 60) for axis in (1, 0))
+        if len(rows) and len(columns):
+            places.append((number, int(columns[0]), int(rows[0]), int(columns[-1]), int(rows[-1])))
+    changes = [place for index, place in enumerate(places) if not index or place[1:] != places[index - 1][1:]]
+    print('LAUNCH tile (frame, left, top, right, bottom)', changes)
+    # Signed out, the tile then glides up. Until it does, it only breathes by a few pixels.
+    middle = height / 2
+    if not places or abs((places[0][2] + places[0][4]) / 2 - middle) > height * .02:
+        raise SystemExit('The launch screen does not show the tile in the middle')
+
+
 Path(sys.argv[1]).mkdir(parents=True, exist_ok=True)
-adb('shell', 'am', 'start', '-W', '-n', f'{APP}/org.crosscheck.app.MainActivity')
-time.sleep(8)
+check_launch()
+time.sleep(2)
 pid = adb('shell', 'pidof', APP, text=True).strip()
 adb('forward', 'tcp:9222', f'localabstract:webview_devtools_remote_{pid}')
 with urllib.request.urlopen('http://127.0.0.1:9222/json') as response:
