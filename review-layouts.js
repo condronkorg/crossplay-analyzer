@@ -401,6 +401,7 @@
   // Measuring needs the page at full size, and the browser rescales the scroll position of everything
   // inside when the size changes. So whatever is scrolled goes back where it was afterwards: without
   // that, each re-measure during analysis moved a scrolled page a little further toward its top.
+  let boardChrome = '';
   function fitPages() {
     if (layout() !== 'phone') return;
     root()?.querySelectorAll('.reel-page').forEach(page => {
@@ -426,7 +427,13 @@
           const style = getComputedStyle(card);
           const box = stage.getBoundingClientRect();
           const wider = Math.max(0, Math.min(40, box.width - box.height));
-          card.style.setProperty('--board-chrome', Math.ceil(others + gaps + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) - wider + 1) + 'px');
+          // While an alternative is played out the board keeps the size it had, whatever its cards are showing.
+          if (panel.classList.contains('line-open') && boardChrome) {
+            card.style.setProperty('--board-chrome', boardChrome);
+            return;
+          }
+          boardChrome = Math.ceil(others + gaps + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) - wider + 1) + 'px';
+          card.style.setProperty('--board-chrome', boardChrome);
         }
       }
       // Already at the smallest size and still too long: nothing to re-measure, so leave a page someone
