@@ -1574,10 +1574,12 @@ body[data-review-layout="phone"]:not(.game-open) .masthead .site-nav { order: 2;
 /* Room for the trims of the seasonal skins that hang under the header. */
 html:is([data-skin="holiday"], [data-skin="fourth"], [data-skin="valentine"], [data-skin="stpatrick"], [data-skin="halloween"], [data-skin="newyear"]) body.games-cards[data-review-layout="phone"]:not(.game-open) .masthead { margin-bottom: 10px; }
 
-/* A tapped card answers at once; if its game takes a moment to load, it pulses until it opens. */
+/* A tapped card answers at once; if its game takes a moment to load, it pulses until it opens.
+   The outline is the card's own border, 1px thicker with 1px less padding: even all around, and nothing shifts. */
 .game-card { transition: transform .12s ease-out; }
 .game-card:active { transform: scale(.98); }
-.game-card.opening { border-color: var(--green) !important; animation: game-opening 1s .15s ease-in-out infinite alternate; }
+body.review-unified .game-card:is(.selected, .opening) { padding: 13px; border: 2px solid var(--green) !important; }
+.game-card.opening { animation: game-opening 1s .15s ease-in-out infinite alternate; }
 @keyframes game-opening { to { opacity: .55; } }
 
 /* ---------- Opening and closing a game (changeScreen in index.html) ---------- */
