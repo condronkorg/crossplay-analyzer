@@ -13,7 +13,7 @@ def block(sel, tokens, extra=''):
     return sel + ' {\n' + (('  ' + extra + '\n') if extra else '') + '\n'.join('  ' + l for l in lines) + '\n}\n'
 out = ['''/* Skins: every color in the review comes from these slots, so a skin is one set of values per mode.
    The page's <html> carries data-skin (sage, pastel, wood, mono, classic, deluxe, holiday, fourth,
-   valentine, stpatrick, halloween) and data-theme (light or dark); see
+   valentine, stpatrick, halloween, newyear) and data-theme (light or dark); see
    review-skins.js. Sage light is the default look. The classic layout always keeps the default. */
 ''']
 out.append(block(':root', SAGE_LIGHT))
@@ -24,7 +24,8 @@ names = {'sage': 'Sage: the original tool', 'pastel': 'Pastel: soft tile tints',
          'fourth': 'Fourth of July: a denim-blue board with red and white piping',
          'valentine': "Valentine's: a chocolate box with a lace edge",
          'stpatrick': "St. Patrick's: an emerald board in a gold braid",
-         'halloween': 'Halloween: a midnight-plum board with cobwebs'}
+         'halloween': 'Halloween: a midnight-plum board with cobwebs',
+         'newyear': "New Year's: a black-tie board in marquee lights"}
 for (s, m), p in SKINS.items():
     if (s, m) == ('sage', 'light'): continue
     diff = {k: v for k, v in p.items() if SAGE_LIGHT[k] != v}

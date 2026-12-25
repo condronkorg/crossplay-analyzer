@@ -389,6 +389,41 @@ HALLOWEEN_DARK = skin(CLASSIC_DARK,
  cp_preview='#4a3268', cp_preview_line='#f3bd78', cp_preview_ink='#fff',
  rack_tile='#bdb9b8', rack_tile_ink='#1c1226', rack_tile_edge='#77717f', board_frame='#07030c', board_frame_pad='8px')
 
+# New Year's: a black-tie board with a marquee of gold bulbs. The players are champagne and black. The gold stays in the trim,
+# and the squares are charcoal, smoke and midnight blue, so a yellow tile always means an Inaccuracy.
+NEWYEAR_LIGHT = skin(CLASSIC_LIGHT,
+ paper='#f7f4ec', surface='#fffefa', surface_2='#f6f3ea', surface_3='#ece7d9', hover='#f4f0e5', selected='#ebe4d0',
+ line='#e2dbc8', line_soft='#ece7d9', line_strong='#b5a77f', ink='#17181f', muted='#625e54', on_ink='#fffefa',
+ green='#2a2c3a', accent_soft='#f1ebd8', accent_strong='#17181f', on_accent='#fff', focus='#9a7412', shadow='#101118',
+ you_fill='#fdf6e2', you_ink='#1b1c24', you_border='#dccfa6', you_ring='#fff', you_outline='#857a5d',
+ opp_fill='#17181f', opp_ink='#f8f1dc', opp_border='#a98f4c', opp_ring='#17181f', opp_halo='rgba(255, 254, 250, .9)',
+ winner='#d4a72c', crown='#c9982a', band_up='#edf2ec', band_down='#f8ebe8', chart_mid='#bdb7a8', mark_empty='#d9d3c3',
+ highlight='#fff1c4', highlight_strong='#f1d680',
+ winbar_you='#fffefa', winbar_opp='#17181f', winbar_edge='#17181f', winbar_mid='#98938a', winbar_stripe='#d9d3c3',
+ cp_square='#22242e', cp_3l_bg='#2c4a74', cp_3l_ink='#d8e7fb', cp_2l_bg='#3b3f4e', cp_2l_ink='#dfe3ee',
+ cp_2w_bg='#b9bcc6', cp_2w_ink='#1b1c24', cp_3w_bg='#5e4a1a', cp_3w_ink='#fbe6a6', cp_gray='#8f919b',
+ cp_mine_letter='#fff', cp_theirs_letter='#0c0d12',
+ cp_best='#4aae6b', cp_top='#9a72ec', cp_inaccuracy='#f0c53c', cp_mistake='#ef8a3a', cp_blunder='#d6524f',
+ cp_empty_ink='#9a9eae', cp_coord='#f0d898', board_under='#15161c', cp_badge_bg='#fdf6e2', cp_badge_ink='#17181f',
+ cp_preview='#454a60', cp_preview_line='#f0d898', cp_preview_ink='#fff',
+ rack_tile='#e9d8a6', rack_tile_ink='#1b1c24', rack_tile_edge='#a98f4c', board_frame='#101116', board_frame_pad='9px')
+
+NEWYEAR_DARK = skin(CLASSIC_DARK,
+ paper='#08090d', surface='#12131a', surface_2='#1a1c25', surface_3='#252833', hover='#1f212b', selected='#30333f',
+ line='#2d303c', line_soft='#1f212b', line_strong='#6b6754', ink='#f6f1e2', muted='#b3ae9f', on_ink='#08090d',
+ green='#e8c869', accent_soft='#2b2613', accent_strong='#f3da90', on_accent='#1a1504', focus='#f3da90', shadow='#000',
+ you_fill='#f7eed3', you_ink='#1b1c24', you_border='#7b7359', you_ring='#fff', you_outline='#b3ae9f',
+ opp_fill='#2b2e3b', opp_ink='#f8f1dc', opp_border='#b39a58', opp_ring='#2b2e3b', opp_halo='rgba(246, 241, 226, .85)',
+ winner='#f0c64e', crown='#e8c869', band_up='#16211b', band_down='#2b1919', chart_mid='#50525f', mark_empty='#383b48',
+ highlight='#33301a', highlight_strong='#55491f',
+ winbar_you='#f7eed3', winbar_opp='#2b2e3b', winbar_edge='#8d8874', winbar_mid='#85837c', winbar_stripe='#b3ae9f',
+ cp_square='#17181f', cp_3l_bg='#223c61', cp_3l_ink='#c6dcf8', cp_2l_bg='#2c2f3c', cp_2l_ink='#c9cedd',
+ cp_2w_bg='#9da1ad', cp_2w_ink='#101117', cp_3w_bg='#4d3c13', cp_3w_ink='#f8dd94', cp_gray='#767985',
+ cp_theirs_letter='#08090d', cp_best='#4aae6b', cp_top='#9a72ec', cp_inaccuracy='#f0c53c', cp_mistake='#ef8a3a', cp_blunder='#d6524f',
+ cp_empty_ink='#858999', cp_coord='#ecd28c', board_under='#0c0d12', cp_badge_bg='#f6f1e2', cp_badge_ink='#12131a',
+ cp_preview='#3a3e52', cp_preview_line='#f0d898', cp_preview_ink='#fff',
+ rack_tile='#dcc98f', rack_tile_ink='#17181f', rack_tile_edge='#8f7738', board_frame='#050609', board_frame_pad='9px')
+
 SKINS = {('sage', 'light'): SAGE_LIGHT, ('sage', 'dark'): SAGE_DARK, ('pastel', 'light'): PASTEL_LIGHT, ('pastel', 'dark'): PASTEL_DARK,
          ('wood', 'light'): WOOD_LIGHT, ('wood', 'dark'): WOOD_DARK, ('mono', 'light'): MONO_LIGHT, ('mono', 'dark'): MONO_DARK,
          ('classic', 'light'): CLASSIC_LIGHT, ('classic', 'dark'): CLASSIC_DARK,
@@ -397,7 +432,8 @@ SKINS = {('sage', 'light'): SAGE_LIGHT, ('sage', 'dark'): SAGE_DARK, ('pastel', 
          ('fourth', 'light'): FOURTH_LIGHT, ('fourth', 'dark'): FOURTH_DARK,
          ('valentine', 'light'): VALENTINE_LIGHT, ('valentine', 'dark'): VALENTINE_DARK,
          ('stpatrick', 'light'): STPATRICK_LIGHT, ('stpatrick', 'dark'): STPATRICK_DARK,
-         ('halloween', 'light'): HALLOWEEN_LIGHT, ('halloween', 'dark'): HALLOWEEN_DARK}
+         ('halloween', 'light'): HALLOWEEN_LIGHT, ('halloween', 'dark'): HALLOWEEN_DARK,
+         ('newyear', 'light'): NEWYEAR_LIGHT, ('newyear', 'dark'): NEWYEAR_DARK}
 for (_s, _m), _p in SKINS.items():
-    if _m == 'dark' and _s not in ('classic', 'deluxe', 'holiday', 'fourth', 'valentine', 'stpatrick', 'halloween'):
+    if _m == 'dark' and _s not in ('classic', 'deluxe', 'holiday', 'fourth', 'valentine', 'stpatrick', 'halloween', 'newyear'):
         _p.update({'rack-tile': '#d8cfb6', 'rack-tile-ink': '#1d1b15', 'rack-tile-edge': '#9f957a'})
