@@ -714,6 +714,35 @@ class ReviewLayoutsTest(unittest.TestCase):
         self.assertTrue(self.page.evaluate('sameBoard()'))
         cdp.detach()
 
+    def test_drags_follow_a_finger_while_another_rests_on_the_screen(self):
+        self.open_game()
+        cdp = self.context.new_cdp_session(self.page)
+        rest = {'x': 200, 'y': 90, 'id': 1}
+        touch = lambda kind, *points: cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': list(points)})
+        turns = self.page.evaluate('currentReview.turns.length')
+
+        def slide(selector, turn_shown):
+            box = self.page.locator(selector).bounding_box()
+            finger = lambda turn, lift=0: {'x': box['x'] + box['width'] * (turn + .5) / turns, 'y': box['y'] + box['height'] / 2 + lift, 'id': 2}
+            touch('touchStart', rest)
+            touch('touchStart', rest, finger(0))
+            for turn in range(1, turns):
+                touch('touchMove', rest, finger(turn))
+                self.page.wait_for_function('turn => (%s) === turn' % turn_shown, arg=turn)
+            touch('touchEnd', rest)
+            touch('touchEnd')
+            self.page.wait_for_function('!sliding')
+            self.assertEqual(self.page.evaluate(turn_shown), turns - 1)
+
+        self.page.evaluate("document.querySelector('.reel-page[data-page=chart]').scrollIntoView()")
+        self.page.wait_for_timeout(700)
+        slide('.game-chart .mt-plot', "Number(document.querySelector('.game-chart .chart-pick').dataset.turnIndex)")
+        self.page.get_by_role('tab', name='Board').click()
+        self.page.wait_for_timeout(1200)
+        self.page.evaluate('selectTurn(0)')
+        slide('#reviewPanel .turn-scrubber:visible', 'currentTurnIndex')
+        cdp.detach()
+
     def test_board_speed_button_paces_the_drop_and_is_remembered(self):
         self.open_game({'width': 360, 'height': 740})
         self.page.evaluate('CrossplayLayouts.showTab("move"); selectTurn(0)')
