@@ -25,7 +25,7 @@
     valentine: { start: [2, 1], end: [2, 14] },
     stpatrick: { start: [3, 10], end: [3, 17] },
     halloween: { start: [10, 1], end: [10, 31] },
-    newyear: { start: [1, 1], end: [1, 7] }
+    newyear: { start: [12, 31], end: [1, 7] }
   };
   const MODES = [['light', 'Light'], ['dark', 'Dark'], ['auto', 'Auto']];
   const root = document.documentElement;

@@ -137,7 +137,7 @@ class V3FeaturesBrowserTest(unittest.TestCase):
         expect(self.page.locator('html')).to_have_attribute('data-skin', 'deluxe')
 
     def test_the_other_seasonal_skins_are_offered_only_on_their_dates(self):
-        seasons = {'newyear': [(12, 31, 0), (1, 1, 1), (1, 7, 1), (1, 8, 0)],
+        seasons = {'newyear': [(12, 30, 0), (12, 31, 1), (1, 1, 1), (1, 7, 1), (1, 8, 0)],
                    'valentine': [(1, 31, 0), (2, 1, 1), (2, 14, 1), (2, 15, 0)],
                    'stpatrick': [(3, 9, 0), (3, 10, 1), (3, 17, 1), (3, 18, 0)],
                    'halloween': [(9, 30, 0), (10, 1, 1), (10, 31, 1), (11, 1, 0)]}
@@ -145,6 +145,33 @@ class V3FeaturesBrowserTest(unittest.TestCase):
             for month, day, count in days:
                 with self.subTest(skin=skin, month=month, day=day):
                     expect(self.reload_on(2027, month, day).locator(f'[data-skin-choice="{skin}"]')).to_have_count(count)
+
+    def test_new_years_runs_over_midnight_as_one_season(self):
+        html, dotted = self.page.locator('html'), re.compile(r'\bhas-new-skin\b')
+        holiday, newyear = '[data-skin-choice="holiday"]', '[data-skin-choice="newyear"]'
+        self.reload_on(2026, 12, 20)
+        self.page.evaluate("CrossplaySkins.set('wood')")
+        self.page.evaluate("CrossplaySkins.set('holiday')")
+        # Both are offered on December 31, and New Year's arrives with a dot without changing the skin in use.
+        menu = self.reload_on(2026, 12, 31)
+        expect(menu).to_have_class(dotted)
+        expect(html).to_have_attribute('data-skin', 'holiday')
+        menu.locator('summary').click()
+        expect(menu.locator(holiday)).to_be_visible()
+        expect(menu.locator(newyear)).to_be_visible()
+        # At midnight Holiday gives way to the skin before it, and the dot stays cleared.
+        menu = self.reload_on(2027, 1, 1)
+        expect(html).to_have_attribute('data-skin', 'wood')
+        expect(menu).not_to_have_class(dotted)
+        # Going from Holiday to New Year's still remembers the everyday skin; next December 31 the dot is back.
+        self.reload_on(2027, 12, 31)
+        self.page.evaluate("CrossplaySkins.set('holiday')")
+        self.page.evaluate("CrossplaySkins.set('newyear')")
+        self.reload_on(2028, 1, 7)
+        expect(html).to_have_attribute('data-skin', 'newyear')
+        self.reload_on(2028, 1, 8)
+        expect(html).to_have_attribute('data-skin', 'wood')
+        expect(self.reload_on(2028, 12, 31)).to_have_class(dotted)
 
     def test_a_dot_marks_a_seasonal_skin_until_the_menu_is_opened(self):
         dotted = re.compile(r'\bhas-new-skin\b')
