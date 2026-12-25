@@ -23,6 +23,7 @@ SLOW_TESTS = {
         'test_standalone_8_to_21_bag_uses_the_device_full_profile',
     },
     'test_opening_pass_browser.py': {'test_opening_pass_repairs_saved_parser_failure_and_keeps_zero_draw'},
+    'test_background_retry_browser.py': {'test_failed_win_chart_is_offered_and_retried', 'test_failed_moves_finish_after_a_retry'},
     'test_initial_deal_simulation.py': {'test_full_sample_run_uses_real_probabilities'},
 }
 

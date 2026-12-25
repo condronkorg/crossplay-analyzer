@@ -183,6 +183,19 @@ class PhoneAppBrowserTest(unittest.TestCase):
         expect(self.page.locator('#refreshStatus')).to_contain_text('Refresh completed')
         self.assertEqual(self.count('nyt.signIn'), 2)
 
+    def test_retry_asks_to_sign_in_again_when_the_session_has_ended(self):
+        self.sign_in()
+        self.expired = True
+        self.page.evaluate("api('games').catch(() => {})")
+        self.assertEqual(self.count('nyt.signIn'), 2)
+        self.expired = True
+        # Background work must not keep opening NYT's page.
+        self.page.evaluate("api('games').catch(() => {})")
+        self.assertEqual(self.count('nyt.signIn'), 2)
+        self.page.evaluate("document.getElementById('retryBackground').click()")
+        self.page.evaluate("api('games').catch(() => {})")
+        self.assertEqual(self.count('nyt.signIn'), 3)
+
     def test_signing_out_keeps_games_for_the_next_sign_in(self):
         self.sign_in()
         self.page.evaluate("document.getElementById('forgetButton').click()")

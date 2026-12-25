@@ -165,7 +165,7 @@ class HindsightBrowserTest(unittest.TestCase):
             self.page.evaluate('backlogController.abort();pauseReviewAnalysis(currentReview);quacklePool.stop()')
             self.page.wait_for_function('!testHindsightContext.hindsightRunning')
 
-    def test_chart_keeps_early_values_and_marks_stay_early_until_everything_is_final(self):
+    def test_chart_keeps_early_values_and_marks_are_final_once_it_follows_the_final_grades(self):
         """The final chart pass uses a new policy; until its values are in, the early ones stay on the chart."""
         self.install_review()
         result=self.page.evaluate("""async()=>{
@@ -189,27 +189,28 @@ class HindsightBrowserTest(unittest.TestCase):
           };
           await runHindsightTimeline(c);
           c.cache.errors.clear();
-          const between=turnIsEarly(0,{provisional:false});
+          const between=turnIsEarly(0,{provisional:false}),refining=turnIsRefining(0,{provisional:false});
           // The last step: every option's win chance with both racks known.
           for(const turn of turns){
             const input=perfectInfoInput(turn,c.cache.get(turn,'review'),currentReview);
             if(input)c.cache.errors.delete(input.key),c.cache.results[input.key]={};
           }
           const opening=analysisStatusText(currentReview);c.openingState='done';
-          return {seen,opening,points:c.trend.points.length,between,after:turnIsEarly(0,{provisional:false}),
+          return {seen,opening,points:c.trend.points.length,between,refining,after:turnIsRefining(0,{provisional:false}),
             text:analysisStatusText(currentReview),card:gameAnalysisProgress(currentReview.id)?.label};
         }""")
         last=[step for step in result['seen'] if step['pass']==2]
         self.assertTrue(last)
         self.assertEqual(last[0]['known'],result['points'])  # nothing empties when the final pass starts
         self.assertTrue(last[0]['provisional'])
+        self.assertTrue(last[0]['early'])
         for step in result['seen']:
-            self.assertTrue(step['early'])
-            self.assertFalse(step['done'])
+            self.assertFalse(step['done'])  # the opening draw is still pending here
             self.assertLess(step['percent'],100)
             self.assertIn(str(step['percent'])+'%',step['text'])
             self.assertIn(str(step['percent'])+'%',step['card'])
-        self.assertTrue(result['between'])
+        self.assertFalse(result['between'])
+        self.assertTrue(result['refining'])
         self.assertFalse(result['after'])
         self.assertIn('opening draw is still being finalized',result['opening'])
         self.assertEqual(result['text'],'Analysis complete. All moves are final.')

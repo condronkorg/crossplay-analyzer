@@ -345,15 +345,20 @@
   document.head.append(style);
   document.addEventListener('DOMContentLoaded', () => { setUpAuth(); setUpEngine(); setUpAccount(); shareAppearance(); });
 
+  // Asking for a retry is also asking to sign in again if the NYT session has ended.
+  document.addEventListener('click', event => {
+    if (event.target.closest?.('#retryBackground')) promptedForSignIn = false;
+  }, true);
+
   let refreshedAt = Date.now();
   document.addEventListener('visibilitychange', () => {
     if (document.hidden || Date.now() - refreshedAt < RESUME_REFRESH_MS || !document.getElementById('cookieForm')) return;
     refreshedAt = Date.now();
     if (nytConfigured && !manualRefreshState) void loadGames({ refresh: true, background: true });
   });
-  // While the phone charges, stay on until the analysis queue is empty.
+  // While the phone charges, stay on until every game is analyzed and refined.
   setInterval(() => {
-    const busy = typeof reviewQueue !== 'undefined' && Boolean(reviewQueue?.running);
+    const busy = typeof reviewQueue !== 'undefined' && Boolean(reviewQueue?.running || finishingGames);
     void native('app.keepAwake', { on: busy }).catch(() => {});
   }, 20000);
 })();
