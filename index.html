@@ -2224,7 +2224,7 @@ function setSliding(on) {
 // Fingers are followed by their own touch and not as "the primary pointer": a palm or thumb resting on the screen
 // takes that role, and the drag would never start. Listening on the pressed node keeps a drag going if it is redrawn.
 function followDrags(selector, begin) {
-  let active = null;
+  let active = null, pressed = null;
   const start = (target, id, x) => {
     const area = target.closest?.(selector);
     if (!area || !currentReview) return null;
@@ -2253,6 +2253,7 @@ function followDrags(selector, begin) {
     if (active && [...event.touches].some(other => other.identifier === active.id && other !== touch)) return;
     const drag = start(target, touch.identifier, touch.clientX);
     if (!drag) return;
+    drag.pointer = pressed;
     const follow = moving => {
       const own = [...moving.changedTouches].find(other => other.identifier === drag.id);
       if (!own) return;
@@ -2263,13 +2264,16 @@ function followDrags(selector, begin) {
     for (const type of ['touchmove', 'touchend', 'touchcancel']) target.addEventListener(type, follow, { passive: true });
   }, { passive: true });
   document.addEventListener('pointerdown', event => {
-    if (event.pointerType !== 'touch' && event.button === 0) start(event.target, event.pointerId, event.clientX);
+    if (event.pointerType === 'touch') pressed = event.pointerId;  // comes just before the finger's touchstart
+    else if (event.button === 0) start(event.target, event.pointerId, event.clientX);
   });
   document.addEventListener('pointermove', event => {
     if (event.pointerType !== 'touch' && event.pointerId === active?.id) active.move(event.clientX);
   });
   for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, event => {
     if (event.pointerType !== 'touch' && event.pointerId === active?.id) active.finish(type === 'pointerup' ? event.clientX : null);
+    // The browser took the finger for a page swipe. Its touch events go on to the end, but no longer mean the chart.
+    if (event.pointerType === 'touch' && type === 'pointercancel' && event.pointerId === active?.pointer) active.finish(null);
   });
   // A long press before the drag must not open a menu or start the browser's own dragging.
   document.addEventListener('contextmenu', event => {

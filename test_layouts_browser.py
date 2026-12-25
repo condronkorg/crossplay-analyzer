@@ -743,6 +743,29 @@ class ReviewLayoutsTest(unittest.TestCase):
         slide('#reviewPanel .turn-scrubber:visible', 'currentTurnIndex')
         cdp.detach()
 
+    def test_swiping_to_another_page_from_the_chart_keeps_the_picked_turn(self):
+        self.open_game()
+        cdp = self.context.new_cdp_session(self.page)
+        self.page.evaluate("document.querySelector('.reel-page[data-page=chart]').scrollIntoView()")
+        self.page.wait_for_timeout(700)
+        picked = "document.querySelector('.game-chart .chart-pick').dataset.turnIndex"
+        scrolled = "document.querySelector('.reel-pane.active').scrollTop"
+        before, top = self.page.evaluate(picked), self.page.evaluate(scrolled)
+        box = self.page.locator('.game-chart .mt-plot').bounding_box()
+        for part in (.1, .9):  # one of the two is not the picked turn's own column
+            x, y = box['x'] + box['width'] * part, box['y'] + box['height'] * .8
+            cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': x, 'y': y}]})
+            for step in range(1, 13):
+                cdp.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x': x + step * 2, 'y': y - step * 20}]})
+                self.page.wait_for_timeout(16)
+            cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+            self.page.wait_for_function(f'top => {scrolled} > top + 100', arg=top)
+            self.page.wait_for_timeout(700)
+            self.assertEqual(self.page.evaluate(picked), before)
+            self.page.evaluate("document.querySelector('.reel-page[data-page=chart]').scrollIntoView()")
+            self.page.wait_for_timeout(900)
+        cdp.detach()
+
     def test_board_speed_button_paces_the_drop_and_is_remembered(self):
         self.open_game({'width': 360, 'height': 740})
         self.page.evaluate('CrossplayLayouts.showTab("move"); selectTurn(0)')
