@@ -658,6 +658,62 @@ class ReviewLayoutsTest(unittest.TestCase):
         }""")
         self.assertEqual(result, {'ranAtOnce': True, 'queued': True, 'caughtUp': True, 'sameNodes': True, 'recolored': True})
 
+    def test_sliding_through_turns_has_the_page_to_itself(self):
+        self.open_game()
+        self.page.get_by_role('tab', name='Board').click()
+        self.wait_for({'tab': 'move', 'panes': {'game': 0, 'move': 0}})
+        self.page.evaluate("""() => {
+          selectTurn(0);
+          quacklePool = {hold() { window.held = true; }, release() { window.held = false; }, stop() {}};
+          window.redraws = 0;
+          const refresh = refreshMoveQualityPanel;
+          refreshMoveQualityPanel = () => { window.redraws++; refresh(); };
+          // The board on screen, square by square, against one drawn from scratch.
+          window.sameBoard = () => {
+            const shown = document.querySelector('.turn-panel .cp-board');
+            const fresh = makeTurnBoard(currentReview.turns[currentTurnIndex], qualityPointForTurn(currentTurnIndex))[0].querySelector('.cp-board');
+            return shown.isEqualNode(fresh);
+          };
+        }""")
+        self.page.wait_for_timeout(700)  # the tab switch glides
+        box = self.page.locator('#reviewPanel .turn-scrubber:visible').bounding_box()
+        turns = self.page.evaluate('currentReview.turns.length')
+        y, x = box['y'] + box['height'] / 2, lambda turn: box['x'] + box['width'] * (turn + .5) / turns
+        cdp = self.context.new_cdp_session(self.page)
+        touch = lambda kind, *points: cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [{'x': px, 'y': y} for px in points]})
+        touch('touchStart', x(0))
+        for turn in (*range(1, turns), *range(turns - 2, -1, -1), turns - 1):
+            touch('touchMove', x(turn))
+            self.page.wait_for_function('turn => currentTurnIndex === turn', arg=turn)
+            self.assertTrue(self.page.evaluate('sameBoard()'), 'turn %d' % (turn + 1))
+        self.assertTrue(self.page.evaluate('held'), 'The engine starts nothing new during a slide')
+        # Results that arrive wait for the finger to lift, however long the slide lasts.
+        self.page.evaluate('refreshVisiblePanels()')
+        self.page.wait_for_timeout(1800)
+        self.assertEqual(self.page.evaluate('redraws'), 0)
+        touch('touchEnd')
+        self.page.wait_for_function('redraws > 0 && held === false')
+        self.assertEqual(self.page.evaluate('currentTurnIndex'), turns - 1)
+        self.assertTrue(self.page.evaluate('sameBoard()'))
+        # Letting go mid-swipe keeps what is on screen: a new scrubber or card would cut the glide and blink.
+        parts = "['.turn-scrubber', '.cp-board', '.alt-card'].map(part => document.querySelector('.reel-page[data-page=\"board\"] ' + part))"
+        touch('touchStart', x(turns - 1))
+        touch('touchMove', x(1))
+        self.page.wait_for_function('currentTurnIndex === 1')
+        self.page.evaluate('window.shown = ' + parts)
+        touch('touchEnd')
+        self.page.wait_for_timeout(600)
+        self.assertEqual(self.page.evaluate(parts + '.map((node, at) => node === shown[at])'), [True, True, True])
+        self.assertEqual(self.page.locator('.turn-scrubber:visible .current').get_attribute('data-turn-index'), '1')
+        # A last step that was never drawn is still part of the slide: no play drops in.
+        touch('touchStart', x(1))
+        self.page.evaluate('window.requestAnimationFrame = () => 0')
+        touch('touchMove', x(2))
+        touch('touchEnd')
+        self.page.wait_for_function('currentTurnIndex === 2')
+        self.assertTrue(self.page.evaluate('sameBoard()'))
+        cdp.detach()
+
     def test_board_speed_button_paces_the_drop_and_is_remembered(self):
         self.open_game({'width': 360, 'height': 740})
         self.page.evaluate('CrossplayLayouts.showTab("move"); selectTurn(0)')
