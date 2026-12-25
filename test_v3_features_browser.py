@@ -90,7 +90,7 @@ class V3FeaturesBrowserTest(unittest.TestCase):
     def reload_on(self, year, month, day):
         self.page.clock.set_fixed_time(datetime.datetime(year, month, day, 12))
         self.page.reload()
-        return self.page.locator('.masthead .skin-menu')
+        return self.page.locator('#entry .skin-menu')
 
     def saved(self, key):
         return self.page.evaluate('key => localStorage.getItem("crossplay." + key)', key)

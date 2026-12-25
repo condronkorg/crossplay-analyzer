@@ -198,6 +198,7 @@
   if (media.addEventListener) media.addEventListener('change', () => { if (mode === 'auto') apply(); });
   document.addEventListener('DOMContentLoaded', () => {
     document.querySelector('.masthead')?.append(makePicker());
+    document.getElementById('entry')?.append(makePicker());  // the sign-in screen covers the header
   });
 
   window.CrossplaySkins = { list: SKINS.map(item => item.id), set, setTheme, setBoard, fillPicker, makePicker,

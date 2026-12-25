@@ -776,8 +776,28 @@
     .game-switcher { flex-basis: 100%; }
   }
 </style>
+<script>
+  // The loading screen is up from the first paint. A shared game opens for anyone, so it goes straight there.
+  if (!new URLSearchParams(location.search).has('game')) document.documentElement.dataset.entry = 'loading';
+</script>
 </head>
 <body>
+<section id="entry" class="entry" aria-label="Crosscheck">
+  <div class="entry-top">
+    <div class="entry-logo">
+      <span class="entry-tile" aria-hidden="true">X<svg viewBox="0 0 20 16"><path d="M2 8.5 7.5 14 18 2"/></svg></span>
+      <div class="entry-name">cross<b>check</b></div>
+    </div>
+    <div class="entry-status"><span role="status">Loading your games</span><button id="entrySkip" class="hidden" type="button">Open without waiting</button></div>
+  </div>
+  <div class="entry-sign-in">
+    <h1>Review your Crossplay games</h1>
+    <p id="entryMessage" role="status"></p>
+    <div id="entryControls" class="entry-controls"></div>
+    <p id="entryHint" class="entry-hint hidden"></p>
+    <nav class="entry-links" aria-label="More pages"><a href="screenshot.html">Screenshot analyzer</a><a href="manual.html">Manual board</a><i></i><a href="about.html">About</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></nav>
+  </div>
+</section>
 <main class="container">
   <header class="masthead">
     <div class="brand"><span class="brand-mark" aria-hidden="true">X<span class="brand-check">✓</span></span> <span class="brand-name">cross<b>check</b></span> <span class="brand-tag">the game review</span></div>
@@ -1038,7 +1058,83 @@ function setConnection(message, state = '') {
   node.className = 'account-state' + (state ? ' ' + state : '');
   node.closest('.account').classList.toggle('connected', state === 'connected');
   byId('accountSettingsButton').classList.toggle('hidden', state !== 'connected');
+  // The account's own state and buttons are updated just after this call.
+  setTimeout(syncEntry);
 }
+
+// ---------- Loading and sign-in screen ----------
+// It covers the page from the start: a loading screen while the account and games load behind it, then the games,
+// or the sign-in screen when there is no account to load. <html data-entry> is 'loading', 'sign-in' or absent.
+const ENTRY_CONTROLS = ['appNytButton', 'appSyncButton', 'nytConnectButton', 'googleSignInButton', 'cookieForm', 'signOutButton'];
+const ENTRY_SLOW_MS = 8000;
+let entryStarting = true;    // start() is still finding out who is signed in
+let entryUnavailable = false;  // the server didn't answer: the games screen says so and offers Refresh
+let entrySlowTimer = 0;
+const entryPlaces = new Map();
+
+function syncEntry() {
+  if (new URL(location.href).searchParams.has('game')) { showEntry(null); return; }
+  if (entryStarting) return;
+  const needsAccount = persistenceEnabled ? !signedInUser : !nytConfigured;
+  const needsNyt = !nytConfigured && !games.length;
+  const shown = document.documentElement.dataset.entry;
+  if (!entryUnavailable && !currentReview && !games.length && (needsAccount || needsNyt)) {
+    // Games already saved on the account may still be on their way.
+    if (shown === 'loading' && gameListRequest) return;
+    showEntry('sign-in');
+  } else showEntry(shown && gameListRequest ? 'loading' : null);
+}
+
+function showEntry(kind) {
+  const root = document.documentElement, entry = byId('entry'), before = root.dataset.entry || null;
+  document.querySelector('main').inert = Boolean(kind);
+  if (kind === 'sign-in') {
+    // The real buttons and form move here, so signing in works the same in both places.
+    for (const id of ENTRY_CONTROLS) {
+      const node = byId(id);
+      if (!node || entryPlaces.has(node)) continue;
+      const place = document.createComment(id), text = node.textContent;
+      node.replaceWith(place);
+      entryPlaces.set(node, () => { if (node.dataset.entryText) node.textContent = text; place.replaceWith(node); });
+      if (node.dataset.entryText) node.textContent = node.dataset.entryText;
+      byId('entryControls').append(node);
+    }
+    const connection = byId('connectionState'), hint = [...entryPlaces.keys()].find(node => node.dataset.entryHint && !node.classList.contains('hidden'));
+    if (byId('entryMessage').textContent !== connection.textContent) byId('entryMessage').textContent = connection.textContent;
+    byId('entryMessage').classList.toggle('error', connection.classList.contains('error'));
+    byId('entryHint').textContent = hint?.dataset.entryHint || '';
+    byId('entryHint').classList.toggle('hidden', !hint);
+  }
+  if (kind === before) return;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const logo = entry.querySelector('.entry-logo'), top = logo.getBoundingClientRect().top;
+  for (const animation of entry.getAnimations()) animation.cancel();
+  if (kind) root.dataset.entry = kind;
+  else delete root.dataset.entry;
+  if (kind !== 'sign-in') {
+    for (const putBack of entryPlaces.values()) putBack();
+    entryPlaces.clear();
+  }
+  clearTimeout(entrySlowTimer);
+  byId('entrySkip').classList.add('hidden');
+  if (kind === 'loading') watchSlowEntry();
+  if (!before || calm) return;
+  if (!kind) {
+    entry.animate([{ visibility: 'visible', opacity: 1 }, { visibility: 'visible', opacity: 0 }], { duration: 240, easing: 'ease-out' });
+    return;
+  }
+  // The logo glides to its place on the next screen.
+  const moved = top - logo.getBoundingClientRect().top;
+  logo.animate([{ transform: `translateY(${moved}px)` }, { transform: 'none' }], { duration: 480, easing: 'cubic-bezier(.3, .8, .3, 1)' });
+}
+function watchSlowEntry() {
+  entrySlowTimer = setTimeout(() => byId('entrySkip').classList.remove('hidden'), ENTRY_SLOW_MS);
+}
+if (document.documentElement.dataset.entry) {
+  document.querySelector('main').inert = true;
+  watchSlowEntry();
+}
+byId('entrySkip').addEventListener('click', () => showEntry(null));
 
 function abortableRequest(promise, signal) {
   if (!signal) return promise;
@@ -1117,6 +1213,7 @@ function learnUsername(name) {
 }
 function updateAccountUi(username) {
   nytConfigured = true;
+  entryUnavailable = false;
   if (username) rememberUsername(username);
   else accountUsername ||= savedUsername();
   const signedIn = persistenceEnabled && signedInUser;
@@ -1319,6 +1416,7 @@ async function loadGames({ refresh = false, background = false, manual = false, 
     clearTimeout(timer);
     if (gameListRequest === request) gameListRequest = null;
     if (!gameListRequest) byId('refreshButton').removeAttribute('aria-busy');
+    syncEntry();
   }
 }
 
@@ -10057,6 +10155,7 @@ async function start() {
       byId('forgetButton').classList.remove('hidden');
     }
   } catch (error) {
+    entryUnavailable = true;
     clearAccountUi('The app API is unavailable. Reload the page or start the local server with python3 crossplay_server.py.');
     byId('connectionState').title = error.message;
   }
@@ -10108,6 +10207,10 @@ window.addEventListener('popstate', () => location.reload());
 start().then(async () => {
   const reviewId = new URL(location.href).searchParams.get('review');
   if (reviewId && !currentReview && !viewingSharedGame && (persistenceEnabled ? signedInUser : nytConfigured)) await openGame(reviewId);
+}).finally(() => {
+  entryStarting = false;
+  syncEntry();
+}).then(async () => {
   await refreshGamesIfDue();
 });
 </script>

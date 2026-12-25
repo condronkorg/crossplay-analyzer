@@ -403,6 +403,9 @@
         location.reload();
       }, false));
       sync.classList.toggle('hidden', Boolean(syncedUser()));
+      // On the sign-in screen (showEntry in index.html).
+      sync.dataset.entryText = 'Continue with Google';
+      sync.dataset.entryHint = 'Use Google if you already have games on the Crosscheck website.';
       window.gameShareUrl = token => { const url = new URL('/', config.webOrigin); url.searchParams.set('game', token); return url; };
     }
     const signIn = button('appNytButton', 'Sign in to NYT', () => {

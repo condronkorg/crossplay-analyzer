@@ -1667,3 +1667,58 @@ body[data-review-layout="classic"] .explore-continuation { display: inline-block
   .line-crumbs { gap: 3px; }
   .line-crumb, .line-crumb:hover:not(:disabled), .line-done, .line-done:hover:not(:disabled) { padding: 0 6px; font-size: 11.5px; letter-spacing: 0; }
 }
+
+/* ---------- Loading and sign-in screen (showEntry in index.html) ---------- */
+html[data-entry] { overflow: hidden; }
+.entry {
+  position: fixed; inset: 0; z-index: 50; visibility: hidden; display: flex; flex-direction: column; box-sizing: border-box;
+  padding: max(20px, env(safe-area-inset-top)) 26px max(20px, env(safe-area-inset-bottom)); overflow-y: auto; background: var(--paper); color: var(--ink);
+  pointer-events: none;
+}
+html[data-entry] .entry { visibility: visible; pointer-events: auto; }
+.entry-top { position: relative; flex: 1 0 auto; display: grid; place-content: center; padding: 16px 0 28px; }
+.entry-logo { display: grid; justify-items: center; gap: 22px; }
+.entry-tile {
+  position: relative; display: grid; place-items: center; box-sizing: border-box; width: 112px; height: 112px; padding-bottom: 6px; border-radius: 17px;
+  background: var(--rack-tile); color: var(--rack-tile-ink); font-size: 67px; font-weight: 800; line-height: 1;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rack-tile-edge) 75%, transparent), inset 0 -8px var(--rack-tile-edge), 0 6px 12px color-mix(in srgb, var(--shadow) 22%, transparent);
+}
+.entry-tile svg { position: absolute; right: 9%; bottom: 13%; width: 26%; overflow: visible; fill: none; stroke: var(--green); stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 24; }
+:root[data-theme="dark"] .entry-tile svg { stroke: #1f6b45; }
+.entry-name { font-size: 34px; font-weight: 780; letter-spacing: -1.4px; line-height: 1; }
+.entry-name b { color: var(--green); font-weight: inherit; }
+.entry-status { position: absolute; top: 100%; left: 50%; display: grid; justify-items: center; gap: 16px; width: max-content; transform: translateX(-50%); color: var(--muted); }
+html[data-entry="loading"] .entry-top { flex: 0 0 auto; margin: auto 0; }
+.entry > .skin-menu { position: absolute; top: max(14px, env(safe-area-inset-top)); right: 14px; }
+html:not([data-entry="sign-in"]) .entry > .skin-menu, html[data-entry="loading"] .entry-sign-in, html[data-entry="sign-in"] .entry-status { display: none; }
+.entry-sign-in { flex: none; display: grid; gap: 11px; width: 100%; max-width: 340px; margin: 0 auto; text-align: center; }
+.entry-sign-in h1 { font-size: 22px; letter-spacing: -.6px; }
+#entryMessage { min-height: 21px; text-wrap: balance; color: var(--muted); }
+#entryMessage.error { color: var(--down-ink); }
+.entry-controls, .entry-controls .account-form { display: grid; gap: 11px; margin: 0; }
+.entry-controls button { min-height: 52px; border-color: var(--line-strong); border-radius: 14px; font-size: 16px; font-weight: 700; }
+.entry-controls :is(#appNytButton, #nytConnectButton, #googleSignInButton, #saveCookieButton), .entry-controls :is(#appNytButton, #nytConnectButton, #googleSignInButton, #saveCookieButton):hover:not(:disabled) { border-color: var(--green); background: var(--green); color: var(--on-accent); }
+/* With the extension's one-tap button above it, pasting a cookie is the second choice. */
+.entry-controls #nytConnectButton:not(.hidden) ~ .account-form #saveCookieButton { border-color: var(--line-strong); background: var(--surface); color: var(--ink); }
+.entry-controls .account-form input[type="password"] { min-width: 0; min-height: 50px; border-radius: 14px; background: var(--surface); font-size: 16px; }
+.entry-controls .remember-cookie { justify-self: center; }
+.entry-controls #signOutButton { min-height: 40px; border-color: transparent; background: none; color: var(--muted); font-size: 13px; }
+.entry-hint { color: var(--muted); font-size: 12.5px; }
+.entry-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; margin-top: 8px; font-size: 12.5px; }
+.entry-links i { flex-basis: 100%; }
+.entry-links a { padding: 4px 0; color: var(--muted); text-decoration: none; }
+.entry-links a:hover { text-decoration: underline; }
+/* Wide screens: one centered group instead of buttons far below the logo. */
+@media (min-width: 700px) and (min-height: 640px) { html[data-entry="sign-in"] .entry-top { flex: 0 0 auto; margin-top: auto; } .entry-sign-in { margin-bottom: auto; } }
+@media (max-height: 640px) { html[data-entry="sign-in"] { .entry-tile { zoom: .7; } .entry-logo { gap: 12px; } .entry-top { padding: 4px 0 16px; } } }
+@media (prefers-reduced-motion: no-preference) {
+  html[data-entry="loading"] .entry-tile { animation: entry-breathe 1.5s ease-in-out infinite; }
+  html[data-entry="loading"] .entry-tile path { animation: entry-check 1.5s ease-in-out infinite; }
+  html[data-entry="sign-in"] .entry-sign-in { animation: entry-rise .45s .1s cubic-bezier(.2, .8, .3, 1) backwards; }
+  /* A start that is over in a moment shows only the logo, not a line of text that blinks. */
+  .entry-status { animation: entry-fade .3s .4s backwards; }
+}
+@keyframes entry-breathe { 50% { transform: translateY(-5px); } }
+@keyframes entry-check { 0% { stroke-dashoffset: 24; } 40%, 85% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes entry-rise { from { opacity: 0; transform: translateY(26px); } }
+@keyframes entry-fade { from { opacity: 0; } }

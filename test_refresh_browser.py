@@ -153,11 +153,13 @@ class RefreshBrowserTest(unittest.TestCase):
         expect(self.page.locator('.game-card')).to_have_count(3)
 
     def test_refresh_without_nyt_connection_explains_how_to_connect(self):
-        expect(self.page.get_by_role('button', name='Refresh', exact=True)).to_be_enabled()
-        self.page.get_by_role('button', name='Refresh', exact=True).click()
-        expect(self.page.locator('#connectionState')).to_contain_text('Connect')
+        # The sign-in screen covers the games screen and says what a refresh found.
+        refresh = self.page.locator('#refreshButton')
+        expect(refresh).to_be_enabled()
+        refresh.evaluate('button => button.click()')
+        expect(self.page.locator('#entryMessage')).to_contain_text('Connect')
         expect(self.page.get_by_role('textbox', name='NYT-S cookie')).to_be_visible()
-        expect(self.page.get_by_role('button', name='Refresh', exact=True)).to_be_enabled()
+        expect(refresh).to_be_enabled()
 
     def test_refresh_response_from_previous_account_cannot_replace_current_games(self):
         self.connect()
