@@ -57,6 +57,13 @@ body.game-open #reviewPanel.reel-shell {
 .reel-shell > .review-topbar .back-to-games::before { content: '←'; font-size: 18px; line-height: 1; }
 .reel-shell > .review-topbar .game-switcher { flex: 1 1 auto; height: 38px; max-width: 420px; border-radius: 11px; font-size: 13px; }
 .reel-shell > .review-topbar .review-heading { display: none; }
+/* The Crosscheck tile; the name joins it where there is room (desktop and shared games). */
+.review-brand { flex: none; gap: 8px; font-size: 17px; }
+.review-brand .brand-mark { width: 30px; height: 32px; font-size: 19px; }
+.review-brand .brand-tag { display: none; }
+body[data-review-layout="phone"] .review-brand:not(.review-brand-full) .brand-name { display: none; }
+/* The tile stays cream in dark themes, where the theme's own green (white in Mono) is too pale on it. */
+:root[data-theme="dark"] .brand-mark .brand-check { color: #1f6b45; }
 .reel-shell > .review-topbar .share-details { flex: none; position: relative; margin: 0 0 0 auto; }
 .reel-shell > .review-topbar .share-details > summary {
   display: grid; place-items: center; height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 11px;

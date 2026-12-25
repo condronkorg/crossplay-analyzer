@@ -3638,11 +3638,17 @@ function describePlay(review, turn) {
 
 function makeReviewTopbar(review) {
   const bar = makeElement('div', 'review-topbar');
-  if (!viewingSharedGame) {
+  const brand = document.querySelector('.masthead .brand').cloneNode(true);
+  brand.classList.add('review-brand');
+  if (viewingSharedGame) {
+    // No back button or game list here, so there is room for the whole name.
+    brand.classList.add('review-brand-full');
+    bar.append(brand);
+  } else {
     const back = makeElement('button', 'back-to-games', '← All games');
     back.type = 'button';
     back.addEventListener('click', () => closeGame());
-    bar.append(back);
+    bar.append(back, brand);
     const switcher = document.createElement('select');
     switcher.className = 'game-switcher';
     switcher.setAttribute('aria-label', 'Switch game');
