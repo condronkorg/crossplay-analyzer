@@ -2394,6 +2394,8 @@ function changeScreen(kind, update) {
     return Promise.resolve();
   }
   root.dataset.screenChange = kind;
+  // Skins color the body, not the root these layers hang from: hand them the page color on screen.
+  root.style.setProperty('--screen-paper', getComputedStyle(document.body).backgroundColor);
   const change = document.startViewTransition(update);
   changeScreen.latest = change;
   change.ready.catch(() => {});  // skipped: the new page simply appears
@@ -4644,23 +4646,31 @@ function summaryPlayers(review) {
 // Each side's natural width is its avatar plus its score, measured whatever the layout.
 // Fonts that arrive after the first layout (the Classic serif swaps in) widen the text without
 // resizing the row, so every row is checked again once they load.
+// The width counted is the one at full size, so a page scaled down to fit gives the same answer.
+// Returns whether the result moved.
 function fitScoreHead(row) {
-  {
-    if (!row.isConnected || !row.clientWidth) return;
-    const natural = side => [...side.children].reduce((sum, child) => sum + child.scrollWidth, 0) + (parseFloat(getComputedStyle(side).columnGap) || 0);
-    const sides = row.querySelectorAll('.score-side'), verdict = row.querySelector('.score-verdict');
-    if (sides.length !== 2 || !verdict) return;
-    const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
-    const need = natural(sides[0]) + natural(sides[1]) + verdict.scrollWidth + 2 * gap + 8;
-    row.classList.toggle('score-head-stacked', need > row.clientWidth);
-  }
+  if (!row.isConnected || !row.clientWidth) return false;
+  const natural = side => [...side.children].reduce((sum, child) => sum + child.scrollWidth, 0) + (parseFloat(getComputedStyle(side).columnGap) || 0);
+  const sides = row.querySelectorAll('.score-side'), verdict = row.querySelector('.score-verdict');
+  if (sides.length !== 2 || !verdict) return false;
+  const body = row.closest('.reel-body'), zoom = parseFloat(body?.style.zoom) || 1;
+  const width = row.clientWidth - (zoom === 1 ? 0 : body.clientWidth * (1 - zoom));
+  const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
+  const need = natural(sides[0]) + natural(sides[1]) + verdict.scrollWidth + 2 * gap + 8;
+  const stacked = need > width;
+  if (row.classList.contains('score-head-stacked') === stacked) return false;
+  row.classList.toggle('score-head-stacked', stacked);
+  return true;
 }
-const fitScoreHeads = new ResizeObserver(entries => { for (const { target } of entries) fitScoreHead(target); });
-const refitScoreHeads = () => document.querySelectorAll('.score-head-row').forEach(fitScoreHead);
-document.fonts?.addEventListener?.('loadingdone', refitScoreHeads);
-document.fonts?.ready?.then(refitScoreHeads);
+// The pages fit it themselves before they measure (fitPages); a change after that measures them again.
+const refitScoreHeads = (rows = document.querySelectorAll('.score-head-row')) => {
+  if ([...rows].filter(fitScoreHead).length) window.CrossplayLayouts?.refit();
+};
+const fitScoreHeads = new ResizeObserver(entries => refitScoreHeads(entries.map(entry => entry.target)));
+document.fonts?.addEventListener?.('loadingdone', () => refitScoreHeads());
+document.fonts?.ready?.then(() => refitScoreHeads());
 // A skin or theme change swaps fonts and spacing without resizing the row.
-new MutationObserver(() => requestAnimationFrame(refitScoreHeads))
+new MutationObserver(() => requestAnimationFrame(() => refitScoreHeads()))
   .observe(document.documentElement, { attributes: true, attributeFilter: ['data-skin', 'data-theme'] });
 
 // Your record against this opponent over the finished games in the list, once you've played them twice.
