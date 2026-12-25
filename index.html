@@ -465,8 +465,7 @@
   .moves-table th { color: var(--muted); font-weight: 500; }
   .moves-table .played-move td { background: var(--highlight); color: var(--green); font-weight: 700; }
   .moves-table .previewable-move { cursor: pointer; }
-  .moves-table .selected-move td { background: color-mix(in srgb, var(--ink) 9%, transparent); }
-  .moves-table .selected-move td:first-child { box-shadow: inset 3px 0 var(--ink); }
+  .moves-table .selected-move td { background: color-mix(in srgb, var(--ink) 14%, transparent); }
   @media (hover: hover) { .moves-table .previewable-move:not(.selected-move):hover td { background: color-mix(in srgb, var(--ink) 5%, transparent); } }
   .move-preview-button { padding: 0; border: 0; border-radius: 0; background: transparent; color: inherit; font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
   .move-preview-button:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
@@ -2220,6 +2219,63 @@ function setSliding(on) {
   sliding = on;
   if (on) quacklePool?.hold(); else quacklePool?.release();
 }
+// Follow a finger or the mouse along the turn slider or a chart. begin(area) returns move(x), called once the
+// drag has left its starting point, and end(x, moved, target), with x null when the browser took the touch away.
+// Fingers are followed by their own touch and not as "the primary pointer": a palm or thumb resting on the screen
+// takes that role, and the drag would never start. Listening on the pressed node keeps a drag going if it is redrawn.
+function followDrags(selector, begin) {
+  let active = null;
+  const start = (target, id, x) => {
+    const area = target.closest?.(selector);
+    if (!area || !currentReview) return null;
+    active?.finish(null);  // a drag whose end never arrived
+    const steps = begin(area);
+    let moved = false;
+    setSliding(true);  // from the press on, so that the first step isn't waiting behind a redraw
+    const drag = {
+      id,
+      move(to) {
+        if (active !== drag || !moved && Math.abs(to - x) < 6) return;
+        moved = true;
+        steps.move(to);
+      },
+      finish(to) {
+        if (active !== drag) return;
+        active = null;
+        setSliding(false);
+        steps.end(to, moved, target);
+      }
+    };
+    return active = drag;
+  };
+  document.addEventListener('touchstart', event => {
+    const touch = event.changedTouches[0], target = touch.target;
+    if (active && [...event.touches].some(other => other.identifier === active.id && other !== touch)) return;
+    const drag = start(target, touch.identifier, touch.clientX);
+    if (!drag) return;
+    const follow = moving => {
+      const own = [...moving.changedTouches].find(other => other.identifier === drag.id);
+      if (!own) return;
+      if (moving.type === 'touchmove') return drag.move(own.clientX);
+      for (const type of ['touchmove', 'touchend', 'touchcancel']) target.removeEventListener(type, follow);
+      drag.finish(moving.type === 'touchend' ? own.clientX : null);
+    };
+    for (const type of ['touchmove', 'touchend', 'touchcancel']) target.addEventListener(type, follow, { passive: true });
+  }, { passive: true });
+  document.addEventListener('pointerdown', event => {
+    if (event.pointerType !== 'touch' && event.button === 0) start(event.target, event.pointerId, event.clientX);
+  });
+  document.addEventListener('pointermove', event => {
+    if (event.pointerType !== 'touch' && event.pointerId === active?.id) active.move(event.clientX);
+  });
+  for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, event => {
+    if (event.pointerType !== 'touch' && event.pointerId === active?.id) active.finish(type === 'pointerup' ? event.clientX : null);
+  });
+  // A long press before the drag must not open a menu or start the browser's own dragging.
+  document.addEventListener('contextmenu', event => {
+    if (event.pointerType === 'touch' && event.target.closest?.(selector)) event.preventDefault();
+  });
+}
 function refreshVisiblePanels() {
   if (sliding) {
     if (!deferredPanelRefresh) deferredPanelRefresh = setTimeout(() => { deferredPanelRefresh = 0; refreshVisiblePanels(); }, 120);
@@ -2395,6 +2451,8 @@ function changeScreen(kind, update) {
     return Promise.resolve();
   }
   root.dataset.screenChange = kind;
+  // Skins color the body, not the root these layers hang from: hand them the page color on screen.
+  root.style.setProperty('--screen-paper', getComputedStyle(document.body).backgroundColor);
   const change = document.startViewTransition(update);
   changeScreen.latest = change;
   change.ready.catch(() => {});  // skipped: the new page simply appears
@@ -2684,28 +2742,53 @@ function startBackgroundAnalysis(review = null) {
   return Promise.resolve();
 }
 
-// The phone app and the website share one account's analysis. Unfinished games that this page isn't working on
-// take over what the other one has saved since they were loaded, instead of analyzing the same moves again.
-async function pickUpSavedAnalysis() {
-  const queue = reviewQueue;
-  if (!persistenceEnabled || viewingSharedGame || analysisResetState?.busy || !queue) return;
-  const idle = context => !context.cancelled && !context.paused && context.review !== currentReview &&
-    !analysisProgress(context).refined && !countAnalysisProgress(context).busy &&
-    !String(context.openingState).startsWith('running') && !context.cache.pending.size &&
-    !context.cache.saveTimer && !context.cache.saveError &&
-    !Object.keys(context.cache.unsaved || {}).length && !Object.keys(context.cache.completed || {}).length;
-  for (const [id, context] of [...queue.contexts]) {
-    if (!idle(context)) continue;
-    let saved;
-    try { saved = await queue.load(id); } catch (_) { return; }
-    if (queue !== reviewQueue || queue.closed) return;
-    if (queue.contexts.get(id) !== context || !idle(context) ||
-        Object.keys(saved.cache.results).length <= Object.keys(context.cache.results).length) { saved.cancelled = true; continue; }
-    context.cancelled = true;
-    saved.paused = false;
-    queue.contexts.set(id, saved);
+// The phone app and the website share one account's analysis. An unfinished game takes over what the other one
+// has saved since it was loaded, instead of analyzing the same moves again. The review stays the same object,
+// so an open game keeps its place and only its numbers change.
+async function takeOverAnalysis(id, stored) {
+  const queue = reviewQueue, context = queue?.contexts.get(id) || await queue?.loading.get(id)?.catch(() => null);
+  const ready = () => queue === reviewQueue && !queue.closed && queue.contexts.get(id) === context && !analysisResetState?.busy &&
+    !context.cancelled && !context.paused && !context.shared && !context.cache.saveError && !analysisProgress(context).refined;
+  if (!context || stored?.version !== ANALYSIS_VERSION || !ready() ||
+      Object.keys(stored.turn_analyses || {}).every(key => context.cache.results[key])) return false;
+  await analysisSaveQueue;  // a save that fails puts its results back into the cache that sent them
+  if (!ready()) return false;
+  const { review, cache } = context, before = review.stored_analysis;
+  review.stored_analysis = { ...stored, turn_analyses: { ...stored.turn_analyses, ...cache.results } };
+  const next = makeReviewContext(review, context.owner);
+  if (Object.keys(next.cache.results).length <= Object.keys(cache.results).length) {
+    next.cancelled = true;
+    review.stored_analysis = before;
+    return false;
+  }
+  next.paused = false;
+  next.cache.unsaved = cache.unsaved;
+  next.cache.completed = Object.fromEntries(Object.entries(cache.completed || {}).filter(([, value]) => value.state === 'done'));
+  clearTimeout(cache.saveTimer);
+  Object.assign(cache, { unsaved: {}, completed: {}, saveTimer: null });
+  context.cancelled = true;
+  context.hindsightController?.abort();
+  queue.contexts.set(id, next);
+  void flushAnalysisSave(review, next.cache);
+  if (currentReview === review) {
+    syncVisibleContext(next);
+    void runHindsightTimeline(next);
   }
   queue.pump();
+  return true;
+}
+async function pickUpSavedAnalysis() {
+  const queue = reviewQueue, owner = analysisOwner();
+  if (!persistenceEnabled || viewingSharedGame || !queue) return;
+  for (const id of queue.orderedIds()) {
+    const context = queue.contexts.get(id);
+    if (!context || context.paused || analysisProgress(context).refined) continue;
+    let saved;
+    try { saved = await api('games/' + encodeURIComponent(id) + '/review', { expectedOwner: owner, signal: queue.controller.signal }); }
+    catch (_) { return; }
+    if (queue !== reviewQueue || queue.closed) return;
+    await takeOverAnalysis(id, saved.stored_analysis);
+  }
 }
 
 async function refreshGamesIfDue() {
@@ -3514,7 +3597,6 @@ function applyScrubState(track, index, sway = 0) {
 
 // Drag along the turn scrubber to move through the game: the board follows the finger, and letting go
 // settles on that turn. A tap on a notch still selects it (its click handler).
-let turnScrubDrag = null;
 function scrubberTurnAt(clientX) {
   const track = byId('reviewPanel')?.querySelector('.reel-page[data-page="board"] .turn-scrubber') || byId('reviewPanel')?.querySelector('.turn-scrubber');
   const turns = currentReview?.turns.length || 0;
@@ -3526,22 +3608,27 @@ function markScrubber(index) {
   for (const track of byId('reviewPanel')?.querySelectorAll('.turn-scrubber') || []) applyScrubState(track, index);
   lastScrubIndex = index;
 }
-document.addEventListener('pointerdown', event => {
-  if (event.isPrimary) { turnScrubDrag = null; setSliding(false); }  // a slide whose end never arrived
-  if (!event.isPrimary || event.button !== 0 || !event.target.closest?.('.reel-shell .turn-scrubber')) return;
-  turnScrubDrag = {id: event.pointerId, x: event.clientX, moved: false, frame: 0, index: null};
-});
-document.addEventListener('pointermove', event => {
-  const drag = turnScrubDrag;
-  if (!drag || event.pointerId !== drag.id) return;
-  if (!drag.moved && Math.abs(event.clientX - drag.x) < 6) return;
-  drag.moved = true;
-  setSliding(true);
-  drag.index = scrubberTurnAt(event.clientX);
-  if (!drag.frame) drag.frame = requestAnimationFrame(() => {
-    drag.frame = 0;
-    slideToTurn(drag.index);
-  });
+followDrags('.reel-shell .turn-scrubber', () => {
+  let frame = 0, index = null;
+  return {
+    move(x) {
+      index = scrubberTurnAt(x);
+      if (!frame) frame = requestAnimationFrame(() => { frame = 0; slideToTurn(index); });
+    },
+    end(x, moved) {
+      cancelAnimationFrame(frame);
+      if (!moved) return;
+      const last = x === null ? currentTurnIndex : scrubberTurnAt(x) ?? currentTurnIndex;
+      // The click that follows a drag must not select the notch under the finger a second time.
+      const swallow = click => { click.stopPropagation(); click.preventDefault(); };
+      document.addEventListener('click', swallow, {capture: true, once: true});
+      setTimeout(() => document.removeEventListener('click', swallow, {capture: true}), 0);
+      // A finger lifted mid-swipe can leave the last step undrawn: take it as part of the slide, so letting go
+      // never drops a play onto the board or changes what the slide already shows.
+      slideToTurn(last);
+      selectTurn(last);
+    }
+  };
 });
 function slideToTurn(index) {
   if (index === null || index === currentTurnIndex || !scrubPreview({index, phase: 'before-draw'})) return;
@@ -3561,24 +3648,6 @@ function slideToTurn(index) {
   refreshAltCard();
   markScrubber(index);
 }
-for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, event => {
-  const drag = turnScrubDrag;
-  if (!drag || event.pointerId !== drag.id) return;
-  turnScrubDrag = null;
-  setSliding(false);
-  cancelAnimationFrame(drag.frame);
-  if (!drag.moved) return;
-  const index = type === 'pointerup' ? scrubberTurnAt(event.clientX) ?? currentTurnIndex : currentTurnIndex;
-  // The click that follows a drag must not select the notch under the finger a second time.
-  const swallow = click => { click.stopPropagation(); click.preventDefault(); };
-  document.addEventListener('click', swallow, {capture: true, once: true});
-  setTimeout(() => document.removeEventListener('click', swallow, {capture: true}), 0);
-  // A finger lifted mid-swipe can leave the last step undrawn: take it as part of the slide, so letting go
-  // never drops a play onto the board or changes what the slide already shows.
-  slideToTurn(index);
-  selectTurn(index);
-});
-
 // Whether the turn played a sweep (all seven tiles) or left one on the table.
 function sweepForTurn(review, index) {
   const turn = review.turns[index], quality = qualityPointForTurn(index);
@@ -4161,7 +4230,7 @@ function makeKeyMoments(review) {
 
 // Both charts are scrubbers: drag across one, or tap anywhere in a move's column. Under the board that
 // steps the board through the turns; on the Game tab it picks the move the card describes.
-let timelineDrag = null, timelineClickCancelled = false;
+let timelineClickCancelled = false;
 function timelineSelectionAt(chart, clientX) {
   const plot = byId('reviewPanel').querySelector(chart + ' .mt-plot');
   const box = plot?.getBoundingClientRect(), review = currentReview;
@@ -4218,44 +4287,27 @@ function scrubPreview(selection) {
   if (select) select.value = String(index);
   return true;
 }
-document.addEventListener('pointerdown', event => {
-  const body = event.isPrimary && event.button === 0 && event.target.closest?.('.move-timeline .mt-body, .game-chart .mt-body');
-  if (!body) return;
+followDrags('.move-timeline .mt-body, .game-chart .mt-body', body => {
   timelineClickCancelled = false;
   const chart = body.closest('.game-chart') ? '.game-chart' : '.move-timeline';
-  timelineDrag = {id: event.pointerId, chart, x: event.clientX, moved: false, frame: 0, selection: null};
-});
-document.addEventListener('pointermove', event => {
-  const drag = timelineDrag;
-  if (!drag || event.pointerId !== drag.id) return;
-  if (!drag.moved && Math.abs(event.clientX - drag.x) < 6) return;
-  drag.moved = true;
-  setSliding(true);
-  drag.selection = timelineSelectionAt(drag.chart, event.clientX);
-  if (!drag.frame) drag.frame = requestAnimationFrame(() => {
-    drag.frame = 0;
-    if (drag.chart === '.move-timeline' && scrubPreview(drag.selection)) drag.previewed = true;
-    else scrubTimeline(drag.chart, drag.selection);
-  });
-});
-document.addEventListener('pointerup', event => {
-  const drag = timelineDrag;
-  if (!drag || event.pointerId !== drag.id) return;
-  timelineDrag = null;
-  setSliding(false);
-  timelineClickCancelled = drag.moved;
-  cancelAnimationFrame(drag.frame);
-  const selection = timelineSelectionAt(drag.chart, event.clientX);
-  if (drag.previewed || drag.moved || !event.target.closest?.('.mt-point')) scrubTimeline(drag.chart, selection);
-});
-document.addEventListener('pointercancel', event => {
-  const drag = timelineDrag;
-  if (drag?.id !== event.pointerId) return;
-  cancelAnimationFrame(drag.frame);
-  timelineDrag = null;
-  setSliding(false);
-  timelineClickCancelled = drag.moved;
-  if (drag.previewed) selectTimelineTurn(currentTurnIndex, boardTimelinePhase(currentReview));
+  let frame = 0, selection = null, previewed = false;
+  return {
+    move(x) {
+      selection = timelineSelectionAt(chart, x);
+      if (!frame) frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (chart === '.move-timeline' && scrubPreview(selection)) previewed = true;
+        else scrubTimeline(chart, selection);
+      });
+    },
+    end(x, moved, target) {
+      cancelAnimationFrame(frame);
+      timelineClickCancelled = moved;
+      if (x === null) {
+        if (previewed) selectTimelineTurn(currentTurnIndex, boardTimelinePhase(currentReview));
+      } else if (moved || !target.closest?.('.mt-point')) scrubTimeline(chart, timelineSelectionAt(chart, x));
+    }
+  };
 });
 
 // Move details (every layout but classic). Every win chance is in the mover's view and says where it comes from:
@@ -4620,23 +4672,31 @@ function summaryPlayers(review) {
 // Each side's natural width is its avatar plus its score, measured whatever the layout.
 // Fonts that arrive after the first layout (the Classic serif swaps in) widen the text without
 // resizing the row, so every row is checked again once they load.
+// The width counted is the one at full size, so a page scaled down to fit gives the same answer.
+// Returns whether the result moved.
 function fitScoreHead(row) {
-  {
-    if (!row.isConnected || !row.clientWidth) return;
-    const natural = side => [...side.children].reduce((sum, child) => sum + child.scrollWidth, 0) + (parseFloat(getComputedStyle(side).columnGap) || 0);
-    const sides = row.querySelectorAll('.score-side'), verdict = row.querySelector('.score-verdict');
-    if (sides.length !== 2 || !verdict) return;
-    const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
-    const need = natural(sides[0]) + natural(sides[1]) + verdict.scrollWidth + 2 * gap + 8;
-    row.classList.toggle('score-head-stacked', need > row.clientWidth);
-  }
+  if (!row.isConnected || !row.clientWidth) return false;
+  const natural = side => [...side.children].reduce((sum, child) => sum + child.scrollWidth, 0) + (parseFloat(getComputedStyle(side).columnGap) || 0);
+  const sides = row.querySelectorAll('.score-side'), verdict = row.querySelector('.score-verdict');
+  if (sides.length !== 2 || !verdict) return false;
+  const body = row.closest('.reel-body'), zoom = parseFloat(body?.style.zoom) || 1;
+  const width = row.clientWidth - (zoom === 1 ? 0 : body.clientWidth * (1 - zoom));
+  const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
+  const need = natural(sides[0]) + natural(sides[1]) + verdict.scrollWidth + 2 * gap + 8;
+  const stacked = need > width;
+  if (row.classList.contains('score-head-stacked') === stacked) return false;
+  row.classList.toggle('score-head-stacked', stacked);
+  return true;
 }
-const fitScoreHeads = new ResizeObserver(entries => { for (const { target } of entries) fitScoreHead(target); });
-const refitScoreHeads = () => document.querySelectorAll('.score-head-row').forEach(fitScoreHead);
-document.fonts?.addEventListener?.('loadingdone', refitScoreHeads);
-document.fonts?.ready?.then(refitScoreHeads);
+// The pages fit it themselves before they measure (fitPages); a change after that measures them again.
+const refitScoreHeads = (rows = document.querySelectorAll('.score-head-row')) => {
+  if ([...rows].filter(fitScoreHead).length) window.CrossplayLayouts?.refit();
+};
+const fitScoreHeads = new ResizeObserver(entries => refitScoreHeads(entries.map(entry => entry.target)));
+document.fonts?.addEventListener?.('loadingdone', () => refitScoreHeads());
+document.fonts?.ready?.then(() => refitScoreHeads());
 // A skin or theme change swaps fonts and spacing without resizing the row.
-new MutationObserver(() => requestAnimationFrame(refitScoreHeads))
+new MutationObserver(() => requestAnimationFrame(() => refitScoreHeads()))
   .observe(document.documentElement, { attributes: true, attributeFilter: ['data-skin', 'data-theme'] });
 
 // Your record against this opponent over the finished games in the list, once you've played them twice.
@@ -8448,6 +8508,7 @@ async function runHindsightTimeline(context, {quick = false} = {}) {
   const ownerSignal=reviewQueue?.controller.signal,abort=()=>controller.abort();
   if(ownerSignal?.aborted)controller.abort();else ownerSignal?.addEventListener('abort',abort,{once:true});
   const active=()=>!controller.signal.aborted&&!context.cancelled&&!context.paused&&context.owner===analysisOwner();
+  let calculated=false;  // opening a finished game must not redraw it for nothing
   try {
     for(const phase of quick?['preview']:['preview','review']) {
       let next=0;
@@ -8465,6 +8526,7 @@ async function runHindsightTimeline(context, {quick = false} = {}) {
         if(context.states?.[index]==='error' || (point?.retryable&&!point.provisional) ||
             context.cache.errors.has(context.cache.key(turn,'review')) ||
             (phase==='preview'&&context.cache.errors.has(context.cache.key(turn,'preview'))))continue;
+        calculated=true;
         try { await ensurePositionAnalysis(context.review,turn,phase,{priority:currentReview===context.review?6:background}); }
         catch(error){if(error.name==='AbortError')return;}
       }};
@@ -8485,6 +8547,7 @@ async function runHindsightTimeline(context, {quick = false} = {}) {
           const state=remaining.get(id);remaining.delete(id);
           const full=CrossplayPolicy.fullIterations(state),iterations=preview?64:full;
           if(context.cache.results[CrossplayPolicy.key(state,full,policy)])continue;
+          calculated=true;
           try {await ensureHindsightState(context,state,iterations,currentReview===context.review?(preview?6:2):background,policy);}
           catch(error){if(error.name==='AbortError')return;}
           context.trend=deriveWinTrend(context);syncVisibleContext(context);
@@ -8492,8 +8555,9 @@ async function runHindsightTimeline(context, {quick = false} = {}) {
         await Promise.all(Array.from({length:QuackleWorkerPool.browserSize()},lane));
       }
     }
+    const settled=context.trend?.state;
     context.trend=deriveWinTrend(context);
-    if(active()){markAnalysisComplete('win_trend',context.trend,context.cache);syncVisibleContext(context);void flushAnalysisSave(context.review,context.cache);}
+    if(active()){markAnalysisComplete('win_trend',context.trend,context.cache);if(calculated||context.trend.state!==settled)syncVisibleContext(context);void flushAnalysisSave(context.review,context.cache);}
   } finally {
     ownerSignal?.removeEventListener('abort',abort);context.hindsightRunning=false;
     // A game opened during its quick pass goes straight on to the full one.
@@ -9233,14 +9297,17 @@ function loadRareWordFrequency() {
       if (!response.ok) throw new Error('Rare word list request failed (' + response.status + ').');
       return response.text();
     }).then(text => {
-      const map = new Map();
-      for (const line of text.split('\n')) {
-        if (!line || line[0] === '#') continue;
-        const [zipf, ...words] = line.trim().split(' ');
-        const value = Number(zipf);
-        if (Number.isFinite(value)) for (const word of words) if (!map.has(word)) map.set(word, value);
-      }
-      return map;
+      // Search the text for each word. A map of all 260,000 words takes a phone over a second to build, just
+      // as the first game opens.
+      const lines = text.replace(/^#.*\n/gm, '').replace(/\r?\n|$/g, ' \n'), found = new Map();
+      return { get(word) {
+        if (!found.has(word)) {
+          const at = /^\S+$/.test(word) ? lines.indexOf(' ' + word + ' ') : -1;
+          const value = at < 0 ? NaN : parseFloat(lines.slice(lines.lastIndexOf('\n', at) + 1, at + 1));
+          found.set(word, Number.isFinite(value) ? value : undefined);
+        }
+        return found.get(word);
+      } };
     }).catch(error => { rareWordFrequencyPromise = null; throw error; });
   }
   return rareWordFrequencyPromise;

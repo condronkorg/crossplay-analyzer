@@ -8,10 +8,10 @@
     const constrained = matchMedia('(pointer: coarse)').matches || (navigator.deviceMemory || 8) <= 4;
     return Math.max(1, Math.min(constrained ? 2 : 3, cores - 1));
   }
-  function fullIterations(bag, configured = 277, workers = browserWorkerBudget()) {
+  function fullIterations(bag, configured = 277, workers) {
     if (configured !== 277 || !Number.isInteger(bag) || bag < 1 || bag > 21) return configured;
     if (bag <= 7) return 192;
-    return workers <= 1 ? 128 : 192;
+    return (workers ?? browserWorkerBudget()) <= 1 ? 128 : 192;
   }
   function precisionNote(result) {
     return [128, 192].includes(result?.iterationsCompleted) && result.bagCount >= 1 && result.bagCount <= 21

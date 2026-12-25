@@ -997,6 +997,8 @@ body.review-unified .luck-page { display: flex; flex-direction: column; gap: 12p
 /* Phones: All options fits the card width (no sideways scroll); long headers wrap. */
 body[data-review-layout="phone"] .moves-table { min-width: 0; }
 body[data-review-layout="phone"] .moves-table th, body[data-review-layout="phone"] .moves-table td { padding-left: 2px; padding-right: 2px; }
+/* Room for the grade dot inside the picked row's tint. */
+body[data-review-layout="phone"] .moves-table :is(th, td):first-child { padding-left: 7px; }
 body[data-review-layout="phone"] .moves-table th { overflow-wrap: normal; word-break: normal; }
 /* Board page, phones: keep the board full width by trimming the space around it. The hint under the
    options goes (the alternatives explain themselves), racks are a little slimmer, gaps tighter. */
@@ -1220,8 +1222,9 @@ body[data-review-layout="phone"] .turn-scrubber.scrub-lift .player-mark[data-swa
 }
 /* Room above the Win chance plot for the score chips. */
 .game-chart .mt-plot:has(.mt-score) { margin-top: 22px; }
-/* All options: a grade dot before each option, in the mover's shape. */
-.moves-table .option-dot { width: 10px; height: 10px; margin-right: 5px; vertical-align: -0.5px; }
+/* All options: a grade dot before each option, in the mover's shape, centered on the capitals (5px = half the dot;
+   the shift makes up for the browser rounding the dot up to a whole pixel). */
+.moves-table .option-dot { width: 10px; height: 10px; margin-right: 5px; vertical-align: -1.4px; vertical-align: calc(.5cap - 5px); transform: translateY(.3px); }
 /* Summary avatars sit level with the big score digits rather than the name line. */
 .score-side .player-avatar { position: relative; top: -7px; }
 /* On the picked point the sweep star moves clear of the selection ring. */
@@ -1578,7 +1581,7 @@ html:is([data-skin="holiday"], [data-skin="fourth"], [data-skin="valentine"], [d
 [data-screen-change="close"]::view-transition-new(root) { animation-name: screen-return; }
 [data-screen-change="switch"]::view-transition-old(root) { animation-name: screen-clear; }
 [data-screen-change="switch"]::view-transition-new(root) { animation-name: screen-return; }
-::view-transition { background: var(--paper); }
+::view-transition { background: var(--screen-paper, var(--paper)); }
 @keyframes screen-clear { 30%, to { opacity: 0; } }
 @keyframes screen-rise { from { opacity: 0; transform: scale(.9); } 20% { opacity: 0; } 75% { opacity: 1; } }
 @keyframes screen-sink { 35%, to { opacity: 0; transform: scale(.94); } }

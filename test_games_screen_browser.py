@@ -90,6 +90,42 @@ class GamesScreenBrowserTest(unittest.TestCase):
         expect(self.page.locator('.game-card').first).to_be_visible()
         expect(self.page.locator('.opening')).to_have_count(0)
 
+    def test_the_fade_between_screens_keeps_the_theme_color(self):
+        self.open_list()
+        self.page.evaluate("CrossplaySkins.set('wood'); CrossplaySkins.setTheme('dark'); getReviewQueue().pump = () => {}")
+        behind = """() => new Promise(done => {
+          const look = () => document.getAnimations().some(item => item.effect?.pseudoElement?.includes('view-transition'))
+            ? done(getComputedStyle(document.documentElement, '::view-transition').backgroundColor) : requestAnimationFrame(look);
+          look();
+          %s
+        })"""
+        paper = self.page.evaluate('getComputedStyle(document.body).backgroundColor')
+        self.assertEqual(self.page.evaluate(behind % "document.querySelector('.game-card').click();"), paper)
+        review_browser.settle_screen(self.page)
+        self.assertEqual(self.page.evaluate(behind % 'closeGame();'), paper)
+
+    def test_the_summary_opens_at_its_final_size(self):
+        self.open_list()
+        # Long scores leave no room for the result between them, so it goes underneath.
+        self.page.evaluate("""() => {
+          const queue = getReviewQueue(), get = queue.get.bind(queue);
+          queue.pump = () => {};
+          queue.get = async id => { const context = await get(id); context.review.my_score = 1418; context.review.opponent_score = 1019; return context; };
+          window.sizes = new Set();
+          const watch = () => {
+            const head = document.querySelector('.reel-shell .score-head'), body = head?.closest('.reel-body');
+            if (head) sizes.add(head.offsetHeight + ' ' + body.style.zoom);
+            requestAnimationFrame(watch);
+          };
+          watch();
+        }""")
+        self.page.locator('.game-card').first.click()
+        expect(self.page.locator('.reel-shell .score-head-stacked')).to_have_count(1)
+        self.page.wait_for_timeout(700)
+        self.page.evaluate('renderReview()')
+        self.page.wait_for_timeout(200)
+        self.assertEqual(self.page.evaluate('sizes.size'), 1, self.page.evaluate('[...sizes]'))
+
     def test_nothing_overflows_from_small_phones_to_desktop(self):
         self.open_list()
         for size in ({'width': 320, 'height': 568}, {'width': 360, 'height': 740}, layouts.PHONE, layouts.DESKTOP):
