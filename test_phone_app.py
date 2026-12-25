@@ -168,6 +168,12 @@ class PhoneAppBrowserTest(unittest.TestCase):
         self.assertGreater(self.page.evaluate('Object.keys(currentReview.stored_analysis.turn_analyses).length'), 0)
         expect(self.page.locator('.share-details')).to_be_hidden()
 
+    def test_about_page_shows_the_app_build(self):
+        self.sign_in()
+        self.page.locator('#accountSettingsButton').click()
+        self.page.locator('#accountHelp').get_by_role('link', name='About').click()
+        expect(self.page.locator('#appVersion')).to_have_text('App build test')
+
     def test_back_leaves_the_game_then_the_app(self):
         self.sign_in()
         self.page.locator('.game-card').first.click()

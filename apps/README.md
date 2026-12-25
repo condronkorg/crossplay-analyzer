@@ -30,6 +30,8 @@ cd apps/android && gradle assembleDebug          # JDK 17, Android SDK 35, Gradl
 cd apps/ios && xcodegen && open Crosscheck.xcodeproj   # Mac with Xcode; brew install xcodegen
 ```
 
+Set `CROSSCHECK_BUILD` to a number higher than the last build you gave out. The app shows it on the About page (⋯ menu), and Android shows it as version 1.0.*number* in App info.
+
 ### Android signing
 
 Android installs an update only when it has the same signing key as the installed app. Keep the key safe and out of this repository. For signed builds in GitHub, add the repository secrets `CROSSCHECK_KEYSTORE_BASE64` and `CROSSCHECK_KEYSTORE_PASSWORD` (key alias `crosscheck`). Without them the workflow's APK is unsigned.
