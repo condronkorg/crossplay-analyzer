@@ -48,7 +48,7 @@ public final class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final int NYT_SIGN_IN = 1;
     private static final int CHOOSE_FILE = 2;
-    private static final int LONGEST_LAUNCH_MS = 3000;
+    private static final int LONGEST_LAUNCH_MS = 6000;
     private static final Map<String, String> TYPES = Map.of(
         "html", "text/html", "js", "text/javascript", "css", "text/css", "json", "application/json",
         "wasm", "application/wasm", "svg", "image/svg+xml", "png", "image/png", "ico", "image/x-icon", "txt", "text/plain");
@@ -140,7 +140,7 @@ public final class MainActivity extends Activity {
 
         @Override
         public void onPageCommitVisible(WebView view, String url) {
-            if (!pageShown) lineUpLoadingScreen(view);
+            lineUpLoadingScreen(view);
         }
 
         // The bridge is only for the bundled files: every other page opens in the browser.

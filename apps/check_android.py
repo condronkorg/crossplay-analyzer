@@ -50,6 +50,9 @@ def check_launch():
     middle = height / 2
     if not places or abs((places[0][2] + places[0][4]) / 2 - middle) > height * .02:
         raise SystemExit('The launch screen does not show the tile in the middle')
+    # The page's tile takes over in the same place: on its way up it must not first drop.
+    if max(place[4] for place in places) > places[0][4] + height * .005:
+        raise SystemExit('The tile hops when the page takes over from the launch screen')
 
 
 Path(sys.argv[1]).mkdir(parents=True, exist_ok=True)
