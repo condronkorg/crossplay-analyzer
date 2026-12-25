@@ -72,6 +72,10 @@ class GamesScreenBrowserTest(unittest.TestCase):
         self.assertGreater(place, 0)
         card.click()
         expect(card).to_have_class('game-card selected opening')
+        # The outline is even: the same border on every side, and no bar down one of them.
+        look = card.evaluate("el => { const s = getComputedStyle(el); return [s.borderWidth, s.borderStyle, s.boxShadow]; }")
+        self.assertEqual(look, ['2px', 'solid', 'none'])
+        self.assertEqual(card.bounding_box()['height'], self.page.locator('.game-card').first.bounding_box()['height'])
         expect(self.page.locator('#reviewPanel')).to_be_hidden()
         self.page.evaluate('letItLoad()')
         expect(self.page.locator('#reviewPanel.reel-shell')).to_be_visible()
