@@ -147,7 +147,6 @@ test('a phone freezing the page does not time out running work', async t => {
   t.after(() => Object.assign(globalThis, real));
   const timers = [];
   globalThis.setTimeout = (run, delay) => { timers.push({run, delay}); return timers.length; };
-  globalThis.clearTimeout = () => {};
   const next = pool.run('kibitz');
   reply(log, log.requests.at(-1), 'first');
   assert.equal(await running, 'first');
