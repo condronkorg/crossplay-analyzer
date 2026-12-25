@@ -70,14 +70,7 @@ def front(): adb('shell','am','start','-W','-n',f'{APP}/org.crosscheck.app.MainA
 def attempt(n,f):
     try: f(); check(n)
     except Exception as e: print('!!',n,repr(e)[:300],flush=True)
-print(adb('shell','cmd','overlay','list').decode().count('gestural')); 
-try: adb('shell','cmd','overlay','enable-exclusive','--category','com.android.internal.systemui.navbar.gestural'); time.sleep(6)
-except Exception as e: print('overlay',e)
-ui=adb('exec-out','uiautomator','dump','/dev/tty').decode(errors='replace'); m=re.search(r'android\.webkit\.WebView"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]',ui); print('webview',m and m.groups())
-attempt('edge back',lambda:(sh('input swipe 2 1200 600 1200 250'),time.sleep(2),front()))
-attempt('home swipe',lambda:(sh('input swipe 540 2395 540 900 200'),time.sleep(2),front()))
 attempt('home while touching',lambda:(sh('input motionevent DOWN 540 1200','input motionevent MOVE 540 1220','input keyevent HOME','sleep 1','input motionevent UP 540 1220'),time.sleep(1),front()))
-attempt('shade while touching',lambda:(sh('input motionevent DOWN 540 1200','cmd statusbar expand-notifications','sleep 1','input motionevent UP 540 1200','cmd statusbar collapse'),time.sleep(2)))
 attempt('busy page',lambda:(page('board'),ev("setTimeout(()=>{const t=performance.now();while(performance.now()-t<3500);},300);1"),sh('input swipe 200 1600 900 1600 900','input swipe 900 1600 200 1600 500'),time.sleep(4)))
 attempt('reload game',lambda:(ev("closeGame()"),time.sleep(1.5),tap('.game-card'),time.sleep(5)))
-print('state',ev("JSON.stringify({tab:CrossplayLayouts.tab,err:ERR})"))
+print('state',ev("JSON.stringify({tab:CrossplayLayouts.tab,err:[...new Set(ERR)]})"))
