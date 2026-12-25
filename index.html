@@ -1089,10 +1089,33 @@ function setGameMessage(message) {
   byId('gameList').replaceChildren(makeElement('div', 'empty-state', message));
 }
 
+// NYT doesn't always send the player's name with the account. Every game has it, so it is then taken from the
+// first game that loads and kept on this device for the next visit.
+const USERNAME_KEY = 'crossplay.username';
 let accountUsername = '';
+const usernameOwner = () => signedInUser?.id || 'local';
+function rememberUsername(name) {
+  accountUsername = name;
+  try {
+    if (name) localStorage.setItem(USERNAME_KEY, JSON.stringify({ owner: usernameOwner(), name }));
+    else localStorage.removeItem(USERNAME_KEY);
+  } catch (_) { /* shown for this visit only */ }
+}
+function savedUsername() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(USERNAME_KEY));
+    return saved?.owner === usernameOwner() ? saved.name : '';
+  } catch (_) { return ''; }
+}
+function learnUsername(name) {
+  if (accountUsername || !nytConfigured || !name || name === 'You') return;
+  rememberUsername(name);
+  if (byId('connectionState').classList.contains('connected')) updateAccountUi();
+}
 function updateAccountUi(username) {
   nytConfigured = true;
-  accountUsername = username || accountUsername;
+  if (username) rememberUsername(username);
+  else accountUsername ||= savedUsername();
   const signedIn = persistenceEnabled && signedInUser;
   setConnection(!accountUsername ? (signedIn ? 'Signed in with Google · ' : '') + 'NYT cookie connected'
     : signedIn ? 'Signed in as ' + accountUsername + ' · NYT connected' : 'NYT connected as ' + accountUsername, 'connected');
@@ -1114,7 +1137,7 @@ function updateAuthUi() {
 function showNytDisconnected(message, state = '') {
   nytConfigured = false;
   activeNytCookie = '';
-  accountUsername = '';
+  rememberUsername('');
   setConnection(message, state);
   byId('forgetButton').classList.add('hidden');
   byId('saveCookieButton').textContent = 'Connect';
@@ -1947,6 +1970,7 @@ function cachedOpeningPoint(input, cache) {
   return null;
 }
 function makeReviewContext(review, owner, shared = false) {
+  if (!shared && owner === analysisOwner()) learnUsername(review.my_name);
   const stored = review.stored_analysis?.version === ANALYSIS_VERSION ? review.stored_analysis : {};
   const cache = new AnalysisCache({}, POSITION_PARAMETERS);
   for (const turn of review.turns) {
@@ -9733,7 +9757,7 @@ byId('cookieForm').addEventListener('submit', async event => {
     if (!persistenceEnabled) clearAccountUi();
     activeNytCookie = data.remembered ? '' : token.replace(/^NYT-S=/, '').trim().replace(/^"|"$/g, '');
     input.value = '';
-    accountUsername = '';
+    rememberUsername('');
     updateAccountUi(data.username);
     if (refreshInProgress || (!persistenceEnabled && signedInUser)) await refreshGames();
     else await loadGames({ refresh: true });
@@ -9815,6 +9839,7 @@ async function changeAuthAfterSaving(action, signingOut) {
     resume = await saveAnalysisBeforeAuthChange();
     await action();
     if (signingOut) {
+      rememberUsername('');
       signedInUser = null;
       clearAccountUi('Signed out. Sign in with Google to load your saved games.');
       updateAuthUi();

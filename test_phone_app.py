@@ -128,6 +128,9 @@ class PhoneAppBrowserTest(unittest.TestCase):
             self.assertTrue(args['nytSession'])
             self.web['configured'] = True
             return 200, {'configured': True, 'remembered': True, **self.nyt.me()}
+        if route == 'token':
+            self.web['configured'] = False
+            return 200, {'configured': False}
         if route == 'me':
             return 200, self.nyt.me()
         if route.split('?')[0] in ('games', 'games/refresh'):
@@ -205,6 +208,22 @@ class PhoneAppBrowserTest(unittest.TestCase):
         self.assertIsNone(self.page.evaluate("async id => (await api('games/' + id + '/review')).stored_analysis", ids[0]))
         self.page.wait_for_timeout(500)
         self.assertEqual(len(self.web['saves']), sent)
+
+    def test_username_comes_from_the_games_when_nyt_leaves_it_out(self):
+        self.connected = True
+        self.use_website_account()
+        me = self.nyt.me()
+        me['username'] = None
+        self.open()
+        state = self.page.locator('#connectionState')
+        expect(state).to_have_text('Signed in as Demo Player · NYT connected')
+        # The next visit knows it before any game loads.
+        self.context.add_init_script("addEventListener('DOMContentLoaded', () => { makeReviewContext = () => new Promise(() => {}); })")
+        self.open()
+        expect(state).to_have_text('Signed in as Demo Player · NYT connected')
+        self.page.evaluate("document.getElementById('forgetButton').click()")
+        expect(state).to_contain_text('Signed out of NYT')
+        self.assertIsNone(self.page.evaluate("localStorage.getItem('crossplay.username')"))
 
     def test_a_saved_game_opens_at_once_and_then_gets_the_websites_analysis(self):
         self.connected = True
