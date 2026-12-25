@@ -567,12 +567,18 @@ body[data-review-layout="desktop"] .reel-col-log .move-table-note { display: non
 
 /* Refills are separate neutral markers and dashed links; move grades stay on move markers. */
 .mt-draw-line { stroke-dasharray: 4 3; }
-.mt-point.mt-draw-point, .mt-point.mt-draw-point:hover:not(:disabled) { --g: var(--surface); background: var(--surface); }
-.mt-point.mt-draw-point { width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; }
-.mt-point.mt-draw-point.mt-early { border-style: dashed; }
-.mt-point.mt-opening-point { transform: rotate(45deg); border-radius: 1px; }
-.mt-point.mt-draw-point.current { width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; }
-.mt-key.mt-key-draw i { background: var(--surface); border: 1px solid var(--muted); }
+/* Both players share one quiet outline with no outer ring: a light or dark ring adds a pixel on one theme and
+   vanishes on the other. The circle is 1.125 times as wide as the square, which gives them equal area. */
+.mt-point.mt-draw-point, .mt-point.mt-draw-point:hover:not(:disabled) {
+  --g: var(--surface); background: var(--surface); border: 1px solid color-mix(in srgb, var(--muted) 75%, var(--surface)); box-shadow: none;
+}
+.mt-point.mt-draw-point { --d: 9px; width: var(--d); height: var(--d); margin: calc(var(--d) / -2) 0 0 calc(var(--d) / -2); }
+.mt-point.mt-draw-point:is(.mt-theirs, .mt-opening-point) { --d: 8px; border-radius: 1.5px; }
+.mt-point.mt-draw-point.mt-early, .mt-point.mt-draw-point.mt-early:hover:not(:disabled) { border-style: dashed; }
+.mt-point.mt-opening-point { transform: rotate(45deg); }
+.mt-point.mt-draw-point.current { --d: 13.5px; }
+.mt-point.mt-draw-point.current:is(.mt-theirs, .mt-opening-point) { --d: 12px; }
+.mt-key.mt-key-draw i { background: var(--surface); border: 1px solid color-mix(in srgb, var(--muted) 75%, var(--surface)); }
 .chart-phase-controls { display: grid; grid-template-columns: 44px minmax(80px, 1fr) 44px; gap: 5px; }
 .chart-phase-controls :is(button, select) { min-height: 44px; min-width: 44px; padding: 5px 8px; }
 .chart-phase-controls select { width: 100%; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); }
