@@ -192,7 +192,7 @@ html[data-skin="holiday"] body:not([data-review-layout="classic"])::before {
    (the curve in the SVG is within .01px of cosh at this depth), and every light hangs at the wire's height there. */
 html[data-skin="holiday"] body:not([data-review-layout="classic"]) :is(.reel-shell > .review-topbar, .masthead) { position: relative; }
 /* ::before is what never changes: the wire, the sockets and the bulbs' dark glass. ::after is only the light: lit bulbs
-   and a soft glow in each bulb's color, which falls on the wire and socket beside it. Neighbors take turns. */
+   and a soft glow in each bulb's color, which falls on the wire and socket beside it. They all flash together. */
 html[data-skin="holiday"] body:not([data-review-layout="classic"]) :is(.reel-shell > .review-topbar, .masthead)::before {
   content: ''; position: absolute; left: 0; right: 0; bottom: -10.5px; height: 16px; z-index: 5; pointer-events: none;
   background:
@@ -223,15 +223,9 @@ html[data-skin="holiday"] body:not([data-review-layout="classic"]) :is(.reel-she
     radial-gradient(circle 10px at 70% 11px, color-mix(in srgb, var(--cp-mistake) var(--bulb-halo), transparent) 25%, transparent),
     radial-gradient(circle 10px at 90% 8.2px, color-mix(in srgb, var(--cp-blunder) var(--bulb-halo), transparent) 25%, transparent);
   background-size: 120px 23px; background-repeat: round no-repeat;
-  -webkit-mask: none 0 0 / 120px 23px round no-repeat; mask: none 0 0 / 120px 23px round no-repeat;
-  animation: holiday-twinkle 2.8s linear infinite;
+  animation: holiday-twinkle 2.4s linear infinite;
 }
-@keyframes holiday-twinkle {
-  0%, 49.9% { -webkit-mask-image: linear-gradient(90deg, #000 20%, transparent 20% 40%, #000 40% 60%, transparent 60% 80%, #000 80%); mask-image: linear-gradient(90deg, #000 20%, transparent 20% 40%, #000 40% 60%, transparent 60% 80%, #000 80%); }
-  50%, 100% { -webkit-mask-image: linear-gradient(90deg, transparent 20%, #000 20% 40%, transparent 40% 60%, #000 60% 80%, transparent 80%); mask-image: linear-gradient(90deg, transparent 20%, #000 20% 40%, transparent 40% 60%, #000 60% 80%, transparent 80%); }
-  0%, 50%, 100% { opacity: 0; }
-  6%, 42%, 56%, 92% { opacity: 1; }
-}
+@keyframes holiday-twinkle { 0%, 52%, 100% { opacity: 1; } 62%, 90% { opacity: 0; } }
 html[data-skin="holiday"] body:not([data-review-layout="classic"]) .masthead { border-bottom-color: transparent; }
 /* Santa hat crown: red hat, white brim and pom-pom. The brim and pom are painted into the fill, the mask cuts the hat. */
 html[data-skin="holiday"] { --crown-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 20'%3E%3Cpath d='M4 15C5 8.5 9 3.4 14 2.8c3.4-.4 5.8 1.6 7.2 5.2l-1.7.6c-.9-1.9-2-2.6-3-2.3 1.5 2.4 2.5 5.6 3.4 8.7z'/%3E%3Ccircle cx='20.8' cy='9.6' r='2.5'/%3E%3Crect x='2' y='14.4' width='20' height='4.8' rx='2.4'/%3E%3C/svg%3E"); }
