@@ -39,8 +39,8 @@ def check_launch():
     raw = subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), '-v', 'error', '-i', str(video), '-r', '30', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
                          check=True, capture_output=True).stdout
     places = []
-    for number, frame in enumerate(numpy.frombuffer(raw, numpy.uint8).reshape(-1, height, width, 3).astype(int)):
-        cream = numpy.abs(frame - (243, 236, 216)).max(axis=2) < 7
+    for number, frame in enumerate(numpy.frombuffer(raw, numpy.uint8).reshape(-1, height, width, 3)):
+        cream = numpy.abs(frame.astype(numpy.int16) - (243, 236, 216)).max(axis=2) < 7
         rows, columns = (numpy.flatnonzero(cream.sum(axis=axis) > 60) for axis in (1, 0))
         if len(rows) and len(columns):
             places.append((number, int(columns[0]), int(rows[0]), int(columns[-1]), int(rows[-1])))
