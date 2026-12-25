@@ -517,8 +517,8 @@ html[data-skin="newyear"] body:not([data-review-layout="classic"]) .score-head {
 }
 html[data-skin="newyear"] body:not([data-review-layout="classic"]) .score-head::before {
   content: var(--new-year, ''); content: var(--new-year, '') / ''; position: absolute; inset: 0; z-index: -1; display: grid; place-items: center; pointer-events: none;
-  font: 500 45px/1 'Classic Tile', 'Futura', 'Century Gothic', sans-serif; letter-spacing: .05em; text-indent: .05em; color: rgba(240, 216, 152, .07);
-  -webkit-text-stroke: 1px rgba(240, 216, 152, .5); transform: translateY(8px) scaleY(1.7);
+  font: 600 86px/1 'Classic Tile', 'Futura', 'Century Gothic', sans-serif; letter-spacing: .1em; text-indent: .1em; color: rgba(240, 216, 152, .17);
+  filter: blur(1.6px); transform: translateY(5px);
 }
 html[data-skin="newyear"] body:not([data-review-layout="classic"]) .score-head .score-verdict { background: #fdf6e2; color: #17181f; box-shadow: none; }
 @media (prefers-reduced-motion: reduce) { html[data-skin="newyear"] body:not([data-review-layout="classic"])::before { animation: none; } }
