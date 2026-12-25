@@ -123,6 +123,19 @@ class V3FeaturesBrowserTest(unittest.TestCase):
         expect(self.page.locator('.masthead .skin-menu').locator(holiday)).to_have_attribute('aria-pressed', 'true')
         self.assertEqual(self.saved('skin'), 'sage')
 
+    def test_the_fourth_of_july_skin_is_offered_from_mid_june_to_mid_july(self):
+        fourth = '[data-skin-choice="fourth"]'
+        for month, day, count in [(6, 14, 0), (6, 15, 1), (7, 15, 1), (7, 16, 0)]:
+            expect(self.reload_on(2027, month, day).locator(fourth)).to_have_count(count)
+        # Someone still on it when the season ends goes back to the skin they had before.
+        menu = self.reload_on(2027, 7, 4)
+        self.page.evaluate("CrossplaySkins.set('deluxe')")
+        menu.locator('summary').click()
+        menu.locator(fourth).click()
+        expect(self.page.locator('html')).to_have_attribute('data-skin', 'fourth')
+        self.reload_on(2027, 7, 16)
+        expect(self.page.locator('html')).to_have_attribute('data-skin', 'deluxe')
+
     def test_a_dot_marks_a_seasonal_skin_until_the_menu_is_opened(self):
         dotted = re.compile(r'\bhas-new-skin\b')
         menu = self.reload_on(2026, 11, 30)

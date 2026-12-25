@@ -9,13 +9,15 @@
     { id: 'mono', name: 'Mono', note: 'Grays; only grades in color', square: '#ececec', ink: '#141414', tiles: ['#2db36a', '#f0b400', '#f07018', '#b3163c'] },
     { id: 'classic', name: 'Classic', note: 'Maroon and wood, old school', square: '#6e1a28', ink: '#fdf0dc', tiles: ['#4a8c52', '#d4a828', '#cf6f26', '#b23a36'] },
     { id: 'deluxe', name: 'Deluxe', note: 'Walnut, navy and gold', square: '#1f3359', ink: '#f3e7c8', tiles: ['#c99a36', '#3d74c4', '#9ec0e6', '#5a3a22'] },
-    { id: 'holiday', name: 'Holiday', note: 'Snow, pine and candy canes', square: '#1f4f3a', ink: '#fffaf0', tiles: ['#c62f3a', '#fffaf0', '#f0c53c', '#1d6b45'] }
+    { id: 'holiday', name: 'Holiday', note: 'Snow, pine and candy canes', square: '#1f4f3a', ink: '#fffaf0', tiles: ['#c62f3a', '#fffaf0', '#f0c53c', '#1d6b45'] },
+    { id: 'fourth', name: 'Fourth of July', note: 'Bunting and fireworks', square: '#2a4c86', ink: '#fffaf0', tiles: ['#c4283a', '#fffaf0', '#f0c53c', '#6fa3e8'] }
   ];
   // Seasonal skins: first and last day as [month, day], both included, by the device's own date. To add one,
   // add its skin above and a row here. Outside its season a skin leaves the menu, and anyone using it goes back
   // to the skin they had before. ?skin= still previews it all year.
   const SEASONS = {
-    holiday: { start: [12, 1], end: [12, 31] }
+    holiday: { start: [12, 1], end: [12, 31] },
+    fourth: { start: [6, 15], end: [7, 15] }
   };
   const MODES = [['light', 'Light'], ['dark', 'Dark'], ['auto', 'Auto']];
   const root = document.documentElement;

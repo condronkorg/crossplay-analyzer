@@ -1,5 +1,5 @@
 /* Skins: every color in the review comes from these slots, so a skin is one set of values per mode.
-   The page's <html> carries data-skin (sage, pastel, wood, mono, classic, deluxe, holiday) and data-theme (light or dark); see
+   The page's <html> carries data-skin (sage, pastel, wood, mono, classic, deluxe, holiday, fourth) and data-theme (light or dark); see
    review-skins.js. Sage light is the default look. The classic layout always keeps the default. */
 
 :root {
@@ -345,6 +345,57 @@
   --cp-lift: rgba(0, 0, 0, .6); --cp-badge-bg: #eef5f1; --cp-badge-ink: #08121c; --rack-tile: #d4a66c;
   --rack-tile-ink: #2a1608; --rack-tile-edge: #8e5f2e; --board-frame: #a61d2d; --board-frame-pad: 6px;
   --board-under: #0c2418;
+}
+
+/* Fourth of July: a denim-blue board with red and white piping, light */
+:root[data-skin="fourth"]:not([data-theme="dark"]) body:not([data-review-layout="classic"]) {
+  --paper: #f1f4fa; --surface: #fffefa; --surface-2: #f3f6fb; --surface-3: #e6ecf6; --hover: #f0f4fb;
+  --selected: #e0e9f7; --line: #d5deec; --line-soft: #e6ecf6; --line-strong: #8ea4c8; --ink: #152a52; --muted: #53648a;
+  --on-ink: #fffefa; --green: #28508f; --accent-soft: #e5edf9; --accent-strong: #1c3d73; --focus: #c0293a;
+  --shadow: #0c1a36; --up-ink: #2f6b3a; --up-soft: #e2eed8; --down-ink: #9c3d2c; --down-soft: #f7e1d8;
+  --g-best-ink: #2f6e3c; --g-inaccuracy-ink: #83600f; --g-mistake-ink: #9e4f19; --g-blunder-ink: #9e2f2f;
+  --g-best-soft: #e3efda; --g-inaccuracy-soft: #f6ebc8; --g-mistake-soft: #f8e2cf; --g-blunder-soft: #f6d9d6;
+  --on-grade-edge: 0 0 1px rgba(36, 24, 14, .75), 0 0 2px rgba(36, 24, 14, .45); --you-fill: #fffaf0;
+  --you-ink: #152a52; --you-border: #cfd9ea; --you-outline: #6479a3; --opp-fill: #1b3564; --opp-ink: #f6f9ff;
+  --opp-border: #7f95bf; --opp-ring: #1b3564; --opp-halo: rgba(255, 254, 250, .9); --winner: #d4a72c; --crown: #c4283a;
+  --band-up: #ebf1fb; --band-down: #f9ebea; --chart-mid: #a8b5cd; --mark-empty: #cbd5e6; --highlight: #fff1c9;
+  --highlight-strong: #f3d987; --winbar-you: #fffefa; --winbar-opp: #1b3564; --winbar-edge: #152a52;
+  --winbar-mid: #8495b5; --winbar-stripe: #cbd5e6; --winbar-up: #5aa05c; --winbar-up-edge: #3a7a3c;
+  --winbar-down: #d9634f; --winbar-down-edge: #a2402f; --cp-gray-edge: #7d6a55; --cp-square: #2a4c86;
+  --cp-3l-bg: #3f74b5; --cp-3l-ink: #f0f6ff; --cp-2l-bg: #36609f; --cp-2l-ink: #d3e4fb; --cp-2w-bg: #9db2d6;
+  --cp-2w-ink: #12264b; --cp-3w-bg: #8a1f35; --cp-3w-ink: #ffe3e0; --cp-gray: #92a0b8; --cp-theirs-letter: #0b1428;
+  --cp-mine-edge: 0 0 1px #24180e, 0 0 2px #24180e, 0 1px 1px rgba(0, 0, 0, .45); --cp-best: #4aae6b; --cp-top: #9a72ec;
+  --cp-inaccuracy: #f0c53c; --cp-mistake: #ef8a3a; --cp-blunder: #d6524f; --cp-preview: #4a6ea8;
+  --cp-preview-line: #fff; --cp-preview-ink: #fff; --cp-empty-ink: #a5bde4; --cp-coord: #f4f7fd;
+  --cp-shade: rgba(60, 35, 10, .3); --cp-lift: rgba(40, 25, 10, .45); --cp-badge-bg: #fffaf0; --cp-badge-ink: #152a52;
+  --rack-tile: #fffdf6; --rack-tile-ink: #152a52; --rack-tile-edge: #7f95bf; --board-frame: #c4283a;
+  --board-frame-pad: 8px; --board-under: #213f72;
+}
+
+/* Fourth of July: a denim-blue board with red and white piping, dark */
+:root[data-skin="fourth"][data-theme="dark"] body:not([data-review-layout="classic"]) {
+  color-scheme: dark;
+  --paper: #070d1c; --surface: #0e172b; --surface-2: #141f38; --surface-3: #1b2945; --hover: #16233e;
+  --selected: #20325a; --line: #22325a; --line-soft: #16233e; --line-strong: #4f659a; --ink: #f1f4fc; --muted: #a5b4d4;
+  --on-ink: #070d1c; --green: #8db8f5; --accent-soft: #15264a; --accent-strong: #b3d0fa; --on-accent: #08142b;
+  --focus: #ff8a8f; --shadow: #000; --up-ink: #8fd19a; --up-soft: #1f3122; --down-ink: #f2a08a; --down-soft: #3b231a;
+  --g-best-ink: #8fd39d; --g-inaccuracy-ink: #ecc75c; --g-mistake-ink: #f3a468; --g-blunder-ink: #f2918a;
+  --g-best-soft: #1f3324; --g-inaccuracy-soft: #3a3017; --g-mistake-soft: #3d2816; --g-blunder-soft: #3e201c;
+  --on-grade: #15100c; --on-grade-edge: none; --you-fill: #f6f2e7; --you-ink: #101f3f; --you-border: #5b6d96;
+  --you-outline: #a5b4d4; --opp-fill: #25457f; --opp-ink: #f1f4fc; --opp-border: #7f98cc; --opp-ring: #25457f;
+  --opp-halo: rgba(241, 244, 252, .85); --winner: #f0c64e; --crown: #e5404f; --band-up: #13213f; --band-down: #2c1722;
+  --chart-mid: #42537c; --sweep: #f2c14e; --sweep-soft: #3a3018; --mark-empty: #2d3c60; --highlight: #33301a;
+  --highlight-strong: #55491f; --winbar-you: #f6f2e7; --winbar-opp: #25457f; --winbar-edge: #7f98cc;
+  --winbar-mid: #7f8fb4; --winbar-stripe: #a5b4d4; --winbar-up: #5fb468; --winbar-up-edge: #a3e6aa;
+  --winbar-down: #e06a55; --winbar-down-edge: #ffb3a3; --cp-gray-edge: #5a4a39; --cp-square: #152750;
+  --cp-3l-bg: #2a5a98; --cp-3l-ink: #dcebff; --cp-2l-bg: #20417a; --cp-2l-ink: #b7d0f5; --cp-2w-bg: #7388b3;
+  --cp-2w-ink: #0a142b; --cp-3w-bg: #6d162a; --cp-3w-ink: #ffd0cc; --cp-gray: #71809f; --cp-theirs-letter: #080f20;
+  --cp-mine-edge: 0 0 1px #24180e, 0 0 2px #24180e, 0 1px 1px rgba(0, 0, 0, .45); --cp-best: #4aae6b; --cp-top: #9a72ec;
+  --cp-inaccuracy: #f0c53c; --cp-mistake: #ef8a3a; --cp-blunder: #d6524f; --cp-preview: #33538f;
+  --cp-preview-line: #fff; --cp-preview-ink: #fff; --cp-empty-ink: #8097c8; --cp-coord: #e4ebfa;
+  --cp-shade: rgba(0, 0, 0, .4); --cp-lift: rgba(0, 0, 0, .6); --cp-badge-bg: #f1f4fc; --cp-badge-ink: #070d1c;
+  --rack-tile: #f3f0e6; --rack-tile-ink: #101f3f; --rack-tile-edge: #6b80ad; --board-frame: #b02234;
+  --board-frame-pad: 8px; --board-under: #0e1c3c;
 }
 
 /* Dark modes: a dark square on a dark page gets a light halo, like the chart markers, so the opponent's mark still reads. */
