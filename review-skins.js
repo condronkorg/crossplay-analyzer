@@ -10,14 +10,20 @@
     { id: 'classic', name: 'Classic', note: 'Maroon and wood, old school', square: '#6e1a28', ink: '#fdf0dc', tiles: ['#4a8c52', '#d4a828', '#cf6f26', '#b23a36'] },
     { id: 'deluxe', name: 'Deluxe', note: 'Walnut, navy and gold', square: '#1f3359', ink: '#f3e7c8', tiles: ['#c99a36', '#3d74c4', '#9ec0e6', '#5a3a22'] },
     { id: 'holiday', name: 'Holiday', note: 'Snow, pine and candy canes', square: '#1f4f3a', ink: '#fffaf0', tiles: ['#c62f3a', '#fffaf0', '#f0c53c', '#1d6b45'] },
-    { id: 'fourth', name: 'Fourth of July', note: 'Bunting and fireworks', square: '#2a4c86', ink: '#fffaf0', tiles: ['#c4283a', '#fffaf0', '#f0c53c', '#6fa3e8'] }
+    { id: 'fourth', name: 'Fourth of July', note: 'Bunting and fireworks', square: '#2a4c86', ink: '#fffaf0', tiles: ['#c4283a', '#fffaf0', '#f0c53c', '#6fa3e8'] },
+    { id: 'valentine', name: 'Valentine\u2019s', note: 'Chocolates and lace', square: '#fbe8ea', ink: '#432326', tiles: ['#c9587f', '#7a4a3a', '#f6d0d9', '#fff8ee'] },
+    { id: 'stpatrick', name: 'St. Patrick\u2019s', note: 'Emerald, gold and shamrocks', square: '#0a4d33', ink: '#fff9ea', tiles: ['#e0b23e', '#52b96f', '#fbf5e2', '#17664a'] },
+    { id: 'halloween', name: 'Halloween', note: 'Pumpkins, bats and cobwebs', square: '#2f1d42', ink: '#fbf5e6', tiles: ['#f08a2c', '#7a4fb0', '#d3d0cb', '#170d22'] }
   ];
   // Seasonal skins: first and last day as [month, day], both included, by the device's own date. To add one,
   // add its skin above and a row here. Outside its season a skin leaves the menu, and anyone using it goes back
   // to the skin they had before. ?skin= still previews it all year.
   const SEASONS = {
     holiday: { start: [12, 1], end: [12, 31] },
-    fourth: { start: [6, 15], end: [7, 15] }
+    fourth: { start: [6, 15], end: [7, 15] },
+    valentine: { start: [2, 1], end: [2, 14] },
+    stpatrick: { start: [3, 10], end: [3, 17] },
+    halloween: { start: [10, 1], end: [10, 31] }
   };
   const MODES = [['light', 'Light'], ['dark', 'Dark'], ['auto', 'Auto']];
   const root = document.documentElement;

@@ -1,5 +1,6 @@
 /* Skins: every color in the review comes from these slots, so a skin is one set of values per mode.
-   The page's <html> carries data-skin (sage, pastel, wood, mono, classic, deluxe, holiday, fourth) and data-theme (light or dark); see
+   The page's <html> carries data-skin (sage, pastel, wood, mono, classic, deluxe, holiday, fourth,
+   valentine, stpatrick, halloween) and data-theme (light or dark); see
    review-skins.js. Sage light is the default look. The classic layout always keeps the default. */
 
 :root {
@@ -396,6 +397,159 @@
   --cp-shade: rgba(0, 0, 0, .4); --cp-lift: rgba(0, 0, 0, .6); --cp-badge-bg: #f1f4fc; --cp-badge-ink: #070d1c;
   --rack-tile: #f3f0e6; --rack-tile-ink: #101f3f; --rack-tile-edge: #6b80ad; --board-frame: #b02234;
   --board-frame-pad: 8px; --board-under: #0e1c3c;
+}
+
+/* Valentine's: a chocolate box with a lace edge, light */
+:root[data-skin="valentine"]:not([data-theme="dark"]) body:not([data-review-layout="classic"]) {
+  --paper: #fdf3f4; --surface: #fffdfb; --surface-2: #fcf3f4; --surface-3: #f8e7ea; --hover: #fbeff1;
+  --selected: #f8e1e7; --line: #f0d8dd; --line-soft: #f8e7ea; --line-strong: #cf9dab; --ink: #432326; --muted: #7d5a60;
+  --on-ink: #fffdfb; --green: #93355c; --accent-soft: #fbe9ef; --accent-strong: #7a2549; --focus: #b03a6b;
+  --shadow: #3d1a22; --up-ink: #2f6b3a; --up-soft: #e2eed8; --down-ink: #9c3d2c; --down-soft: #f7e1d8;
+  --g-best-ink: #2f6e3c; --g-inaccuracy-ink: #83600f; --g-mistake-ink: #9e4f19; --g-blunder-ink: #9e2f2f;
+  --g-best-soft: #e3efda; --g-inaccuracy-soft: #f6ebc8; --g-mistake-soft: #f8e2cf; --g-blunder-soft: #f6d9d6;
+  --on-grade-edge: 0 0 1px rgba(36, 24, 14, .75), 0 0 2px rgba(36, 24, 14, .45); --you-fill: #fff8ee;
+  --you-ink: #432326; --you-border: #ecd3d3; --you-outline: #a47a80; --opp-fill: #54302a; --opp-ink: #fff4ec;
+  --opp-border: #b08a7e; --opp-ring: #54302a; --opp-halo: rgba(255, 253, 251, .9); --winner: #d99aac; --crown: #d94f82;
+  --band-up: #f3f1ec; --band-down: #fbe9ea; --chart-mid: #d5bcc0; --mark-empty: #e6d0d4; --highlight: #fff1cf;
+  --highlight-strong: #f5dc98; --winbar-you: #fffdfb; --winbar-opp: #54302a; --winbar-edge: #432326;
+  --winbar-mid: #b3979b; --winbar-stripe: #e6d0d4; --winbar-up: #5aa05c; --winbar-up-edge: #3a7a3c;
+  --winbar-down: #d9634f; --winbar-down-edge: #a2402f; --cp-gray-edge: #7d6a55; --cp-square: #fbe8ea;
+  --cp-3l-bg: #e3c9e0; --cp-3l-ink: #6d4169; --cp-2l-bg: #f6d0d9; --cp-2l-ink: #8a4259; --cp-2w-bg: #dfc3ad;
+  --cp-2w-ink: #5f3b28; --cp-3w-bg: #7b4a3c; --cp-3w-ink: #ffe9df; --cp-gray: #9c8f92; --cp-theirs-letter: #1d0d10;
+  --cp-mine-edge: 0 0 1px #24180e, 0 0 2px #24180e, 0 1px 1px rgba(0, 0, 0, .45); --cp-best: #419a5e; --cp-top: #8259d8;
+  --cp-inaccuracy: #e2b22c; --cp-mistake: #de7a2e; --cp-blunder: #c8403f; --cp-preview: #f4bccb;
+  --cp-preview-line: #93355c; --cp-preview-ink: #432326; --cp-empty-ink: #9a6b75; --cp-coord: #8a4259;
+  --cp-shade: rgba(60, 35, 10, .3); --cp-lift: rgba(40, 25, 10, .45); --cp-badge-bg: #54302a; --cp-badge-ink: #fff4ec;
+  --rack-tile: #7a4a3a; --rack-tile-ink: #fff1e6; --rack-tile-edge: #4a271e; --board-frame: #c9587f;
+  --board-frame-pad: 8px; --board-under: #f3d3d9;
+}
+
+/* Valentine's: a chocolate box with a lace edge, dark */
+:root[data-skin="valentine"][data-theme="dark"] body:not([data-review-layout="classic"]) {
+  color-scheme: dark;
+  --paper: #170b0d; --surface: #231316; --surface-2: #2d1a1e; --surface-3: #3a2328; --hover: #321e22;
+  --selected: #4a2933; --line: #472c32; --line-soft: #321e22; --line-strong: #8a5d68; --ink: #fbeeec; --muted: #d0adb0;
+  --on-ink: #170b0d; --green: #f2a0ba; --accent-soft: #3d1f29; --accent-strong: #f8bccd; --on-accent: #2b0f18;
+  --focus: #ff9dbb; --shadow: #000; --up-ink: #8fd19a; --up-soft: #1f3122; --down-ink: #f2a08a; --down-soft: #3b231a;
+  --g-best-ink: #8fd39d; --g-inaccuracy-ink: #ecc75c; --g-mistake-ink: #f3a468; --g-blunder-ink: #f2918a;
+  --g-best-soft: #1f3324; --g-inaccuracy-soft: #3a3017; --g-mistake-soft: #3d2816; --g-blunder-soft: #3e201c;
+  --on-grade: #15100c; --on-grade-edge: none; --you-fill: #fbeee2; --you-ink: #3a1c1c; --you-border: #8a6a68;
+  --you-outline: #d0adb0; --opp-fill: #6a3d33; --opp-ink: #fff1e8; --opp-border: #c39a8c; --opp-ring: #6a3d33;
+  --opp-halo: rgba(251, 238, 236, .85); --winner: #f2a0ba; --crown: #ff86ab; --band-up: #2a201c; --band-down: #3a1a1f;
+  --chart-mid: #6d4c52; --sweep: #f2c14e; --sweep-soft: #3a3018; --mark-empty: #54383e; --highlight: #3d301a;
+  --highlight-strong: #5f4a20; --winbar-you: #fbeee2; --winbar-opp: #6a3d33; --winbar-edge: #c39a8c;
+  --winbar-mid: #a58084; --winbar-stripe: #d0adb0; --winbar-up: #5fb468; --winbar-up-edge: #a3e6aa;
+  --winbar-down: #e06a55; --winbar-down-edge: #ffb3a3; --cp-gray-edge: #5a4a39; --cp-square: #3a2019;
+  --cp-3l-bg: #5e3f63; --cp-3l-ink: #f3d6f3; --cp-2l-bg: #6b3a47; --cp-2l-ink: #fbd3dc; --cp-2w-bg: #cdae96;
+  --cp-2w-ink: #24120b; --cp-3w-bg: #e7b7c1; --cp-3w-ink: #5a2033; --cp-gray: #8d7a7c; --cp-theirs-letter: #160a0b;
+  --cp-mine-edge: 0 0 1px #24180e, 0 0 2px #24180e, 0 1px 1px rgba(0, 0, 0, .45); --cp-best: #4aae6b; --cp-top: #9a72ec;
+  --cp-inaccuracy: #f0c53c; --cp-mistake: #ef8a3a; --cp-blunder: #d6524f; --cp-preview: #7a4152;
+  --cp-preview-line: #ffc4d4; --cp-preview-ink: #fff; --cp-empty-ink: #b98d80; --cp-coord: #fff1ef;
+  --cp-shade: rgba(0, 0, 0, .4); --cp-lift: rgba(0, 0, 0, .6); --cp-badge-bg: #fbeeec; --cp-badge-ink: #3a1c1c;
+  --rack-tile: #8a5a48; --rack-tile-ink: #fff3ea; --rack-tile-edge: #4a271e; --board-frame: #a23e63;
+  --board-frame-pad: 8px; --board-under: #26130e;
+}
+
+/* St. Patrick's: an emerald board in a gold braid, light */
+:root[data-skin="stpatrick"]:not([data-theme="dark"]) body:not([data-review-layout="classic"]) {
+  --paper: #f2f7ef; --surface: #fffef9; --surface-2: #f3f8f0; --surface-3: #e6f0e2; --hover: #f0f6ec;
+  --selected: #dfeedb; --line: #d5e4d0; --line-soft: #e6f0e2; --line-strong: #8db48c; --ink: #0f3324; --muted: #4d6b5a;
+  --on-ink: #fffef9; --green: #0f6b43; --accent-soft: #e2f2e4; --accent-strong: #0b5333; --focus: #a87a12;
+  --shadow: #0a2418; --up-ink: #2f6b3a; --up-soft: #e2eed8; --down-ink: #9c3d2c; --down-soft: #f7e1d8;
+  --g-best-ink: #2f6e3c; --g-inaccuracy-ink: #83600f; --g-mistake-ink: #9e4f19; --g-blunder-ink: #9e2f2f;
+  --g-best-soft: #e3efda; --g-inaccuracy-soft: #f6ebc8; --g-mistake-soft: #f8e2cf; --g-blunder-soft: #f6d9d6;
+  --on-grade-edge: 0 0 1px rgba(36, 24, 14, .75), 0 0 2px rgba(36, 24, 14, .45); --you-fill: #fff9ea;
+  --you-ink: #0f3324; --you-border: #d6e0c8; --you-outline: #64826f; --opp-fill: #0c4a31; --opp-ink: #f6f7e4;
+  --opp-border: #b99a4a; --opp-ring: #0c4a31; --opp-halo: rgba(255, 254, 249, .9); --winner: #d4a72c; --crown: #0f8a52;
+  --band-up: #eaf4ea; --band-down: #f8ecea; --chart-mid: #a9c0ae; --mark-empty: #cbdccb; --highlight: #fff1c4;
+  --highlight-strong: #f1d680; --winbar-you: #fffef9; --winbar-opp: #0c4a31; --winbar-edge: #0f3324;
+  --winbar-mid: #86a391; --winbar-stripe: #cbdccb; --winbar-up: #5aa05c; --winbar-up-edge: #3a7a3c;
+  --winbar-down: #d9634f; --winbar-down-edge: #a2402f; --cp-gray-edge: #7d6a55; --cp-square: #0a4d33;
+  --cp-3l-bg: #1f6377; --cp-3l-ink: #d9f1f7; --cp-2l-bg: #17664a; --cp-2l-ink: #c9efd6; --cp-2w-bg: #d9d8b4;
+  --cp-2w-ink: #2c3a1c; --cp-3w-bg: #6b4a16; --cp-3w-ink: #fbe6a6; --cp-gray: #93a899; --cp-theirs-letter: #07170f;
+  --cp-mine-edge: 0 0 1px #24180e, 0 0 2px #24180e, 0 1px 1px rgba(0, 0, 0, .45); --cp-best: #52b96f; --cp-top: #8b63e0;
+  --cp-inaccuracy: #f3c93f; --cp-mistake: #ef8a3a; --cp-blunder: #d0504c; --cp-preview: #1f7a54;
+  --cp-preview-line: #f7e3a0; --cp-preview-ink: #fffef9; --cp-empty-ink: #8fc2a4; --cp-coord: #f7e3a0;
+  --cp-shade: rgba(60, 35, 10, .3); --cp-lift: rgba(40, 25, 10, .45); --cp-badge-bg: #fff9ea; --cp-badge-ink: #0f3324;
+  --rack-tile: #eedfb2; --rack-tile-ink: #0f3324; --rack-tile-edge: #b8923a; --board-frame: #083b27;
+  --board-frame-pad: 9px; --board-under: #073b27;
+}
+
+/* St. Patrick's: an emerald board in a gold braid, dark */
+:root[data-skin="stpatrick"][data-theme="dark"] body:not([data-review-layout="classic"]) {
+  color-scheme: dark;
+  --paper: #04110b; --surface: #0b1d14; --surface-2: #10281c; --surface-3: #173425; --hover: #132d20;
+  --selected: #1b4130; --line: #1e4230; --line-soft: #132d20; --line-strong: #4d8066; --ink: #eff6e9; --muted: #a3c2ae;
+  --on-ink: #04110b; --green: #e6c35c; --accent-soft: #2a2810; --accent-strong: #f1d583; --on-accent: #1c1604;
+  --focus: #f0cf6e; --shadow: #000; --up-ink: #8fd19a; --up-soft: #1f3122; --down-ink: #f2a08a; --down-soft: #3b231a;
+  --g-best-ink: #8fd39d; --g-inaccuracy-ink: #ecc75c; --g-mistake-ink: #f3a468; --g-blunder-ink: #f2918a;
+  --g-best-soft: #1f3324; --g-inaccuracy-soft: #3a3017; --g-mistake-soft: #3d2816; --g-blunder-soft: #3e201c;
+  --on-grade: #15100c; --on-grade-edge: none; --you-fill: #f6f1df; --you-ink: #0c2a1d; --you-border: #5f7f6b;
+  --you-outline: #a3c2ae; --opp-fill: #146043; --opp-ink: #f4f7e4; --opp-border: #c2a552; --opp-ring: #146043;
+  --opp-halo: rgba(239, 246, 233, .85); --winner: #f0c64e; --crown: #2fbf7a; --band-up: #0f2a1c; --band-down: #2c1a18;
+  --chart-mid: #3f6450; --sweep: #f2c14e; --sweep-soft: #3a3018; --mark-empty: #2a4a39; --highlight: #33301a;
+  --highlight-strong: #55491f; --winbar-you: #f6f1df; --winbar-opp: #146043; --winbar-edge: #7fa38e;
+  --winbar-mid: #7fa38e; --winbar-stripe: #a3c2ae; --winbar-up: #5fb468; --winbar-up-edge: #a3e6aa;
+  --winbar-down: #e06a55; --winbar-down-edge: #ffb3a3; --cp-gray-edge: #5a4a39; --cp-square: #06301f;
+  --cp-3l-bg: #154c5e; --cp-3l-ink: #c4e8f1; --cp-2l-bg: #0f4a34; --cp-2l-ink: #b0e3c4; --cp-2w-bg: #c4c5a4;
+  --cp-2w-ink: #172010; --cp-3w-bg: #553a10; --cp-3w-ink: #f8dd94; --cp-gray: #73897b; --cp-theirs-letter: #06120c;
+  --cp-mine-edge: 0 0 1px #24180e, 0 0 2px #24180e, 0 1px 1px rgba(0, 0, 0, .45); --cp-best: #52b96f; --cp-top: #9a72ec;
+  --cp-inaccuracy: #f3c93f; --cp-mistake: #ef8a3a; --cp-blunder: #d6524f; --cp-preview: #175c40;
+  --cp-preview-line: #f1dc96; --cp-preview-ink: #fff; --cp-empty-ink: #6fa486; --cp-coord: #f1dc96;
+  --cp-shade: rgba(0, 0, 0, .4); --cp-lift: rgba(0, 0, 0, .6); --cp-badge-bg: #f6f1df; --cp-badge-ink: #0c2a1d;
+  --rack-tile: #e6d6a6; --rack-tile-ink: #0c2a1d; --rack-tile-edge: #a5822f; --board-frame: #052517;
+  --board-frame-pad: 9px; --board-under: #042016;
+}
+
+/* Halloween: a midnight-plum board with cobwebs, light */
+:root[data-skin="halloween"]:not([data-theme="dark"]) body:not([data-review-layout="classic"]) {
+  --paper: #f6f0ea; --surface: #fffcf7; --surface-2: #f7f1ec; --surface-3: #ece3e6; --hover: #f5eef0;
+  --selected: #e9deee; --line: #e2d6da; --line-soft: #ece3e6; --line-strong: #a892b0; --ink: #2a1a3a; --muted: #665673;
+  --on-ink: #fffcf7; --green: #4a2d6e; --accent-soft: #efe7f5; --accent-strong: #382056; --focus: #c25a10;
+  --shadow: #1a0e28; --up-ink: #2f6b3a; --up-soft: #e2eed8; --down-ink: #9c3d2c; --down-soft: #f7e1d8;
+  --g-best-ink: #2f6e3c; --g-inaccuracy-ink: #83600f; --g-mistake-ink: #9e4f19; --g-blunder-ink: #9e2f2f;
+  --g-best-soft: #e3efda; --g-inaccuracy-soft: #f6ebc8; --g-mistake-soft: #f8e2cf; --g-blunder-soft: #f6d9d6;
+  --on-grade-edge: 0 0 1px rgba(36, 24, 14, .75), 0 0 2px rgba(36, 24, 14, .45); --you-fill: #fbf5e6;
+  --you-ink: #2a1a3a; --you-border: #ddd0cf; --you-outline: #83728f; --opp-fill: #24152f; --opp-ink: #f6eede;
+  --opp-border: #8a7499; --opp-ring: #24152f; --opp-halo: rgba(255, 252, 247, .9); --winner: #e08a2c; --crown: #7a4fb0;
+  --band-up: #eef0ea; --band-down: #f8eae6; --chart-mid: #bbaebf; --mark-empty: #d8ccd6; --highlight: #ffedc6;
+  --highlight-strong: #f3d28a; --winbar-you: #fffcf7; --winbar-opp: #24152f; --winbar-edge: #2a1a3a;
+  --winbar-mid: #9a8ba2; --winbar-stripe: #d8ccd6; --winbar-up: #5aa05c; --winbar-up-edge: #3a7a3c;
+  --winbar-down: #d9634f; --winbar-down-edge: #a2402f; --cp-gray-edge: #7d6a55; --cp-square: #2f1d42;
+  --cp-3l-bg: #2f4d78; --cp-3l-ink: #d6e6fb; --cp-2l-bg: #4a3166; --cp-2l-ink: #e3d3f5; --cp-2w-bg: #b9b0a0;
+  --cp-2w-ink: #271a30; --cp-3w-bg: #701a30; --cp-3w-ink: #ffd9d4; --cp-gray: #978c9f; --cp-theirs-letter: #120a1a;
+  --cp-mine-edge: 0 0 1px #24180e, 0 0 2px #24180e, 0 1px 1px rgba(0, 0, 0, .45); --cp-best: #4aae6b; --cp-top: #a07af2;
+  --cp-inaccuracy: #f0c53c; --cp-mistake: #ef8a3a; --cp-blunder: #d6524f; --cp-preview: #5a4078;
+  --cp-preview-line: #f6c98a; --cp-preview-ink: #fff; --cp-empty-ink: #a78fc0; --cp-coord: #f6c98a;
+  --cp-shade: rgba(60, 35, 10, .3); --cp-lift: rgba(40, 25, 10, .45); --cp-badge-bg: #fbf5e6; --cp-badge-ink: #2a1a3a;
+  --rack-tile: #d3d0cb; --rack-tile-ink: #241a2c; --rack-tile-edge: #8a8590; --board-frame: #170d22;
+  --board-frame-pad: 8px; --board-under: #1f122e;
+}
+
+/* Halloween: a midnight-plum board with cobwebs, dark */
+:root[data-skin="halloween"][data-theme="dark"] body:not([data-review-layout="classic"]) {
+  color-scheme: dark;
+  --paper: #0b0612; --surface: #170e22; --surface-2: #1f142d; --surface-3: #2a1c3b; --hover: #241833;
+  --selected: #38254d; --line: #33244a; --line-soft: #241833; --line-strong: #6f5690; --ink: #f5eee3; --muted: #b9a8c8;
+  --on-ink: #0b0612; --green: #f2a35c; --accent-soft: #33200f; --accent-strong: #f8bd86; --on-accent: #1f0f03;
+  --focus: #ffb066; --shadow: #000; --up-ink: #8fd19a; --up-soft: #1f3122; --down-ink: #f2a08a; --down-soft: #3b231a;
+  --g-best-ink: #8fd39d; --g-inaccuracy-ink: #ecc75c; --g-mistake-ink: #f3a468; --g-blunder-ink: #f2918a;
+  --g-best-soft: #1f3324; --g-inaccuracy-soft: #3a3017; --g-mistake-soft: #3d2816; --g-blunder-soft: #3e201c;
+  --on-grade: #15100c; --on-grade-edge: none; --you-fill: #f4ecd9; --you-ink: #22142f; --you-border: #75638a;
+  --you-outline: #b9a8c8; --opp-fill: #3b2556; --opp-ink: #f6eede; --opp-border: #9c82bb; --opp-ring: #3b2556;
+  --opp-halo: rgba(245, 238, 227, .85); --winner: #f2a35c; --crown: #b48bf0; --band-up: #1c1f22; --band-down: #311820;
+  --chart-mid: #584670; --sweep: #f2c14e; --sweep-soft: #3a3018; --mark-empty: #3d2d52; --highlight: #36301a;
+  --highlight-strong: #584a1f; --winbar-you: #f4ecd9; --winbar-opp: #3b2556; --winbar-edge: #9c82bb;
+  --winbar-mid: #8b7a9f; --winbar-stripe: #b9a8c8; --winbar-up: #5fb468; --winbar-up-edge: #a3e6aa;
+  --winbar-down: #e06a55; --winbar-down-edge: #ffb3a3; --cp-gray-edge: #5a4a39; --cp-square: #1d112b;
+  --cp-3l-bg: #223b60; --cp-3l-ink: #c5dbf7; --cp-2l-bg: #36224d; --cp-2l-ink: #d6c3ee; --cp-2w-bg: #8f8778;
+  --cp-2w-ink: #150c1c; --cp-3w-bg: #5a1226; --cp-3w-ink: #ffc9c4; --cp-gray: #7a6e86; --cp-theirs-letter: #0c0612;
+  --cp-mine-edge: 0 0 1px #24180e, 0 0 2px #24180e, 0 1px 1px rgba(0, 0, 0, .45); --cp-best: #4aae6b; --cp-top: #a07af2;
+  --cp-inaccuracy: #f0c53c; --cp-mistake: #ef8a3a; --cp-blunder: #d6524f; --cp-preview: #4a3268;
+  --cp-preview-line: #f3bd78; --cp-preview-ink: #fff; --cp-empty-ink: #8a72a6; --cp-coord: #f3bd78;
+  --cp-shade: rgba(0, 0, 0, .4); --cp-lift: rgba(0, 0, 0, .6); --cp-badge-bg: #f5eee3; --cp-badge-ink: #170e22;
+  --rack-tile: #bdb9b8; --rack-tile-ink: #1c1226; --rack-tile-edge: #77717f; --board-frame: #07030c;
+  --board-frame-pad: 8px; --board-under: #120a1c;
 }
 
 /* Dark modes: a dark square on a dark page gets a light halo, like the chart markers, so the opponent's mark still reads. */

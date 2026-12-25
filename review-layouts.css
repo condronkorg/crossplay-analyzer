@@ -1352,6 +1352,9 @@ body.review-unified .game-card-avatar.opponent-tile { --pc0: #6f8f7c; --pc1: #8e
 :root[data-skin="deluxe"] body.review-unified .game-card-avatar.opponent-tile { --pc0: #34506f; --pc1: #86703f; --pc2: #43605b; --pc3: #5d4b6c; --pc4: #6c3d3f; --pc5: #4c5c78; --pc-ink: #fff; }
 :root[data-skin="holiday"] body.review-unified .game-card-avatar.opponent-tile { --pc0: #a61d2d; --pc1: #1d6b45; --pc2: #9a7420; --pc3: #2b6283; --pc4: #7a2a4a; --pc5: #3f6b38; --pc-ink: #fff; }
 :root[data-skin="fourth"] body.review-unified .game-card-avatar.opponent-tile { --pc0: #1b3564; --pc1: #a32636; --pc2: #3f6ea8; --pc3: #5a6684; --pc4: #7a3148; --pc5: #2f5d6e; --pc-ink: #fff; }
+:root[data-skin="valentine"] body.review-unified .game-card-avatar.opponent-tile { --pc0: #54302a; --pc1: #a03d63; --pc2: #7d4b78; --pc3: #8a5a3c; --pc4: #6b2f45; --pc5: #5c5470; --pc-ink: #fff; }
+:root[data-skin="stpatrick"] body.review-unified .game-card-avatar.opponent-tile { --pc0: #0c4a31; --pc1: #7d5f1c; --pc2: #1f6377; --pc3: #4b6b2c; --pc4: #6b4a2a; --pc5: #2f6f5a; --pc-ink: #fff; }
+:root[data-skin="halloween"] body.review-unified .game-card-avatar.opponent-tile { --pc0: #2f1d42; --pc1: #9a4a12; --pc2: #2f4d78; --pc3: #701a30; --pc4: #4f5a2c; --pc5: #5a4078; --pc-ink: #fff; }
 body.review-unified .game-card-avatar.opponent-tile { --pc: var(--pc0); border-color: color-mix(in srgb, var(--pc) 78%, #000); background: var(--pc); color: var(--pc-ink); }
 :root[data-theme="dark"] body.review-unified .game-card-avatar.opponent-tile { border-color: color-mix(in srgb, var(--pc) 70%, #fff); }
 body.review-unified .game-card-avatar.opponent-tile[data-tone="1"] { --pc: var(--pc1); }
@@ -1553,8 +1556,8 @@ body[data-review-layout="phone"]:not(.game-open) .masthead .site-nav { order: 2;
   }
 }
 
-/* Room for the holiday lights and the Fourth of July bunting that hang under the header. */
-html:is([data-skin="holiday"], [data-skin="fourth"]) body.games-cards[data-review-layout="phone"]:not(.game-open) .masthead { margin-bottom: 10px; }
+/* Room for the garlands of the seasonal skins that hang under the header. */
+html:is([data-skin="holiday"], [data-skin="fourth"], [data-skin="valentine"], [data-skin="stpatrick"], [data-skin="halloween"]) body.games-cards[data-review-layout="phone"]:not(.game-open) .masthead { margin-bottom: 10px; }
 
 /* A tapped card answers at once; if its game takes a moment to load, it pulses until it opens. */
 .game-card { transition: transform .12s ease-out; }

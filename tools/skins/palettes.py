@@ -284,12 +284,120 @@ FOURTH_DARK = skin(CLASSIC_DARK,
  cp_preview='#33538f', cp_preview_line='#fff', cp_preview_ink='#fff',
  rack_tile='#f3f0e6', rack_tile_ink='#101f3f', rack_tile_edge='#6b80ad', board_frame='#b02234', board_frame_pad='8px')
 
+# Valentine's: a box of chocolates. Light is a blush board in a rose frame with white lace, dark is a chocolate board.
+# The players are cream and chocolate, and the pinks stay pale or berry, so red on a mark always means a Blunder.
+VALENTINE_LIGHT = skin(CLASSIC_LIGHT,
+ paper='#fdf3f4', surface='#fffdfb', surface_2='#fcf3f4', surface_3='#f8e7ea', hover='#fbeff1', selected='#f8e1e7',
+ line='#f0d8dd', line_soft='#f8e7ea', line_strong='#cf9dab', ink='#432326', muted='#7d5a60', on_ink='#fffdfb',
+ green='#93355c', accent_soft='#fbe9ef', accent_strong='#7a2549', on_accent='#fff', focus='#b03a6b', shadow='#3d1a22',
+ you_fill='#fff8ee', you_ink='#432326', you_border='#ecd3d3', you_ring='#fff', you_outline='#a47a80',
+ opp_fill='#54302a', opp_ink='#fff4ec', opp_border='#b08a7e', opp_ring='#54302a', opp_halo='rgba(255, 253, 251, .9)',
+ winner='#d99aac', crown='#d94f82', band_up='#f3f1ec', band_down='#fbe9ea', chart_mid='#d5bcc0', mark_empty='#e6d0d4',
+ highlight='#fff1cf', highlight_strong='#f5dc98',
+ winbar_you='#fffdfb', winbar_opp='#54302a', winbar_edge='#432326', winbar_mid='#b3979b', winbar_stripe='#e6d0d4',
+ cp_square='#fbe8ea', cp_3l_bg='#e3c9e0', cp_3l_ink='#6d4169', cp_2l_bg='#f6d0d9', cp_2l_ink='#8a4259',
+ cp_2w_bg='#dfc3ad', cp_2w_ink='#5f3b28', cp_3w_bg='#7b4a3c', cp_3w_ink='#ffe9df', cp_gray='#9c8f92',
+ cp_mine_letter='#fff', cp_theirs_letter='#1d0d10',
+ cp_best='#419a5e', cp_top='#8259d8', cp_inaccuracy='#e2b22c', cp_mistake='#de7a2e', cp_blunder='#c8403f',
+ cp_empty_ink='#9a6b75', cp_coord='#8a4259', board_under='#f3d3d9', cp_badge_bg='#54302a', cp_badge_ink='#fff4ec',
+ cp_preview='#f4bccb', cp_preview_line='#93355c', cp_preview_ink='#432326',
+ rack_tile='#7a4a3a', rack_tile_ink='#fff1e6', rack_tile_edge='#4a271e', board_frame='#c9587f', board_frame_pad='8px')
+
+VALENTINE_DARK = skin(CLASSIC_DARK,
+ paper='#170b0d', surface='#231316', surface_2='#2d1a1e', surface_3='#3a2328', hover='#321e22', selected='#4a2933',
+ line='#472c32', line_soft='#321e22', line_strong='#8a5d68', ink='#fbeeec', muted='#d0adb0', on_ink='#170b0d',
+ green='#f2a0ba', accent_soft='#3d1f29', accent_strong='#f8bccd', on_accent='#2b0f18', focus='#ff9dbb', shadow='#000',
+ you_fill='#fbeee2', you_ink='#3a1c1c', you_border='#8a6a68', you_ring='#fff', you_outline='#d0adb0',
+ opp_fill='#6a3d33', opp_ink='#fff1e8', opp_border='#c39a8c', opp_ring='#6a3d33', opp_halo='rgba(251, 238, 236, .85)',
+ winner='#f2a0ba', crown='#ff86ab', band_up='#2a201c', band_down='#3a1a1f', chart_mid='#6d4c52', mark_empty='#54383e',
+ highlight='#3d301a', highlight_strong='#5f4a20',
+ winbar_you='#fbeee2', winbar_opp='#6a3d33', winbar_edge='#c39a8c', winbar_mid='#a58084', winbar_stripe='#d0adb0',
+ cp_square='#3a2019', cp_3l_bg='#5e3f63', cp_3l_ink='#f3d6f3', cp_2l_bg='#6b3a47', cp_2l_ink='#fbd3dc',
+ cp_2w_bg='#cdae96', cp_2w_ink='#24120b', cp_3w_bg='#e7b7c1', cp_3w_ink='#5a2033', cp_gray='#8d7a7c',
+ cp_theirs_letter='#160a0b', cp_best='#4aae6b', cp_top='#9a72ec', cp_inaccuracy='#f0c53c', cp_mistake='#ef8a3a', cp_blunder='#d6524f',
+ cp_empty_ink='#b98d80', cp_coord='#fff1ef', board_under='#26130e', cp_badge_bg='#fbeeec', cp_badge_ink='#3a1c1c',
+ cp_preview='#7a4152', cp_preview_line='#ffc4d4', cp_preview_ink='#fff',
+ rack_tile='#8a5a48', rack_tile_ink='#fff3ea', rack_tile_edge='#4a271e', board_frame='#a23e63', board_frame_pad='8px')
+
+# St. Patrick's: a deep emerald board in a gold braid. The board stays far darker than the green Excellent tiles, and the
+# gold trim stays off the squares, so neither reads as a grade.
+STPATRICK_LIGHT = skin(CLASSIC_LIGHT,
+ paper='#f2f7ef', surface='#fffef9', surface_2='#f3f8f0', surface_3='#e6f0e2', hover='#f0f6ec', selected='#dfeedb',
+ line='#d5e4d0', line_soft='#e6f0e2', line_strong='#8db48c', ink='#0f3324', muted='#4d6b5a', on_ink='#fffef9',
+ green='#0f6b43', accent_soft='#e2f2e4', accent_strong='#0b5333', on_accent='#fff', focus='#a87a12', shadow='#0a2418',
+ you_fill='#fff9ea', you_ink='#0f3324', you_border='#d6e0c8', you_ring='#fff', you_outline='#64826f',
+ opp_fill='#0c4a31', opp_ink='#f6f7e4', opp_border='#b99a4a', opp_ring='#0c4a31', opp_halo='rgba(255, 254, 249, .9)',
+ winner='#d4a72c', crown='#0f8a52', band_up='#eaf4ea', band_down='#f8ecea', chart_mid='#a9c0ae', mark_empty='#cbdccb',
+ highlight='#fff1c4', highlight_strong='#f1d680',
+ winbar_you='#fffef9', winbar_opp='#0c4a31', winbar_edge='#0f3324', winbar_mid='#86a391', winbar_stripe='#cbdccb',
+ cp_square='#0a4d33', cp_3l_bg='#1f6377', cp_3l_ink='#d9f1f7', cp_2l_bg='#17664a', cp_2l_ink='#c9efd6',
+ cp_2w_bg='#d9d8b4', cp_2w_ink='#2c3a1c', cp_3w_bg='#6b4a16', cp_3w_ink='#fbe6a6', cp_gray='#93a899',
+ cp_mine_letter='#fff', cp_theirs_letter='#07170f',
+ cp_best='#52b96f', cp_top='#8b63e0', cp_inaccuracy='#f3c93f', cp_mistake='#ef8a3a', cp_blunder='#d0504c',
+ cp_empty_ink='#8fc2a4', cp_coord='#f7e3a0', board_under='#073b27', cp_badge_bg='#fff9ea', cp_badge_ink='#0f3324',
+ cp_preview='#1f7a54', cp_preview_line='#f7e3a0', cp_preview_ink='#fffef9',
+ rack_tile='#eedfb2', rack_tile_ink='#0f3324', rack_tile_edge='#b8923a', board_frame='#083b27', board_frame_pad='9px')
+
+STPATRICK_DARK = skin(CLASSIC_DARK,
+ paper='#04110b', surface='#0b1d14', surface_2='#10281c', surface_3='#173425', hover='#132d20', selected='#1b4130',
+ line='#1e4230', line_soft='#132d20', line_strong='#4d8066', ink='#eff6e9', muted='#a3c2ae', on_ink='#04110b',
+ green='#e6c35c', accent_soft='#2a2810', accent_strong='#f1d583', on_accent='#1c1604', focus='#f0cf6e', shadow='#000',
+ you_fill='#f6f1df', you_ink='#0c2a1d', you_border='#5f7f6b', you_ring='#fff', you_outline='#a3c2ae',
+ opp_fill='#146043', opp_ink='#f4f7e4', opp_border='#c2a552', opp_ring='#146043', opp_halo='rgba(239, 246, 233, .85)',
+ winner='#f0c64e', crown='#2fbf7a', band_up='#0f2a1c', band_down='#2c1a18', chart_mid='#3f6450', mark_empty='#2a4a39',
+ highlight='#33301a', highlight_strong='#55491f',
+ winbar_you='#f6f1df', winbar_opp='#146043', winbar_edge='#7fa38e', winbar_mid='#7fa38e', winbar_stripe='#a3c2ae',
+ cp_square='#06301f', cp_3l_bg='#154c5e', cp_3l_ink='#c4e8f1', cp_2l_bg='#0f4a34', cp_2l_ink='#b0e3c4',
+ cp_2w_bg='#c4c5a4', cp_2w_ink='#172010', cp_3w_bg='#553a10', cp_3w_ink='#f8dd94', cp_gray='#73897b',
+ cp_theirs_letter='#06120c', cp_best='#52b96f', cp_top='#9a72ec', cp_inaccuracy='#f3c93f', cp_mistake='#ef8a3a', cp_blunder='#d6524f',
+ cp_empty_ink='#6fa486', cp_coord='#f1dc96', board_under='#042016', cp_badge_bg='#f6f1df', cp_badge_ink='#0c2a1d',
+ cp_preview='#175c40', cp_preview_line='#f1dc96', cp_preview_ink='#fff',
+ rack_tile='#e6d6a6', rack_tile_ink='#0c2a1d', rack_tile_edge='#a5822f', board_frame='#052517', board_frame_pad='9px')
+
+# Halloween: a midnight-plum board, tombstone rack tiles, bone and black-plum players. Pumpkin orange is only in the
+# decoration, and the plum stays far darker than the purple Best tiles.
+HALLOWEEN_LIGHT = skin(CLASSIC_LIGHT,
+ paper='#f6f0ea', surface='#fffcf7', surface_2='#f7f1ec', surface_3='#ece3e6', hover='#f5eef0', selected='#e9deee',
+ line='#e2d6da', line_soft='#ece3e6', line_strong='#a892b0', ink='#2a1a3a', muted='#665673', on_ink='#fffcf7',
+ green='#4a2d6e', accent_soft='#efe7f5', accent_strong='#382056', on_accent='#fff', focus='#c25a10', shadow='#1a0e28',
+ you_fill='#fbf5e6', you_ink='#2a1a3a', you_border='#ddd0cf', you_ring='#fff', you_outline='#83728f',
+ opp_fill='#24152f', opp_ink='#f6eede', opp_border='#8a7499', opp_ring='#24152f', opp_halo='rgba(255, 252, 247, .9)',
+ winner='#e08a2c', crown='#7a4fb0', band_up='#eef0ea', band_down='#f8eae6', chart_mid='#bbaebf', mark_empty='#d8ccd6',
+ highlight='#ffedc6', highlight_strong='#f3d28a',
+ winbar_you='#fffcf7', winbar_opp='#24152f', winbar_edge='#2a1a3a', winbar_mid='#9a8ba2', winbar_stripe='#d8ccd6',
+ cp_square='#2f1d42', cp_3l_bg='#2f4d78', cp_3l_ink='#d6e6fb', cp_2l_bg='#4a3166', cp_2l_ink='#e3d3f5',
+ cp_2w_bg='#b9b0a0', cp_2w_ink='#271a30', cp_3w_bg='#701a30', cp_3w_ink='#ffd9d4', cp_gray='#978c9f',
+ cp_mine_letter='#fff', cp_theirs_letter='#120a1a',
+ cp_best='#4aae6b', cp_top='#a07af2', cp_inaccuracy='#f0c53c', cp_mistake='#ef8a3a', cp_blunder='#d6524f',
+ cp_empty_ink='#a78fc0', cp_coord='#f6c98a', board_under='#1f122e', cp_badge_bg='#fbf5e6', cp_badge_ink='#2a1a3a',
+ cp_preview='#5a4078', cp_preview_line='#f6c98a', cp_preview_ink='#fff',
+ rack_tile='#d3d0cb', rack_tile_ink='#241a2c', rack_tile_edge='#8a8590', board_frame='#170d22', board_frame_pad='8px')
+
+HALLOWEEN_DARK = skin(CLASSIC_DARK,
+ paper='#0b0612', surface='#170e22', surface_2='#1f142d', surface_3='#2a1c3b', hover='#241833', selected='#38254d',
+ line='#33244a', line_soft='#241833', line_strong='#6f5690', ink='#f5eee3', muted='#b9a8c8', on_ink='#0b0612',
+ green='#f2a35c', accent_soft='#33200f', accent_strong='#f8bd86', on_accent='#1f0f03', focus='#ffb066', shadow='#000',
+ you_fill='#f4ecd9', you_ink='#22142f', you_border='#75638a', you_ring='#fff', you_outline='#b9a8c8',
+ opp_fill='#3b2556', opp_ink='#f6eede', opp_border='#9c82bb', opp_ring='#3b2556', opp_halo='rgba(245, 238, 227, .85)',
+ winner='#f2a35c', crown='#b48bf0', band_up='#1c1f22', band_down='#311820', chart_mid='#584670', mark_empty='#3d2d52',
+ highlight='#36301a', highlight_strong='#584a1f',
+ winbar_you='#f4ecd9', winbar_opp='#3b2556', winbar_edge='#9c82bb', winbar_mid='#8b7a9f', winbar_stripe='#b9a8c8',
+ cp_square='#1d112b', cp_3l_bg='#223b60', cp_3l_ink='#c5dbf7', cp_2l_bg='#36224d', cp_2l_ink='#d6c3ee',
+ cp_2w_bg='#8f8778', cp_2w_ink='#150c1c', cp_3w_bg='#5a1226', cp_3w_ink='#ffc9c4', cp_gray='#7a6e86',
+ cp_theirs_letter='#0c0612', cp_best='#4aae6b', cp_top='#a07af2', cp_inaccuracy='#f0c53c', cp_mistake='#ef8a3a', cp_blunder='#d6524f',
+ cp_empty_ink='#8a72a6', cp_coord='#f3bd78', board_under='#120a1c', cp_badge_bg='#f5eee3', cp_badge_ink='#170e22',
+ cp_preview='#4a3268', cp_preview_line='#f3bd78', cp_preview_ink='#fff',
+ rack_tile='#bdb9b8', rack_tile_ink='#1c1226', rack_tile_edge='#77717f', board_frame='#07030c', board_frame_pad='8px')
+
 SKINS = {('sage', 'light'): SAGE_LIGHT, ('sage', 'dark'): SAGE_DARK, ('pastel', 'light'): PASTEL_LIGHT, ('pastel', 'dark'): PASTEL_DARK,
          ('wood', 'light'): WOOD_LIGHT, ('wood', 'dark'): WOOD_DARK, ('mono', 'light'): MONO_LIGHT, ('mono', 'dark'): MONO_DARK,
          ('classic', 'light'): CLASSIC_LIGHT, ('classic', 'dark'): CLASSIC_DARK,
          ('deluxe', 'light'): DELUXE_LIGHT, ('deluxe', 'dark'): DELUXE_DARK,
          ('holiday', 'light'): HOLIDAY_LIGHT, ('holiday', 'dark'): HOLIDAY_DARK,
-         ('fourth', 'light'): FOURTH_LIGHT, ('fourth', 'dark'): FOURTH_DARK}
+         ('fourth', 'light'): FOURTH_LIGHT, ('fourth', 'dark'): FOURTH_DARK,
+         ('valentine', 'light'): VALENTINE_LIGHT, ('valentine', 'dark'): VALENTINE_DARK,
+         ('stpatrick', 'light'): STPATRICK_LIGHT, ('stpatrick', 'dark'): STPATRICK_DARK,
+         ('halloween', 'light'): HALLOWEEN_LIGHT, ('halloween', 'dark'): HALLOWEEN_DARK}
 for (_s, _m), _p in SKINS.items():
-    if _m == 'dark' and _s not in ('classic', 'deluxe', 'holiday', 'fourth'):
+    if _m == 'dark' and _s not in ('classic', 'deluxe', 'holiday', 'fourth', 'valentine', 'stpatrick', 'halloween'):
         _p.update({'rack-tile': '#d8cfb6', 'rack-tile-ink': '#1d1b15', 'rack-tile-edge': '#9f957a'})
