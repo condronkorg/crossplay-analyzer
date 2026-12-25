@@ -1557,7 +1557,7 @@ body[data-review-layout="phone"]:not(.game-open) .masthead .site-nav { order: 2;
   }
 }
 
-/* Room for the garlands of the seasonal skins that hang under the header. */
+/* Room for the trims of the seasonal skins that hang under the header. */
 html:is([data-skin="holiday"], [data-skin="fourth"], [data-skin="valentine"], [data-skin="stpatrick"], [data-skin="halloween"], [data-skin="newyear"]) body.games-cards[data-review-layout="phone"]:not(.game-open) .masthead { margin-bottom: 10px; }
 
 /* A tapped card answers at once; if its game takes a moment to load, it pulses until it opens. */
