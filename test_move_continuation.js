@@ -200,3 +200,44 @@ test('continuation chooses the192 full profile only for8to21 bag tiles', async (
   });
   assert.equal(result.iterationsCompleted,192);
 });
+
+const { Line, sampleFollowUps } = require('./move-continuation.js');
+test('a played-out line keeps the known tiles, marks the unknown ones and samples the next play', async () => {
+  const reply = { action: 'place', position: 'H8', tiles: '.RE', score: 4 };
+  const next = { action: 'place', position: '10H', tiles: '.R', score: 3 };
+  const calls = [];
+  const line = await new Promise(resolve => {
+    const made = new Line({ turn, turnIndex: 0, move, opponentRack: 'AEINRST', seed: 7, wordOf: (_, play) => play.tiles,
+      onChange: () => { if (made?.final) resolve(made); },
+      request: async (type, payload) => {
+        calls.push(type);
+        if (type === 'kibitz') return { moves: [reply] };
+        if (type === 'simulateReview') return { moves: [{ ...reply, win: .4, equity: 1 }] };
+        return sampleFollowUps(payload, () => ({ moves: [next] }));
+      } });
+  });
+  assert.deepEqual(calls, ['kibitz', 'simulateReview', 'simulateReview']);
+  assert.equal([...line.kept].sort().join(''), 'ERSU');
+  assert.equal(line.unknown, 3);
+  assert.equal(line.replies[0].win, .4);
+  const done = new Promise(resolve => { line.onChange = resolve; });
+  line.pickReply(0);
+  await done;
+  assert.equal(line.reply.next.samples.length, 40);
+  assert.equal(line.reply.next.certain, false);
+  assert.equal(line.plays()[0].count, 40);
+  line.square = '0,0';
+  assert.equal(line.plays().length, 0);
+});
+
+test('an empty bag makes the next play certain and a finished line has none', () => {
+  const grid = Array(15).fill('.'.repeat(15));
+  const { TILE_COUNTS: counts } = require('./luck-analysis.js');
+  const pool = Object.entries(counts).flatMap(([tile, count]) => Array(count).fill(tile));
+  for (const tile of 'ACERSTUAEINRST') pool.splice(pool.indexOf(tile), 1);
+  const filled = pool.map(tile => tile === '?' ? 'a' : tile).join('');
+  const board = grid.map((_, row) => filled.slice(row * 15, row * 15 + 15).padEnd(15, '.'));
+  const late = { grid: board, rack: 'ACERSTU', mover_score: 0, other_score: 0, bag_count: 0, final_turns_remaining: 2 };
+  const pass = { action: 'pass', position: '', tiles: '', score: 0 };
+  assert.equal(sampleFollowUps({ turn: late, opponentRack: 'AEINRST', moves: [pass, pass], draws: 5, seed: 1 }, () => ({ moves: [] })).finished, true);
+});

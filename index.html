@@ -2902,10 +2902,199 @@ function makeTurnBoard(turn, qualityPoint) {
   }
   const animate = animateNextBoard && !preview && boardView === 'after';
   animateNextBoard = false;
-  const boardNode = renderReviewBoard(preview ? preview.grid : board, preview ? preview.action : turn.action,
+  const line = playLine();
+  const boardNode = line ? renderLineBoard(line) : renderReviewBoard(preview ? preview.grid : board, preview ? preview.action : turn.action,
     { preview: Boolean(preview), animate, score: boardView === 'after' && turn.score > 0 ? turn.score : null });
   return [boardNode, legend,
-    ...(continuationExplorer ? [continuationExplorer.root] : [])];
+    ...(continuationExplorer?.root ? [continuationExplorer.root] : [])];
+}
+
+// Playing out an alternative on the Board page (MoveContinuation.Line): the board, racks and win bar show the
+// line, and its controls take the place of the turn slider and buttons, so the board keeps its size.
+let lineHeat = true, lineDrop = null;
+function playLine() {
+  return continuationExplorer instanceof MoveContinuation.Line && continuationExplorer.turnIndex === currentTurnIndex ? continuationExplorer : null;
+}
+function redrawPlayLine(drop = null) {
+  lineDrop = drop;
+  if (!renderTurn()) renderReview();
+  lineDrop = null;
+}
+function startPlayLine(turn, move) {
+  stopContinuation();
+  stopAutoplay();
+  const nextTurn = currentReview.turns.slice(currentTurnIndex + 1).find(next => next.mine !== turn.mine);
+  try {
+    continuationExplorer = new MoveContinuation.Line({
+      turn, turnIndex: currentTurnIndex, opponentRack: turn.opponent_rack || nextTurn?.rack || null, seed: positionCache.seed(turn),
+      move: { action: move.action || 'place', position: move.position || '', tiles: move.tiles || '', score: move.score },
+      wordOf: (grid, play) => play.action === 'pass' ? 'Pass' : play.action === 'exchange' ? 'Swap ' + play.tiles : candidateWord({ grid }, play),
+      request: (type, payload, options) => workerRequest(type, payload, { ...options, priority: ANALYSIS_PRIORITY.view + ++viewRequestSequence }),
+      onChange: drop => { if (playLine()) redrawPlayLine(drop); }
+    });
+  } catch (error) { console.warn('This play cannot be played out:', error.message); return; }
+  redrawPlayLine();
+}
+function lineNames(review) {
+  const you = viewingSharedGame ? review.my_name || 'Player' : 'You', opponent = review.opponent || 'Opponent';
+  const mine = Boolean(review.turns[currentTurnIndex].mine);
+  return { mover: mine ? you : opponent, replier: mine ? opponent : you };
+}
+// The reviewer's win chance after a reply, from what the player replying could see.
+function lineWin(line, reply) {
+  return Number.isFinite(reply?.win) ? line.turn.mine ? 1 - reply.win : reply.win : null;
+}
+function renderLineBoard(line, preview) {
+  const { reply, sample } = line;
+  const marks = new Map();
+  const mark = (grid, move, kind) => { for (const [row, col] of MoveContinuation.placedSquares(grid, move)) marks.set(row + ',' + col, kind); };
+  mark(line.turn.grid, line.move, 'line-play');
+  let grid = line.base.grid;
+  if (reply) { mark(grid, reply.move, line.turn.mine ? 'line-opponent' : 'line-you'); grid = reply.position.grid; }
+  if (sample) {
+    const rows = grid.map(row => [...row]);
+    for (const [row, col, tile] of MoveContinuation.placedSquares(grid, sample.move)) rows[row][col] = tile;
+    mark(grid, sample.move, 'line-next');
+    grid = rows.map(row => row.join(''));
+  }
+  const node = CrossplayBoard.render({ grid, marked: new Set(marks.keys()), owners: boardOwners(currentReview), turnInfo: boardTurnInfo, preview: true,
+    label: 'Board with ' + line.wordOf(line.turn.grid, line.move) + ' played out' });
+  const heat = lineHeat && reply?.next && !reply.next.certain ? reply.next.heat : null;
+  const latest = sample ? 'line-next' : reply ? line.turn.mine ? 'line-opponent' : 'line-you' : 'line-play';
+  for (const cell of node.querySelectorAll('[role="gridcell"]')) {
+    const [, column, row] = cell.dataset.coord.match(/^([A-O])(\d+)$/), key = (Number(row) - 1) + ',' + COLUMNS.indexOf(column);
+    const kind = marks.get(key);
+    if (kind) {
+      cell.classList.add(kind);
+      cell.classList.toggle('last-play', kind === latest);
+      if (kind === latest && lineDrop === 'play') cell.classList.add('line-drop');
+    } else if (heat?.has(key)) {
+      const glow = makeElement('i', 'line-heat' + (lineDrop === 'heat' ? ' line-heat-in' : ''));
+      glow.style.opacity = String(((.14 + .7 * heat.get(key)) * (sample ? .45 : 1)).toFixed(3));
+      cell.append(glow);
+      cell.classList.add('line-spot');
+      if (line.square === key) cell.classList.add('picked');
+      cell.addEventListener('click', () => { line.square = line.square === key ? null : key; line.sampleAt = null; redrawPlayLine(); });
+    }
+  }
+  return node;
+}
+// Two rows, as tall as the turn slider and buttons they replace: the line so far, then what it says.
+function makeLineBar(review, line) {
+  const bar = makeElement('div', 'line-bar'), names = lineNames(review), { reply, sample } = line;
+  const crumbs = makeElement('div', 'line-crumbs');
+  const crumb = (kind, word, score, current, back) => {
+    if (crumbs.childElementCount) crumbs.append(makeElement('span', 'line-sep', '›'));
+    const button = makeElement('button', 'line-crumb ' + kind, word + (score ? ' ' + score : ''));
+    button.type = 'button';
+    if (current) button.setAttribute('aria-current', 'step');
+    button.addEventListener('click', () => { if (current) return; back(); redrawPlayLine(); });
+    crumbs.append(button);
+  };
+  crumb('line-play', line.wordOf(line.turn.grid, line.move), line.move.score, !reply, () => { line.replyAt = line.sampleAt = line.square = null; });
+  if (reply) crumb(line.turn.mine ? 'line-opponent' : 'line-you', reply.word, reply.move.score, !sample, () => { line.sampleAt = null; });
+  if (sample) crumb('line-next', sample.word, sample.move.score, true, () => {});
+  const done = makeElement('button', 'line-done', 'Done');
+  done.type = 'button';
+  done.addEventListener('click', () => { stopContinuation(); redrawPlayLine(); });
+  crumbs.append(done);
+  const row = makeElement('div', 'line-say'), text = makeElement('p');
+  const they = names.replier === 'You' ? 'your' : names.replier + '’s', next = names.mover === 'You' ? 'Your next play' : names.mover + '’s next play';
+  if (line.error || reply?.error) text.textContent = 'This line could not be worked out. Tap Done and try again.';
+  else if (line.base.finished || reply?.next?.finished) text.textContent = 'That is the end of the game.';
+  else if (!reply) text.append(makeElement('b', '', (they === 'your' ? 'Your' : they) + ' best replies'), ' with ' + (they === 'your' ? 'your' : 'their') + ' real tiles. Tap one to play it.');
+  else if (!reply.next) text.textContent = 'Trying 40 possible draws…';
+  else if (reply.next.certain) text.append(makeElement('b', '', next + ' is ' + reply.next.samples[0].word), '. No tiles are left to draw, so this is certain.');
+  else {
+    const all = reply.next.samples, hits = line.square ? all.filter(item => item.squares.includes(line.square)) : all;
+    const average = Math.round(hits.reduce((sum, item) => sum + item.move.score, 0) / Math.max(1, hits.length));
+    if (line.square) {
+      const [at, column] = line.square.split(',').map(Number);
+      text.append(makeElement('b', '', hits.length + ' of ' + all.length + ' draws'), (hits.length === 1 ? ' uses ' : ' use ') + COLUMNS[column] + (at + 1) + ', averaging ' + average + '. Tap it again to clear.');
+    } else text.append(makeElement('b', '', next + ' averages ' + average), ' over ' + all.length + ' possible draws.');
+  }
+  row.append(text);
+  if (reply?.next && !reply.next.certain) {
+    const heat = makeElement('button', 'line-heat-button', 'Heat map');
+    heat.type = 'button';
+    heat.setAttribute('aria-pressed', String(lineHeat));
+    heat.addEventListener('click', () => { lineHeat = !lineHeat; line.square = null; redrawPlayLine(lineHeat ? 'heat' : null); });
+    row.append(heat);
+  }
+  bar.append(crumbs, row);
+  return bar;
+}
+// The option cards become the replies, then the possible next plays.
+function makeLineCard(review, line) {
+  const card = makeElement('section', 'alt-card line-card'), names = lineNames(review), { reply, sample } = line;
+  card.dataset.turnIndex = currentTurnIndex;
+  const label = reply ? (names.mover === 'You' ? 'What you might play next' : 'What ' + names.mover + ' might play next')
+    : names.replier === 'You' ? 'What you could play back' : 'What ' + names.replier + ' could play back';
+  card.setAttribute('aria-label', label);
+  const head = makeElement('div', 'alt-head');
+  head.append(makeElement('span', 'alt-title', label));
+  if (!reply && line.replies.length && !line.final && !line.error) head.append(makeElement('span', 'line-wait', 'Working out win chances…'));
+  const strip = makeElement('div', 'alt-strip');
+  strip.setAttribute('role', 'group');
+  strip.setAttribute('aria-label', label);
+  const option = (rank, word, where, value, on, pick) => {
+    const button = makeElement('button', 'alt-option' + (on ? ' selected' : ''));
+    button.type = 'button';
+    if (on !== null) button.setAttribute('aria-pressed', String(on));
+    button.append(makeElement('small', 'alt-rank', rank), makeElement('strong', 'alt-word', word), makeElement('span', 'alt-where', where), value);
+    button.addEventListener('click', pick);
+    strip.append(button);
+    return button;
+  };
+  const you = viewingSharedGame ? review.my_name || 'Player' : 'You';
+  if (!reply) {
+    const real = review.turns[currentTurnIndex + 1];
+    line.replies.forEach((item, index) => {
+      const win = lineWin(line, item);
+      const value = makeElement('span', 'alt-win' + (line.final ? '' : ' early-value'), win === null ? '…' : you + ' ' + Math.round(win * 100) + '%');
+      option(item.word === actionWord(real?.action) ? 'Real reply' : index ? '#' + (index + 1) : 'Best reply', item.word,
+        [item.move.position, item.move.score + ' pts'].filter(Boolean).join(' · '), value, null, () => { line.pickReply(index); redrawPlayLine('play'); });
+    });
+    if (!line.replies.length) strip.append(makeElement('p', 'alt-wait', line.base.finished ? 'No turns are left after this play.' : line.error ? 'No replies to show.' : 'Finding replies…'));
+  } else if (reply.next?.samples.length) {
+    const next = reply.next;
+    if (!next.certain) {
+      const fresh = option('Try', '↻', 'New draw', makeElement('span', 'alt-win', 'random tiles'), null, () => { line.redraw(); redrawPlayLine('play'); });
+      fresh.classList.add('line-fresh');
+    }
+    for (const item of line.plays().slice(0, 8)) {
+      const drawn = minusTiles(item.rack, line.kept.join('')).join('');
+      option(next.certain ? 'Best play' : item.count + ' of ' + next.samples.length + ' draws', item.word, [item.move.position, item.move.score + ' pts'].filter(Boolean).join(' · '),
+        makeElement('span', 'alt-win line-drew', next.certain ? 'certain' : 'draw ' + drawn), Boolean(sample && sample.word === item.word && sample.move.position === item.move.position),
+        () => { line.sampleAt = item.index; redrawPlayLine('play'); });
+    }
+  } else strip.append(makeElement('p', 'alt-wait', reply.next ? 'No turns are left after this reply.' : reply.error ? 'No plays to show.' : 'Trying possible draws…'));
+  const wrap = makeElement('div', 'alt-strip-wrap');
+  wrap.append(strip);
+  card.append(head, wrap);
+  return card;
+}
+// Fill a rack strip with the line's score and tiles: kept tiles are solid, tiles still to be drawn are dashed.
+function lineRack(line, mover) {
+  const { base, reply, sample } = line;
+  const score = base.scores[mover ? 0 : 1] + (!mover && reply ? reply.move.score : 0) + (mover && sample ? sample.move.score : 0);
+  const tiles = [];
+  if (mover) {
+    const shown = sample || (reply?.next?.certain ? reply.next.samples[0] : null);
+    const drawn = shown ? minusTiles(shown.rack, line.kept.join('')) : Array(line.unknown).fill(null);
+    const used = sample ? MoveContinuation.placedSquares(reply.position.grid, sample.move).map(([, , tile]) => tile === tile.toLowerCase() ? '?' : tile) : [];
+    const lift = letter => { const at = used.indexOf(letter); if (at >= 0) used.splice(at, 1); return at >= 0 ? ' rack-to-play' : ''; };
+    for (const letter of line.kept) tiles.push(makeRackTile(letter, lift(letter).trim()));
+    for (const letter of drawn) tiles.push(letter === null ? makeElement('span', 'rack-tile2 line-unknown') : makeRackTile(letter, 'line-drawn' + lift(letter)));
+  } else {
+    let rack = rackLetters(line.opponentRack ?? base.racks[1]);
+    if (reply) rack = minusTiles(rack.join(''), reply.move.action === 'exchange' ? reply.move.tiles
+      : MoveContinuation.placedSquares(base.grid, reply.move).map(([, , tile]) => tile === tile.toLowerCase() ? '?' : tile).join(''));
+    for (const letter of rack) tiles.push(makeRackTile(letter));
+    // What they would draw after the reply is unknown too.
+    if (reply) for (let i = Math.min(7 - rack.length, base.bag.length); i > 0; i--) tiles.push(makeElement('span', 'rack-tile2 line-unknown'));
+  }
+  return { score, tiles };
 }
 
 function stopContinuation() {
@@ -3248,6 +3437,10 @@ function makeTurnParts(review) {
   if (animating) boardAnimatingUntil = performance.now() + (sweeping ? 3700 : 1400) / boardSpeed;
   turnPanel.append(makeBoardRack(review, false, { animate: animating }), stage, makeBoardRack(review, true, { animate: animating }),
     legend, makeTurnScrubber(review), makeMoveTimeline(review), controls, makeBoardKey(review), ...extra);
+  if (playLine()) {
+    turnPanel.classList.add('line-open');
+    controls.before(makeLineBar(review, playLine()));
+  }
   turnPanel.append(makeWalkthroughTools(review));
 
   const analysis = makeElement('section', 'panel analysis-panel');
@@ -5379,6 +5572,14 @@ function makeBoardRack(review, mine, { animate = false } = {}) {
   } else {
     for (const letter of rackLetters(turn.opponent_rack)) tiles.append(makeRackTile(letter));
   }
+  const line = playLine();
+  if (line) {
+    const shownLine = lineRack(line, mover);
+    tiles.replaceChildren(...shownLine.tiles);
+    text.querySelector('.rack-score').textContent = String(shownLine.score);
+    strip.setAttribute('aria-label', name + ': ' + shownLine.score + ' points');
+    animate = false;
+  }
   if (!tiles.childElementCount) tiles.append(makeElement('span', 'rack-empty', finished ? 'Out' : 'Empty'));
   strip.append(who, tiles);
   if (animate && mover && after) {
@@ -5482,6 +5683,7 @@ function altCandidates(turn) {
   return result ? { result, moves: result.moves || [] } : null;
 }
 function makeAltCard(review) {
+  if (playLine()) return makeLineCard(review, playLine());
   const turn = review.turns[currentTurnIndex];
   const point = qualityPointForTurn(currentTurnIndex);
   const you = viewingSharedGame ? review.my_name || 'Player' : 'You';
@@ -5509,6 +5711,16 @@ function makeAltCard(review) {
   const grade = makeElement('span', 'chart-pick-grade alt-grade ' + (graded ? 'grade-' + point.category + (isTopMove(point) ? ' grade-top' : '') + (early ? ' grade-early' : ' grade-final') : 'grade-none'),
     graded ? gradeLabel(point) + (point.loss >= .05 ? ' −' + point.loss.toFixed(1) : '') : point?.category === 'unrated' ? 'Unrated' : 'Grading…');
   head.append(title, grade);
+  // An alternative on the board can be played out: what could come back, and what might follow.
+  if (previewCandidate && !previewCandidate.easter) {
+    const name = previewCandidate.action === 'pass' ? 'Pass' : previewCandidate.action === 'exchange' ? 'Swap ' + previewCandidate.tiles : candidateWord(turn, previewCandidate);
+    title.replaceChildren('If ' + (actor === 'You' ? 'you' : actor) + ' played ',
+      makeElement('strong', '', name));
+    const out = makeElement('button', 'line-start', 'Play it out');
+    out.type = 'button';
+    out.addEventListener('click', () => startPlayLine(turn, previewCandidate));
+    grade.replaceWith(out);
+  }
   card.append(head);
   const strip = makeElement('div', 'alt-strip');
   strip.setAttribute('role', 'group');
@@ -7426,7 +7638,9 @@ function currentWinPoint(review, view = boardView) {
   let point = trendResults?.points?.find(item => !item.actual && item.x === currentTurnIndex && item.phase===(inspectedPhase==='after-draw'?'after-draw':'before-draw'));
   if (inspectedPhase === 'opening') point = trendResults?.opening;
   if(view==='before' && !reviewChartPins.get(review))point=trendResults?.turns?.[currentTurnIndex]?.before;
-  if (preview) {
+  const line = playLine(), replyWin = line && lineWin(line, line.reply);
+  if (Number.isFinite(replyWin)) point = { mine: replyWin * 100, preview: true, selectedPreview: true, provisional: !line.final };
+  else if (preview) {
     const known = Number.isFinite(preview.win);
     point = {
       mine: known ? (turn.mine ? preview.win : 1 - preview.win) * 100 : null,
