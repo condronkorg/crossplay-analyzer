@@ -54,14 +54,16 @@
   const store = {
     get: key => transact('readonly', data => data.get(key)),
     set: (key, value) => transact('readwrite', data => data.put(value, key)),
-    remove: key => transact('readwrite', data => data.delete(key))
+    remove: key => transact('readwrite', data => data.delete(key)),
+    keys: prefix => transact('readonly', data => data.getAllKeys(IDBKeyRange.bound(prefix, prefix + '\uffff')))
   };
   let writes = Promise.resolve();
   // Read-then-write updates run one at a time so that parallel saves cannot drop each other's turns.
   function update(key, change) {
     const next = writes.then(async () => {
       const value = change(await store.get(key));
-      await store.set(key, value);
+      if (value === undefined) await store.remove(key);
+      else await store.set(key, value);
       return value;
     });
     writes = next.catch(() => {});
@@ -71,6 +73,13 @@
     const { analysis_version: version, ...fields } = added;
     return { ...saved, ...fields, version: version || saved?.version,
       turn_analyses: { ...saved?.turn_analyses, ...added.turn_analyses } };
+  }
+  // Two saves of one game: every turn either has, and a finished summary over an unfinished or missing one.
+  function combineAnalysis(first, second) {
+    if (!first || !second || first.version !== second.version) return first || second || null;
+    const summary = field => second[field]?.state === 'done' && first[field]?.state !== 'done' ? second[field] : first[field] || second[field] || null;
+    return { ...second, ...first, win_trend: summary('win_trend'), move_quality: summary('move_quality'),
+      turn_analyses: { ...second.turn_analyses, ...first.turn_analyses } };
   }
   const analysisDone = analysis => analysis?.win_trend?.state === 'done' && analysis?.move_quality?.state === 'done';
   navigator.storage?.persist?.().catch(() => {});
@@ -150,6 +159,7 @@
     if (kind === 'analysis') {
       if (method === 'DELETE') { await update(analysisKey, () => null); return { cleared: true }; }
       await update(analysisKey, saved => mergeAnalysis(saved, body));
+      await store.remove(prefix + 'carried/' + id);
       return { saved: true, analysis_version: body.analysis_version };
     }
     let review = await store.get(prefix + 'review/' + id);
@@ -175,12 +185,93 @@
   }
   // The website asks for a cookie only once, here: the phone hands over the session it already has.
   const shareNytSession = headers => web('PUT', 'token', headers, { remember: true }, true);
-  async function sendWaitingAnalysis(user, headers) {
-    const key = 'web/' + user.id + '/waiting';
-    for (const [id, body] of Object.entries(await store.get(key) || {})) {
-      await web('PUT', 'games/' + id + '/analysis', headers, body);
-      await update(key, saved => { const { [id]: sent, ...rest } = saved || {}; return rest; });
+
+  // Analysis that the website still needs waits here, one record per game, until it has been sent.
+  const UPLOAD_CHARACTERS = 1000000, UPLOAD_TURNS = 400;  // the website accepts 2 MB and 1024 turns at a time
+  const waitingKey = (user, id) => 'web/' + user.id + '/waiting/' + id;
+  const waitToSend = (user, id, body) => update(waitingKey(user, id), saved => ({ ...saved, ...body,
+    turn_analyses: { ...saved?.turn_analyses, ...body.turn_analyses }, stamp: Date.now() + ':' + Math.random() }));
+  async function sendAnalysis(headers, id, { stamp, turn_analyses: turns = {}, ...summary }) {
+    let part = {}, size = 0;
+    const send = rest => web('PUT', 'games/' + id + '/analysis', headers,
+      { analysis_version: summary.analysis_version, turn_analyses: part, ...rest });
+    for (const [key, result] of Object.entries(turns)) {
+      const length = key.length + JSON.stringify(result).length;
+      if (size && (size + length > UPLOAD_CHARACTERS || Object.keys(part).length >= UPLOAD_TURNS)) {
+        await send();
+        part = {}; size = 0;
+      }
+      part[key] = result; size += length;
     }
+    await send(summary);
+  }
+  let sending = null;
+  function sendWaitingAnalysis(user, headers) {
+    return sending ||= (async () => {
+      // Builds up to 11 kept every game in one record.
+      const old = await store.get('web/' + user.id + '/waiting');
+      for (const [id, body] of Object.entries(old || {})) await waitToSend(user, id, body);
+      if (old) await store.remove('web/' + user.id + '/waiting');
+      const prefix = waitingKey(user, '');
+      // More can arrive while a game is being sent.
+      for (let keys; (keys = await store.keys(prefix)).length;) {
+        for (const key of keys) {
+          const body = await store.get(key);
+          if (!body) continue;
+          try { await sendAnalysis(headers, key.slice(prefix.length), body); }
+          catch (error) {
+            // The website will never take these, so they must not hold up the other games.
+            if (![400, 404, 413].includes(error.status)) throw error;
+          }
+          await update(key, saved => saved?.stamp === body.stamp ? undefined : saved);
+        }
+      }
+    })().finally(() => { sending = null; });
+  }
+
+  // Analysis made before the person synced is stored under their NYT account. It joins the website's copy once.
+  async function deviceCopies(id) {
+    return (await store.keys('nyt/')).filter(key => key.endsWith('/analysis/' + id));
+  }
+  const carriedKey = analysisKey => analysisKey.replace('/analysis/', '/carried/');
+  const markCarried = async (user, copies) => { for (const key of copies) await store.set(carriedKey(key), user.id); };
+  async function carryOver(user, id, review) {
+    const remote = review.stored_analysis;
+    let combined = remote;
+    const copies = [];
+    for (const key of await deviceCopies(id)) {
+      if (await store.get(carriedKey(key)) === user.id) continue;
+      const [device, copy] = [await store.get(key), await store.get(key.replace('/analysis/', '/review/'))];
+      // The phone may hold the opponent's side of this game, from another NYT account.
+      const sides = game => JSON.stringify((game?.turns || []).map(turn => [Boolean(turn.mine), turn.action]));
+      if (sides(copy) !== sides(review)) continue;
+      copies.push(key);
+      if (device?.version === ANALYSIS_VERSION) combined = combineAnalysis(combined, device);
+    }
+    if (!copies.length) return remote;
+    const body = { analysis_version: ANALYSIS_VERSION, turn_analyses: Object.fromEntries(
+      Object.entries(combined?.turn_analyses || {}).filter(([key]) => !remote?.turn_analyses?.[key])) };
+    for (const field of ['win_trend', 'move_quality']) {
+      if (combined?.[field]?.state === 'done' && remote?.[field]?.state !== 'done') body[field] = combined[field];
+    }
+    if (Object.keys(body.turn_analyses).length || body.win_trend || body.move_quality) await waitToSend(user, id, body);
+    await markCarried(user, copies);
+    return combined;
+  }
+  let carrying = null;
+  // The page loads games as it gets to them. This brings over every game on the phone right after a sync.
+  function carryOverAll(user, headers) {
+    return carrying ||= (async () => {
+      const ids = new Set();
+      for (const key of await store.keys('nyt/')) {
+        const id = key.match(/\/analysis\/([a-z0-9]+)$/)?.[1];
+        if (id && await store.get(carriedKey(key)) !== user.id && await store.get(key)) ids.add(id);
+      }
+      for (const id of ids) {
+        try { await webApi(user, 'GET', 'games/' + id + '/review', headers); }
+        catch (error) { if (![403, 404].includes(error.status)) throw error; }
+      }
+    })().catch(error => { carrying = null; throw error; });
   }
   async function webApi(user, method, route, headers, body) {
     const prefix = 'web/' + user.id + '/';
@@ -196,15 +287,17 @@
       await update(analysisKey, saved => mergeAnalysis(saved, body));
       try { return await web(method, route, headers, body); }
       catch (error) {
+        if ([400, 404, 413].includes(error.status)) throw error;
+        await waitToSend(user, match[1], body);
         if (!offline(error)) throw error;
-        await update(prefix + 'waiting', saved => {
-          const earlier = saved?.[match[1]];
-          return { ...saved, [match[1]]: { ...earlier, ...body, turn_analyses: { ...earlier?.turn_analyses, ...body.turn_analyses } } };
-        });
         return { saved: true };
       }
     }
     if (match?.[2] === 'analysis') {
+      // Cleared analysis must not come back from what this phone still had to send.
+      await markCarried(user, await deviceCopies(match[1]));
+      await store.remove(waitingKey(user, match[1]));
+      await sending?.catch(() => {});
       const result = await web(method, route, headers);
       await update(analysisKey, () => null);
       return result;
@@ -228,15 +321,15 @@
         result.configured = true;
       }
       if (match) {
-        const analysis = await update(analysisKey, saved => {
-          const remote = result.stored_analysis;
-          return remote ? { ...saved, ...remote, turn_analyses: { ...saved?.turn_analyses, ...remote.turn_analyses } } : saved || null;
-        });
+        const known = await carryOver(user, match[1], result);
+        const analysis = await update(analysisKey, saved => combineAnalysis(known, saved));
         await store.set(cacheKey, { ...result, stored_analysis: null });
+        void sendWaitingAnalysis(user, headers).catch(() => {});
         return { ...result, stored_analysis: analysis };
       }
       if (method === 'GET') await store.set(cacheKey, result);
       void sendWaitingAnalysis(user, headers).catch(() => {});
+      if (route === 'games') void carryOverAll(user, headers).catch(() => {});
       return result;
     } catch (error) {
       if (!offline(error) || method !== 'GET') throw error;
