@@ -73,12 +73,14 @@ def check_launch():
 
 Path(sys.argv[1]).mkdir(parents=True, exist_ok=True)
 check_launch()
-time.sleep(2)
-pid = adb('shell', 'pidof', APP, text=True).strip()
-adb('forward', 'tcp:9222', f'localabstract:webview_devtools_remote_{pid}')
-with urllib.request.urlopen('http://127.0.0.1:9222/json') as response:
-    address = next(page['webSocketDebuggerUrl'] for page in json.load(response) if page['type'] == 'page')
-page = websocket.create_connection(address, timeout=200, suppress_origin=True)
+
+
+def connect():
+    pid = adb('shell', 'pidof', APP, text=True).strip()
+    adb('forward', 'tcp:9222', f'localabstract:webview_devtools_remote_{pid}')
+    with urllib.request.urlopen('http://127.0.0.1:9222/json', timeout=5) as response:
+        address = next(page['webSocketDebuggerUrl'] for page in json.load(response) if page['type'] == 'page')
+    return websocket.create_connection(address, timeout=200, suppress_origin=True)
 
 
 def evaluate(script):
@@ -90,6 +92,37 @@ def evaluate(script):
     return answer['result'].get('value')
 
 
+GLIDE = """new Promise(resolve => {
+  const places = [], began = performance.now(), root = document.documentElement;
+  const look = () => {
+    const tile = document.querySelector('.entry-tile')?.getBoundingClientRect(), now = Math.round(performance.now() - began);
+    if (tile) places.push([now, 'launch' in root.dataset, Math.round((tile.top + tile.bottom) / 2)]);
+    if (now < 9000) requestAnimationFrame(look);
+    else resolve({ calm: matchMedia('(prefers-reduced-motion: reduce)').matches, height: innerHeight,
+      places: places.filter((place, index) => !index || place[1] !== places[index - 1][1] || place[2] !== places[index - 1][2]) });
+  };
+  look();
+})"""
+
+
+def check_glide():
+    """Open the app again and follow the tile from inside the page: it must glide up, not cut to its new place."""
+    global page
+    adb('shell', 'am', 'force-stop', APP)
+    adb('shell', 'am', 'start', '-n', f'{APP}/org.crosscheck.app.MainActivity')
+    for _ in range(100):
+        try:
+            page = connect()
+            break
+        except (subprocess.CalledProcessError, OSError, StopIteration, websocket.WebSocketException):
+            time.sleep(.1)
+    glide = evaluate(GLIDE)
+    print('GLIDE (ms, behind the launch screen, tile middle)', glide)
+    return glide
+
+
+time.sleep(2)
+check_glide()
 result = evaluate('(async () => {' + SCRIPT + '})()')
 print('APP CHECK', result)
 screenshot('android-start.png')
