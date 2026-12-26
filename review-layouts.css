@@ -28,8 +28,7 @@ body.review-unified .game-card-avatar {
   display: grid; grid-area: avatar; align-self: start; width: 42px; height: 42px; border-color: var(--opp-border); background: var(--opp-fill); color: var(--opp-ink); font-size: 16px;
 }
 body.review-unified .game-card-top { grid-area: top; font-size: 14px; }
-/* What the game did to your NYT rating, beside its result. */
-body.review-unified .game-card-top .rating-change { position: relative; top: 1px; flex: none; margin-left: auto; font-size: 12.5px; }
+/* A long name gives way, so the result stays on the card. */
 body.review-unified .game-card-top > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 body.review-unified .game-card-top .game-result { flex: none; }
 body.review-unified .game-card-score { grid-area: score; margin-top: 4px; font-size: 24px; font-weight: 750; white-space: nowrap; }

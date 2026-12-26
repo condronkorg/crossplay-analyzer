@@ -1490,7 +1490,6 @@ function renderGames() {
       'No recent Crossplay games were returned for this account.');
     return;
   }
-  const rated = new Map(CrossplayPlayerStats.ratingHistory(completed, nytStats).map(item => [item.game.id, ratingChange(item)]));
   // Built aside and swapped in at once, so the list keeps its place.
   const cards = document.createDocumentFragment();
   for (const game of completed) {
@@ -1501,8 +1500,6 @@ function renderGames() {
     const top = makeElement('span', 'game-card-top');
     top.append(makeElement('span', '', game.opponent || 'Opponent'));
     const result = gameResult(game);
-    const change = rated.get(game.id) ?? null;
-    if (change !== null) top.append(makeRatingChange(change));
     top.append(makeElement('span', 'game-result result-' + result.kind, result.label));
     const bottom = makeElement('span', 'game-card-bottom');
     bottom.append(makeElement('span', '', formatDate(game.timestamp)));
