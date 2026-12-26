@@ -242,6 +242,21 @@ class PlayerStatsBrowserTest(unittest.TestCase):
         self.expect_page('stats')
         expect(record).to_be_focused()
 
+    def test_blunder_free_games_are_counted_and_listed(self):
+        self.open_full_stats()
+        record = self.page.locator('[data-record="clean"]')
+        expect(record).to_contain_text('0of 6 games')
+        expect(record).to_be_disabled()
+        self.page.evaluate("""() => {
+          const real = gameStatsFor;
+          gameStatsFor = game => { const stats = real(game); if (['Ash', 'Cedar'].includes(game.opponent)) stats.sides[0].grades.blunder = 0; return stats; };
+          renderPlayerStats();
+        }""")
+        expect(record).to_contain_text('4of 6 games')
+        self.page.evaluate("document.querySelector('[data-record=\"clean\"]').click()")
+        expect(self.page.locator('.pick-sheet')).to_contain_text('Blunder-free games · 4')
+        expect(self.page.locator('.pick-sheet .ps-tie')).to_have_count(4)
+
     CARDS = ['Summary', 'Rating', 'Skill', 'Where you lose', 'Opponents', 'Records']
 
     def open_full_stats(self, size=layouts.PHONE):

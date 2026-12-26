@@ -184,7 +184,7 @@ test('games that tie for a record are all kept, newest first', () => {
   };
   const { best } = summarize([graded('old', 1, 300, 299, 7, 0), graded('mid', 2, 280, 281, 9, 1), graded('new', 3, 300, 200, 4, 0)]);
   const ids = pick => pick.ties.map(item => item.game.id);
-  assert.deepEqual([best.blunders.value, ids(best.blunders)], [0, ['new', 'old']]);
+  assert.deepEqual([best.clean.games, ids(best.clean)], [3, ['new', 'old']]);
   assert.deepEqual([best.bests.value, best.bests.moves, ids(best.bests)], [9, 12, ['mid']]);
   assert.deepEqual([best.close.value, ids(best.close)], [1, ['mid', 'old']]);
   assert.deepEqual([best.score.value, ids(best.score)], [300, ['new', 'old']]);

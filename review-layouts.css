@@ -1580,6 +1580,8 @@ html[data-skin="valentine"][data-theme="dark"] .opponent-favorite .game-card-ava
 .ps-open, .ps-open:hover:not(:disabled) {
   display: flex; align-items: center; gap: 8px; width: 100%; padding: 0; border: 0; background: none; color: inherit; font-weight: inherit; text-align: left;
 }
+/* A count of no games has nothing to open. */
+.ps-open:disabled { opacity: 1; cursor: default; }
 /* The whole card opens the game; only the label's i keeps its own tap. */
 .ps-record { position: relative; align-content: start; }
 .ps-record:hover { border-color: var(--line-strong); background: var(--hover); }

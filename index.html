@@ -2317,7 +2317,7 @@ function makePlayerStats(stats) {
   // One record. When games tie for it, the card opens a list of them instead of a game.
   const row = (key, label, pick, { value, unit = '', detail, tied = value, line = detail, rated = () => '', explain }) => {
     if (!pick) return;
-    const { ties } = pick, single = ties.length === 1;
+    const { ties, games: outOf } = pick, single = !outOf && ties.length === 1;  // with `games`, the record is how many of them made it
     const where = item => 'vs ' + (item.game.opponent || 'Opponent') + rated(item) + ' · ' + formatDate(item.game.timestamp);
     const visit = (button, item) => {
       button.setAttribute('aria-label', label + ': ' + value(item) + ' ' + detail(item) + '. Open the game against ' + (item.game.opponent || 'Opponent')
@@ -2343,10 +2343,13 @@ function makePlayerStats(stats) {
     const main = makeElement('span', 'fun-main');
     main.append(makeElement('strong', 'fun-word', single ? value(pick) : tied(pick)));
     if (unit && (single || tied === value)) main.append(makeElement('span', 'fun-sub', typeof unit === 'function' ? unit(pick) : unit));
-    const open = button('ps-open', key, [main, makeElement('span', 'fun-sub ps-record-where', single ? short(pick) : 'in ' + ties.length + ' games')]);
+    const open = button('ps-open', key, [main, makeElement('span', 'fun-sub ps-record-where', single ? short(pick) : outOf ? 'of ' + plural(outOf, 'game') : 'in ' + ties.length + ' games')]);
     node.append(explain ? explainable(name, explain) : name, open);
     if (single) visit(open, pick);
-    else {
+    else if (!ties.length) {
+      open.disabled = true;
+      open.lastChild.remove();
+    } else {
       open.setAttribute('aria-haspopup', 'dialog');
       open.addEventListener('click', () => {
         const list = makeElement('div', 'ps-ties');
@@ -2355,7 +2358,7 @@ function makePlayerStats(stats) {
           visit(game, item);
           list.append(game);
         }
-        openSheet(label + ' · ' + ties.length + ' games', list);
+        openSheet(outOf ? label + ' · ' + ties.length : label + ' · ' + ties.length + ' games', list);
       });
     }
     grid.append(node);
@@ -2367,7 +2370,7 @@ function makePlayerStats(stats) {
     line: item => item.word + ' · turn ' + (item.index + 1) });
   row('score', 'Top score', best.score, { value: item => String(item.value), unit: 'pts', detail: score });
   row('bests', 'Most Best moves', best.bests, { value: item => String(item.value), unit: item => 'of ' + item.moves, detail: item => 'of ' + item.moves + ' moves · ' + score(item), explain: 'most-best' });
-  row('blunders', 'Fewest blunders', best.blunders, { value: item => String(item.value), detail: score, explain: 'fewest-blunders' });
+  row('clean', 'Blunder-free games', best.clean, { value: () => '', detail: score, tied: pick => String(pick.ties.length), explain: 'blunder-free' });
   row('lucky', 'Luckiest', best.lucky, { value: pp, unit: 'pp', detail: item => 'from your draws · ' + score(item), explain: 'game-luck' });
   row('unlucky', 'Unluckiest', best.unlucky, { value: pp, unit: 'pp', detail: item => 'from your draws · ' + score(item), explain: 'game-luck' });
   row('played', 'Best played', best.played, { value: pp, ...perMove, detail: item => 'per move · ' + score(item), explain: 'best-played' });
@@ -7548,7 +7551,7 @@ const EXPLAIN = {
     'Only fully analyzed games are compared.']],
   'best-played': ['Best-played game', ['The analyzed game where your moves gave up the least win chance on average, compared with the Best option each turn.']],
   'most-best': ['Most Best moves', ['The most moves you made in one game that were graded Best, the top option of the analysis. Only fully analyzed games count.']],
-  'fewest-blunders': ['Fewest blunders', ['The fewest of your moves graded Blunder in one game. Only fully analyzed games count.']],
+  'blunder-free': ['Blunder-free games', ['Games where none of your moves was graded Blunder. Only fully analyzed games count.']],
   'upset': ['Biggest upset', ['Your win against the opponent whose NYT rating was furthest above yours going into the game.',
     'The chance is what the standard Elo formula gives for that gap in ratings. It knows nothing about how either of you had been playing.']],
   'decided': ['Skill and luck', [
