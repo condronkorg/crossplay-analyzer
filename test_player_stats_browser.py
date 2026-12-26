@@ -150,6 +150,35 @@ class PlayerStatsBrowserTest(unittest.TestCase):
         expect(head.locator('.player-mine .score-elo')).to_have_text('Elo 1250 +111')
         expect(head.locator('.player-mine .rating-change')).to_have_class('rating-change change-up')
 
+    def test_games_that_tie_for_a_record_open_from_a_list(self):
+        self.open_list()
+        self.page.evaluate("""() => {
+          getReviewQueue().pump = () => {};
+          games.filter(game => game.status === 'completed').forEach((game, i) => Object.assign(game, { my_score: 300 + i, opponent_score: 299 + i }));
+          renderPlayerStats();
+        }""")
+        count = self.page.evaluate("games.filter(game => game.status === 'completed').length")
+        self.assertGreater(count, 1)
+        self.page.locator('#statsTab').click()
+        self.expect_page('stats')
+        record = self.page.locator('[data-record="close"]')
+        links = self.page.locator('.ps-record', has=record).locator('.ps-tie')
+        expect(record).to_contain_text(f'By 1in {count} games')
+        expect(links).to_have_count(count)
+        expect(links.first).to_be_hidden()
+        record.click()
+        expect(record).to_have_attribute('aria-expanded', 'true')
+        # A redraw as analysis comes in keeps the list open.
+        self.page.evaluate("playerStatsShown = ''; renderPlayerStats()")
+        expect(links.last).to_be_visible()
+        links.last.click()
+        expect(self.page.locator('#reviewPanel.reel-shell')).to_have_count(1)
+        self.page.locator('.back-to-games').click()
+        self.expect_page('stats')
+        expect(links.last).to_be_focused()
+        record.click()
+        expect(links.last).to_be_hidden()
+
     def test_a_record_opens_its_game_at_the_play_and_back_returns_to_the_stats(self):
         self.open_list()
         # The shared setUp turns background analysis off; load the games without running the engine.

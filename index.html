@@ -1670,6 +1670,7 @@ function gameStatsFor(game) {
   playerStatsMemo.set(context, { ready, quality: context.quality, trend: context.trend, stats });
   return stats;
 }
+const openTies = new Set();  // records whose list of tied games is open
 let nytStats = null;  // the signed-in player's rating and pace, from NYT
 function renderPlayerStats() {
   const page = byId('statsPage');
@@ -1786,38 +1787,69 @@ function makePlayerStats(stats) {
   records.append(makeElement('h3', 'ps-heading', 'Records'));
   const grid = makeElement('div', 'ps-record-grid');
   const result = game => ({ win: 'Won ', loss: 'Lost ', draw: 'Drew ' })[gameResult(game).kind] || '';
-  const row = (key, label, pick, value, note, explain) => {
+  // One record. When games tie for it, the card opens a list of them instead of a game.
+  const row = (key, label, pick, { value, unit = '', detail, tied = value, line = detail, explain }) => {
     if (!pick) return;
-    const { game } = pick, opponent = game.opponent || 'Opponent';
+    const { ties } = pick, single = ties.length === 1;
+    const where = ({ game }) => 'vs ' + (game.opponent || 'Opponent') + ' · ' + formatDate(game.timestamp);
+    const visit = (button, item) => {
+      button.setAttribute('aria-label', label + ': ' + value(item) + ' ' + detail(item) + '. Open the game against ' + (item.game.opponent || 'Opponent')
+        + (Number.isInteger(item.index) ? ' at turn ' + (item.index + 1) : ''));
+      button.addEventListener('click', () => { gamesPager.record = button.dataset.record; void openGameAtTurn(item.game.id, item.index, button); });
+    };
+    const button = (cls, record, lines) => {
+      const node = makeElement('button', cls), text = makeElement('span', 'ps-record-text'), arrow = makeElement('span', 'ps-chevron', '›');
+      node.type = 'button';
+      node.dataset.record = record;
+      arrow.setAttribute('aria-hidden', 'true');
+      text.append(...lines);
+      node.append(text, arrow);
+      return node;
+    };
     const node = makeElement('div', 'fun-feature ps-record');
     const name = makeElement('small', 'fun-label', label);
-    const open = makeElement('button', 'ps-open');
-    open.type = 'button';
-    open.dataset.record = key;
-    const text = makeElement('span', 'ps-record-text');
     const main = makeElement('span', 'fun-main');
-    main.append(makeElement('strong', 'fun-word', value), makeElement('span', 'fun-sub', note));
-    text.append(main, makeElement('span', 'fun-sub', 'vs ' + opponent + ' · ' + formatDate(game.timestamp)));
-    open.append(text, makeElement('span', 'ps-chevron', '›'));
-    open.lastChild.setAttribute('aria-hidden', 'true');
-    open.setAttribute('aria-label', label + ': ' + value + ' ' + note + '. Open the game against ' + opponent
-      + (Number.isInteger(pick.index) ? ' at turn ' + (pick.index + 1) : ''));
-    open.addEventListener('click', () => { gamesPager.record = key; void openGameAtTurn(game.id, pick.index, open); });
+    main.append(makeElement('strong', 'fun-word', single ? value(pick) : tied(pick)),
+      makeElement('span', 'fun-sub', single ? [unit, detail(pick)].filter(Boolean).join(' · ') : (unit ? unit + ' ' : '') + 'in ' + ties.length + ' games'));
+    const under = makeElement('span', 'fun-sub', single ? where(pick) : ''), open = button('ps-open', key, [main, under]);
     node.append(explain ? explainable(name, explain) : name, open);
+    if (single) visit(open, pick);
+    else {
+      const list = makeElement('ul', 'ps-ties');
+      for (const item of ties) {
+        const entry = makeElement('li'), game = button('ps-tie', key + ':' + item.game.id, [makeElement('b', '', line(item)), makeElement('span', 'fun-sub', where(item))]);
+        visit(game, item);
+        entry.append(game);
+        list.append(entry);
+      }
+      const show = on => {
+        list.hidden = !on;
+        under.textContent = on ? 'Hide them' : 'Show them';
+        open.setAttribute('aria-expanded', String(on));
+        openTies[on ? 'add' : 'delete'](key);
+      };
+      show(openTies.has(key));
+      open.addEventListener('click', () => { show(list.hidden); gamesPager.resize(); });
+      node.append(list);
+    }
     grid.append(node);
   };
-  const score = game => result(game) + game.my_score + '–' + game.opponent_score;
+  const score = ({ game }) => result(game) + game.my_score + '–' + game.opponent_score;
+  const pp = ({ value }) => signed(value) + ' pp';
   const { best } = stats;
-  row('word', 'Highest-scoring word', best.word, best.word?.word, best.word?.score + ' pts · turn ' + (best.word?.index + 1));
-  row('score', 'Highest-scoring game', best.score, String(best.score?.game.my_score), 'pts · ' + (best.score ? score(best.score.game) : ''));
-  row('lucky', 'Luckiest game', best.lucky, signed(best.lucky?.value ?? 0) + ' pp', 'from your draws · ' + (best.lucky ? score(best.lucky.game) : ''), 'game-luck');
-  row('unlucky', 'Unluckiest game', best.unlucky, signed(best.unlucky?.value ?? 0) + ' pp', 'from your draws · ' + (best.unlucky ? score(best.unlucky.game) : ''), 'game-luck');
-  row('played', 'Best-played game', best.played, signed(best.played?.value ?? 0) + ' pp', 'per move · ' + (best.played ? score(best.played.game) : ''), 'best-played');
-  row('comeback', 'Biggest comeback', best.comeback, 'From ' + (best.comeback?.value < 1 ? '<1' : Math.round(best.comeback?.value)) + '%',
-    'win chance on turn ' + (best.comeback?.index + 1), 'comeback');
-  row('upset', 'Biggest upset', best.upset, best.upset?.value + ' above you', best.upset ? 'rated ' + Math.round(best.upset.rating) + ' · ' + score(best.upset.game) : '', 'upset');
-  row('margin', 'Biggest win', best.margin, 'By ' + best.margin?.value, best.margin ? score(best.margin.game) : '');
-  row('close', 'Closest game', best.close, best.close?.value ? 'By ' + best.close.value : 'Tied', best.close ? score(best.close.game) : '');
+  row('word', 'Highest-scoring word', best.word, { value: item => item.word, detail: item => item.score + ' pts · turn ' + (item.index + 1), tied: item => item.score + ' pts',
+    line: item => item.word + ' · turn ' + (item.index + 1) });
+  row('score', 'Highest-scoring game', best.score, { value: item => String(item.value), unit: 'pts', detail: score });
+  row('bests', 'Most Best moves', best.bests, { value: item => String(item.value), detail: item => 'of ' + item.moves + ' moves · ' + score(item), explain: 'most-best' });
+  row('blunders', 'Fewest blunders', best.blunders, { value: item => String(item.value), detail: score, explain: 'fewest-blunders' });
+  row('lucky', 'Luckiest game', best.lucky, { value: pp, detail: item => 'from your draws · ' + score(item), explain: 'game-luck' });
+  row('unlucky', 'Unluckiest game', best.unlucky, { value: pp, detail: item => 'from your draws · ' + score(item), explain: 'game-luck' });
+  row('played', 'Best-played game', best.played, { value: pp, detail: item => 'per move · ' + score(item), explain: 'best-played' });
+  row('comeback', 'Biggest comeback', best.comeback, { value: item => 'From ' + (item.value < 1 ? '<1' : Math.round(item.value)) + '%',
+    detail: item => 'win chance on turn ' + (item.index + 1), explain: 'comeback' });
+  row('upset', 'Biggest upset', best.upset, { value: item => item.value + ' above you', detail: item => 'rated ' + Math.round(item.rating) + ' · ' + score(item), explain: 'upset' });
+  row('margin', 'Biggest win', best.margin, { value: item => 'By ' + item.value, detail: score });
+  row('close', 'Closest game', best.close, { value: item => item.value ? 'By ' + item.value : 'Tied', detail: score });
   records.append(grid);
 
   const waiting = stats.finished - stats.analyzed;
@@ -1865,10 +1897,10 @@ function makeRatingGraph(history) {
   svg.append(svgElement('polyline', { points: points.map((point, index) => x(index).toFixed(1) + ',' + y(point.rating).toFixed(1)).join(' ') }));
   const dot = svgElement('circle', {}), note = makeElement('p', 'ps-rating-note');
   svg.append(dot);
-  // The dot rides the line on two springs: one takes it to `goal` (the finger, or the picked game), the other
-  // swells it while it travels, which is the wiggle as it sets off and as it lands.
+  // The dot rides the line on two springs: one keeps it by `goal`, the other swells it while it is pressed or
+  // travels. `goal` is the finger, or after a tap or a release it walks to the picked game as a finger would.
   const R = 6, place = { at: 0, speed: 0 }, size = { at: 1, speed: 0 };
-  let goal = 0, held = false, last = 0;
+  let goal = 0, walk = null, held = false, last = 0;
   const draw = () => {
     const spot = (place.at - left) / (W - left - right) * (points.length - 1), from = Math.max(0, Math.min(points.length - 2, Math.floor(spot)));
     const a = y(points[from].rating), b = y(points[from + 1].rating);
@@ -1884,20 +1916,25 @@ function makeRatingGraph(history) {
     if (!svg.isConnected) { ratingDotMoving = false; return; }
     for (let ms = Math.min(40, now - last); ms > 0; ms -= 4) {
       const seconds = Math.min(4, ms) / 1000;
-      if (held) pull(place, goal, 900, 54, seconds); else pull(place, goal, 210, 22, seconds);
-      pull(size, held || Math.abs(goal - place.at) > 3 ? 1.4 : 1, 420, 14, seconds);
+      if (walk) {
+        const done = Math.min(1, Math.max(0, now - ms - walk.start) / walk.time);
+        goal = walk.from + (walk.to - walk.from) * (1 - Math.cos(Math.PI * done)) / 2;
+        if (done === 1) walk = null;
+      }
+      pull(place, goal, 900, 60, seconds);
+      pull(size, held || walk ? 1.4 : 1, 420, 14, seconds);
     }
     last = now;
-    const resting = !held && Math.abs(goal - place.at) < .05 && Math.abs(place.speed) < 1 && Math.abs(size.at - 1) < .005 && Math.abs(size.speed) < .05;
+    const resting = !held && !walk && Math.abs(goal - place.at) < .05 && Math.abs(place.speed) < 1 && Math.abs(size.at - 1) < .005 && Math.abs(size.speed) < .05;
     if (resting) Object.assign(place, { at: goal, speed: 0 }), Object.assign(size, { at: 1, speed: 0 });
     draw();
     if (!resting) { requestAnimationFrame(frame); return; }
     ratingDotMoving = false;
     if (playerStatsWaiting) renderPlayerStats();
   };
-  const glide = to => {
-    goal = to;
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { place.at = goal; draw(); return; }
+  const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const run = () => {
+    if (still()) { walk = null; place.at = goal; draw(); return; }
     if (ratingDotMoving) return;
     ratingDotMoving = true;
     last = performance.now();
@@ -1916,18 +1953,26 @@ function makeRatingGraph(history) {
     svg.setAttribute('aria-valuetext', note.textContent);
     svg.dataset.index = index;
   };
-  const pick = index => { show(index); glide(x(index)); };
+  const pick = index => {
+    show(index);
+    const to = x(index), far = Math.abs(to - place.at);
+    if (walk?.to === to || !walk && !held && far < .05) return run();
+    // Longer ways take longer, but not in proportion: about 0.2 s to the next game and 0.6 s across the graph.
+    if (still()) goal = to; else walk = { from: place.at, to, start: performance.now(), time: 130 + 27 * Math.sqrt(far) };
+    run();
+  };
   const under = clientX => {
     const box = svg.getBoundingClientRect();
     return Math.max(left, Math.min(W - right, (clientX - box.left) / box.width * W));
   };
   const nearest = at => Math.round((at - left) / (W - left - right) * (points.length - 1));
   ratingDots.set(svg, {
-    move(clientX) { held = true; const at = under(clientX); show(nearest(at)); glide(at); },
-    end(clientX) { held = false; pick(clientX === null ? Number(svg.dataset.index) : nearest(under(clientX))); }
+    press() { held = true; walk = null; goal = place.at; run(); },
+    move(clientX) { goal = under(clientX); show(nearest(goal)); run(); },
+    end(clientX) { pick(clientX === null ? Number(svg.dataset.index) : nearest(under(clientX))); held = false; run(); }
   });
   svg.addEventListener('click', event => pick(nearest(under(event.clientX))));
-  svg.addEventListener('pointermove', event => { if (event.pointerType === 'mouse' && !event.buttons) pick(nearest(under(event.clientX))); });
+  svg.addEventListener('pointermove', event => { if (event.pointerType === 'mouse' && !event.buttons) { walk = null; const index = nearest(under(event.clientX)); show(index); goal = x(index); run(); } });
   svg.addEventListener('keydown', event => {
     const move = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[event.key];
     if (!move) return;
@@ -4884,7 +4929,7 @@ function scrubPreview(selection) {
   if (select) select.value = String(index);
   return true;
 }
-followDrags('.ps-rating-graph', graph => ratingDots.get(graph));
+followDrags('.ps-rating-graph', graph => { const dot = ratingDots.get(graph); dot.press(); return dot; });
 followDrags('.move-timeline .mt-body, .game-chart .mt-body', body => {
   if (!currentReview) return null;
   timelineClickCancelled = false;
@@ -6830,6 +6875,8 @@ const EXPLAIN = {
     'The total draw luck in your row of that game\u2019s Summary: the win chance your opening rack and every refill added or cost you, in percentage points. The opponent\u2019s draws are not counted.',
     'Only fully analyzed games are compared.']],
   'best-played': ['Best-played game', ['The analyzed game where your moves gave up the least win chance on average, compared with the Best option each turn.']],
+  'most-best': ['Most Best moves', ['The most moves you made in one game that were graded Best, the top option of the analysis. Only fully analyzed games count.']],
+  'fewest-blunders': ['Fewest blunders', ['The fewest of your moves graded Blunder in one game. Only fully analyzed games count.']],
   'upset': ['Biggest upset', ['Your win against the opponent whose NYT rating was furthest above yours going into the game.']],
   'comeback': ['Biggest comeback', ['The win where your chance fell the lowest at any point on the win chance chart, before or after a move or a refill.']],
   'points-left': ['Points left on board', [

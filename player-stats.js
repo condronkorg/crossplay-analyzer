@@ -166,13 +166,16 @@
       return total;
     }).filter(item => item.moves).sort((a, b) => b.lost - a.lost);
 
-    // The entry with the highest measure; measure returns null to leave a game out.
+    // The entry with the highest measure, and in `ties` every entry that shares it, newest first; measure returns
+    // null to leave a game out.
     const top = (list, measure, sign = 1) => {
       let pick = null;
       for (const entry of list) {
         const found = measure(entry);
         if (!found || !Number.isFinite(found.value)) continue;
-        if (!pick || found.value * sign > pick.value * sign) pick = { game: entry.game, ...found };
+        const item = { game: entry.game, ...found };
+        if (!pick || found.value * sign > pick.value * sign) pick = { ...item, ties: [item] };
+        else if (found.value === pick.value) pick.ties.push(item);
       }
       return pick;
     };
@@ -187,6 +190,8 @@
       lucky,
       // With one game, or every game equal, there is no separate unluckiest one.
       unlucky: unlucky && unlucky.game !== lucky.game ? unlucky : null,
+      bests: top(analyzed, ({ stats: { sides: [mine] } }) => mine.grades.best ? { value: mine.grades.best, moves: mine.rated } : null),
+      blunders: top(analyzed, ({ stats: { sides: [mine] } }) => mine.rated ? { value: mine.grades.blunder } : null, -1),
       played: top(analyzed, ({ stats: { sides: [mine] } }) => mine.rated ? { value: -mine.lost / mine.rated } : null),
       comeback: top(analyzed, ({ result, stats }) => result === 'win' && stats.low?.value < 50 ? { ...stats.low } : null, -1),
       // The win over the opponent rated furthest above you going in.

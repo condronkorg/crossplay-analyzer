@@ -1546,6 +1546,17 @@ body[data-review-layout="phone"] .reel-page[data-page="detail"] .flagged-rest { 
 .ps-record:has(.ps-open:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
 .ps-record .explain { position: relative; z-index: 1; }
 .ps-record-text { display: grid; gap: 1px; flex: 1 1 auto; min-width: 0; }
+.ps-open[aria-expanded] .ps-chevron { transition: transform .2s ease-out; transform: rotate(90deg); }
+.ps-open[aria-expanded="true"] .ps-chevron { transform: rotate(-90deg); }
+/* The games that tie for a record, above the card's own tap area. */
+.ps-ties { position: relative; z-index: 1; display: grid; margin: 6px 0 0; padding: 0; list-style: none; }
+.ps-ties[hidden] { display: none; }
+.ps-record-grid:has(.ps-ties:not([hidden])) { align-items: start; }
+.ps-tie, .ps-tie:hover:not(:disabled) {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none;
+  color: inherit; font-weight: inherit; text-align: left;
+}
+.ps-tie b { font-size: 13px; }
 .ps-chevron { flex: none; color: var(--muted); font-size: 22px; line-height: 1; }
 .ps-empty, .ps-status { margin: 0; color: var(--muted); font-size: 12px; }
 @media (min-width: 900px) {

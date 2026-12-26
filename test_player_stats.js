@@ -149,6 +149,21 @@ test('the biggest upset is the win over the opponent rated furthest above you', 
   assert.equal(summarize([game('x', 1, 300, 200, 1500, 1400), entry('y', 2, 300, 200)]).best.upset, null);
 });
 
+test('games that tie for a record are all kept, newest first', () => {
+  const graded = (id, timestamp, mine, theirs, best, blunder) => {
+    const item = entry(id, timestamp, mine, theirs);
+    const grades = { best, excellent: 2, inaccuracy: 0, mistake: 0, blunder };
+    const side = { turns: 12, points: 0, rated: 12, lost: 10, drawTotal: 0, draws: 0, sweeps: 0, missed: 0, grades };
+    return { ...item, stats: { word: null, analyzed: true, sides: [side, side] } };
+  };
+  const { best } = summarize([graded('old', 1, 300, 299, 7, 0), graded('mid', 2, 280, 281, 9, 1), graded('new', 3, 300, 200, 4, 0)]);
+  const ids = pick => pick.ties.map(item => item.game.id);
+  assert.deepEqual([best.blunders.value, ids(best.blunders)], [0, ['new', 'old']]);
+  assert.deepEqual([best.bests.value, best.bests.moves, ids(best.bests)], [9, 12, ['mid']]);
+  assert.deepEqual([best.close.value, ids(best.close)], [1, ['mid', 'old']]);
+  assert.deepEqual([best.score.value, ids(best.score)], [300, ['new', 'old']]);
+});
+
 test('the last 7 days have their own average ratings', () => {
   const day = 86400, today = 100 * day;
   const entries = [[80, 1200, 1500], [94, 1300, 1400], [99, 1340, 1300]].map(([on, my_elo, opponent_elo]) => {
