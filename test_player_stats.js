@@ -184,7 +184,7 @@ test('games that tie for a record are all kept, newest first', () => {
   };
   const { best } = summarize([graded('old', 1, 300, 299, 7, 0), graded('mid', 2, 280, 281, 9, 1), graded('new', 3, 300, 200, 4, 0)]);
   const ids = pick => pick.ties.map(item => item.game.id);
-  assert.deepEqual([best.blunders.value, ids(best.blunders)], [0, ['new', 'old']]);
+  assert.deepEqual([best.clean.games, ids(best.clean)], [3, ['new', 'old']]);
   assert.deepEqual([best.bests.value, best.bests.moves, ids(best.bests)], [9, 12, ['mid']]);
   assert.deepEqual([best.close.value, ids(best.close)], [1, ['mid', 'old']]);
   assert.deepEqual([best.score.value, ids(best.score)], [300, ['new', 'old']]);
@@ -247,4 +247,14 @@ test('a game\'s time is both totals together, with each average leaving out the 
   assert.deepEqual(gameTimes({ my_turn_time: 7200 }, turns.slice(0, 2)),
     { mine: { total: 7200, perTurn: null }, theirs: { total: null, perTurn: null }, total: null });
   assert.equal(gameTimes({}, turns), null);
+});
+
+test('one opponent\'s games are summed up on their own, with the ratings still worked out over every game', () => {
+  const entries = ratedRun([[300, 200, 20, 0, 1, 1100], [200, 300, 10, 0, 1, 1600], [300, 200, 30, 0, 1, 900]]);
+  entries.forEach((entry, i) => { entry.game.opponent = i === 1 ? 'Birch' : 'Ash'; });
+  const every = summarize(entries), ash = summarize(entries, null, undefined, game => game.opponent === 'Ash');
+  assert.deepEqual([ash.record.win, ash.record.loss, ash.finished, ash.sides[0].lost], [2, 0, 2, 50]);
+  assert.equal(ash.rating.now, every.rating.now);
+  assert.deepEqual(ash.rating.history, every.rating.history.filter(item => item.game.opponent === 'Ash'));
+  assert.equal(ash.rating.history.length, 2);
 });

@@ -162,7 +162,10 @@
   // Record and score records use every finished game; skill and luck use the analyzed ones.
   // Ties go to the more recent game.
   // nyt: { elo, turn_seconds } as NYT last sent them. Past ratings are on the games they were noted after.
-  function summarize(entries, nyt = null, today = Date.now() / 1000) {
+  // only: which games to sum up, such as those against one opponent. Ratings are still worked out over all of them.
+  function summarize(entries, nyt = null, today = Date.now() / 1000, only = null) {
+    const everyGame = entries.map(entry => entry.game);
+    if (only) entries = entries.filter(entry => only(entry.game));
     const recent = [...entries].sort((a, b) => Number(b.game.timestamp || 0) - Number(a.game.timestamp || 0));
     const scored = recent.filter(entry => ['win', 'loss', 'draw'].includes(entry.result));
     const analyzed = recent.filter(entry => entry.stats?.analyzed);
@@ -211,8 +214,9 @@
     const luck = entry => entry.stats.sides[0].draws ? { value: entry.stats.sides[0].drawTotal } : null;
     const lucky = top(analyzed, luck), unlucky = top(analyzed, luck, -1);
     const swings = new Map(analyzed.map(entry => [entry.game.id, swing(entry)]));
-    const history = ratingHistory(entries.map(entry => entry.game), nyt).map(item => ({ ...item, ...swings.get(item.game.id) }));
-    const last = history.at(-1), before = new Map(history.map(item => [item.game.id, item.before]));
+    const ratings = ratingHistory(everyGame, nyt), last = ratings.at(-1);
+    const history = ratings.filter(item => !only || only(item.game)).map(item => ({ ...item, ...swings.get(item.game.id) }));
+    const before = new Map(history.map(item => [item.game.id, item.before]));
     const ratingOf = game => before.get(game.id) ?? game.start_elo;  // yours going in
     // How far above you the opponent was rated going in, from the whole numbers on screen.
     const gapOf = game => Math.round(game.opponent_elo) - Math.round(ratingOf(game));
@@ -231,6 +235,7 @@
     const middle = Math.floor(paced.length / 2);
     const pace = paced.length < PACE_GAMES || paceOf(paced[0]) === paceOf(paced.at(-1)) ? null
       : { split: paceOf(paced[middle]), faster: tally(paced.slice(0, middle)), slower: tally(paced.slice(middle)) };
+    const rated = analyzed.filter(({ stats }) => stats.sides[0].rated);
     const best = {
       word: top(recent, ({ stats }) => stats?.word ? { value: stats.word.score, ...stats.word } : null),
       score: top(scored, entry => ({ value: Number(entry.game.my_score) })),
@@ -238,7 +243,7 @@
       // With one game, or every game equal, there is no separate unluckiest one.
       unlucky: unlucky && unlucky.game !== lucky.game ? unlucky : null,
       bests: top(analyzed, ({ stats: { sides: [mine] } }) => mine.grades.best ? { value: mine.grades.best, moves: mine.rated } : null),
-      blunders: top(analyzed, ({ stats: { sides: [mine] } }) => mine.rated ? { value: mine.grades.blunder } : null, -1),
+      clean: rated.length ? { games: rated.length, ties: rated.filter(({ stats }) => !stats.sides[0].grades.blunder).map(({ game }) => ({ game })) } : null,
       played: top(analyzed, ({ stats: { sides: [mine] } }) => mine.rated ? { value: -mine.lost / mine.rated } : null),
       comeback: top(analyzed, ({ result, stats }) => result === 'win' && stats.low?.value < 50 ? { ...stats.low } : null, -1),
       // The win over the opponent rated furthest above you going in.

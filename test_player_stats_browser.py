@@ -162,8 +162,8 @@ class PlayerStatsBrowserTest(unittest.TestCase):
                          ['ps-swing swing-skill', 'ps-swing swing-skill swing-minor', 'ps-swing swing-luck swing-minor', 'ps-swing swing-luck'])
         expect(self.page.locator('.ps-decided-side')).to_have_text(['Skill 1won 0, lost 1', 'Luck 1won 1, lost 0'])
         expect(story).to_have_text('Not fully analyzed yet')
-        place = button.bounding_box()
         graph.focus()
+        place = button.bounding_box()
         self.page.keyboard.press('ArrowLeft')
         expect(story).to_have_text('Skill \u221210 Luck +60 pp')
         self.page.keyboard.press('ArrowLeft')
@@ -228,22 +228,130 @@ class PlayerStatsBrowserTest(unittest.TestCase):
         self.page.locator('#statsTab').click()
         self.expect_page('stats')
         record = self.page.locator('[data-record="close"]')
-        links = self.page.locator('.ps-record', has=record).locator('.ps-tie')
+        links = self.page.locator('.pick-sheet .ps-tie')
         expect(record).to_contain_text(f'By 1in {count} games')
-        expect(links).to_have_count(count)
-        expect(links.first).to_be_hidden()
         record.click()
-        expect(record).to_have_attribute('aria-expanded', 'true')
+        expect(links).to_have_count(count)
         # A redraw as analysis comes in keeps the list open.
         self.page.evaluate("playerStatsShown = ''; renderPlayerStats()")
         expect(links.last).to_be_visible()
         links.last.click()
         expect(self.page.locator('#reviewPanel.reel-shell')).to_have_count(1)
+        expect(links).to_have_count(0)
         self.page.locator('.back-to-games').click()
         self.expect_page('stats')
-        expect(links.last).to_be_focused()
-        record.click()
-        expect(links.last).to_be_hidden()
+        expect(record).to_be_focused()
+
+    def test_blunder_free_games_are_counted_and_listed(self):
+        self.open_full_stats()
+        record = self.page.locator('[data-record="clean"]')
+        expect(record).to_contain_text('0of 6 games')
+        expect(record).to_be_disabled()
+        self.page.evaluate("""() => {
+          const real = gameStatsFor;
+          gameStatsFor = game => { const stats = real(game); if (['Ash', 'Cedar'].includes(game.opponent)) stats.sides[0].grades.blunder = 0; return stats; };
+          renderPlayerStats();
+        }""")
+        expect(record).to_contain_text('4of 6 games')
+        self.page.evaluate("document.querySelector('[data-record=\"clean\"]').click()")
+        expect(self.page.locator('.pick-sheet')).to_contain_text('Blunder-free games · 4')
+        expect(self.page.locator('.pick-sheet .ps-tie')).to_have_count(4)
+
+    CARDS = ['Summary', 'Rating', 'Skill', 'Where you lose', 'Opponents', 'Records']
+
+    def open_full_stats(self, size=layouts.PHONE):
+        """Stats with every card, from three opponents and made-up grades."""
+        self.open_list(size)
+        self.page.evaluate("""() => {
+          getReviewQueue().pump = () => {};
+          const real = games.find(game => game.status === 'completed'), names = ['Ash', 'Birch', 'Ash', 'Cedar', 'Ash', 'Birch'];
+          games = names.map((opponent, i) => ({ ...real, id: 'made' + i, opponent, left: i ? 'none' : 'opponent', timestamp: 1792000000 + i * 90000, my_score: 400 + i, opponent_score: i % 2 ? 380 : 410 + i * 10,
+            start_elo: 1250, my_elo: 1250, opponent_elo: 1300, my_turn_time: 7200, opponent_turn_time: 3600 }));
+          const side = lost => ({ turns: 10, points: 350, rated: 10, lost, drawTotal: 1, draws: 9, sweeps: 1, missed: 0, grades: { best: 5, excellent: 2, inaccuracy: 1, mistake: 1, blunder: 1 } });
+          const stage = () => Object.fromEntries(['opening', 'middle', 'late', 'empty'].map(name => [name, { moves: 6, lost: 9, left: 4, leftMoves: 2 }]));
+          const cause = value => ({ moves: 3, lost: value, worst: { value, index: 0, played: 'CAT', best: 'CATER' } });
+          gameStatsFor = game => ({ analyzed: true, word: { word: 'QUARTZ', score: 90, index: 1 }, low: { value: 20, index: 1 }, sides: [side(30), side(25)], stages: [stage(), stage()],
+            causes: { sweep: cause(9), score: cause(12), position: cause(3), similar: cause(6) } });
+          loadGamesForStats = () => {};
+          renderGames();
+        }""")
+        self.page.locator('#statsTab').click()
+        self.expect_page('stats')
+
+    def expect_card(self, index):
+        expect(self.page.locator('#statsDots button').nth(index)).to_have_attribute('aria-current', 'true')
+        self.page.wait_for_function("""index => {
+          const card = statsCards()[index].getBoundingClientRect(), page = statsPage.getBoundingClientRect();
+          return Math.abs(card.top - page.top) < 2;
+        }""", arg=index)
+
+    def test_stats_cards_come_one_at_a_time_with_a_swipe_up(self):
+        self.open_full_stats()
+        self.assertEqual(self.page.evaluate('statsCards().map(card => card.dataset.title)'), self.CARDS)
+        self.expect_card(0)
+        x = 200
+        for index in (1, 2):
+            self.swipe((x, 740), (x, 260))
+            self.expect_card(index)
+        self.swipe((x, 300), (x, 780))
+        self.expect_card(1)
+        self.expect_page('stats')
+
+    def test_a_dot_goes_straight_to_its_card_and_the_gaps_stay_even(self):
+        self.page.emulate_media(reduced_motion='no-preference')
+        self.open_full_stats()
+        for index, name in ((4, 'Opponents'), (1, 'Rating'), (5, 'Records'), (0, 'Summary')):
+            self.page.locator('#statsDots').get_by_role('button', name=name, exact=True).click()
+            self.expect_card(index)
+            gaps = self.page.evaluate("""() => { const dots = [...document.querySelectorAll('#statsDots rect')].map(dot => [+dot.getAttribute('x'), +dot.getAttribute('width')]);
+              return dots.slice(1).map(([x], i) => +(x - dots[i][0] - dots[i][1]).toFixed(1)); }""")
+            self.assertEqual(gaps, [11] * 5, name)
+
+    def test_every_stats_card_fits_a_phone_screen(self):
+        self.open_full_stats()
+        for size in (layouts.PHONE, {'width': 390, 'height': 760}, {'width': 360, 'height': 700}):
+            self.page.set_viewport_size(size)
+            for opponent in (None, 'Ash'):
+                self.page.evaluate('opponent => setGamesView({ opponent })', opponent)
+                self.page.wait_for_timeout(200)
+                over = self.page.evaluate("statsCards().filter(card => card.offsetHeight > statsPage.clientHeight + 1).map(card => card.dataset.title + ' ' + card.offsetHeight + '/' + statsPage.clientHeight)")
+                self.assertEqual(over, [], (size, opponent))
+
+    def test_picking_an_opponent_turns_stats_into_a_head_to_head(self):
+        self.open_full_stats()
+        self.page.locator('#opponentFilter').click()
+        rows = self.page.locator('.pick-sheet .opponent-row')
+        expect(rows.locator('b')).to_have_text(['All opponents', 'Ash', 'Birch', 'Cedar'])
+        self.page.get_by_role('searchbox', name='Find an opponent').fill('bir')
+        expect(rows.locator('b')).to_have_text(['Birch'])
+        self.page.get_by_role('searchbox', name='Find an opponent').fill('')
+        rows.nth(1).click()
+        expect(self.page.locator('.pick-sheet')).to_have_count(0)
+        expect(self.page.locator('#statsTab')).to_have_text('Head to head')
+        # Ash won all three.
+        expect(self.page.locator('.ps-rival .score-big')).to_have_text(['0', '3'])
+        expect(self.page.locator('.ps-rival .score-verdict')).to_have_text('Ash won last 3')
+        expect(self.page.locator('.ps-margin')).to_have_count(3)
+        expect(self.page.locator('.ps-skill .ps-table thead th').last).to_have_text('Ash')
+        self.assertEqual(self.page.evaluate('statsCards().map(card => card.dataset.title)'), ['Head to head', 'Skill', 'Where you lose', 'Records'])
+        self.page.locator('#gamesTab').click()
+        self.expect_page('games')
+        expect(self.page.locator('.game-card')).to_have_count(3)
+        self.page.locator('#opponentClear').click()
+        expect(self.page.locator('.game-card')).to_have_count(6)
+        expect(self.page.locator('#statsTab')).to_have_text('Stats')
+
+    def test_holiday_skins_add_their_extras_and_other_skins_do_not(self):
+        self.open_full_stats()
+        self.assertEqual(self.page.locator('.ps-opponents .opponent-favorite b').all_text_contents(), ['Ash', 'Birch'])
+        shown = '''skin => {
+          document.documentElement.dataset.skin = skin;
+          const after = selector => getComputedStyle(document.querySelector(selector), '::after').content !== 'none';
+          return {clover: getComputedStyle(document.querySelector('.ps-clover')).display !== 'none',
+            ghosts: after('.ps-left .ps-big'), heart: after('.opponent-favorite .game-card-avatar')};
+        }'''
+        for skin, extra in (('stpatrick', 'clover'), ('halloween', 'ghosts'), ('valentine', 'heart'), ('pastel', None)):
+            self.assertEqual(self.page.evaluate(shown, skin), {name: name == extra for name in ('clover', 'ghosts', 'heart')}, skin)
 
     def test_a_record_opens_its_game_at_the_play_and_back_returns_to_the_stats(self):
         self.open_list()

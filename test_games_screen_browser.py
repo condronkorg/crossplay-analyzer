@@ -45,6 +45,63 @@ class GamesScreenBrowserTest(unittest.TestCase):
             self.page.evaluate('top => { gamesPage.scrollTop = top; }', top)
             self.page.wait_for_function('expected => (%s)() === expected' % edges, arg=expected)
 
+    def sort_games(self):
+        """Four games with known results: Ash twice, Birch, Cedar."""
+        self.open_list()
+        self.page.evaluate("""() => {
+          getReviewQueue().pump = () => {};
+          const real = games.find(game => game.status === 'completed');
+          games = [['Ash', 400, 350], ['Birch', 300, 301], ['Ash', 350, 410], ['Cedar', 380, 370]].map(([opponent, my_score, opponent_score], i) =>
+            ({ ...real, id: 'made' + i, opponent, my_score, opponent_score, timestamp: 1792000000 - i * 90000 }));
+          renderGames();
+        }""")
+
+    def expect_games(self, *order):
+        self.page.wait_for_function("order => [...document.querySelectorAll('.game-card')].map(card => card.dataset.gameId.slice(4)).join() === order", arg=','.join(map(str, order)))
+
+    def pick(self, name):
+        self.page.locator('#gamesSort').click()
+        self.page.locator('.pick-sheet').get_by_role('button', name=name, exact=True).click()
+        expect(self.page.locator('.pick-sheet')).to_have_count(0)
+
+    def test_the_games_sort_and_filter(self):
+        self.sort_games()
+        self.expect_games(0, 1, 2, 3)
+        for name, order in (('Oldest first', (3, 2, 1, 0)), ('Biggest win first', (0, 3, 1, 2)), ('Closest first', (1, 3, 0, 2)), ('Your highest score first', (0, 3, 2, 1))):
+            self.pick(name)
+            self.expect_games(*order)
+        self.pick('Lost')
+        self.expect_games(2, 1)
+        colors = self.page.evaluate("[gamesSort.querySelector('b'), document.querySelector('.result-loss')].map(node => getComputedStyle(node).color)")
+        self.assertEqual(colors[0], colors[1])
+        self.pick('Won')
+        self.expect_games(0, 3)
+        expect(self.page.locator('#gamesSort')).to_have_text('Top scoreWon')
+        # The choice outlives a reload, which is what the browser's Back button does after a game.
+        self.assertEqual(self.page.evaluate('JSON.parse(sessionStorage.getItem(GAMES_VIEW_KEY))'), {'opponent': None, 'result': 'win', 'sort': 'score'})
+        self.page.evaluate("setGamesView({ opponent: 'Birch' })")
+        expect(self.page.locator('#gameList')).to_have_text('No wins against Birch.Show all results')
+        self.page.get_by_role('button', name='Show all results').click()
+        self.expect_games(1)
+
+    def test_games_by_opponent_are_grouped_and_lead_to_the_head_to_head(self):
+        self.sort_games()
+        self.pick('By opponent')
+        self.expect_games(0, 2, 1, 3)
+        expect(self.page.locator('.opponent-heading strong')).to_have_text(['Ash', 'Birch', 'Cedar'])
+        expect(self.page.locator('.opponent-heading span').first).to_have_text('1\u20131')
+        self.page.get_by_role('button', name='Head to head with Ash').click()
+        expect(self.page.locator('#statsTab')).to_have_attribute('aria-selected', 'true')
+        expect(self.page.locator('.ps-rival .score-big')).to_have_text(['1', '1'])
+
+    def test_an_opponent_of_another_account_is_forgotten(self):
+        self.sort_games()
+        self.page.evaluate("setGamesView({ opponent: 'Ash' })")
+        self.expect_games(0, 2)
+        self.page.evaluate("games = games.filter(game => game.opponent !== 'Ash'); renderGames()")
+        self.expect_games(1, 3)
+        expect(self.page.locator('#opponentClear')).to_be_hidden()
+
     def test_manage_shows_the_account_actions_on_a_phone(self):
         self.open_list()
         forget = self.page.locator('#forgetButton')
@@ -77,6 +134,7 @@ class GamesScreenBrowserTest(unittest.TestCase):
         })'''
         for size in ({'width': 390, 'height': 844}, {'width': 1200, 'height': 800}):
             self.page.set_viewport_size(size)
+            self.page.evaluate('() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))')  # the layout follows a frame later
             before = self.page.evaluate(boxes)
             for change in ("byId('refreshButton').setAttribute('aria-busy', 'true')", "showRefreshResult('12 new')",
                            "showRefreshResult('')", "setFailedGames(1, 'Quackle error in 1 game')", 'setFailedGames(0)'):

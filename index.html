@@ -890,6 +890,14 @@
         <button id="gamesTab" type="button" role="tab" aria-selected="true" aria-controls="gamesPage">Games</button>
         <button id="statsTab" type="button" role="tab" aria-selected="false" aria-controls="statsPage" tabindex="-1">Stats</button>
       </div>
+      <div id="gamesFilter" class="games-filter hidden">
+        <button id="opponentFilter" class="filter-chip" type="button" aria-haspopup="dialog"></button>
+        <button id="opponentClear" class="filter-clear" type="button" aria-label="Show all opponents" hidden>×</button>
+        <span class="filter-end">
+          <button id="gamesSort" class="filter-chip" type="button" aria-haspopup="dialog"></button>
+          <span id="statsDots" class="stats-dots"></span>
+        </span>
+      </div>
       <div class="games-viewport edge-fade edge-fade-top">
       <div id="gamesTrack" class="games-track">
         <div id="gamesPage" class="games-page">
@@ -1381,6 +1389,7 @@ function clearAccountUi(message) {
   byId('saveCookieButton').textContent = 'Connect';
   byId('gameCount').textContent = 'Connect to load your games';
   games = [];
+  keepGamesView(EVERY_GAME);
   nytStats = null;
   activeGameId = null;
   currentReview = null;
@@ -1640,6 +1649,7 @@ function renderGames() {
   byId('gameCount').textContent = completed.length + (completed.length === 1 ? ' finished game' : ' finished games') +
     (gameRefreshError ? ' · ' + gameRefreshError : '');
   const list = byId('gameList');
+  paintGamesFilter();
   if (!completed.length) {
     renderPlayerStats();
     setGameMessage(persistenceEnabled && signedInUser && !games.length
@@ -1650,7 +1660,12 @@ function renderGames() {
   }
   // Built aside and swapped in at once, so the list keeps its place.
   const cards = document.createDocumentFragment();
-  for (const game of completed) {
+  let group = null;
+  for (const game of shownGames(completed)) {
+    if (gamesView.sort === 'opponent' && opponentOf(game) !== group) {
+      group = opponentOf(game);
+      if (!gamesView.opponent) cards.append(makeOpponentHeading(group));
+    }
     const button = makeElement('button', 'game-card' + (game.id === activeGameId ? ' selected' : '') + (game.id === openingGameId ? ' opening' : ''));
     button.type = 'button';
     button.setAttribute('aria-label', 'Review game against ' + (game.opponent || 'opponent'));
@@ -1673,10 +1688,394 @@ function renderGames() {
     button.addEventListener('click', () => openGame(game.id, { from: button }));
     cards.append(button);
   }
+  if (!cards.childElementCount) cards.append(makeNoGames());
   list.replaceChildren(cards);
   renderPlayerStats();
   gamesPager.resize();
   refreshGameProgress();
+}
+
+// ---------- Choosing games: one opponent, won or lost, and the order ----------
+// The opponent counts for Games and Stats both, so Stats turns into a head to head. The rest is for the list.
+// Kept for the visit, as the browser's Back button reloads this screen after a game.
+const GAMES_VIEW_KEY = 'crossplay.gamesView', EVERY_GAME = { opponent: null, result: 'all', sort: 'newest' };
+const gamesView = { ...EVERY_GAME };
+try { Object.assign(gamesView, JSON.parse(sessionStorage.getItem(GAMES_VIEW_KEY))); } catch (_) { /* storage can be off */ }
+function keepGamesView(view) {
+  Object.assign(gamesView, view);
+  try { sessionStorage.setItem(GAMES_VIEW_KEY, JSON.stringify(gamesView)); } catch (_) { /* for this page only */ }
+}
+const opponentOf = game => game.opponent || 'Opponent';
+const shortDate = timestamp => new Date(timestamp * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+const marginOf = game => Number(game.my_score) - Number(game.opponent_score);
+const recordText = item => item.win + '–' + item.loss + (item.draw ? '–' + item.draw : '');
+const plural = (count, word) => count + ' ' + word + (count === 1 ? '' : 's');
+const GAME_SORTS = {
+  newest: ['Newest', 'Newest first', (a, b) => b.timestamp - a.timestamp],
+  oldest: ['Oldest', 'Oldest first', (a, b) => a.timestamp - b.timestamp],
+  opponent: ['Opponent', 'By opponent', null],
+  margin: ['Biggest win', 'Biggest win first', (a, b) => marginOf(b) - marginOf(a)],
+  close: ['Closest', 'Closest first', (a, b) => Math.abs(marginOf(a)) - Math.abs(marginOf(b))],
+  score: ['Top score', 'Your highest score first', (a, b) => b.my_score - a.my_score]
+};
+const finishedGames = () => games.filter(game => game.status === 'completed').sort((a, b) => b.timestamp - a.timestamp);
+// Every opponent in the finished games, most played first.
+function opponentList() {
+  const found = new Map();
+  for (const game of finishedGames()) {
+    const name = opponentOf(game);
+    if (!found.has(name)) found.set(name, { name, games: 0, win: 0, loss: 0, draw: 0, last: game.timestamp });
+    const item = found.get(name), { kind } = gameResult(game);
+    item.games++;
+    if (kind in item) item[kind]++;
+  }
+  const list = [...found.values()].sort((a, b) => b.games - a.games || b.last - a.last);
+  // Your most played opponents: the top three, with ties, once you have met them more than once.
+  for (const item of list) item.favorite = item.games > 1 && item.games >= list[Math.min(2, list.length - 1)].games;
+  return list;
+}
+function shownGames(completed) {
+  const { opponent, result, sort } = gamesView;
+  const list = completed.filter(game => (!opponent || opponentOf(game) === opponent) && (result === 'all' || gameResult(game).kind === result));
+  if (sort !== 'opponent') return list.sort((a, b) => GAME_SORTS[sort][2](a, b) || b.timestamp - a.timestamp);
+  const order = new Map(opponentList().map((item, index) => [item.name, index]));
+  return list.sort((a, b) => order.get(opponentOf(a)) - order.get(opponentOf(b)) || b.timestamp - a.timestamp);
+}
+const filterIcon = (paths, cls = '') => {
+  const icon = svgElement('svg', { viewBox: '0 0 24 24', class: 'filter-icon ' + cls, 'aria-hidden': 'true' });
+  for (const d of paths) icon.append(svgElement('path', { d }));
+  return icon;
+};
+const PEOPLE = ['M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z', 'M2.5 19.5c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5', 'M16 4.8a3.5 3.5 0 0 1 0 6.4', 'M18 14.6c2 .8 3.200 2.500 3.500 4.900'];
+const SORT = ['M7 5v14', 'M3.500 15.500 7 19l3.500-3.500', 'M17 19V5', 'M13.500 8.500 17 5l3.500 3.500'];
+const DOWN = ['M6 9.500l6 6 6-6'];
+function paintGamesFilter() {
+  const list = opponentList(), chosen = list.find(item => item.name === gamesView.opponent);
+  if (!(gamesView.sort in GAME_SORTS)) gamesView.sort = 'newest';
+  if (list.length && !chosen) gamesView.opponent = null;  // another account's opponent
+  const { result, sort } = gamesView;
+  byId('gamesFilter').classList.toggle('hidden', !list.length);
+  const chip = byId('opponentFilter'), sorter = byId('gamesSort'), text = makeElement('span', 'filter-name', chosen ? chosen.name : 'All opponents');
+  chip.replaceChildren(chosen ? makeOpponentTile(chosen.name) : filterIcon(PEOPLE), text, ...(chosen ? [makeElement('b', '', recordText(chosen))] : []), filterIcon(DOWN, 'filter-down'));
+  chip.classList.toggle('on', Boolean(chosen));
+  chip.setAttribute('aria-label', chosen ? 'Opponent: ' + chosen.name + ', ' + recordText(chosen) + '. Change' : 'Choose an opponent');
+  byId('opponentClear').hidden = !chosen;
+  const kind = { win: 'Won', loss: 'Lost' }[result];
+  sorter.replaceChildren(filterIcon(SORT), makeElement('span', 'filter-name', GAME_SORTS[sort][0]), ...(kind ? [makeElement('b', result === 'loss' ? 'filter-lost' : '', kind)] : []));
+  sorter.classList.toggle('on', result !== 'all' || sort !== 'newest');
+  sorter.setAttribute('aria-label', 'Sort and filter games: ' + GAME_SORTS[sort][1] + (kind ? ', ' + kind.toLowerCase() + ' only' : ''));
+  for (const node of [byId('statsTab'), document.querySelector('.games-tab-lit span:last-child')]) node.textContent = chosen ? 'Head to head' : 'Stats';
+}
+const stillMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Change what is shown. The cards that stay glide to their new places and the others fade in; Stats fades across.
+async function setGamesView(change) {
+  const next = { ...gamesView, ...change };
+  if (Object.keys(next).every(key => next[key] === gamesView[key])) return;
+  const page = byId(gamesPager.page === 'stats' ? 'statsPage' : 'gamesPage'), list = byId('gameList'), rival = next.opponent !== gamesView.opponent;
+  const places = new Map([...list.querySelectorAll('[data-game-id]')].map(card => [card.dataset.gameId, card.getBoundingClientRect().top]));
+  if (gamesPager.page === 'stats' && !stillMotion()) await page.animate({ opacity: 0 }, { duration: 130, easing: 'ease-out', fill: 'forwards' }).finished;
+  keepGamesView(next);
+  if (rival) { endStatsJump(); playerStatsShown = ''; }  // drawn anew at once, even under a finger
+  renderGames();
+  if (rival) { byId('statsPage').scrollTo({ top: 0, behavior: 'instant' }); byId('statsDots').replaceChildren(); }
+  byId('gamesPage').scrollTop = 0;
+  paintStatsDots();
+  page.getAnimations().forEach(animation => animation.cancel());
+  if (stillMotion()) return;
+  if (gamesPager.page === 'stats') { page.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' }); return; }
+  const height = innerHeight;
+  for (const card of list.children) {
+    const top = card.getBoundingClientRect().top, from = places.get(card.dataset.gameId);
+    if (top > height) break;
+    const known = from !== undefined && from > -200 && from < height + 200;
+    if (known && Math.abs(from - top) < 1) continue;
+    card.animate(known ? [{ transform: 'translateY(' + (from - top) + 'px)' }, { transform: 'none' }]
+      : [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: known ? 380 : 300, easing: 'cubic-bezier(.25, .8, .3, 1)' });
+  }
+}
+function makeOpponentHeading(name) {
+  const item = opponentList().find(found => found.name === name), node = makeElement('div', 'opponent-heading'), open = makeElement('button', '', 'Head to head ›');
+  open.type = 'button';
+  open.setAttribute('aria-label', 'Head to head with ' + name);
+  open.addEventListener('click', () => { void setGamesView({ opponent: name }); gamesPager.show('stats'); });
+  node.append(makeElement('strong', '', name), makeElement('span', '', recordText(item)), open);
+  return node;
+}
+function makeNoGames() {
+  const { opponent, result } = gamesView, node = makeElement('div', 'empty-state'), all = makeElement('button', '', 'Show all results');
+  all.type = 'button';
+  all.addEventListener('click', () => void setGamesView({ result: 'all' }));
+  node.append(makeElement('p', '', 'No ' + (result === 'win' ? 'wins' : 'losses') + (opponent ? ' against ' + opponent : '') + '.'), all);
+  return node;
+}
+
+// A sheet that slides up from the bottom, for a choice.
+function closeSheet() {
+  const sheet = document.querySelector('.pick-sheet:not(.closing)');
+  if (!sheet) return;
+  sheet.classList.add('closing');
+  setTimeout(() => sheet.remove(), stillMotion() ? 0 : 220);
+}
+function openSheet(title, ...content) {
+  document.querySelector('.pick-sheet')?.remove();
+  const sheet = makeElement('div', 'define-sheet pick-sheet'), card = makeElement('div', 'define-card'), head = makeElement('div', 'define-head'), close = makeElement('button', 'define-close', '×');
+  sheet.setAttribute('role', 'dialog');
+  sheet.setAttribute('aria-label', title);
+  close.type = 'button';
+  close.setAttribute('aria-label', 'Close');
+  close.addEventListener('click', closeSheet);
+  head.append(makeElement('strong', 'explain-title', title), close);
+  card.append(head, ...content);
+  sheet.append(card);
+  sheet.addEventListener('click', event => { if (event.target === sheet) closeSheet(); });
+  sheet.addEventListener('keydown', event => { if (event.key === 'Escape') { event.stopPropagation(); closeSheet(); } });
+  document.body.append(sheet);
+  close.focus({ preventScroll: true });
+}
+// Two to four choices in one row.
+function makeChoice(label, options, chosen, pick) {
+  const node = makeElement('div', 'pick-choice');
+  node.setAttribute('role', 'group');
+  node.setAttribute('aria-label', label);
+  for (const [value, name] of options) {
+    const button = makeElement('button', '', name);
+    button.type = 'button';
+    button.setAttribute('aria-pressed', String(value === chosen));
+    button.addEventListener('click', () => {
+      for (const other of node.children) other.setAttribute('aria-pressed', String(other === button));
+      pick(value);
+    });
+    node.append(button);
+  }
+  return node;
+}
+let opponentOrder = 'games';
+function makeOpponentRow(item, pick) {
+  const row = makeElement('button', 'opponent-row'), text = makeElement('span', 'opponent-row-text'), scored = item.win + item.loss + item.draw;
+  row.type = 'button';
+  row.classList.toggle('opponent-favorite', Boolean(item.favorite));  // Valentine's puts a heart on them
+  text.append(makeElement('b', '', item.name), makeElement('small', '', plural(item.games, 'game') + (item.last ? ' · last ' + shortDate(item.last) : '')));
+  const bar = makeElement('span', 'opponent-share');
+  bar.setAttribute('aria-hidden', 'true');
+  for (const [cls, count] of [['won', item.win], ['drawn', item.draw], ['lost', item.loss]]) if (count) {
+    const part = makeElement('i', cls);
+    part.style.flexGrow = count;
+    bar.append(part);
+  }
+  row.append(item.tile || makeOpponentTile(item.name), text, bar, makeElement('strong', '', recordText(item)));
+  row.setAttribute('aria-label', item.name + ', ' + plural(item.games, 'game') + (scored ? ', record ' + recordText(item) : ''));
+  row.addEventListener('click', pick);
+  return row;
+}
+function openOpponents() {
+  const list = opponentList(), rows = makeElement('div', 'opponent-rows'), search = makeElement('input', 'opponent-search');
+  search.type = 'search';
+  search.placeholder = 'Find an opponent';
+  search.setAttribute('aria-label', 'Find an opponent');
+  const choose = name => { closeSheet(); void setGamesView({ opponent: name }); };
+  const orders = { games: (a, b) => b.games - a.games || b.last - a.last, recent: (a, b) => b.last - a.last, name: (a, b) => a.name.localeCompare(b.name),
+    won: (a, b) => b.win / b.games - a.win / a.games || b.games - a.games };
+  const fill = () => {
+    const text = search.value.trim().toLowerCase(), found = list.filter(item => item.name.toLowerCase().includes(text)).sort(orders[opponentOrder]);
+    const every = list.reduce((sum, item) => ({ ...sum, games: sum.games + item.games, win: sum.win + item.win, loss: sum.loss + item.loss, draw: sum.draw + item.draw }), { name: 'All opponents', games: 0, win: 0, loss: 0, draw: 0 });
+    every.tile = makeElement('span', 'player-avatar game-card-avatar all-tile');
+    every.tile.append(filterIcon(PEOPLE));
+    rows.replaceChildren(...(text ? [] : [[every, null]]).concat(found.map(item => [item, item.name])).map(([item, name]) => {
+      const row = makeOpponentRow(item, () => choose(name));
+      if (name === gamesView.opponent) row.setAttribute('aria-current', 'true');
+      return row;
+    }));
+    if (!rows.childElementCount) rows.append(makeElement('p', 'ps-empty', 'No opponent by that name.'));
+  };
+  search.addEventListener('input', fill);
+  fill();
+  openSheet('Opponents', search, makeChoice('Order', [['games', 'Most played'], ['recent', 'Recent'], ['won', 'Win rate'], ['name', 'A–Z']], opponentOrder, value => { opponentOrder = value; fill(); }), rows);
+}
+function openSort() {
+  const rows = makeElement('div', 'sort-rows');
+  for (const [key, [, name]] of Object.entries(GAME_SORTS)) {
+    const row = makeElement('button', 'sort-row', name);
+    row.type = 'button';
+    if (key === gamesView.sort) row.setAttribute('aria-current', 'true');
+    row.addEventListener('click', () => { closeSheet(); void setGamesView({ sort: key }); });
+    rows.append(row);
+  }
+  openSheet('Sort and filter', makeElement('small', 'fun-label', 'Show'), makeChoice('Results', [['all', 'All'], ['win', 'Won'], ['loss', 'Lost']], gamesView.result, value => { closeSheet(); void setGamesView({ result: value }); }),
+    makeElement('small', 'fun-label', 'Order'), rows);
+}
+byId('opponentFilter').addEventListener('click', openOpponents);
+byId('opponentClear').addEventListener('click', () => void setGamesView({ opponent: null }));
+byId('gamesSort').addEventListener('click', openSort);
+
+// On phones each Stats card fills the screen and a swipe up brings the next one, as inside a game.
+// The dots beside the opponent stand for the cards.
+const statsCards = () => [...byId('statsPage').querySelectorAll('.ps-card')];
+const statsInCards = () => getComputedStyle(byId('statsPage')).scrollSnapType !== 'none';
+// Which card is on screen, with a fraction while a swipe is on its way from one to the next.
+function statsPlace() {
+  const page = byId('statsPage'), top = page.getBoundingClientRect().top, height = page.clientHeight, tops = statsCards().map(card => card.getBoundingClientRect().top - top);
+  const next = tops.findIndex((at, index) => index && at > 1);
+  return next < 0 ? Math.max(0, tops.length - 1) : next - 1 + Math.max(0, Math.min(1, 1 - tops[next] / height));
+}
+// Every card stops a swipe, and would stop this too: snapping rests until the chosen card is there.
+let statsJump = 0;
+function endStatsJump() { cancelAnimationFrame(statsJump); byId('statsPage').style.scrollSnapType = ''; }
+function showStatsCard(at) {
+  const page = byId('statsPage'), card = statsCards()[at];
+  if (!card) return;
+  endStatsJump();
+  const from = page.scrollTop, far = card.getBoundingClientRect().top - page.getBoundingClientRect().top, begun = performance.now(), time = stillMotion() ? 1 : 420;
+  page.style.scrollSnapType = 'none';
+  const step = now => {
+    const part = Math.max(0, Math.min(1, (now - begun) / time));
+    page.scrollTop = from + far * (part < .5 ? 4 * part ** 3 : 1 - (2 - 2 * part) ** 3 / 2);
+    if (part < 1) statsJump = requestAnimationFrame(step); else endStatsJump();
+  };
+  statsJump = requestAnimationFrame(step);
+}
+// The dot of the card on screen is longer, and hands its length on along with the swipe. The gaps never change.
+const DOT = 6, DOT_GAP = 11, DOT_MORE = 11;
+function paintStatsDots() {
+  const node = byId('statsDots'), cards = statsCards(), place = statsPlace(), shown = Math.round(place);
+  if (node.children.length !== cards.length + 1) {
+    const width = cards.length * (DOT + DOT_GAP) - DOT_GAP + DOT_MORE, svg = svgElement('svg', { width, height: DOT, viewBox: '0 0 ' + width + ' ' + DOT, 'aria-hidden': 'true' });
+    svg.append(...cards.map(() => svgElement('rect', { height: DOT, rx: DOT / 2 })));
+    node.replaceChildren(svg, ...cards.map((card, index) => {
+      const button = makeElement('button', '');
+      button.type = 'button';
+      button.setAttribute('aria-label', card.dataset.title);
+      button.addEventListener('click', () => showStatsCard(index));
+      return button;
+    }));
+  }
+  let x = 0;
+  [...node.querySelectorAll('rect')].forEach((dot, index) => {
+    const near = Math.max(0, 1 - Math.abs(index - place)), width = DOT + DOT_MORE * near;
+    dot.setAttribute('x', x.toFixed(2));
+    dot.setAttribute('width', width.toFixed(2));
+    dot.style.fill = 'color-mix(in srgb, var(--ink) ' + (near * 100).toFixed(1) + '%, var(--line-strong))';
+    x += width + DOT_GAP;
+  });
+  node.querySelectorAll('button').forEach((button, index) => button.setAttribute('aria-current', String(index === shown)));
+}
+// On a short screen a card's content shrinks a little to fit. What is still too long scrolls inside the card's place.
+function fitStatsCards() {
+  const page = byId('statsPage'), cards = statsCards(), bodies = cards.map(card => card.firstElementChild);
+  for (const body of bodies) body.style.zoom = '';
+  if (!page.clientHeight || !statsInCards()) return;
+  const style = cards.length ? getComputedStyle(cards[0]) : null, room = page.clientHeight - parseFloat(style?.paddingTop) - parseFloat(style?.paddingBottom) - 2;
+  const heights = bodies.map(body => body.getBoundingClientRect().height);
+  bodies.forEach((body, index) => { if (heights[index] > room) body.style.zoom = Math.max(.82, (room - 4) / heights[index]).toFixed(3); });
+}
+let statsHeight = 0;
+function fitStatsCardsIfResized() {
+  const { clientHeight, clientWidth } = byId('statsPage'), size = clientHeight * 10000 + clientWidth;
+  if (size === statsHeight || !clientHeight) return;
+  statsHeight = size;
+  if (statsInCards()) fitStatsCards(); else for (const card of statsCards()) card.firstElementChild.style.zoom = '';
+  paintStatsDots();
+}
+let statsSettle = 0;
+function settleStats() {
+  byId('statsPage').closest('.games-viewport').classList.remove('edge-fade-on');
+  if (!playerStatsWaiting) return;  // analysis came in while the cards moved
+  renderPlayerStats();
+  if (playerStatsWaiting) statsSettle = setTimeout(settleStats, 400);
+}
+byId('statsPage').addEventListener('scroll', () => {
+  paintStatsDots();
+  byId('statsPage').closest('.games-viewport').classList.toggle('edge-fade-on', statsInCards());
+  clearTimeout(statsSettle);
+  statsSettle = setTimeout(settleStats, 200);
+}, { passive: true });
+byId('statsPage').addEventListener('touchstart', endStatsJump, { passive: true });
+
+// ---------- Parts of the Stats cards ----------
+// The last ten results, oldest first. Each opens its game.
+function makeForm() {
+  const list = finishedGames().slice(0, 10).reverse(), node = makeElement('div', 'fun-feature ps-tile ps-tile-form'), row = makeElement('div', 'ps-form');
+  for (const game of list) row.append(makeResultButton(game, 'form'));
+  node.append(makeElement('small', 'fun-label', 'Last ' + list.length + ' games'), row);
+  return node;
+}
+function makeResultButton(game, from) {
+  const { kind } = gameResult(game), button = makeElement('button', 'ps-result ps-result-' + kind, { win: 'W', loss: 'L', draw: 'D' }[kind] || '·');
+  button.type = 'button';
+  button.dataset.record = from + ':' + game.id;
+  button.setAttribute('aria-label', gameResult(game).label + ' against ' + opponentOf(game) + ', ' + game.my_score + '–' + game.opponent_score + ', ' + shortDate(game.timestamp) + '. Open the game');
+  button.addEventListener('click', () => { gamesPager.record = button.dataset.record; void openGameAtTurn(game.id, null, button); });
+  return button;
+}
+function makeOpponents() {
+  const list = opponentList(), section = makeElement('section', 'ps-opponents'), rows = makeElement('div', 'opponent-rows'), SHOWN = 4;
+  section.append(makeElement('h3', 'ps-heading', 'Opponents'));
+  for (const item of list.slice(0, SHOWN)) rows.append(makeOpponentRow(item, () => void setGamesView({ opponent: item.name })));
+  section.append(rows);
+  if (list.length > SHOWN) {
+    const more = makeElement('button', 'opponent-more', 'All ' + list.length + ' opponents');
+    more.type = 'button';
+    more.addEventListener('click', openOpponents);
+    section.append(more);
+  }
+  return section;
+}
+// You against one opponent: games won, averages, and every game as a bar towards whoever won it.
+function makeHeadToHead(stats, rival) {
+  const { record } = stats, list = finishedGames().filter(game => opponentOf(game) === rival), section = makeElement('section', 'ps-rival');
+  const head = makeElement('div', 'score-head'), row = makeElement('div', 'score-head-row');
+  head.append(makeElement('p', 'score-head-meta', plural(list.length, 'game') + (list.length > 1 ? ' · ' + shortDate(list.at(-1).timestamp) + ' to ' : ' · ') + shortDate(list[0].timestamp)));
+  const side = mine => {
+    const won = mine ? record.win : record.loss, ahead = won > (mine ? record.loss : record.win);
+    const node = makeElement('div', 'score-side ' + (mine ? 'player-mine' : 'player-theirs') + (ahead ? ' player-winner' : ''));
+    const badge = makeElement('div', 'score-badge-wrap'), avatar = makeElement('span', 'player-avatar', playerInitials(mine ? accountUsername || 'You' : rival)), text = makeElement('div', 'score-text');
+    if (ahead) badge.append(makeElement('span', 'score-crown', '♛'));
+    avatar.setAttribute('aria-hidden', 'true');
+    badge.append(avatar);
+    text.append(makeElement('strong', 'score-big', String(won)), makeElement('span', 'score-name', mine ? 'You' : rival));
+    node.append(badge, text);
+    return node;
+  };
+  const { streak } = record;
+  const run = !streak || streak.kind === 'draw' ? '' : (streak.kind === 'win' ? 'You' : rival) + ' won ' + (streak.count > 1 ? 'last ' + streak.count : 'the last');
+  row.append(side(true), makeElement('span', 'score-verdict', run || 'games won'), side(false));
+  head.append(row);
+
+  const table = makeElement('table', 'summary-stats fun-stats ps-table'), body = makeElement('tbody'), thead = makeElement('thead'), names = makeElement('tr');
+  names.append(makeElement('th', ''), makeElement('th', '', 'You'), makeElement('th', '', rival));
+  thead.append(names);
+  const line = (name, mine, theirs, small) => {
+    const tr = makeElement('tr'), th = makeElement('th', '', name);
+    th.scope = 'row';
+    if (small) th.append(makeElement('small', '', small));
+    tr.append(th, makeElement('td', '', mine), makeElement('td', '', theirs));
+    body.append(tr);
+  };
+  const most = key => Math.max(...list.map(game => Number(game[key]) || 0)), rated = list.find(game => Number.isFinite(game.opponent_elo));
+  line('Average score', Math.round(record.myAverage), Math.round(record.opponentAverage));
+  line('Top score', most('my_score'), most('opponent_score'));
+  if (stats.rating.now !== null && rated) line('NYT rating', Math.round(stats.rating.now), Math.round(rated.opponent_elo), 'theirs from ' + shortDate(rated.timestamp));
+  const timed = list.filter(game => game.turn_count > 1 && Number.isFinite(game.my_turn_time) && Number.isFinite(game.opponent_turn_time)), turns = timed.reduce((sum, game) => sum + game.turn_count / 2, 0);
+  const pace = key => formatPace(timed.reduce((sum, game) => sum + game[key], 0) / turns);
+  if (timed.length) line('Response time', pace('my_turn_time'), pace('opponent_turn_time'));
+  if (stats.left && stats.left.you + stats.left.opponents) {
+    line('Ghosted or quit', stats.left.you, stats.left.opponents);
+    body.lastChild.className = 'ps-left-row';
+  }
+  table.append(thead, body);
+
+  const bars = makeElement('div', 'ps-margins'), shown = list.slice(0, 8).reverse(), top = Math.max(20, ...shown.map(game => Math.abs(marginOf(game))));
+  for (const game of shown) {
+    const margin = marginOf(game), button = makeResultButton(game, 'margin');
+    button.className = 'ps-margin' + (margin > 0 ? ' up' : margin < 0 ? ' down' : '');
+    button.style.setProperty('--size', (Math.abs(margin) / top).toFixed(3));
+    button.replaceChildren(makeElement('i', ''), makeElement('b', '', signedWhole(margin)), makeElement('small', '', shortDate(game.timestamp)));
+    bars.append(button);
+  }
+  const chart = makeElement('div', 'ps-margin-box');
+  chart.append(makeElement('small', 'fun-label', (list.length > shown.length ? 'Last ' + shown.length + ' games' : 'Every game') + ' · won or lost by'), bars);
+  const decided = stats.rating.history.filter(item => item.by);
+  section.append(head, table, chart, ...(decided.length ? [makeDecided(decided)] : []));
+  return section;
 }
 
 // On the games list each opponent's avatar gets a muted color of its own from the skin's palette,
@@ -1827,7 +2226,6 @@ function gameStatsFor(game) {
   playerStatsMemo.set(context, { ready, quality: context.quality, trend: context.trend, stats });
   return stats;
 }
-const openTies = new Set();  // records whose list of tied games is open
 let nytStats = null;  // the signed-in player's rating and pace, from NYT
 function renderPlayerStats() {
   const page = byId('statsPage');
@@ -1845,21 +2243,27 @@ function renderPlayerStats() {
   }
   // After a reload on Stats the tab is already lit, but the page could not be scrolled to until now.
   if (appearing) gamesPager.restore();
-  const stats = CrossplayPlayerStats.summarize(finished.map(game => ({ game, result: gameResult(game).kind, stats: gameStatsFor(game) })), nytStats);
+  const { opponent } = gamesView;
+  const stats = CrossplayPlayerStats.summarize(finished.map(game => ({ game, result: gameResult(game).kind, stats: gameStatsFor(game) })), nytStats, undefined,
+    opponent ? game => opponentOf(game) === opponent : null);
   const signature = JSON.stringify(stats);
   // Rebuilding under a finger would lose the tap; the next progress check tries again.
   // The rating graph's dot asks again itself when it comes to rest.
-  playerStatsWaiting = signature !== playerStatsShown && ratingDotMoving;
-  if (signature === playerStatsShown || pressing() || ratingDotMoving) return;
+  // So does Stats when its cards have come to rest. An empty playerStatsShown asks for a redraw at once.
+  const busy = Boolean(playerStatsShown) && (ratingDotMoving || pagesMoving());
+  playerStatsWaiting = signature !== playerStatsShown && busy;
+  if (signature === playerStatsShown || busy || playerStatsShown && pressing()) return;
   playerStatsShown = signature;
   const focused = page.contains(document.activeElement) ? document.activeElement.closest('[data-record]')?.dataset.record : null;
   page.replaceChildren(...makePlayerStats(stats));
   if (focused) page.querySelector('[data-record="' + focused + '"]')?.focus({ preventScroll: true });
+  fitStatsCards();
+  paintStatsDots();
   gamesPager.resize();
 }
 function makePlayerStats(stats) {
   const signed = value => Math.abs(value) < .05 ? '0.0' : (value > 0 ? '+' : '−') + Math.abs(value).toFixed(1);
-  const { record } = stats;
+  const { record } = stats, rival = gamesView.opponent;
 
   const hero = makeElement('section', 'ps-hero');
   hero.setAttribute('aria-label', 'Record');
@@ -1932,7 +2336,7 @@ function makePlayerStats(stats) {
     bar.setAttribute('aria-hidden', 'true');
     const table = makeElement('table', 'summary-stats fun-stats ps-table');
     const thead = makeElement('thead'), head = makeElement('tr'), body = makeElement('tbody');
-    head.append(makeElement('th', ''), makeElement('th', '', 'You'), makeElement('th', '', 'Opponents'));
+    head.append(makeElement('th', ''), makeElement('th', '', 'You'), makeElement('th', '', rival || 'Opponents'));
     thead.append(head);
     const line = (title, value, key, unit) => {
       const row = makeElement('tr'), th = makeElement('th', '');
@@ -1948,12 +2352,12 @@ function makePlayerStats(stats) {
     line('Points per turn', side => side.turns ? (side.points / side.turns).toFixed(1) : '—');
     line('Sweeps', side => side.sweeps + (side.missed ? ' · ' + side.missed + ' missed' : ''), 'sweeps');
     const pace = side => side === you ? stats.turnSeconds : stats.opponentTurnSeconds;
-    if (stats.turnSeconds !== null) line('Pace', side => pace(side) === null ? '—' : formatPace(pace(side)), 'pace', 'per turn');
+    if (stats.turnSeconds !== null && !rival) line('Pace', side => pace(side) === null ? '—' : formatPace(pace(side)), 'pace', 'per turn');
     table.append(thead, body);
     skill.append(bar, key, table);
   }
 
-  const patterns = makePlayerPatterns(stats, signed);
+  const patterns = makePlayerPatterns(stats, signed, rival);
 
   const records = makeElement('section', 'ps-records');
   records.append(makeElement('h3', 'ps-heading', 'Records'));
@@ -1962,12 +2366,16 @@ function makePlayerStats(stats) {
   // One record. When games tie for it, the card opens a list of them instead of a game.
   const row = (key, label, pick, { value, unit = '', detail, tied = value, line = detail, rated = () => '', explain }) => {
     if (!pick) return;
-    const { ties } = pick, single = ties.length === 1;
+    const { ties, games: outOf } = pick, single = !outOf && ties.length === 1;  // with `games`, the record is how many of them made it
     const where = item => 'vs ' + (item.game.opponent || 'Opponent') + rated(item) + ' · ' + formatDate(item.game.timestamp);
     const visit = (button, item) => {
       button.setAttribute('aria-label', label + ': ' + value(item) + ' ' + detail(item) + '. Open the game against ' + (item.game.opponent || 'Opponent')
         + (Number.isInteger(item.index) ? ' at turn ' + (item.index + 1) : ''));
-      button.addEventListener('click', () => { gamesPager.record = button.dataset.record; void openGameAtTurn(item.game.id, item.index, button); });
+      button.addEventListener('click', async () => {
+        gamesPager.record = key;
+        if (!single) { closeSheet(); await new Promise(done => setTimeout(done, stillMotion() ? 0 : 200)); }  // the sheet leaves first
+        void openGameAtTurn(item.game.id, item.index, single ? button : null);
+      });
     };
     const button = (cls, record, lines) => {
       const node = makeElement('button', cls), text = makeElement('span', 'ps-record-text'), arrow = makeElement('span', 'ps-chevron', '›');
@@ -1980,49 +2388,47 @@ function makePlayerStats(stats) {
     };
     const node = makeElement('div', 'fun-feature ps-record');
     const name = makeElement('small', 'fun-label', label);
+    const short = item => (rival ? '' : (item.game.opponent || 'Opponent') + ' · ') + shortDate(item.game.timestamp);
     const main = makeElement('span', 'fun-main');
-    main.append(makeElement('strong', 'fun-word', single ? value(pick) : tied(pick)),
-      makeElement('span', 'fun-sub', single ? [unit, detail(pick)].filter(Boolean).join(' · ') : (unit ? unit + ' ' : '') + 'in ' + ties.length + ' games'));
-    const under = makeElement('span', 'fun-sub', single ? where(pick) : ''), open = button('ps-open', key, [main, under]);
+    main.append(makeElement('strong', 'fun-word', single ? value(pick) : tied(pick)));
+    if (unit && (single || tied === value)) main.append(makeElement('span', 'fun-sub', typeof unit === 'function' ? unit(pick) : unit));
+    const open = button('ps-open', key, [main, makeElement('span', 'fun-sub ps-record-where', single ? short(pick) : outOf ? 'of ' + plural(outOf, 'game') : 'in ' + ties.length + ' games')]);
     node.append(explain ? explainable(name, explain) : name, open);
     if (single) visit(open, pick);
-    else {
-      const list = makeElement('ul', 'ps-ties');
-      for (const item of ties) {
-        const entry = makeElement('li'), game = button('ps-tie', key + ':' + item.game.id, [makeElement('b', '', line(item)), makeElement('span', 'fun-sub', where(item))]);
-        visit(game, item);
-        entry.append(game);
-        list.append(entry);
-      }
-      const show = on => {
-        list.hidden = !on;
-        under.textContent = on ? 'Hide them' : 'Show them';
-        open.setAttribute('aria-expanded', String(on));
-        openTies[on ? 'add' : 'delete'](key);
-      };
-      show(openTies.has(key));
-      open.addEventListener('click', () => { show(list.hidden); gamesPager.resize(); });
-      node.append(list);
+    else if (!ties.length) {
+      open.disabled = true;
+      open.lastChild.remove();
+    } else {
+      open.setAttribute('aria-haspopup', 'dialog');
+      open.addEventListener('click', () => {
+        const list = makeElement('div', 'ps-ties');
+        for (const item of ties) {
+          const game = button('ps-tie', key + ':' + item.game.id, [makeElement('b', '', line(item)), makeElement('span', 'fun-sub', where(item))]);
+          visit(game, item);
+          list.append(game);
+        }
+        openSheet(outOf ? label + ' · ' + ties.length : label + ' · ' + ties.length + ' games', list);
+      });
     }
     grid.append(node);
   };
   const score = ({ game }) => result(game) + game.my_score + '–' + game.opponent_score;
-  const pp = ({ value }) => signed(value) + ' pp';
+  const pp = ({ value }) => signed(value), perMove = { unit: 'pp a move' };
   const { best } = stats;
-  row('word', 'Highest-scoring word', best.word, { value: item => item.word, detail: item => item.score + ' pts · turn ' + (item.index + 1), tied: item => item.score + ' pts',
+  row('word', 'Top word', best.word, { value: item => item.word, unit: item => item.score + ' pts', detail: item => item.score + ' pts · turn ' + (item.index + 1), tied: item => item.score + ' pts',
     line: item => item.word + ' · turn ' + (item.index + 1) });
-  row('score', 'Highest-scoring game', best.score, { value: item => String(item.value), unit: 'pts', detail: score });
-  row('bests', 'Most Best moves', best.bests, { value: item => String(item.value), detail: item => 'of ' + item.moves + ' moves · ' + score(item), explain: 'most-best' });
-  row('blunders', 'Fewest blunders', best.blunders, { value: item => String(item.value), detail: score, explain: 'fewest-blunders' });
-  row('lucky', 'Luckiest game', best.lucky, { value: pp, detail: item => 'from your draws · ' + score(item), explain: 'game-luck' });
-  row('unlucky', 'Unluckiest game', best.unlucky, { value: pp, detail: item => 'from your draws · ' + score(item), explain: 'game-luck' });
-  row('played', 'Best-played game', best.played, { value: pp, detail: item => 'per move · ' + score(item), explain: 'best-played' });
+  row('score', 'Top score', best.score, { value: item => String(item.value), unit: 'pts', detail: score });
+  row('bests', 'Most Best moves', best.bests, { value: item => String(item.value), unit: item => 'of ' + item.moves, detail: item => 'of ' + item.moves + ' moves · ' + score(item), explain: 'most-best' });
+  row('clean', 'Blunder-free games', best.clean, { value: () => '', detail: score, tied: pick => String(pick.ties.length), explain: 'blunder-free' });
+  row('lucky', 'Luckiest', best.lucky, { value: pp, unit: 'pp', detail: item => 'from your draws · ' + score(item), explain: 'game-luck' });
+  row('unlucky', 'Unluckiest', best.unlucky, { value: pp, unit: 'pp', detail: item => 'from your draws · ' + score(item), explain: 'game-luck' });
+  row('played', 'Best played', best.played, { value: pp, ...perMove, detail: item => 'per move · ' + score(item), explain: 'best-played' });
   row('comeback', 'Biggest comeback', best.comeback, { value: item => 'From ' + (item.value < 1 ? '<1' : Math.round(item.value)) + '%',
     detail: item => 'win chance on turn ' + (item.index + 1), explain: 'comeback' });
-  row('upset', 'Biggest upset', best.upset, { value: item => item.value + ' above you', detail: item => (item.chance < .01 ? '<1' : Math.round(item.chance * 100)) + '% chance · ' + score(item),
+  row('upset', 'Biggest upset', best.upset, { value: item => '+' + item.value, unit: 'Elo above you', detail: item => (item.chance < .01 ? '<1' : Math.round(item.chance * 100)) + '% chance · ' + score(item),
     rated: item => ', rated ' + Math.round(item.rating), explain: 'upset' });
   row('margin', 'Biggest win', best.margin, { value: item => 'By ' + item.value, detail: score });
-  row('close', 'Closest game', best.close, { value: item => item.value ? 'By ' + item.value : 'Tied', detail: score });
+  row('close', 'Closest', best.close, { value: item => item.value ? 'By ' + item.value : 'Tied', detail: score });
   records.append(grid);
 
   const waiting = stats.finished - stats.analyzed;
@@ -2030,7 +2436,25 @@ function makePlayerStats(stats) {
     ? 'Skill and luck use the ' + stats.analyzed + ' of ' + stats.finished + ' finished games analyzed so far.'
     : 'Based on ' + stats.finished + (stats.finished === 1 ? ' analyzed game.' : ' analyzed games.'))
     + (stats.loaded < stats.finished ? ' Loading the plays of ' + (stats.finished - stats.loaded) + ' more.' : ''));
-  return [hero, makeRatingGraph(history), skill, patterns, makeMatchups(stats, signed), records, status].filter(Boolean);
+  records.append(status);
+  // Each part is a card of its own. Against one opponent, a head to head takes the place of the first three.
+  const card = (id, title, ...parts) => {
+    const shown = parts.filter(Boolean);
+    if (!shown.length) return null;
+    const node = makeElement('article', 'ps-card'), body = makeElement('div', 'ps-card-body');
+    node.dataset.card = id;
+    node.dataset.title = title;
+    body.append(...shown);
+    node.append(body);
+    return node;
+  };
+  const pace = rival ? null : makeMatchups({ strength: [], pace: stats.pace }, signed);
+  if (rival) return [card('rival', 'Head to head', makeHeadToHead(stats, rival)), card('skill', 'Skill', skill),
+    card('losses', 'Where you lose', patterns), card('records', 'Records', records)].filter(Boolean);
+  hero.prepend(makeElement('h3', 'ps-heading', 'Summary'));
+  hero.append(makeForm());
+  return [card('summary', 'Summary', hero), card('rating', 'Rating', makeRatingGraph(history)), card('skill', 'Skill', skill, pace), card('losses', 'Where you lose', patterns),
+    card('opponents', 'Opponents', makeOpponents(), makeMatchups({ strength: stats.strength }, signed)), card('records', 'Records', records)].filter(Boolean);
 }
 function formatPace(seconds) {
   const minutes = seconds / 60, hours = minutes / 60;
@@ -2046,6 +2470,8 @@ let ratingPick = null;
 // How much a dragged dot clings to each game: 1 follows the finger evenly, higher lingers longer and crosses faster.
 const RATING_STICK = 3;
 const ratingDots = new WeakMap();  // graph -> what a press on it starts, for followDrags
+// A four-leaf clover around 0,0, which St. Patrick's shows by the Luck row (the same shape as --clover).
+const CLOVER = 'M0 0C.4 -3.2 -1.1 -6 1.1 -7.8C2.9 -9.4 5.4 -7.6 4.9 -4.9C7.6 -5.4 9.4 -2.9 7.8 -1.1C6 1.1 3.2 -.4 0 0zM0 0C3.2 .4 6 -1.1 7.8 1.1C9.4 2.9 7.6 5.4 4.9 4.9C5.4 7.6 2.9 9.4 1.1 7.8C-1.1 6 .4 3.2 0 0zM0 0C-.4 3.2 1.1 6 -1.1 7.8C-2.9 9.4 -5.4 7.6 -4.9 4.9C-7.6 5.4 -9.4 2.9 -7.8 1.1C-6 -1.1 -3.2 .4 0 0zM0 0C-3.2 -.4 -6 1.1 -7.8 -1.1C-9.4 -2.9 -7.6 -5.4 -4.9 -4.9C-5.4 -7.6 -2.9 -9.4 -1.1 -7.8C1.1 -6 -.4 -3.2 0 0zM-.7 1C-.5 5 .5 7.5 2.6 9.8L4 8.9C1.8 6.5 .8 4 .7 1z';
 function makeRatingGraph(history) {
   if (history.length < 2) return null;
   const section = makeElement('section', 'ps-rating');
@@ -2080,6 +2506,7 @@ function makeRatingGraph(history) {
       const text = svgElement('text', { x: left - 6, y: middle + 3.5, 'text-anchor': 'end' });
       text.textContent = name;
       svg.append(text, svgElement('line', { x1: left, x2: W - right, y1: middle, y2: middle }));
+      if (kind === 'luck') svg.append(svgElement('path', { class: 'ps-clover swing-luck', d: CLOVER, transform: 'translate(' + (left - 17) + ' ' + (middle - 13) + ') scale(.6)' }));
       points.forEach((point, index) => {
         if (!Number.isFinite(point[kind])) return;
         const height = Math.max(1.2, Math.min(1, Math.abs(point[kind]) / most) * half);
@@ -2236,7 +2663,6 @@ function makePatternRow(title, small, value, share, cls = '') {
 function makeMatchups({ strength, pace }, signed) {
   if (!strength.length && !pace) return null;
   const section = makeElement('section', 'ps-matchups');
-  section.append(makeElement('h3', 'ps-heading', 'Opponents and pace'));
   const group = (title, key) => {
     const node = makeElement('div', 'ps-pattern-group');
     node.append(explainable(makeElement('small', 'fun-label', title), key));
@@ -2260,28 +2686,21 @@ function makeMatchups({ strength, pace }, signed) {
   return section;
 }
 // Where you usually lose win chance: by stage of the game, and by what the Best option had that your move didn't.
-function makePlayerPatterns(stats, signed) {
+function makePlayerPatterns(stats, signed, rival = null) {
   if (!stats.analyzed || !stats.sides[0].rated) return null;
   const section = makeElement('section', 'ps-patterns');
   section.append(makeElement('h3', 'ps-heading', 'Where you lose win chance'));
   const stageNames = { opening: ['Opening', 'more than 60 tiles in the bag'], middle: ['Middle game', '22 to 60 in the bag'],
     late: ['Late game', '1 to 21 in the bag'], empty: ['Endgame', 'bag empty'] };
-  const causeNames = { sweep: ['Missed a sweep', 'missing sweeps'], swap: ['Better to swap tiles', 'playing when a swap was better'],
-    score: ['Missed a higher score', 'missing higher-scoring plays'], position: ['Took points over position', 'taking points over position'],
-    similar: ['Better spot or leave', 'choosing the wrong play among similar scores'] };
+  const causeNames = { sweep: 'Missed a sweep', swap: 'Better to swap tiles',
+    score: 'Missed a higher score', position: 'Took points over position',
+    similar: 'Better spot or leave' };
   const perMove = side => side.moves ? side.lost / side.moves : 0;
   const stages = stats.stages.filter(item => item.sides[0].moves);
   const lost = stats.causes.reduce((sum, item) => sum + item.lost, 0);
-  // A stage with only a few moves can't be called a habit.
+  // The costliest stage and cause get the red bar. A stage with only a few moves can't be called a habit.
   const weakest = stages.filter(item => item.sides[0].moves >= 5).sort((a, b) => perMove(b.sides[0]) - perMove(a.sides[0]))[0];
   const costliest = stats.causes.find(item => item.moves >= 3);
-  if (costliest && weakest) {
-    const summary = makeElement('p', 'ps-insight');
-    summary.append(makeElement('strong', '', 'Your costliest habit is ' + causeNames[costliest.cause][1] + '.'),
-      ' You give up the most per move in the ' + stageNames[weakest.stage][0].toLowerCase() + '.'
-      + (stats.analyzed < 10 ? ' That is from only ' + stats.analyzed + (stats.analyzed === 1 ? ' game' : ' games') + ', so it can still change.' : ''));
-    section.append(summary);
-  }
   const bar = (share, top) => {
     const track = makeElement('span', 'ps-bar' + (top ? ' ps-bar-top' : ''));
     track.style.setProperty('--share', (share * 100).toFixed(1) + '%');
@@ -2295,19 +2714,20 @@ function makePlayerPatterns(stats, signed) {
     return node;
   };
   const byStage = group('By stage · pp per move', 'stages');
+  byStage.classList.add('ps-stages');
   const leftPerMove = side => side.leftMoves ? side.left / side.leftMoves : 0;
   const inPoints = item => item.stage === 'empty' && item.sides[0].leftMoves > 0;
   const most = Math.max(.1, ...stages.filter(item => !inPoints(item)).map(item => perMove(item.sides[0])));
   for (const item of stages) {
     const [mine, theirs] = item.sides;
     if (inPoints(item)) {  // points, not pp, so it has no bar on the scale of the others
-      const row = makePatternRow(stageNames.empty[0], 'points left, bag empty' + (theirs.leftMoves ? ' · opponents ' + signed(-leftPerMove(theirs)) : '')
+      const row = makePatternRow(stageNames.empty[0], 'points left, bag empty' + (theirs.leftMoves ? ' · ' + (rival || 'opponents') + ' ' + signed(-leftPerMove(theirs)) : '')
         + (perMove(mine) >= .05 ? ' · ' + signed(-perMove(mine)) + ' pp' : ''), signed(-leftPerMove(mine)) + ' pts', 0);
       row.querySelector('.ps-bar').remove();
       byStage.append(row);
       continue;
     }
-    byStage.append(makePatternRow(stageNames[item.stage][0], stageNames[item.stage][1] + (theirs.moves ? ' · opponents ' + signed(-perMove(theirs)) : ''),
+    byStage.append(makePatternRow(stageNames[item.stage][0], stageNames[item.stage][1] + (theirs.moves ? ' · ' + (rival || 'opponents') + ' ' + signed(-perMove(theirs)) : ''),
       signed(-perMove(mine)), perMove(mine) / most, item === weakest ? 'ps-bar-top' : ''));
   }
   if (stats.causes.length) {
@@ -2318,10 +2738,10 @@ function makePlayerPatterns(stats, signed) {
       row.type = 'button';
       row.dataset.record = 'cause-' + item.cause;
       const text = makeElement('span', 'ps-pattern-text');
-      text.append(makeElement('b', '', causeNames[item.cause][0]), makeElement('small', '', item.moves + (item.moves === 1 ? ' move' : ' moves')
+      text.append(makeElement('b', '', causeNames[item.cause]), makeElement('small', '', item.moves + (item.moves === 1 ? ' move' : ' moves')
         + ' · worst: ' + worst.played + ', best ' + worst.best + ' (' + signed(-worst.value) + ')'));
       row.append(text, makeElement('strong', 'ps-pattern-value', Math.round(share * 100) + '%'), makeElement('span', 'ps-chevron', '›'), bar(share, item === (costliest || stats.causes[0])));
-      row.setAttribute('aria-label', causeNames[item.cause][0] + ': ' + Math.round(share * 100) + '% of the win chance lost, ' + item.moves
+      row.setAttribute('aria-label', causeNames[item.cause] + ': ' + Math.round(share * 100) + '% of the win chance lost, ' + item.moves
         + (item.moves === 1 ? ' move' : ' moves') + '. Open the worst one, turn ' + (worst.index + 1) + ' against ' + opponent);
       row.addEventListener('click', () => { gamesPager.record = row.dataset.record; void openGameAtTurn(worst.game.id, worst.index, row); });
       byCause.append(row);
@@ -2356,8 +2776,9 @@ const gamesPager = (() => {
       pages[name].inert = !on;
     }
     markEdges();
-    tabs.style.setProperty('--tab-progress', String(page === 'stats' ? 1 : 0));
+    setProgress(page === 'stats' ? 1 : 0);
   }
+  const setProgress = value => { for (const node of [tabs, byId('gamesFilter')]) node.style.setProperty('--tab-progress', value.toFixed(4)); };
   function resize() {
     if (!visible() || moving) return;
     markEdges();
@@ -2366,8 +2787,10 @@ const gamesPager = (() => {
   // Phones: whether the card on screen goes on past the top or bottom edge, where it fades out.
   function markEdges() {
     const node = pages[page], hidden = node.scrollHeight - node.clientHeight;
-    track.parentElement.classList.toggle('more-above', node.scrollTop > 2);
-    track.parentElement.classList.toggle('more-below', hidden - node.scrollTop > 2);
+    // Stats cards each fill the screen: they fade at the edges only while they move.
+    const cards = page === 'stats' && statsInCards();
+    track.parentElement.classList.toggle('more-above', !cards && node.scrollTop > 2);
+    track.parentElement.classList.toggle('more-below', !cards && hidden - node.scrollTop > 2);
   }
   for (const node of Object.values(pages)) node.addEventListener('scroll', markEdges, { passive: true });
   // Where the window will be once a page has settled: its own last place, or just under the tabs.
@@ -2445,7 +2868,7 @@ const gamesPager = (() => {
     const at = page === 'stats' ? track.clientWidth : 0;
     if (!moving && Math.abs(track.scrollLeft - at) < 2) return;
     begin();
-    tabs.style.setProperty('--tab-progress', Math.max(0, Math.min(1, track.scrollLeft / track.clientWidth)).toFixed(4));
+    setProgress(Math.max(0, Math.min(1, track.scrollLeft / track.clientWidth)));
     clearTimeout(timer);
     timer = setTimeout(() => { if (!held) settle(); }, 160);
   }, { passive: true });
@@ -2463,7 +2886,7 @@ const gamesPager = (() => {
     width = track.clientWidth;
     restore();
   }).observe(track);
-  const pageSizes = new ResizeObserver(resize);
+  const pageSizes = new ResizeObserver(() => { fitStatsCardsIfResized(); resize(); });
   for (const node of Object.values(pages)) pageSizes.observe(node);
   const api = {
     get page() { return page; }, record: null, show, resize, restore, leave, comeBack,
@@ -2858,7 +3281,7 @@ function setSliding(on) {
 // Swiping between the review's pages: a redraw in the middle makes the page stutter, so it waits until they rest.
 let pagesMovedAt = -Infinity, touching = false;
 document.addEventListener('scroll', event => {
-  if (event.target.matches?.('.reel-pane, .reel-track')) pagesMovedAt = performance.now();
+  if (event.target.matches?.('.reel-pane, .reel-track, .player-stats')) pagesMovedAt = performance.now();
 }, { capture: true, passive: true });
 const followTouches = event => { touching = event.touches.length > 0; };
 for (const type of ['touchstart', 'touchend', 'touchcancel']) document.addEventListener(type, followTouches, { capture: true, passive: true });
@@ -7178,7 +7601,7 @@ const EXPLAIN = {
     'Only fully analyzed games are compared.']],
   'best-played': ['Best-played game', ['The analyzed game where your moves gave up the least win chance on average, compared with the Best option each turn.']],
   'most-best': ['Most Best moves', ['The most moves you made in one game that were graded Best, the top option of the analysis. Only fully analyzed games count.']],
-  'fewest-blunders': ['Fewest blunders', ['The fewest of your moves graded Blunder in one game. Only fully analyzed games count.']],
+  'blunder-free': ['Blunder-free games', ['Games where none of your moves was graded Blunder. Only fully analyzed games count.']],
   'upset': ['Biggest upset', ['Your win against the opponent whose NYT rating was furthest above yours going into the game.',
     'The chance is what the standard Elo formula gives for that gap in ratings. It knows nothing about how either of you had been playing.']],
   'decided': ['Skill and luck', [
