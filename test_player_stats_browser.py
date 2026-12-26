@@ -60,7 +60,7 @@ class PlayerStatsBrowserTest(unittest.TestCase):
           byId('statsPage').replaceChildren(...makePlayerStats({ ...stats, analyzed: 1 }));
         }""")
         pace = self.page.locator('.ps-table tr', has_text='Pace')
-        expect(pace.locator('td')).to_have_text(['3.5 h', '58 min'])
+        expect(pace.locator('td')).to_have_text(['3.5 h', '1.5 h'])
 
     def test_the_rating_graph_reads_out_the_game_you_pick(self):
         self.open_list()

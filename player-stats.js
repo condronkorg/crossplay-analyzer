@@ -211,7 +211,8 @@
     const strength = [['higher', gap => gap >= STRENGTH_GAP], ['even', gap => Math.abs(gap) < STRENGTH_GAP], ['lower', gap => gap <= -STRENGTH_GAP]]
       .map(([kind, fits]) => ({ kind, ...tally(matched.filter(({ game }) => fits(gapOf(game)))) })).filter(group => group.games);
     // Your analyzed games in two halves by the time you took per turn; an odd one out goes with the slower half.
-    const paceOf = ({ game, stats }) => game.my_turn_time / stats.sides[0].turns;
+    // NYT leaves a player's first turn out of a game's time, so the averages leave it out too.
+    const paceOf = ({ game, stats }) => game.my_turn_time / (stats.sides[0].turns - 1);
     const paced = analyzed.filter(entry => entry.stats.sides[0].rated && Number.isFinite(paceOf(entry))).sort((a, b) => paceOf(a) - paceOf(b));
     const middle = Math.floor(paced.length / 2);
     const pace = paced.length < PACE_GAMES || paceOf(paced[0]) === paceOf(paced.at(-1)) ? null
@@ -235,7 +236,7 @@
       close: scored.length > 1 ? top(scored, entry => ({ value: Math.abs(margin(entry)) }), -1) : null
     };
     const now = last?.after ?? nyt?.elo ?? null;
-    const timed = recent.filter(({ game }) => Number.isFinite(game.opponent_turn_time) && game.turn_count > 1);
+    const timed = recent.filter(({ game }) => Number.isFinite(game.opponent_turn_time) && game.turn_count > 2);
     const total = (list, value) => list.reduce((sum, { game }) => sum + value(game), 0);
     // Average ratings over the games since a time: yours after each game, and the opponents' when theirs started.
     const averages = since => {
@@ -245,8 +246,8 @@
         opponents: theirs.length ? total(theirs, game => game.opponent_elo) / theirs.length : null };
     };
     return {
-      // The players alternate, so each has half of a game's turns.
-      opponentTurnSeconds: timed.length ? total(timed, game => game.opponent_turn_time) / total(timed, game => game.turn_count / 2) : null,
+      // The players alternate, so each has half of a game's turns, less the first, as in NYT's figure for you.
+      opponentTurnSeconds: timed.length ? total(timed, game => game.opponent_turn_time) / total(timed, game => game.turn_count / 2 - 1) : null,
       rating: { now, history, week: averages(today - 7 * 86400), all: averages(-Infinity),
         // The highest-rated opponent of a finished game, by the rating they started it with.
         opponentPeak: scored.reduce((most, { game }) => Number.isFinite(game.opponent_elo) ? Math.max(most ?? 0, game.opponent_elo) : most, null), peak: now === null ? null

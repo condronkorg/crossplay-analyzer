@@ -125,14 +125,14 @@ test('ratings NYT does not confirm are left out, and noted ones are always kept'
 
 test('pace and opponents are averaged over the games that have them', () => {
   const rated = (id, timestamp, extra) => { const item = entry(id, timestamp, 300, 200); Object.assign(item.game, extra); return item; };
-  const entries = [rated('b', 2, { opponent_elo: 1300, opponent_turn_time: 1200, turn_count: 20 }),
-    rated('a', 1, { opponent_elo: 1100, opponent_turn_time: 600, turn_count: 10 }), rated('c', 3, { start_elo: 1452 })];
+  const entries = [rated('b', 2, { opponent_elo: 1300, opponent_turn_time: 1080, turn_count: 20 }),
+    rated('a', 1, { opponent_elo: 1100, opponent_turn_time: 480, turn_count: 10 }), rated('c', 3, { start_elo: 1452 })];
   const stats = summarize(entries, { elo: 1234.6, turn_seconds: 90 });
   assert.equal(stats.rating.now, 1234.6);
   assert.equal(stats.rating.peak, 1452);
   assert.equal(stats.rating.opponentPeak, Math.max(...entries.map(({ game }) => game.opponent_elo).filter(Number.isFinite)));
   assert.equal(stats.rating.all.opponents, 1200);
-  assert.equal(stats.opponentTurnSeconds, 120);
+  assert.equal(stats.opponentTurnSeconds, 120);  // over 9 and 4 turns: NYT doesn't time the first
   assert.equal(stats.turnSeconds, 90);
   const none = { you: null, opponents: null };
   assert.deepEqual(summarize([entry('x', 1, 3, 2)]).rating, { now: null, peak: null, opponentPeak: null, history: [], week: none, all: none });
@@ -184,7 +184,7 @@ const ratedRun = rows => {
   let rating = 1000;
   return rows.map(([mine, theirs, lost, lostTheirs, seconds, opponent], index) => {
     const item = entry('g' + index, index + 1, mine, theirs, lost === null ? null
-      : { ...analyzed({}), sides: [side({ turns: 10, rated: 10, lost }), side({ turns: 10, rated: 10, lost: lostTheirs })] });
+      : { ...analyzed({}), sides: [side({ turns: 11, rated: 10, lost }), side({ turns: 10, rated: 10, lost: lostTheirs })] });
     Object.assign(item.game, { start_elo: rating, opponent_elo: opponent, my_turn_time: seconds });
     rating = item.game.my_elo = rate(rating, opponent, mine > theirs ? 1 : mine < theirs ? 0 : .5, ratingStep(index));
     return item;
