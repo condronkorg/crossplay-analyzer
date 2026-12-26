@@ -1910,6 +1910,7 @@ body.review-unified .game-card-avatar.all-tile { border-color: var(--line); back
 @media (min-width: 900px) {
   .player-stats { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
   .ps-card { padding: 18px; border: 1px solid var(--line); border-radius: var(--reel-radius); }
+  .ps-card:last-child:nth-child(odd) { grid-column: 1 / -1; }  /* no empty space beside an odd last card */
   .ps-record-grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
 }
 @media (min-height: 480px) {

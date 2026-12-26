@@ -2359,9 +2359,13 @@ function makePlayerStats(stats) {
 
   const patterns = makePlayerPatterns(stats, signed, rival);
 
-  const records = makeElement('section', 'ps-records');
-  records.append(makeElement('h3', 'ps-heading', 'Records'));
-  const grid = makeElement('div', 'ps-record-grid');
+  // Two cards of records, so each fits a phone screen: the scores and times, then how the games were played.
+  const recordCards = ['Records', 'Skill and luck records'].map(title => {
+    const section = makeElement('section', 'ps-records'), grid = makeElement('div', 'ps-record-grid');
+    section.append(makeElement('h3', 'ps-heading', title), grid);
+    return { section, grid };
+  });
+  let [{ grid }] = recordCards;  // row() adds to this one
   const result = game => ({ win: 'Won ', loss: 'Lost ', draw: 'Drew ' })[gameResult(game).kind] || '';
   // One record. When games tie for it, the card opens a list of them instead of a game.
   const row = (key, label, pick, { value, unit = '', detail, tied = value, line = detail, rated = () => '', explain }) => {
@@ -2418,6 +2422,13 @@ function makePlayerStats(stats) {
   row('word', 'Top word', best.word, { value: item => item.word, unit: item => item.score + ' pts', detail: item => item.score + ' pts · turn ' + (item.index + 1), tied: item => item.score + ' pts',
     line: item => item.word + ' · turn ' + (item.index + 1) });
   row('score', 'Top score', best.score, { value: item => String(item.value), unit: 'pts', detail: score });
+  row('highest', 'Highest combined', best.highest, { value: item => String(item.value), unit: 'pts', detail: score, explain: 'combined' });
+  row('lowest', 'Lowest combined', best.lowest, { value: item => String(item.value), unit: 'pts', detail: score, explain: 'combined' });
+  row('margin', 'Biggest win', best.margin, { value: item => 'By ' + item.value, detail: score });
+  row('close', 'Closest', best.close, { value: item => item.value ? 'By ' + item.value : 'Tied', detail: score });
+  row('fastest', 'Fastest game', best.fastest, { value: item => formatPace(item.value), detail: score, explain: 'game-speed' });
+  row('slowest', 'Slowest game', best.slowest, { value: item => formatPace(item.value), detail: score, explain: 'game-speed' });
+  ({ grid } = recordCards[1]);
   row('bests', 'Most Best moves', best.bests, { value: item => String(item.value), unit: item => 'of ' + item.moves, detail: item => 'of ' + item.moves + ' moves · ' + score(item), explain: 'most-best' });
   row('clean', 'Blunder-free games', best.clean, { value: () => '', detail: score, tied: pick => String(pick.ties.length), explain: 'blunder-free' });
   row('lucky', 'Luckiest', best.lucky, { value: pp, unit: 'pp', detail: item => 'from your draws · ' + score(item), explain: 'game-luck' });
@@ -2427,16 +2438,13 @@ function makePlayerStats(stats) {
     detail: item => 'win chance on turn ' + (item.index + 1), explain: 'comeback' });
   row('upset', 'Biggest upset', best.upset, { value: item => '+' + item.value, unit: 'Elo above you', detail: item => (item.chance < .01 ? '<1' : Math.round(item.chance * 100)) + '% chance · ' + score(item),
     rated: item => ', rated ' + Math.round(item.rating), explain: 'upset' });
-  row('margin', 'Biggest win', best.margin, { value: item => 'By ' + item.value, detail: score });
-  row('close', 'Closest', best.close, { value: item => item.value ? 'By ' + item.value : 'Tied', detail: score });
-  records.append(grid);
-
   const waiting = stats.finished - stats.analyzed;
   const status = makeElement('p', 'ps-status', (waiting
     ? 'Skill and luck use the ' + stats.analyzed + ' of ' + stats.finished + ' finished games analyzed so far.'
     : 'Based on ' + stats.finished + (stats.finished === 1 ? ' analyzed game.' : ' analyzed games.'))
     + (stats.loaded < stats.finished ? ' Loading the plays of ' + (stats.finished - stats.loaded) + ' more.' : ''));
-  records.append(status);
+  const [records, playRecords] = recordCards.map(({ section, grid }) => grid.childElementCount ? section : null);
+  (playRecords || records)?.append(status);
   // Each part is a card of its own. Against one opponent, a head to head takes the place of the first three.
   const card = (id, title, ...parts) => {
     const shown = parts.filter(Boolean);
@@ -2450,11 +2458,13 @@ function makePlayerStats(stats) {
   };
   const pace = rival ? null : makeMatchups({ strength: [], pace: stats.pace }, signed);
   if (rival) return [card('rival', 'Head to head', makeHeadToHead(stats, rival)), card('skill', 'Skill', skill),
-    card('losses', 'Where you lose', patterns), card('records', 'Records', records)].filter(Boolean);
+    card('losses', 'Where you lose', patterns), card('records', 'Records', records),
+    card('play-records', 'Skill and luck records', playRecords)].filter(Boolean);
   hero.prepend(makeElement('h3', 'ps-heading', 'Summary'));
   hero.append(makeForm());
   return [card('summary', 'Summary', hero), card('rating', 'Rating', makeRatingGraph(history)), card('skill', 'Skill', skill, pace), card('losses', 'Where you lose', patterns),
-    card('opponents', 'Opponents', makeOpponents(), makeMatchups({ strength: stats.strength }, signed)), card('records', 'Records', records)].filter(Boolean);
+    card('opponents', 'Opponents', makeOpponents(), makeMatchups({ strength: stats.strength }, signed)), card('records', 'Records', records),
+    card('play-records', 'Skill and luck records', playRecords)].filter(Boolean);
 }
 function formatPace(seconds) {
   const minutes = seconds / 60, hours = minutes / 60;
@@ -7602,6 +7612,10 @@ const EXPLAIN = {
   'game-luck': ['Luckiest and unluckiest games', [
     'The total draw luck in your row of that game\u2019s Summary: the win chance your opening rack and every refill added or cost you, in percentage points. The opponent\u2019s draws are not counted.',
     'Only fully analyzed games are compared.']],
+  'combined': ['Highest and lowest combined', ['Your score and your opponent\u2019s added together. Games someone ghosted or quit can\u2019t be the lowest.']],
+  'game-speed': ['Fastest and slowest games', [
+    'Both players\u2019 time added together, as NYT counts it: the same time shown beside the date on the game\u2019s Summary. It includes time away from the game.',
+    'Games someone ghosted or quit are left out, and so are games NYT sent no times for.']],
   'best-played': ['Best-played game', ['The analyzed game where your moves gave up the least win chance on average, compared with the Best option each turn.']],
   'most-best': ['Most Best moves', ['The most moves you made in one game that were graded Best, the top option of the analysis. Only fully analyzed games count.']],
   'blunder-free': ['Blunder-free games', ['Games where none of your moves was graded Blunder. Only fully analyzed games count.']],

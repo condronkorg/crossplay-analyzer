@@ -242,6 +242,17 @@ class PlayerStatsBrowserTest(unittest.TestCase):
         self.expect_page('stats')
         expect(record).to_be_focused()
 
+    def test_combined_scores_and_game_times_are_records(self):
+        self.open_full_stats()
+        self.page.evaluate("""() => {
+          games.forEach((game, i) => { game.my_turn_time = 3600 * (i + 1); });
+          playerStatsShown = '';
+          renderPlayerStats();
+        }""")
+        # The first game was left early, so it can't be the fastest or the lowest.
+        for key, text in (('highest', '854ptsAsh'), ('lowest', '781ptsBirch'), ('fastest', '3.0 hBirch'), ('slowest', '7.0 hBirch')):
+            expect(self.page.locator(f'[data-record="{key}"]')).to_contain_text(text)
+
     def test_blunder_free_games_are_counted_and_listed(self):
         self.open_full_stats()
         record = self.page.locator('[data-record="clean"]')
@@ -257,7 +268,7 @@ class PlayerStatsBrowserTest(unittest.TestCase):
         expect(self.page.locator('.pick-sheet')).to_contain_text('Blunder-free games · 4')
         expect(self.page.locator('.pick-sheet .ps-tie')).to_have_count(4)
 
-    CARDS = ['Summary', 'Rating', 'Skill', 'Where you lose', 'Opponents', 'Records']
+    CARDS = ['Summary', 'Rating', 'Skill', 'Where you lose', 'Opponents', 'Records', 'Skill and luck records']
 
     def open_full_stats(self, size=layouts.PHONE):
         """Stats with every card, from three opponents and made-up grades."""
@@ -305,7 +316,7 @@ class PlayerStatsBrowserTest(unittest.TestCase):
             self.expect_card(index)
             gaps = self.page.evaluate("""() => { const dots = [...document.querySelectorAll('#statsDots rect')].map(dot => [+dot.getAttribute('x'), +dot.getAttribute('width')]);
               return dots.slice(1).map(([x], i) => +(x - dots[i][0] - dots[i][1]).toFixed(1)); }""")
-            self.assertEqual(gaps, [11] * 5, name)
+            self.assertEqual(gaps, [11] * (len(self.CARDS) - 1), name)
 
     def test_every_stats_card_fits_a_phone_screen(self):
         self.open_full_stats()
@@ -333,7 +344,7 @@ class PlayerStatsBrowserTest(unittest.TestCase):
         expect(self.page.locator('.ps-rival .score-verdict')).to_have_text('Ash won last 3')
         expect(self.page.locator('.ps-margin')).to_have_count(3)
         expect(self.page.locator('.ps-skill .ps-table thead th').last).to_have_text('Ash')
-        self.assertEqual(self.page.evaluate('statsCards().map(card => card.dataset.title)'), ['Head to head', 'Skill', 'Where you lose', 'Records'])
+        self.assertEqual(self.page.evaluate('statsCards().map(card => card.dataset.title)'), ['Head to head', 'Skill', 'Where you lose', 'Records', 'Skill and luck records'])
         self.page.locator('#gamesTab').click()
         self.expect_page('games')
         expect(self.page.locator('.game-card')).to_have_count(3)
