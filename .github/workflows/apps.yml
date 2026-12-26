@@ -57,6 +57,7 @@ jobs:
           arch: x86_64
           profile: pixel_7
           ram-size: 4096M
+          cores: 4
           script: bash apps/check_android.sh
       - uses: actions/upload-artifact@v4
         if: always()

@@ -28,6 +28,10 @@ PORT = 8130
 REGULAR_CHECK = '1'  # Background.CHECK
 nyt = MockCrossplayClient(MOCK_COOKIE)
 first = next(game for game in nyt.recent_games() if game.get('game_status') == 'completed')
+# Two moves are enough here, and an emulator is slow to analyze.
+for player in first['game_data']['players']:
+    player['tray'] = player['plays'][1]['tray']
+    player['plays'] = player['plays'][:1]
 listed = [first['id']]
 requests = []
 
@@ -84,7 +88,7 @@ def wait(what, look, seconds=60):
         time.sleep(1)
     screenshot('android-stuck.png')
     print('PAGE', evaluate("JSON.stringify([location.href, document.getElementById('connectionState')?.textContent, "
-                           "document.getElementById('refreshStatus')?.textContent, typeof games === 'undefined' ? null : games])"))
+                           "document.getElementById('refreshStatus')?.textContent, typeof games === 'undefined' ? null : games.map(game => [game.id, gameAnalysisProgress(game.id)])])"))
     print('REQUESTS', requests[-20:])
     print('IN FRONT', [line.strip() for line in shell('dumpsys', 'window').splitlines() if 'mCurrentFocus' in line])
     print('JOBS', [line.strip() for line in shell('dumpsys', 'jobscheduler').splitlines() if APP in line][-20:])
