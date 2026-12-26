@@ -6904,7 +6904,7 @@ function makeFunStats(review) {
     return extreme(side, won ? 'low' : 'high');
   }), "winner's low · loser's high", 'low-point');
   line('Clutch', sides.map(side => side.clutchTurns ? side.clutch + ' of ' + side.clutchTurns : '—'), 'best on close turns', 'clutch');
-  const times = gameTimes(review), time = value => value === null ? '—' : formatPace(value);
+  const times = gameTimes(review), time = value => value === null ? '—' : formatPace(value).replace(' ', '\u00a0');  // a long pair wraps between its values
   if (times) line('Response time', [times.mine, times.theirs].map(({ perTurn, total }) => total === null ? '—' : time(perTurn) + ' · ' + time(total)), 'average · total', 'response-time');
   table.append(thead, body);
   panel.append(table);
