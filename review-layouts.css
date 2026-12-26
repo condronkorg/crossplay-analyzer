@@ -33,6 +33,7 @@ body.review-unified .game-card-top .game-result { flex: none; }
 body.review-unified .game-card-score { grid-area: score; margin-top: 4px; font-size: 24px; font-weight: 750; white-space: nowrap; }
 body.review-unified .game-card-score small { white-space: normal; text-align: right; line-height: 1.2; }
 body.review-unified .game-card-bottom { grid-area: bottom; margin-top: 6px; font-size: 11px; }
+.game-card-elo { color: var(--ink); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
 body.review-unified .game-result { padding: 2px 8px; border-radius: 999px; font-size: 10.5px; letter-spacing: .06em; }
 @media (max-width: 820px) {
   body.review-unified:not(.game-open) .games-panel { padding: 14px; }

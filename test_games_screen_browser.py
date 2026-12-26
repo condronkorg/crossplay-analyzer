@@ -84,6 +84,18 @@ class GamesScreenBrowserTest(unittest.TestCase):
         self.page.get_by_role('button', name='Show all results').click()
         self.expect_games(1)
 
+    def test_sorting_by_opponent_elo_shows_it_on_the_cards(self):
+        self.sort_games()
+        elo = self.page.locator('.game-card-elo')
+        self.page.evaluate("[1204.4, null, 1388, 1204.4].forEach((rating, i) => { games[i].opponent_elo = rating ?? undefined; })")
+        expect(elo).to_have_count(0)
+        self.pick('Highest opponent Elo first')
+        self.expect_games(2, 0, 3, 1)  # the newer of two equals first, and a game without one last
+        expect(elo).to_have_text(['Elo 1388', 'Elo 1204', 'Elo 1204', 'No Elo'])
+        expect(self.page.locator('#gamesSort')).to_have_text('Opponent Elo')
+        self.pick('Newest first')
+        expect(elo).to_have_count(0)
+
     def test_games_by_opponent_are_grouped_and_lead_to_the_head_to_head(self):
         self.sort_games()
         self.pick('By opponent')

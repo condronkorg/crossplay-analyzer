@@ -1676,6 +1676,8 @@ function renderGames() {
     top.append(makeElement('span', 'game-result result-' + result.kind, result.label));
     const bottom = makeElement('span', 'game-card-bottom');
     bottom.append(makeElement('span', '', formatDate(game.timestamp)));
+    // Their Elo when the game started, shown only while it sets the order.
+    if (gamesView.sort === 'elo') bottom.append(makeElement('span', 'game-card-elo', Number.isFinite(game.opponent_elo) ? 'Elo ' + Math.round(game.opponent_elo) : 'No Elo'));
     bottom.append(makeElement('span', '', (game.turn_count ?? '?') + ' turns'));
     const score = makeElement('span', 'game-card-score', String(game.my_score ?? '—') + ' – ' + String(game.opponent_score ?? '—'));
     score.append(makeElement('small', '', 'Your score first'));
@@ -1716,7 +1718,8 @@ const GAME_SORTS = {
   opponent: ['Opponent', 'By opponent', null],
   margin: ['Biggest win', 'Biggest win first', (a, b) => marginOf(b) - marginOf(a)],
   close: ['Closest', 'Closest first', (a, b) => Math.abs(marginOf(a)) - Math.abs(marginOf(b))],
-  score: ['Top score', 'Your highest score first', (a, b) => b.my_score - a.my_score]
+  score: ['Top score', 'Your highest score first', (a, b) => b.my_score - a.my_score],
+  elo: ['Opponent Elo', 'Highest opponent Elo first', (a, b) => (b.opponent_elo ?? 0) - (a.opponent_elo ?? 0)]
 };
 const finishedGames = () => games.filter(game => game.status === 'completed').sort((a, b) => b.timestamp - a.timestamp);
 // Every opponent in the finished games, most played first.
