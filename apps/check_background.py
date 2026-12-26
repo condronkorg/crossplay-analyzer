@@ -4,7 +4,7 @@
 Usage: python3 apps/check_background.py SCREENSHOT_FOLDER
 
 Needs the debug app built with CROSSCHECK_TEST_NYT=http://127.0.0.1:8130. This script answers there with synthetic
-games instead of NYT. One game finishes while Android still has the app, and one after it has closed the app.
+games instead of NYT. Games finish while Android still has the app and after it has closed the app.
 """
 
 import copy
@@ -123,14 +123,43 @@ def notices():
     return re.findall(r'android\.title=String \((Your game with [^)]*)\)', dump), re.findall(r'android\.text=String \(((?:You|Draw)[^)]*)\)', dump)
 
 
-def finish_a_game(name, count):
+def finish_a_game(name):
     """A game finishes, Android runs the regular check, and the notification must follow."""
     listed.append(name)
     began = time.time()
     print(name, 'check:', shell('cmd', 'jobscheduler', 'run', '-f', APP, REGULAR_CHECK).strip())
-    titles, texts = wait(f'the notification of {name}', lambda: len(notices()[0]) == count and notices(), 300)
+    titles, texts = wait(f'the notification of {name}', lambda: notices()[0] and notices(), 300)
     print(name, 'announced after', round(time.time() - began), 's:', titles, texts)
+    if len(titles) != 1:
+        raise SystemExit('Other games were announced too')
     wait('the check to end', lambda: 'active' not in shell('cmd', 'jobscheduler', 'get-job-state', APP, REGULAR_CHECK), 60)
+
+
+def tap_the_notice(name):
+    shell('cmd', 'statusbar', 'expand-notifications')
+    time.sleep(3)
+    screenshot(f'android-notification-{name}.png')
+    shell('uiautomator', 'dump', '/sdcard/screen.xml')
+    place = re.search(r'text="Your game with [^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', shell('cat', '/sdcard/screen.xml'))
+    if not place:
+        raise SystemExit('The notification is not on the screen')
+    left, top, right, bottom = map(int, place.groups())
+    shell('input', 'tap', str((left + right) // 2), str((top + bottom) // 2))
+    opened = wait('the tapped game', lambda: evaluate("document.querySelector('#reviewPanel.reel-shell') && activeGameId"))
+    print('The notification of', name, 'opened', opened)
+    if opened != name:
+        raise SystemExit('That is another game')
+    time.sleep(2)
+    screenshot(f'android-opened-{name}.png')
+
+
+def leave(close=False):
+    shell('input', 'keyevent', 'KEYCODE_HOME')
+    time.sleep(2)
+    if close:
+        old = process()
+        # Android refuses while a job still finishes an analysis.
+        wait('Android to close the app', lambda: [shell('am', 'kill', APP), process() != old][1])
 
 
 Path(sys.argv[1]).mkdir(parents=True, exist_ok=True)
@@ -147,35 +176,18 @@ wait('the regular check to be planned', lambda: 'waiting' in shell('cmd', 'jobsc
 if notices()[0]:
     raise SystemExit('A game that was already there was announced')
 
-shell('input', 'keyevent', 'KEYCODE_HOME')
-time.sleep(2)
-finish_a_game('late1game', 1)
-
-old = process()
-shell('am', 'kill', APP)
-wait('Android to close the app', lambda: process() != old)
-finish_a_game('late2game', 2)
-
-shell('cmd', 'statusbar', 'expand-notifications')
-time.sleep(3)
-screenshot('android-notifications.png')
-shell('uiautomator', 'dump', '/sdcard/screen.xml')
-screen = shell('cat', '/sdcard/screen.xml')
-place = re.search(r'text="Your game with [^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', screen)
-if not place:
-    raise SystemExit('The notification is not on the screen')
-left, top, right, bottom = map(int, place.groups())
-shell('input', 'tap', str((left + right) // 2), str((top + bottom) // 2))
-opened = wait('the tapped game', lambda: evaluate("document.querySelector('#reviewPanel.reel-shell') && activeGameId"))
-if opened not in ('late1game', 'late2game'):
-    raise SystemExit(f'The notification opened {opened}')
-time.sleep(2)
-screenshot('android-opened-from-notification.png')
+leave()
+finish_a_game('late1game')
+tap_the_notice('late1game')
+leave(close=True)
+finish_a_game('late2game')
+tap_the_notice('late2game')
 evaluate('CrosscheckBridge.back()')
-time.sleep(2)
-tags = evaluate("[...document.querySelectorAll('.game-tag:not([hidden])')].map(tag => tag.textContent)")
-print('Tags after opening one of the two:', tags)
+leave(close=True)
+finish_a_game('late3game')
+shell('am', 'start', '-W', '-n', f'{APP}/org.crosscheck.app.MainActivity')
+wait('the ready tag', lambda: evaluate("[...document.querySelectorAll('.game-tag:not([hidden])')].map(tag => tag.textContent + ' ' + tag.closest('.game-card').dataset.gameId).join()") == 'Ready late3game')
 screenshot('android-ready-tag.png')
-if tags != ['Ready']:
-    raise SystemExit('The other new game is not tagged Ready')
+if notices()[0]:
+    raise SystemExit('Opening the app left its notifications')
 print('BACKGROUND CHECK passed')
