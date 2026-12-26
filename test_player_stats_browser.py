@@ -61,7 +61,7 @@ class PlayerStatsBrowserTest(unittest.TestCase):
           byId('statsPage').replaceChildren(...makePlayerStats({ ...stats, analyzed: 1 }));
         }""")
         pace = self.page.locator('.ps-table tr', has_text='Pace')
-        expect(pace.locator('td')).to_have_text(['3.5 h', '58 min'])
+        expect(pace.locator('td')).to_have_text(['3.5 h', '1.5 h'])
 
     def test_games_left_early_show_by_who_left(self):
         self.open_list()
