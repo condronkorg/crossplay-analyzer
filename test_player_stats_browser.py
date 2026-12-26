@@ -65,6 +65,7 @@ class PlayerStatsBrowserTest(unittest.TestCase):
         graph, note = self.page.locator('.ps-rating-graph'), self.page.locator('.ps-rating-note')
         expect(note).to_contain_text('1235')
         expect(note).to_contain_text('lost to')
+        expect(note.locator('.rating-change')).to_have_class('rating-change change-down')
         graph.focus()
         self.page.keyboard.press('ArrowLeft')
         expect(note).to_contain_text('1250')
@@ -88,6 +89,7 @@ class PlayerStatsBrowserTest(unittest.TestCase):
         head = self.page.locator('.score-head').first
         expect(head.locator('.player-theirs .score-elo')).to_have_text('Elo 1290')
         expect(head.locator('.player-mine .score-elo')).to_have_text('Elo 1250 +111')
+        expect(head.locator('.player-mine .rating-change')).to_have_class('rating-change change-up')
 
     def test_a_record_opens_its_game_at_the_play_and_back_returns_to_the_stats(self):
         self.open_list()

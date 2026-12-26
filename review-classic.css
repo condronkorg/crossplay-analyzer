@@ -253,7 +253,7 @@ html[data-skin="holiday"] body:not([data-review-layout="classic"]) .sweep-badge-
 }
 /* Summary score box: a pine panel in a candy-cane border, so the Santa hat stands out. */
 html[data-skin="holiday"] body:not([data-review-layout="classic"]) .score-head {
-  --ink: #fffaf0; --muted: #b9d6c6; --pine: var(--cp-square);
+  --ink: #fffaf0; --muted: #b9d6c6; --up-ink: #a3e0ad; --down-ink: #ffb9a6; --pine: var(--cp-square);
   border: 5px solid transparent; border-radius: 14px;
   background: linear-gradient(var(--pine), var(--pine)) padding-box, repeating-linear-gradient(-45deg, var(--board-frame) 0 7px, var(--cane-white) 7px 14px) border-box;
   box-shadow: 0 3px 10px color-mix(in srgb, var(--shadow) 25%, transparent); color: var(--ink);
@@ -344,7 +344,7 @@ html[data-skin="fourth"] body:not([data-review-layout="classic"]) .sweep-badge {
 html[data-skin="fourth"] body:not([data-review-layout="classic"]) .sweep-badge-end { display: block; }
 /* Summary score box: a denim panel with the board's piping. */
 html[data-skin="fourth"] body:not([data-review-layout="classic"]) .score-head {
-  --ink: #fffaf0; --muted: #c3d3ef; border: 0; border-radius: 12px; background: var(--cp-square); color: var(--ink);
+  --ink: #fffaf0; --muted: #c3d3ef; --up-ink: #a3e0ad; --down-ink: #ffb9a6; border: 0; border-radius: 12px; background: var(--cp-square); color: var(--ink);
   box-shadow: inset 0 0 0 3px var(--board-frame), inset 0 0 0 6px var(--piping), 0 3px 10px color-mix(in srgb, var(--shadow) 25%, transparent);
 }
 html[data-skin="fourth"] body:not([data-review-layout="classic"]) .score-head .score-verdict { background: #fffaf0; color: #152a52; box-shadow: none; }
@@ -392,7 +392,7 @@ html[data-skin="valentine"] body:not([data-review-layout="classic"]) .sweep-badg
 html[data-skin="valentine"] body:not([data-review-layout="classic"]) .sweep-badge-mark::before { content: ''; display: block; width: 17px; height: 17px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath transform='translate(12 12.5) scale(1)' d='M0 9C-6 4-10 .5-10-3.8-10-7-7.6-9-5-9-2.8-9-1-7.800 0-6 1-7.800 2.8-9 5-9 7.6-9 10-7 10-3.800 10 .5 6 4 0 9z' fill='%23c23a6c'/%3E%3C/svg%3E") center / contain no-repeat; }
 /* Summary score box: the chocolate-box lid. */
 html[data-skin="valentine"] body:not([data-review-layout="classic"]) .score-head {
-  --ink: #fff4ec; --muted: #ecc9c4; border: 0; border-radius: 14px; color: var(--ink); background: radial-gradient(circle at 50% 0, #754438, #4d2a23);
+  --ink: #fff4ec; --muted: #ecc9c4; --up-ink: #a3e0ad; --down-ink: #ffb9a6; border: 0; border-radius: 14px; color: var(--ink); background: radial-gradient(circle at 50% 0, #754438, #4d2a23);
   box-shadow: inset 0 0 0 3px var(--board-frame), inset 0 0 0 4.5px var(--ribbon), 0 3px 10px color-mix(in srgb, var(--shadow) 25%, transparent);
 }
 html[data-skin="valentine"] body:not([data-review-layout="classic"]) .score-head .score-verdict { background: #ffe3ea; color: #5e2039; box-shadow: none; }
@@ -438,7 +438,7 @@ html[data-skin="stpatrick"] body:not([data-review-layout="classic"]) .sweep-badg
 html[data-skin="stpatrick"] body:not([data-review-layout="classic"]) .sweep-badge-mark::before { content: ''; display: block; width: 17px; height: 17px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg transform='translate(12 13) rotate(0) scale(1.1)' fill='%237fe0a4'%3E%3Cpath transform='rotate(0)' d='M0 0C-2 -2.5 -5 -3.5 -4.8 -6.3 -4.6 -8.7 -1.6 -9.2 0 -7 1.6 -9.2 4.6 -8.7 4.8 -6.3 5 -3.5 2 -2.5 0 0z'/%3E%3Cpath transform='rotate(112)' d='M0 0C-2 -2.5 -5 -3.5 -4.8 -6.3 -4.6 -8.7 -1.6 -9.2 0 -7 1.6 -9.2 4.6 -8.7 4.8 -6.3 5 -3.5 2 -2.5 0 0z'/%3E%3Cpath transform='rotate(248)' d='M0 0C-2 -2.5 -5 -3.5 -4.8 -6.3 -4.6 -8.7 -1.6 -9.2 0 -7 1.6 -9.2 4.6 -8.7 4.8 -6.3 5 -3.5 2 -2.5 0 0z'/%3E%3Cpath d='M0 0Q.4 5 2.6 8.6' stroke='%237fe0a4' stroke-width='1.7' stroke-linecap='round' fill='none'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat; }
 /* Summary score box: an emerald panel in the gold braid. */
 html[data-skin="stpatrick"] body:not([data-review-layout="classic"]) .score-head {
-  --ink: #fff9ea; --muted: #b7dcc4; border: 0; border-radius: 6px; color: var(--ink);
+  --ink: #fff9ea; --muted: #b7dcc4; --up-ink: #a3e0ad; --down-ink: #ffb9a6; border: 0; border-radius: 6px; color: var(--ink);
   background: var(--braid-h) 0 0 / 24px 9px, var(--braid-h) 0 100% / 24px 9px, var(--braid-v) 0 0 / 9px 24px, var(--braid-v) 100% 0 / 9px 24px, var(--cp-square);
   background-repeat: round no-repeat, round no-repeat, no-repeat round, no-repeat round; box-shadow: 0 0 0 1.5px #e6bb4c, 0 3px 10px color-mix(in srgb, var(--shadow) 25%, transparent);
 }
@@ -494,7 +494,7 @@ html[data-skin="halloween"] body:not([data-review-layout="classic"]) .sweep-badg
 html[data-skin="halloween"] body:not([data-review-layout="classic"]) .sweep-badge-mark::before { content: ''; display: block; width: 17px; height: 17px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg transform='rotate(45 12 12)'%3E%3Crect x='11' y='-3' width='2' height='16' rx='1' fill='%236b3a17'/%3E%3Cpath d='M9.4 12h5.2l2.8 12q-5.4 2.4-10.8 0z' fill='%23fbe0a0'/%3E%3Cpath d='M9.2 14.2h5.6' stroke='%238f2a10' stroke-width='1.6'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat; }
 /* Summary score box: a night sky with a moon and a web. */
 html[data-skin="halloween"] body:not([data-review-layout="classic"]) .score-head {
-  --ink: #fbf5e6; --muted: #cbb9dc; border: 0; border-radius: 12px; color: var(--ink);
+  --ink: #fbf5e6; --muted: #cbb9dc; --up-ink: #a3e0ad; --down-ink: #ffb9a6; border: 0; border-radius: 12px; color: var(--ink);
   background: var(--web-tr) 100% 0 / 46px 46px no-repeat, radial-gradient(circle at 50% 112%, rgba(240, 138, 44, .5), transparent 58%), linear-gradient(180deg, #22133a, #3a2256);
   box-shadow: inset 0 0 0 1.5px #e07a1e, 0 3px 10px color-mix(in srgb, var(--shadow) 30%, transparent);
 }
@@ -542,7 +542,7 @@ html[data-skin="newyear"] body:not([data-review-layout="classic"]) .sweep-badge-
    review-skins.js sets --new-year. */
 html[data-skin="newyear"] body:not([data-review-layout="classic"]) .score-head {
   position: relative; isolation: isolate;
-  --ink: #fdf6e2; --muted: #c9c3b0; border: 0; border-radius: 2px; color: var(--ink);
+  --ink: #fdf6e2; --muted: #c9c3b0; --up-ink: #a3e0ad; --down-ink: #ffb9a6; border: 0; border-radius: 2px; color: var(--ink);
   background: var(--fans), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 100' preserveAspectRatio='xMidYMid slice'%3E%3Cpath d='M200 112L-220 112L-216 55zM200 112L-204 -1L-185 -55zM200 112L-159 -106L-126 -153zM200 112L-87 -195L-42 -231zM200 112L7 -261L59 -284zM200 112L115 -299L171 -307zM200 112L229 -307L285 -299zM200 112L341 -284L393 -261zM200 112L442 -231L487 -195zM200 112L526 -153L559 -106zM200 112L585 -55L604 -1zM200 112L616 55L620 112z' fill='%23f0d898' opacity='.055'/%3E%3Cg fill='none' stroke='%23f0d898' opacity='.2'%3E%3Ccircle cx='200' cy='112' r='126' stroke-width='1.6'/%3E%3Ccircle cx='200' cy='112' r='131' stroke-width='0.7'/%3E%3Ccircle cx='200' cy='112' r='136' stroke-width='0.7'/%3E%3C/g%3E%3C/svg%3E") 50% 50% / cover no-repeat, radial-gradient(circle, #343849, #12131a 72%);
   box-shadow: inset 0 0 0 2px #d9b456, inset 0 0 0 5px #12131a, inset 0 0 0 6px #d9b456, 0 3px 10px color-mix(in srgb, var(--shadow) 30%, transparent);
 }
