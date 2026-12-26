@@ -27,10 +27,10 @@ class BackgroundRetryBrowserTest(unittest.TestCase):
           updateBackgroundStatus();
           return {text:byId('backgroundStatus').textContent,
             unsafe:byId('backgroundStatus').querySelectorAll('script,b').length,
-            retryVisible:!byId('retryBackground').classList.contains('hidden')};
+            retryVisible:byId('refreshButton').dataset.look === 'recalculate'};
         }''')
         self.assertIn('2 unrated', result['text'])
-        self.assertIn('3 games need a retry', result['text'])
+        self.assertIn('3 games need recalculating', result['text'])
         self.assertIn('Unrated moves have no win estimate', result['text'])
         self.assertIn('Turn 1', result['text'])
         self.assertIn('Missing recorded swap tiles.', result['text'])
@@ -51,10 +51,10 @@ class BackgroundRetryBrowserTest(unittest.TestCase):
           let saved=0;
           flushAnalysisSave=async()=>{saved++;context.cache.saveError=null;};
           updateBackgroundStatus();
-          byId('retryBackground').click();
+          void recalculateFailedGames();
           await Promise.resolve();
           return {saved,state:context.states[0],win:context.quality.points[0].playedWin,
-            retryVisible:!byId('retryBackground').classList.contains('hidden')};
+            retryVisible:byId('refreshButton').dataset.look === 'recalculate'};
         }''')
         self.assertEqual(result['saved'], 1)
         self.assertEqual(result['state'], 'done')
@@ -84,11 +84,13 @@ class BackgroundRetryBrowserTest(unittest.TestCase):
       const id = games[0].id, load = api;
       api = async (path, options) => {
         const value = await load(path, options);
+        if (Array.isArray(value.games)) value.games = value.games.filter(game => game.id === id);  // Recalculate also lists the games again
         if (path.endsWith('/review')) { value.stored_analysis = null; value.turns = value.turns.slice(-turns); }
         return value;
       };
+      games = [games[0]];
       resetBackgroundAnalysis();
-      getReviewQueue().add([games[0]]);
+      getReviewQueue().add(games);
       return id;
     }'''
 
@@ -100,6 +102,9 @@ class BackgroundRetryBrowserTest(unittest.TestCase):
 
     connect = review_browser.ReviewBrowserTest.connect
 
+    def recalculate(self):
+        return self.page.get_by_role('button', name='Recalculate', exact=True)
+
     def test_retry_hides_the_failure_while_the_turn_runs_again(self):
         result = self.page.evaluate('''() => {
           const q = getReviewQueue(); q.concurrency = 0; q.ids = ['game'];
@@ -107,13 +112,13 @@ class BackgroundRetryBrowserTest(unittest.TestCase):
             cache:{}, quality:{points:[{turnIndex:0,category:'unrated',retryable:true,reason:'Engine stopped'},{turnIndex:1,playedWin:.5}]}});
           updateBackgroundStatus();
           const read = () => ({text:byId('backgroundStatus').textContent, card:gameAnalysisProgress('game').kind,
-            shown:!byId('retryBackground').classList.contains('hidden')});
+            shown:byId('refreshButton').dataset.look === 'recalculate'});
           const before = read();
-          byId('retryBackground').click();
+          void recalculateFailedGames();
           return {before, after:read()};
         }''')
         self.assertTrue(result['before']['shown'])
-        self.assertIn('1 game needs a retry', result['before']['text'])
+        self.assertIn('1 game needs recalculating', result['before']['text'])
         self.assertEqual(result['before']['card'], 'error')
         self.assertFalse(result['after']['shown'])
         self.assertNotIn('need', result['after']['text'])
@@ -126,7 +131,7 @@ class BackgroundRetryBrowserTest(unittest.TestCase):
           const settled = async () => { while (q.running || !q.errors.size) await new Promise(r => setTimeout(r, 5)); };
           await settled();
           const before = byId('backgroundStatus').textContent;
-          byId('retryBackground').click();
+          void recalculateFailedGames();
           await settled();
           return {before, after:byId('backgroundStatus').textContent};
         }''')
@@ -140,9 +145,9 @@ class BackgroundRetryBrowserTest(unittest.TestCase):
           q.contexts.set('game', {review:{id:'game',opponent:'Opponent',turns:[]}, states:['done'], error:'Engine stopped',
             cache:{}, quality:{points:[{turnIndex:0,playedWin:.5}]}});
           updateBackgroundStatus();
-          const shown = () => !byId('retryBackground').classList.contains('hidden');
+          const shown = () => byId('refreshButton').dataset.look === 'recalculate';
           const before = shown();
-          byId('retryBackground').click();
+          void recalculateFailedGames();
           return {before, after:shown()};
         }''')
         self.assertEqual(result, {'before': True, 'after': False})
@@ -160,19 +165,19 @@ class BackgroundRetryBrowserTest(unittest.TestCase):
     def test_failed_win_chart_is_offered_and_retried(self):
         self.failing_game(['evaluatePolicyState'])
         self.page.wait_for_function("[...getReviewQueue().contexts.values()][0]?.trend?.state === 'error'", timeout=90000)
-        expect(self.page.locator('#retryBackground')).to_be_visible()
+        expect(self.recalculate()).to_be_visible()
         expect(self.page.locator('#backgroundStatus')).to_contain_text('Win chance chart failed: Engine stopped')
         graded = self.page.evaluate('requests.length')
         self.page.evaluate('engineWorks = true')
-        self.page.locator('#retryBackground').click()
+        self.recalculate().click()
         self.page.wait_for_function("[...getReviewQueue().contexts.values()][0].trend.state === 'done'", timeout=90000)
-        expect(self.page.locator('#retryBackground')).to_be_hidden()
+        expect(self.recalculate()).to_have_count(0)
         self.assertEqual(self.page.evaluate('requests.length'), graded)
 
     def test_failed_moves_finish_after_a_retry(self):
         self.failing_game(['simulateReview'])
-        expect(self.page.locator('#retryBackground')).to_be_visible(timeout=90000)
+        expect(self.recalculate()).to_be_visible(timeout=90000)
         self.page.evaluate('engineWorks = true')
-        self.page.locator('#retryBackground').click()
+        self.recalculate().click()
         self.page.wait_for_function("analysisProgress([...getReviewQueue().contexts.values()][0]).done", timeout=90000)
-        expect(self.page.locator('#retryBackground')).to_be_hidden()
+        expect(self.recalculate()).to_have_count(0)

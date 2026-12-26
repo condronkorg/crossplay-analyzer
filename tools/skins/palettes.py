@@ -476,3 +476,9 @@ SWING = {'sage': (('#7d58d2', '#b98200'), ('#9a7be6', '#bd8d24')),
          'newyear': (('#6f62b4', '#9a7a2c'), ('#a49ae2', '#cf8e52'))}    # dusk and champagne, or bronze beside the gold line
 for (_s, _m), _p in SKINS.items():
     _p['swing-skill'], _p['swing-luck'] = SWING[_s][_m == 'dark']
+
+# The Recalculate button and its note when analysis fails: the skin's own Blunder red, deeper on light pages and
+# brighter on dark ones so that its words read.
+for (_s, _m), _p in SKINS.items():
+    _p['alert'] = _mix(_p['cp-blunder'], '#fff', .84) if _m == 'dark' else _mix(_p['cp-blunder'], '#000', .78)
+    _p['on-alert'] = _p['on-grade'] if _m == 'dark' else '#fff'

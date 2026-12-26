@@ -67,6 +67,13 @@ def pin_review_layout(context, layout):
     context.add_init_script('try { localStorage.setItem("crossplay.reviewLayout", %s) } catch (_) {}' % json.dumps(layout))
 
 
+def open_account_menu(page):
+    """Signing out and forgetting the cookie are behind the three dots while NYT is connected."""
+    dots = page.locator('#accountSettingsButton')
+    if dots.is_visible() and dots.get_attribute('aria-expanded') != 'true':
+        dots.click()
+
+
 def show_games(page):
     """Leave the open game for the connection settings and game list."""
     back = page.get_by_role('button', name='← All games')
@@ -157,7 +164,7 @@ class ReviewBrowserTest(unittest.TestCase):
         self.open_game()
         expect(self.page.locator('#connectionState')).to_have_text('Signed in as Demo Player')
         expect(self.page.locator('#cookieInput')).to_have_value('')
-        expect(self.page.locator('#gameCount')).to_have_text('2 finished · 1 in progress hidden')
+        expect(self.page.locator('#gameCount')).to_have_text('2 finished games')
         expect(self.page.locator('.game-card')).to_have_count(2)
         expect(self.page.get_by_role('button', name='Review game against Demo Active')).to_have_count(0)
         expect(self.page.locator('.turn-row')).to_have_count(6)
@@ -197,6 +204,7 @@ class ReviewBrowserTest(unittest.TestCase):
         self.assertNotIn(MOCK_COOKIE, storage)
         self.assertNotIn(MOCK_COOKIE, json.dumps(cookies))
         self.page.get_by_role('button', name='← All games').click()
+        open_account_menu(self.page)
         self.page.get_by_role('button', name='Forget cookie').click()
         expect(self.page.locator('#connectionState')).to_contain_text('Cookie forgotten')
         expect(self.page.locator('.game-card')).to_have_count(0)
@@ -227,6 +235,7 @@ class ReviewBrowserTest(unittest.TestCase):
         for header in ('authorization', 'x-nyt-s', 'cookie'):
             self.assertNotIn(header, shared_requests[0].all_headers())
         show_games(self.page)
+        open_account_menu(self.page)
         self.page.get_by_role('button', name='Forget cookie', exact=True).click()
         expect(self.page.locator('#connectionState')).to_contain_text('Cookie forgotten')
         guest.reload()
@@ -243,7 +252,7 @@ class ReviewBrowserTest(unittest.TestCase):
     def test_empty_account(self):
         self.connect(EMPTY_COOKIE)
         expect(self.page.locator('#connectionState')).to_contain_text('Signed in as Demo Player')
-        expect(self.page.locator('#gameCount')).to_have_text('0 finished')
+        expect(self.page.locator('#gameCount')).to_have_text('0 finished games')
         expect(self.page.locator('#gameList')).to_contain_text('No recent Crossplay games')
 
     def test_rejected_cookie(self):
@@ -1683,7 +1692,7 @@ class ReviewBrowserTest(unittest.TestCase):
         self.page.get_by_role('button', name='Manage connection', exact=True).click()
         self.page.get_by_role('textbox', name='NYT-S cookie').fill(EMPTY_COOKIE)
         self.page.get_by_role('button', name='Replace cookie', exact=True).click()
-        expect(self.page.locator('#gameCount')).to_have_text('0 finished')
+        expect(self.page.locator('#gameCount')).to_have_text('0 finished games')
         self.assertNotEqual(owner, self.page.evaluate('analysisOwner()'))
         self.assertEqual(self.page.evaluate('reviewQueue ? reviewQueue.contexts.size : 0'), 0)
         expect(self.page.locator('.turn-row')).to_have_count(0)

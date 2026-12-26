@@ -27,7 +27,7 @@ TEXT = [('ink','paper'),('ink','surface'),('ink','surface-2'),('muted','surface'
         ('on-ink','ink'),('up-ink','up-soft'),('down-ink','down-soft'),('up-ink','surface'),('down-ink','surface'),
         ('g-best-ink','surface'),('g-inaccuracy-ink','surface'),('g-mistake-ink','surface'),('g-blunder-ink','surface'),
         ('g-inaccuracy-ink','g-inaccuracy-soft'),('g-mistake-ink','g-mistake-soft'),('g-blunder-ink','g-blunder-soft'),
-        ('you-ink','you-fill'),('opp-ink','opp-fill'),('cp-badge-ink','cp-badge-bg'),('on-accent','green'),('green','surface'),
+        ('you-ink','you-fill'),('opp-ink','opp-fill'),('cp-badge-ink','cp-badge-bg'),('on-accent','green'),('on-alert','alert'),('alert','surface'),('green','surface'),
         ('cp-3l-ink','cp-3l-bg'),('cp-2l-ink','cp-2l-bg'),('cp-2w-ink','cp-2w-bg'),('cp-3w-ink','cp-3w-bg'),('cp-empty-ink','cp-square'),
         ('cp-theirs-letter','cp-best'),('cp-theirs-letter','cp-top'),('cp-theirs-letter','cp-inaccuracy'),('cp-theirs-letter','cp-mistake'),('cp-theirs-letter','cp-blunder'),('cp-theirs-letter','cp-gray'),('ink','heat-soft')]
 GR = ['cp-top', 'cp-best','cp-inaccuracy','cp-mistake','cp-blunder','cp-gray']
