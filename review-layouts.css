@@ -15,7 +15,6 @@ body.review-unified :is(.game-hero, .key-moments, .game-chart, .move-table-panel
 body.review-unified .panel.account { border-radius: var(--reel-radius); }
 body.review-unified:not(.game-open) .games-panel { padding: 18px 20px; border: 1px solid var(--line); border-radius: var(--reel-radius); background: var(--surface); }
 body.review-unified .games-panel .section-heading h2 { font-size: 20px; }
-body.review-unified .game-count { color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 body.review-unified:not(.game-open) .game-list {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; max-height: none; overflow: visible; margin-top: 8px;
 }
@@ -1592,6 +1591,7 @@ body[data-review-layout="phone"] .reel-page[data-page="detail"] .flagged-rest { 
    Slim header, one account row with Refresh, then Games and Stats as cards that swipe sideways like
    the pages inside a game. Each card scrolls up and down by itself. */
 :root { --refresh-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20.5 12a8.5 8.5 0 1 1-2.6-6.1L21 9'/%3E%3Cpath d='M21 3.5V9h-5.5'/%3E%3C/svg%3E"); }
+:root { --done-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 13l5.5 5.5L20 7'/%3E%3C/svg%3E"); }
 body[data-review-layout="phone"]:not(.game-open) .masthead {
   flex: none; min-height: 0; gap: 8px 12px; margin-bottom: 12px; padding: max(8px, env(safe-area-inset-top)) 0 8px;
 }
@@ -1606,16 +1606,12 @@ body[data-review-layout="phone"]:not(.game-open) .masthead .site-nav { order: 2;
     .masthead { margin: 0; padding-inline: 12px; border-bottom: 0; }
     :is(.masthead .site-nav, .site-footer, .games-panel > .section-heading) { display: none; }
     .panel.account { flex: none; max-height: 50dvh; margin: 0 10px 8px; padding: 8px 8px 8px 14px; overflow-y: auto; }
+    .panel.account.connected:not(.expanded) { overflow: visible; }  /* for the note under the button */
     .account-top { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; }
     .account-info { grid-area: 1 / 1; }
-    #refreshButton { grid-area: 1 / 2; min-height: 44px; border-radius: 12px; font-size: 15px; }
-    #accountSettingsButton { grid-area: 1 / 3; width: 40px; height: 44px; padding: 0; border-color: transparent; background: none; color: var(--muted); font-size: 0; }
-    #accountSettingsButton::before { content: '\22EF' / ''; font-size: 24px; line-height: 1; }
+    .refresh-box { grid-area: 1 / 2; }
     .account-actions { grid-area: 2 / 1 / auto / -1; padding: 2px 0 4px; }
     .account-actions button { padding: 8px 12px; font-size: 12px; }
-    .account.connected:not(.expanded) .account-actions { display: none; }
-    .account.connected:not(.expanded) .account-state { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 650; }
-    .account-info :is(.game-count, .refresh-brief) { font-size: 11.5px; font-weight: 500; letter-spacing: 0; text-transform: none; }
     .account-form { margin-top: 6px; }
     .account-help a { margin-right: 14px; }
     .account-links { display: inline; }
@@ -1636,10 +1632,6 @@ body[data-review-layout="phone"]:not(.game-open) .masthead .site-nav { order: 2;
     .games-page::-webkit-scrollbar { display: none; }
     .game-list { margin-top: 0; padding: 0; }
     .player-stats { align-content: start; }
-    #backgroundStatus { padding: 0 2px; }
-    #backgroundStatus:not(:empty) { margin: 0 0 10px; }
-    /* The account row says it in short; screen readers still hear the whole line. */
-    #refreshStatus { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
   }
 }
 

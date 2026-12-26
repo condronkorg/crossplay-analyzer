@@ -48,19 +48,20 @@
   .site-nav a:hover { text-decoration: underline; }
   .eyebrow { color: var(--muted); font-size: 10px; font-weight: 750; letter-spacing: 1.6px; text-transform: uppercase; }
   .panel { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 20px; }
-  .account { margin-bottom: 24px; padding: 13px 17px; }
+  .account { position: relative; z-index: 5; margin-bottom: 24px; padding: 13px 17px; }
   .account-top, .section-heading, .review-heading, .turn-controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .account-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .account-actions button { padding: 5px 10px; font-size: 11px; }
   .account-state { color: var(--muted); font-size: 12px; }
-  .account-state.connected { color: var(--green); }
-  .account-state.connected::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; background: var(--green); }
+  .account-state.connected { display: grid; min-width: 0; line-height: 1.25; }
+  .account-state.connected small { color: var(--muted); font-size: 11.5px; font-weight: 500; }
+  .account-state.connected b { overflow: hidden; color: var(--ink); font-size: 14.5px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
   .account-detail { order: -1; flex-basis: 100%; color: var(--muted); font-size: 12px; }
   .account:not(.connected.expanded) .account-detail { display: none; }
   .account-state.error { color: var(--down-ink); }
   .account-form { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
   .account-form input { flex: 1; min-width: 180px; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--paper); color: var(--ink); }
-  .account.connected:not(.expanded) .account-form, .account.connected:not(.expanded) .account-help { display: none; }
+  .account.connected:not(.expanded) :is(.account-form, .account-help, .account-actions, .account-note) { display: none; }
   .remember-cookie { display: flex; flex: 0 0 100%; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; }
   .remember-cookie input { flex: 0 0 auto; min-width: 0; margin: 0; accent-color: var(--green); }
   .account-help, .muted { color: var(--muted); font-size: 12px; line-height: 1.6; }
@@ -73,18 +74,42 @@
   .account-top { flex-wrap: wrap; }
   .account-info { flex: 1 1 200px; min-width: 0; }
   .account-links { display: none; }
-  #accountSettingsButton { flex: none; padding: 5px 10px; font-size: 11px; }
-  #refreshButton { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 0 18px; font-size: 14px; }
-  #refreshButton::before { content: ''; width: 15px; height: 15px; background: currentColor;
+  /* Signed in: the name, Refresh and the dots. Everything else is behind the dots. */
+  .account.connected .account-top { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; }
+  .account.connected .account-info { grid-area: 1 / 1; }
+  .account.connected .refresh-box { grid-area: 1 / 2; }
+  .account.connected .account-actions { grid-area: 2 / 1 / auto / -1; }
+  #accountSettingsButton, #accountSettingsButton:hover { grid-area: 1 / 3; width: 40px; height: 44px; padding: 0; border-color: transparent; background: none; color: var(--muted); font-size: 0; }
+  #accountSettingsButton::before { content: '\22EF' / ''; font-size: 24px; line-height: 1; }
+  .account-note { flex: 1 0 100%; grid-column: 1 / -1; color: var(--muted); font-size: 12px; line-height: 1.5; }
+  .account-note .analysis-note { margin: 0; }
+  .account.connected .account-note { margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .account .game-count { font-size: 12px; letter-spacing: 0; text-transform: none; }
+  .account.connected .game-count { color: var(--ink); font-weight: 700; }
+  /* The button says it in short and the menu in full; screen readers hear the whole line. */
+  #refreshStatus { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+  /* Every label the button can carry lies in the same cell, so it is always as wide as the widest. */
+  .refresh-box { position: relative; flex: none; }
+  #refreshButton { display: grid; min-height: 44px; padding: 0 14px; border-radius: 12px; font-size: 15px; transition: background-color .3s ease, border-color .3s ease, color .3s ease; }
+  .refresh-look { display: flex; grid-area: 1 / 1; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; opacity: 0; visibility: hidden; transition: opacity .25s ease, visibility .25s; }
+  #refreshButton[data-look="refresh"] .look-refresh, #refreshButton[data-look="result"] .look-result, #refreshButton[data-look="recalculate"] .look-recalculate { opacity: 1; visibility: visible; }
+  .refresh-look::before { content: ''; flex: none; width: 15px; height: 15px; background: currentColor;
     -webkit-mask: var(--refresh-icon) center / contain no-repeat; mask: var(--refresh-icon) center / contain no-repeat; }
   .account.connected #refreshButton, .account.connected #refreshButton:hover:not(:disabled) { border-color: var(--green); background: var(--green); color: var(--on-accent, #fff); }
-  #refreshButton[aria-busy="true"]::before { animation: refresh-turn .9s linear infinite; }
+  .look-result::before { --refresh-icon: var(--done-icon); }
+  .account #refreshButton[data-look="recalculate"], .account #refreshButton[data-look="recalculate"]:hover:not(:disabled) { border-color: var(--alert); background: var(--alert); color: var(--on-alert); }
+  #refreshButton[aria-busy="true"] .refresh-look::before { animation: refresh-turn .9s linear infinite; }
+  #refreshButton[aria-busy="true"] .look-result::before { animation: none; }
+  .refresh-bubble { position: absolute; top: calc(100% + 10px); right: 0; width: max-content; max-width: min(270px, 70vw); padding: 9px 13px; border-radius: 12px; background: var(--alert); color: var(--on-alert);
+    font-size: 13px; font-weight: 650; line-height: 1.35; box-shadow: 0 6px 18px rgba(0, 0, 0, .22); cursor: pointer; opacity: 0; visibility: hidden; transform: translateY(-6px);
+    transition: opacity .28s ease, transform .28s ease, visibility .28s; }
+  .refresh-bubble::before { content: ''; position: absolute; top: -5px; right: 62px; width: 12px; height: 12px; border-radius: 3px 0 0; background: inherit; transform: rotate(45deg); }
+  .refresh-bubble.shown { opacity: 1; visibility: visible; transform: none; }
+  .account:is(.expanded, :not(.connected)) .refresh-bubble { opacity: 0; visibility: hidden; }
   @keyframes refresh-turn { to { transform: rotate(1turn); } }
-  @media (prefers-reduced-motion: reduce) { #refreshButton[aria-busy="true"]::before { animation: none; opacity: .5; } }
-  .refresh-brief { color: var(--muted); font-size: 11px; }
-  .refresh-brief:not(:empty)::before { content: ' · '; }
+  @media (prefers-reduced-motion: reduce) { #refreshButton[aria-busy="true"] .refresh-look::before { animation: none; opacity: .5; } }
   .section-heading { margin-bottom: 15px; }
-  .game-count { margin-top: 5px; color: var(--muted); font-size: 10px; }
+  .game-count { color: var(--muted); }
   .game-list { display: grid; gap: 9px; max-height: 75vh; overflow: auto; padding: 3px; }
   .game-card { width: 100%; padding: 15px 12px; border: 1px solid transparent; border-radius: 10px; background: transparent; text-align: left; }
   .game-card:hover:not(:disabled) { background: var(--hover); }
@@ -109,8 +134,8 @@
   @keyframes game-progress-sheen { to { background-position: -200% 0; } }
   .game-progress.progress-done { color: var(--green); }
   .game-progress.progress-done .game-progress-label::before { content: '✓ '; }
-  .game-progress.progress-error { color: var(--red, #c0392b); }
-  .game-progress.progress-error .game-progress-bar::after { background: var(--red, #c0392b); }
+  .game-progress.progress-error { color: var(--alert); }
+  .game-progress.progress-error .game-progress-bar::after { background: var(--alert); }
   @media (prefers-reduced-motion: reduce) { .game-progress-bar::after { transition: none; animation: none !important; } }
   .empty-state { padding: 20px 8px; color: var(--muted); font-size: 12px; }
   .review { min-width: 0; padding: 0; border: 0; background: transparent; }
@@ -816,16 +841,23 @@
     <div class="account-top">
       <div class="account-info">
         <div id="connectionState" class="account-state">Checking local connection…</div>
-        <div class="account-games"><span id="gameCount" class="game-count">Connect to load your games</span><span id="refreshBrief" class="refresh-brief"></span></div>
       </div>
-      <button id="accountSettingsButton" class="hidden" type="button" aria-expanded="false" aria-controls="cookieForm accountHelp">Manage connection</button>
+      <button id="accountSettingsButton" class="hidden" type="button" aria-expanded="false" aria-controls="cookieForm accountHelp" aria-label="Manage connection"></button>
       <div class="account-actions">
         <span id="connectionDetail" class="account-detail"></span>
         <button id="googleSignInButton" class="hidden" type="button">Sign in with Google</button>
         <button id="signOutButton" class="hidden" type="button">Sign out</button>
         <button id="forgetButton" class="danger-button hidden" type="button">Forget cookie</button>
       </div>
-      <button id="refreshButton" type="button">Refresh</button>
+      <div class="refresh-box">
+        <button id="refreshButton" type="button" data-look="refresh" aria-label="Refresh"><span class="refresh-look look-refresh">Refresh</span><span class="refresh-look look-result"></span><span class="refresh-look look-recalculate">Recalculate</span></button>
+        <div id="refreshBubble" class="refresh-bubble" role="status"></div>
+      </div>
+      <div class="account-note">
+        <div id="gameCount" class="game-count">Connect to load your games</div>
+        <div id="refreshReport" class="analysis-note"></div>
+        <div id="backgroundStatus" class="analysis-note"></div>
+      </div>
     </div>
     <form id="cookieForm" class="account-form" data-dd-privacy="hidden">
       <input id="cookieInput" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"
@@ -859,8 +891,6 @@
       <div id="gamesTrack" class="games-track">
         <div id="gamesPage" class="games-page">
           <div id="refreshStatus" class="analysis-note" role="status"></div>
-          <div id="backgroundStatus" class="analysis-note" role="status"></div>
-          <button id="retryBackground" class="analysis-button hidden" type="button">Retry background analysis</button>
           <div id="gameList" class="game-list"><div class="empty-state">Connect your NYT account to load recent games.</div></div>
         </div>
         <div id="statsPage" class="games-page player-stats" hidden></div>
@@ -1063,7 +1093,11 @@ function preserveReviewControlFocus() {
 
 function setConnection(message, state = '') {
   const node = byId('connectionState');
-  node.textContent = message;
+  // The name gets a line of its own, so a long one doesn't push the button.
+  const name = state === 'connected' && /^Signed in as (.+)$/.exec(message)?.[1];
+  if (name) node.replaceChildren(makeElement('small', '', 'Signed in as '), makeElement('b', '', name));
+  else if (state === 'connected') node.replaceChildren(makeElement('b', '', message));
+  else node.textContent = message;
   node.className = 'account-state' + (state ? ' ' + state : '');
   node.closest('.account').classList.toggle('connected', state === 'connected');
   byId('accountSettingsButton').classList.toggle('hidden', state !== 'connected');
@@ -1317,8 +1351,9 @@ function clearAccountUi(message) {
   manualRefreshState = null;
   gameRefreshError = "";
   gameRefreshResult = "";
-  byId('refreshStatus').textContent = '';
-  byId('refreshBrief').textContent = '';
+  showRefreshReport('');
+  showRefreshResult('');
+  showRefreshBubble('');
   resetBackgroundAnalysis();
   stopContinuation();
   previewBestMove = false;
@@ -1353,10 +1388,60 @@ function clearAccountUi(message) {
   updateAuthUi();
 }
 
+// ---------- The Refresh button ----------
+// It says what a refresh found for a moment, and turns into a red Recalculate while games have failed analysis.
+const REFRESH_RESULT_MS = 2500, REFRESH_BUBBLE_MS = 7000;
+let failedGames = {count: 0, text: ''}, failuresShown = 0, refreshResultTimer = 0, refreshBubbleTimer = 0;
+function paintRefreshButton() {
+  const button = byId('refreshButton');
+  button.dataset.look = failedGames.count ? 'recalculate' : refreshResultTimer ? 'result' : 'refresh';
+  button.setAttribute('aria-label', failedGames.count ? 'Recalculate' : 'Refresh');
+}
+function showRefreshResult(text) {
+  clearTimeout(refreshResultTimer);
+  refreshResultTimer = 0;
+  if (text) {
+    byId('refreshButton').querySelector('.look-result').textContent = text;
+    refreshResultTimer = setTimeout(() => showRefreshResult(''), REFRESH_RESULT_MS);
+  }
+  paintRefreshButton();
+}
+function showRefreshReport(text) {
+  byId('refreshStatus').textContent = byId('refreshReport').textContent = text;
+}
+function showRefreshBubble(text) {
+  const bubble = byId('refreshBubble');
+  clearTimeout(refreshBubbleTimer);
+  bubble.classList.toggle('shown', Boolean(text));
+  if (!text) return;
+  bubble.textContent = text;
+  refreshBubbleTimer = setTimeout(() => showRefreshBubble(''), REFRESH_BUBBLE_MS);
+}
+function setFailedGames(count, text = '') {
+  if (!count && failedGames.count) showRefreshBubble('');
+  failedGames = {count, text};
+  failuresShown = Math.min(failuresShown, count);
+  paintRefreshButton();
+  announceFailedGames();
+}
+// Once for each new failure, when the games are in view.
+function announceFailedGames() {
+  if (failedGames.count <= failuresShown || document.hidden || document.documentElement.dataset.entry || entryLeaving ||
+    document.body.classList.contains('game-open')) return;
+  failuresShown = failedGames.count;
+  showRefreshBubble(failedGames.text);
+}
+// Tries what failed again and also checks NYT, so a game that keeps failing never stands in the way of a refresh.
+function pressRefresh() {
+  showRefreshBubble('');
+  if (failedGames.count) void recalculateFailedGames();
+  return refreshGames();
+}
+
 async function refreshGames() {
   const reset = analysisResetState;
   if (reset?.busy) {
-    byId('refreshStatus').textContent = 'Waiting for the analysis reset, then refreshing games…';
+    showRefreshReport('Waiting for the analysis reset, then refreshing games…');
     await reset.finished;
     if (reset.owner !== analysisOwner()) return false;
   }
@@ -1393,8 +1478,8 @@ async function loadGames({ refresh = false, background = false, manual = false, 
   const known = new Set(games.filter(game => game.status === 'completed').map(game => game.id));
   if (refresh) {
     gameRefreshResult = 'Checking NYT for recent games…';
-    byId('refreshStatus').textContent = gameRefreshResult;
-    byId('refreshBrief').textContent = '';
+    showRefreshReport(gameRefreshResult);
+    showRefreshResult('');
     byId('refreshButton').setAttribute('aria-busy', 'true');
   }
   let checkingConnection = recoverConnection;
@@ -1454,7 +1539,7 @@ async function loadGames({ refresh = false, background = false, manual = false, 
     if (refresh) {
       gameRefreshResult = refreshResultText(data.refresh);
       const added = games.filter(game => game.status === 'completed' && !known.has(game.id)).length;
-      byId('refreshBrief').textContent = data.refresh?.status === 'skipped' || !known.size ? '' : added ? added + ' new' : 'nothing new';
+      if (data.refresh?.status !== 'skipped' && known.size) showRefreshResult(added ? added + ' new' : background ? '' : 'No new');
     }
     renderGames();
     const connected = byId('connectionState').classList.contains('connected');
@@ -1470,6 +1555,7 @@ async function loadGames({ refresh = false, background = false, manual = false, 
     const message = request.timedOut ? 'The game request timed out. Press Refresh to try again.' : error.message;
     gameRefreshResult = '';
     gameRefreshError = 'Refresh failed: ' + message;
+    if (!background) showRefreshBubble(gameRefreshError);
     renderGames();
     if (checkingConnection && error.status === 401) {
       setConnection('Sign in with Google to restore your saved NYT connection.', 'error');
@@ -1500,12 +1586,11 @@ function refreshResultText(report) {
 }
 
 function renderGames() {
-  byId('refreshStatus').textContent = gameRefreshResult;
+  showRefreshReport(gameRefreshResult);
   const completed = games.filter(game => game.status === 'completed')
     .sort((a, b) => Number(b.timestamp || 0) - Number(a.timestamp || 0));
-  const ongoing = games.length - completed.length;
-  byId('gameCount').textContent = completed.length + ' finished' +
-    (ongoing ? ' · ' + ongoing + ' in progress hidden' : '') + (gameRefreshError ? ' · ' + gameRefreshError : '');
+  byId('gameCount').textContent = completed.length + (completed.length === 1 ? ' finished game' : ' finished games') +
+    (gameRefreshError ? ' · ' + gameRefreshError : '');
   const list = byId('gameList');
   if (!completed.length) {
     renderPlayerStats();
@@ -1641,11 +1726,11 @@ function analysisStatusText(review) {
 function gameAnalysisProgress(id) {
   const queue = reviewQueue;
   if (!queue || viewingSharedGame) return null;
-  if (queue.errors.has(id)) return {kind: 'error', label: 'Analysis needs a retry', fraction: 0};
+  if (queue.errors.has(id)) return {kind: 'error', label: 'Needs recalculating', fraction: 0};
   const context = queue.contexts.get(id);
   if (!context) return queue.orderedIds().includes(id) ? {kind: 'queued', label: 'Waiting to analyze', fraction: 0} : null;
   const {done, failed, busy, graded, percent, fraction} = analysisProgress(context);
-  if (failed) return {kind: 'error', label: 'Analysis needs a retry', fraction};
+  if (failed) return {kind: 'error', label: 'Needs recalculating', fraction};
   if (done) return {kind: 'done', label: 'Analyzed', fraction: 1};
   if (context.paused) return {kind: 'paused', label: 'Paused · ' + percent + '%', fraction};
   if (busy) return {kind: 'running', label: 'Analyzing · ' + percent + '%', fraction};
@@ -1669,6 +1754,7 @@ function refreshGameProgress() {
   if (document.body.classList.contains('game-open')) return;
   for (const card of byId('gameList')?.querySelectorAll('.game-card[data-game-id]') || []) paintGameProgress(card);
   renderPlayerStats();
+  announceFailedGames();
   // The chart fills in outside the queue's own updates, so check again while the list is in view.
   if (reviewQueue) gameProgressTimer = setTimeout(refreshGameProgress, 1500);
 }
@@ -2358,7 +2444,7 @@ function resetBackgroundAnalysis() {
   reviewQueue = null;
   stopWorker();
   byId('backgroundStatus').textContent = '';
-  byId('retryBackground').classList.add('hidden');
+  setFailedGames(0);
 }
 function drawPoint(result) {
   return {beforeWin: result.beforeWin, afterWin: result.afterWin,
@@ -2882,11 +2968,11 @@ function updateBackgroundStatus() {
     (early ? ' · ' + early + ' early estimates awaiting full analysis' : '') + (unrated ? ' · ' + unrated + ' unrated' : '') +
     (inProgress || finishing ? '. Keep this page open to continue.' : pausedWork ? '. Analysis paused.' : refining ? '. Analysis finished; refining win chances.' : '. Analysis pass finished.') : '';
   const status = byId('backgroundStatus');
-  const detailsOpen = Boolean(status.querySelector('details')?.open);
+  const detailsOpen = status.querySelector('details')?.open ?? true;
   status.replaceChildren(document.createTextNode(note +
-    (unrated ? ' Unrated moves have no win estimate. Retry counts games with a failed load, save, move, draw, or chart.' : '') +
-    (failures.size ? ' ' + failures.size + (failures.size === 1 ? ' game needs' : ' games need') + ' a retry.' : '') +
-    ((failures.size || catalogError) && backgroundRetriedAt && !inProgress && !finishing ? ' Last retry at ' +
+    (unrated ? ' Unrated moves have no win estimate. Recalculate covers games with a failed load, save, move, draw, or chart.' : '') +
+    (failures.size ? ' ' + failures.size + (failures.size === 1 ? ' game needs' : ' games need') + ' recalculating.' : '') +
+    ((failures.size || catalogError) && backgroundRetriedAt && !inProgress && !finishing ? ' Recalculating at ' +
       backgroundRetriedAt.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}) + ' did not fix this. The reasons are below.' : '')));
   if (catalogError) details.push({label: 'Saved game list failed', reason: catalogError});
   if (details.length) {
@@ -2908,7 +2994,11 @@ function updateBackgroundStatus() {
     disclosure.append(list);
     status.append(disclosure);
   }
-  byId('retryBackground').classList.toggle('hidden', !failures.size && !catalogError);
+  // A game that couldn't be loaded or saved isn't the engine's doing.
+  const engineFailures = [...failures].filter(id => !queue.errors.has(id) && analysisFailed({...queue.contexts.get(id), cache: {}})).length;
+  const inGames = count => count + (count === 1 ? ' game' : ' games');
+  setFailedGames(failures.size || (catalogError ? 1 : 0), engineFailures ? 'Quackle error in ' + inGames(engineFailures)
+    : failures.size ? 'Couldn’t load or save ' + inGames(failures.size) : 'Couldn’t load your saved games');
 }
 async function loadAnalysisCatalog(queue) {
   if (!persistenceEnabled || viewingSharedGame) { queue.add(games); return; }
@@ -10449,7 +10539,8 @@ async function openSharedGameWithOptionalOwner(shareToken) {
   await openGame(null, {shareToken, preloadedReview: sharedReview});
 }
 
-byId('refreshButton').addEventListener('click', refreshGames);
+byId('refreshButton').addEventListener('click', pressRefresh);
+byId('refreshBubble').addEventListener('click', pressRefresh);
 
 // Scroll snapping: only sections at least this share of the screen's height are stops.
 const SNAP_SECTIONS = '.turn-panel, .review-body > .walkthrough-sidebar > *, .game-overview .overview-metrics, '
@@ -10571,7 +10662,7 @@ window.addEventListener('pagehide', () => {
 function flushAllAnalysis() {
   if (reviewQueue) for (const context of reviewQueue.contexts.values()) flushAnalysisSave(context.review, context.cache, { keepalive: true });
 }
-byId('retryBackground').addEventListener('click', async () => {
+async function recalculateFailedGames() {
   const queue = getReviewQueue();
   const saves = [...queue.contexts.values()].filter(context => context.cache.saveError)
     .map(context => flushAnalysisSave(context.review, context.cache));
@@ -10581,7 +10672,7 @@ byId('retryBackground').addEventListener('click', async () => {
   if (catalogError) void loadAnalysisCatalog(queue);
   await Promise.all(saves);
   if (reviewQueue === queue) updateBackgroundStatus();
-});
+}
 window.addEventListener('storage', event => {
   if (event.key === 'crossplay.supabase.session') {
     let user;

@@ -101,7 +101,7 @@ class RefreshResumeBrowserTest(unittest.TestCase):
         self.assertEqual(result[0]['status'], 'completed')
         self.assertEqual(result[0]['timestamp'], 99)
         self.assertEqual(result[1]['id'], 'historic-game')
-        self.assertIn('2 finished', self.page.locator('#gameCount').inner_text())
+        self.assertIn('2 finished games', self.page.locator('#gameCount').inner_text())
 
 
 if __name__ == '__main__':
