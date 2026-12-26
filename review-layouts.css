@@ -1751,9 +1751,14 @@ html[data-entry] .entry { visibility: visible; pointer-events: auto; }
 .entry-name b { color: var(--green); font-weight: inherit; }
 .entry-status { position: absolute; top: 100%; left: 50%; display: grid; justify-items: center; gap: 16px; width: max-content; transform: translateX(-50%); color: var(--muted); }
 .entry[data-view="loading"] .entry-top {
-  /* The tile is in the exact middle of the screen, where Android's launch screen shows it (MainActivity.java). */
-  position: absolute; top: calc(50% - 56px + var(--entry-shift, 0px)); left: 0; right: 0; padding: 0 0 28px;
+  /* The tile, name and status line are 217px tall together. Their middle is a little above the screen's,
+     because a group in the exact middle looks low. */
+  position: absolute; top: calc(46% - 108.5px); left: 0; right: 0; padding: 0 0 28px;
 }
+/* Behind Android's launch screen the tile waits in the middle of the whole screen, where that shows it.
+   The app sets --entry-shift for the system bars (MainActivity.java). */
+html[data-launch] .entry-logo { transform: translateY(calc(4vh + 52.5px + var(--entry-shift, 0px))); }
+html[data-launch] :is(.entry-name, .entry-status) { opacity: 0; }
 .entry > .skin-menu { position: absolute; top: max(14px, env(safe-area-inset-top)); right: 14px; }
 .entry:not([data-view="sign-in"]) > .skin-menu, .entry[data-view="loading"] .entry-sign-in, .entry[data-view="sign-in"] .entry-status { display: none; }
 .entry-sign-in { flex: none; display: grid; gap: 11px; width: 100%; max-width: 340px; margin: 0 auto; text-align: center; }
@@ -1778,8 +1783,8 @@ html[data-entry] .entry { visibility: visible; pointer-events: auto; }
 @media (max-height: 640px) { .entry[data-view="sign-in"] { .entry-tile { zoom: .7; } .entry-logo { gap: 12px; } .entry-top { padding: 4px 0 16px; } } }
 @media (prefers-reduced-motion: no-preference) {
   /* Only while it can be seen: a hidden endless animation would still use the battery. */
-  :is(html[data-entry="loading"] .entry, .entry.leaving[data-view="loading"]) .entry-tile { animation: entry-breathe 1.5s .25s ease-in-out infinite; }
-  :is(html[data-entry="loading"] .entry, .entry.leaving[data-view="loading"]) .entry-tile path { animation: entry-check 1.5s .25s ease-in-out infinite; }
+  :is(html[data-entry="loading"]:not([data-launch]) .entry, .entry.leaving[data-view="loading"]) .entry-tile { animation: entry-breathe 1.5s .25s ease-in-out infinite; }
+  :is(html[data-entry="loading"]:not([data-launch]) .entry, .entry.leaving[data-view="loading"]) .entry-tile path { animation: entry-check 1.5s .25s ease-in-out infinite; }
   .entry[data-view="sign-in"] .entry-sign-in { animation: entry-rise .45s .1s cubic-bezier(.2, .8, .3, 1) backwards; }
   /* A start that is over in a moment shows only the logo, not a line of text that blinks. */
   .entry-status { animation: entry-fade .3s .4s backwards; }

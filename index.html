@@ -779,7 +779,13 @@
 <script>
   // The loading screen is up from the first paint. A shared game opens for anyone, so it goes straight there.
   if (!new URLSearchParams(location.search).has('game')) document.documentElement.dataset.entry = 'loading';
-  // When the logo came into view. The Android app sets it again once its launch screen is gone.
+  // The Android app adds #launch when its launch screen covers the page: the tile then starts where that shows it,
+  // and glides up to its place when the launch screen is gone (entryLaunchDone).
+  if (location.hash === '#launch') {
+    document.documentElement.dataset.launch = '';
+    history.replaceState(history.state, '', location.pathname + location.search);
+  }
+  // When the logo came into view.
   window.entrySeenAt = Infinity;
   requestAnimationFrame(() => requestAnimationFrame(() => { entrySeenAt = Math.min(entrySeenAt, performance.now()); }));
 </script>
@@ -1091,6 +1097,7 @@ function syncEntry() {
 
 function showEntry(kind) {
   const root = document.documentElement, entry = byId('entry'), before = root.dataset.entry || null;
+  if ('launch' in root.dataset) return;  // entryLaunchDone asks again
   document.querySelector('main').inert = Boolean(kind);
   if (kind) stopLeavingEntry();
   if (kind === 'sign-in') {
@@ -1118,6 +1125,7 @@ function showEntry(kind) {
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const logo = entry.querySelector('.entry-logo'), tile = entry.querySelector('.entry-tile');
   const top = logo.getBoundingClientRect().top, lift = getComputedStyle(tile).transform;
+  for (const animation of logo.getAnimations()) animation.cancel();
   root.dataset.entry = entry.dataset.view = kind;
   if (kind === 'loading') { putEntryControlsBack(); watchSlowEntry(); }
   if (!before || calm) return;
@@ -1126,6 +1134,22 @@ function showEntry(kind) {
   logo.animate([{ transform: `translateY(${top - logo.getBoundingClientRect().top}px)` }, { transform: 'none' }], glide);
   if (lift !== 'none') tile.animate([{ transform: lift }, { transform: 'none' }], glide);
 }
+const ENTRY_LONGEST_LAUNCH_MS = 8000;
+window.entryLaunchDone = () => {
+  const root = document.documentElement, logo = byId('entry').querySelector('.entry-logo');
+  if (!('launch' in root.dataset)) return;
+  const start = getComputedStyle(logo).transform;
+  delete root.dataset.launch;
+  entrySeenAt = performance.now();
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    logo.animate([{ transform: start }, { transform: 'none' }], { duration: 550, easing: 'cubic-bezier(.3, .8, .3, 1)' });
+  }
+  for (const words of document.querySelectorAll('.entry-name, .entry-status')) {
+    words.animate({ opacity: [0, 1] }, { duration: 400, delay: 200, fill: 'backwards', easing: 'ease-out' });
+  }
+  syncEntry();
+};
+if ('launch' in document.documentElement.dataset) setTimeout(entryLaunchDone, ENTRY_LONGEST_LAUNCH_MS);
 function putEntryControlsBack() {
   for (const putBack of entryPlaces.values()) putBack();
   entryPlaces.clear();

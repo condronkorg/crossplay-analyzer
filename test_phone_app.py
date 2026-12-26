@@ -294,6 +294,30 @@ class PhoneAppBrowserTest(unittest.TestCase):
         self.assertGreater(self.page.evaluate('Object.keys(currentReview.stored_analysis.turn_analyses).length'), 0)
         expect(self.page.locator('.share-details')).to_be_hidden()
 
+    def test_launch_tile_waits_in_the_middle_then_glides_up(self):
+        tile = "(() => { const box = document.querySelector('.entry-tile').getBoundingClientRect(); return (box.top + box.bottom) / 2; })()"
+        opacity = "Number(getComputedStyle(document.querySelector('.entry-name')).opacity)"
+        for connected, screen in ((True, None), (False, 'sign-in')):
+            with self.subTest(connected=connected):
+                self.connected = connected
+                self.page.goto('about:blank')
+                self.page.goto(f'http://127.0.0.1:{self.server.server_port}/#launch')
+                self.page.wait_for_function('!entryStarting')
+                self.page.wait_for_timeout(300)
+                self.assertAlmostEqual(self.page.evaluate(tile), 430, delta=1)
+                self.assertEqual(self.page.evaluate(opacity), 0)
+                self.assertEqual(self.page.evaluate('location.hash'), '')
+                first = self.page.evaluate('(() => { entryLaunchDone(); return ' + tile + '; })()')
+                self.assertAlmostEqual(first, 430, delta=1)
+                if screen:
+                    expect(self.page.locator('html')).to_have_attribute('data-entry', screen)
+                    continue
+                self.page.wait_for_timeout(800)
+                self.assertAlmostEqual(self.page.evaluate(tile), 860 * .46 - 108.5 + 56, delta=6)
+                self.assertEqual(self.page.evaluate(opacity), 1)
+                expect(self.page.locator('.entry.leaving')).to_have_count(0)
+                expect(self.page.locator('html:not([data-entry])')).to_have_count(1)
+
     def test_about_page_shows_the_app_build(self):
         self.sign_in()
         self.page.locator('#accountSettingsButton').click()

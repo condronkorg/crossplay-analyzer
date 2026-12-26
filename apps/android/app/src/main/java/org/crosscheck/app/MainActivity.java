@@ -49,6 +49,7 @@ public final class MainActivity extends Activity {
     private static final int NYT_SIGN_IN = 1;
     private static final int CHOOSE_FILE = 2;
     private static final int LONGEST_LAUNCH_MS = 6000;
+    private static final int NO_LAUNCH_SCREEN_MS = 600;
     private static final Map<String, String> TYPES = Map.of(
         "html", "text/html", "js", "text/javascript", "css", "text/css", "json", "application/json",
         "wasm", "application/wasm", "svg", "image/svg+xml", "png", "image/png", "ico", "image/x-icon", "txt", "text/plain");
@@ -62,6 +63,7 @@ public final class MainActivity extends Activity {
     private Integer authCall;
     private View launchScreen;
     private boolean pageShown;
+    private boolean launching;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -70,6 +72,7 @@ public final class MainActivity extends Activity {
         setContentView(root);
         Screen.fitInsideSystemBars(this, root, getColor(R.color.paper));
         if (Build.VERSION.SDK_INT >= 31) {
+            launching = true;
             getSplashScreen().setOnExitAnimationListener(screen -> {
                 launchScreen = screen;
                 clearLaunchScreen();
@@ -79,18 +82,29 @@ public final class MainActivity extends Activity {
         showWeb();
     }
 
-    // Android's launch screen stays until the page has drawn its own tile in the same place, then fades.
+    // Android's launch screen stays until the page has drawn its own tile in the same place. Then it fades, and
+    // the page moves its tile up to where it belongs.
     private void clearLaunchScreen() {
         if (Build.VERSION.SDK_INT < 31 || !pageShown || launchScreen == null) return;
         SplashScreenView screen = (SplashScreenView) launchScreen;
         launchScreen = null;
-        screen.animate().alpha(0).setDuration(180).withEndAction(screen::remove);
-        web.evaluateJavascript("window.entrySeenAt = performance.now()", null);
+        screen.animate().alpha(0).setDuration(120).withEndAction(() -> {
+            screen.remove();
+            launchIsOver();
+        });
     }
 
     private void pageIsShown() {
         pageShown = true;
         clearLaunchScreen();
+        // Android doesn't show a launch screen every time.
+        handler.postDelayed(this::launchIsOver, NO_LAUNCH_SCREEN_MS);
+    }
+
+    private void launchIsOver() {
+        if (!launching || launchScreen != null) return;
+        launching = false;
+        web.evaluateJavascript("window.entryLaunchDone && entryLaunchDone()", null);
     }
 
     // The launch screen centers its tile on the whole screen, the page on the part between the system bars.
@@ -120,7 +134,7 @@ public final class MainActivity extends Activity {
         web.setWebChromeClient(new Files());
         web.addJavascriptInterface(new Bridge(), "CrosscheckNative");
         root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        web.loadUrl("https://" + HOST + "/");
+        web.loadUrl("https://" + HOST + (launching ? "/#launch" : "/"));
     }
 
     private final class Pages extends WebViewClient {
@@ -141,7 +155,7 @@ public final class MainActivity extends Activity {
 
         @Override
         public void onPageCommitVisible(WebView view, String url) {
-            lineUpLoadingScreen(view);
+            if (launching) lineUpLoadingScreen(view);
         }
 
         // The bridge is only for the bundled files: every other page opens in the browser.
