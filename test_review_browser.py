@@ -67,6 +67,13 @@ def pin_review_layout(context, layout):
     context.add_init_script('try { localStorage.setItem("crossplay.reviewLayout", %s) } catch (_) {}' % json.dumps(layout))
 
 
+def open_account_menu(page):
+    """Signing out and forgetting the cookie are behind the three dots while NYT is connected."""
+    dots = page.locator('#accountSettingsButton')
+    if dots.is_visible() and dots.get_attribute('aria-expanded') != 'true':
+        dots.click()
+
+
 def show_games(page):
     """Leave the open game for the connection settings and game list."""
     back = page.get_by_role('button', name='← All games')
@@ -197,6 +204,7 @@ class ReviewBrowserTest(unittest.TestCase):
         self.assertNotIn(MOCK_COOKIE, storage)
         self.assertNotIn(MOCK_COOKIE, json.dumps(cookies))
         self.page.get_by_role('button', name='← All games').click()
+        open_account_menu(self.page)
         self.page.get_by_role('button', name='Forget cookie').click()
         expect(self.page.locator('#connectionState')).to_contain_text('Cookie forgotten')
         expect(self.page.locator('.game-card')).to_have_count(0)
@@ -227,6 +235,7 @@ class ReviewBrowserTest(unittest.TestCase):
         for header in ('authorization', 'x-nyt-s', 'cookie'):
             self.assertNotIn(header, shared_requests[0].all_headers())
         show_games(self.page)
+        open_account_menu(self.page)
         self.page.get_by_role('button', name='Forget cookie', exact=True).click()
         expect(self.page.locator('#connectionState')).to_contain_text('Cookie forgotten')
         guest.reload()

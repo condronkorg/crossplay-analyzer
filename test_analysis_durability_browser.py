@@ -64,6 +64,7 @@ class AnalysisDurabilityBrowserTest(unittest.TestCase):
     def test_sign_out_saves_raw_results_and_summary_before_revoking_auth(self):
         self.prepare_auth_change()
         review_browser.show_games(self.page)
+        review_browser.open_account_menu(self.page)
         self.page.get_by_role('button',name='Sign out',exact=True).click()
         expect(self.page.locator('#connectionState')).to_contain_text('Signed out')
         result=self.page.evaluate('({order:authOrder,saved:savedAnalysis,user:signedInUser})')
@@ -100,6 +101,7 @@ class AnalysisDurabilityBrowserTest(unittest.TestCase):
     def test_save_failure_prevents_sign_out_and_preserves_pending_work(self):
         self.prepare_auth_change(fail=True)
         review_browser.show_games(self.page)
+        review_browser.open_account_menu(self.page)
         self.page.get_by_role('button',name='Sign out',exact=True).click()
         expect(self.page.locator('#connectionState')).to_contain_text('could not be saved')
         result=self.page.evaluate('''()=>({order:authOrder,user:signedInUser.id,
@@ -125,6 +127,7 @@ class AnalysisDurabilityBrowserTest(unittest.TestCase):
           };
         }""")
         review_browser.show_games(self.page)
+        review_browser.open_account_menu(self.page)
         self.page.get_by_role('button',name='Sign out',exact=True).click()
         self.page.wait_for_function("!byId('signOutButton').disabled")
         result=self.page.evaluate("""() => ({order:authOrder,user:signedInUser,
@@ -154,6 +157,7 @@ class AnalysisDurabilityBrowserTest(unittest.TestCase):
           };
         }""")
         review_browser.show_games(self.page)
+        review_browser.open_account_menu(self.page)
         self.page.get_by_role('button',name='Sign out',exact=True).click()
         self.page.wait_for_function("authOrder.includes('sign-out') && !byId('signOutButton').disabled")
         result=self.page.evaluate("""() => ({order:authOrder,saved:savedAnalysis,
@@ -179,6 +183,7 @@ class AnalysisDurabilityBrowserTest(unittest.TestCase):
           })});
         }''')
         review_browser.show_games(self.page)
+        review_browser.open_account_menu(self.page)
         self.page.get_by_role('button',name='Sign out',exact=True).click()
         expect(self.page.locator('#connectionState')).to_contain_text('Signed out')
         result=self.page.evaluate('({order:authOrder,saved:savedAnalysis})')
