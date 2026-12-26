@@ -460,7 +460,7 @@ for (_s, _m), _p in SKINS.items():
     _heat, _line = HEAT[_s][_m == 'dark']
     _p.update({'heat': _heat, 'heat-line': _line, 'heat-soft': _mix(_line, _p['surface'], .18)})
 
-# Skill and luck on Stats, light then dark. Always a purple and a gold, in shades that suit the skin and stand
+# Skill and luck on Stats, light then dark. Always a purple and a gold (clover green on St. Patrick's), in shades that suit the skin and stand
 # apart from its accent, which draws the rating line above them.
 SWING = {'sage': (('#7d58d2', '#b98200'), ('#9a7be6', '#bd8d24')),
          'pastel': (('#9678d8', '#bf8526'), ('#b9a2ee', '#e0b466')),     # lilac and honey
@@ -471,7 +471,7 @@ SWING = {'sage': (('#7d58d2', '#b98200'), ('#9a7be6', '#bd8d24')),
          'holiday': (('#6a62c8', '#b87a14'), ('#9aa0f0', '#e2b04a')),    # frosty violet and candlelight
          'fourth': (('#7a4fb8', '#b5820f'), ('#a98af0', '#e0b24a')),     # violet and brass band
          'valentine': (('#8a55c0', '#b87434'), ('#b894ea', '#dfa266')),  # orchid and rose gold
-         'stpatrick': (('#7560c4', '#a3820f'), ('#a394ec', '#dc8f3c')),  # heather and gold, or copper beside the gold line
+         'stpatrick': (('#7560c4', '#3f9b2f'), ('#a394ec', '#5fc25a')),  # heather and lucky clover
          'halloween': (('#8a55cf', '#c2670c'), ('#a47fee', '#d6c04a')),  # witch's purple and pumpkin, or moonlight beside the orange line
          'newyear': (('#6f62b4', '#9a7a2c'), ('#a49ae2', '#cf8e52'))}    # dusk and champagne, or bronze beside the gold line
 for (_s, _m), _p in SKINS.items():

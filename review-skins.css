@@ -494,7 +494,7 @@
   --cp-shade: rgba(60, 35, 10, .3); --cp-lift: rgba(40, 25, 10, .45); --cp-badge-bg: #fff9ea; --cp-badge-ink: #0f3324;
   --rack-tile: #eedfb2; --rack-tile-ink: #0f3324; --rack-tile-edge: #b8923a; --board-frame: #083b27;
   --board-frame-pad: 9px; --board-under: #073b27; --heat: #ffd54a; --heat-line: #a07a10; --heat-soft: #eee6cf;
-  --swing-skill: #7560c4; --swing-luck: #a3820f; --alert: #a23e3b;
+  --swing-skill: #7560c4; --swing-luck: #3f9b2f; --alert: #a23e3b;
 }
 
 /* St. Patrick's: an emerald board in a gold braid, dark */
@@ -521,7 +521,7 @@
   --cp-shade: rgba(0, 0, 0, .4); --cp-lift: rgba(0, 0, 0, .6); --cp-badge-bg: #f6f1df; --cp-badge-ink: #0c2a1d;
   --rack-tile: #e6d6a6; --rack-tile-ink: #0c2a1d; --rack-tile-edge: #a5822f; --board-frame: #052517;
   --board-frame-pad: 9px; --board-under: #042016; --heat: #ffd54a; --heat-line: #ffd54a; --heat-soft: #373e1e;
-  --swing-skill: #a394ec; --swing-luck: #dc8f3c; --alert: #dd6e6b; --on-alert: #15100c;
+  --swing-skill: #a394ec; --swing-luck: #5fc25a; --alert: #dd6e6b; --on-alert: #15100c;
 }
 
 /* Halloween: a midnight-plum board with cobwebs, light */
