@@ -93,6 +93,9 @@
   .game-card-top { font-size: 12px; font-weight: 650; }
   .game-card-bottom { margin-top: 10px; color: var(--muted); font-size: 10px; font-weight: 400; }
   .game-result { padding: 2px 6px; border-radius: 4px; font-size: 9px; font-weight: 750; letter-spacing: .6px; text-transform: uppercase; }
+  .game-tag { flex: none; margin-right: auto; padding: 1px 6px; border: 1px solid var(--green); border-radius: 999px; color: var(--green); font-size: 9.5px; font-weight: 750; letter-spacing: .04em; }
+  .game-tag[hidden] { display: none; }
+  .game-tag.ready { background: var(--green); color: var(--on-accent, #fff); }
   .result-win { color: var(--up-ink); background: var(--up-soft); }
   .result-loss { color: var(--down-ink); background: var(--down-soft); }
   .result-draw, .result-complete { color: var(--muted); background: var(--surface-3); }
@@ -1375,7 +1378,8 @@ async function refreshGames() {
   }
 }
 
-async function loadGames({ refresh = false, background = false, manual = false, recoverConnection = false } = {}) {
+// `background` asks NYT at most once a day for a website account; `recheck` asks it now.
+async function loadGames({ refresh = false, background = false, recheck = false, manual = false, recoverConnection = false } = {}) {
   if ((manualRefreshState || analysisResetState?.busy) && !manual) return false;
   const account = signedInUser;
   let owner = analysisOwner();
@@ -1444,11 +1448,12 @@ async function loadGames({ refresh = false, background = false, manual = false, 
     const data = await api(useLiveRefresh ? 'games/refresh' : 'games', useLiveRefresh ? {
       expectedOwner: owner, signal: request.controller.signal,
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ if_stale: background })
+      body: JSON.stringify({ if_stale: background && !recheck })
     } : { expectedOwner: owner, signal: request.controller.signal });
     if (!current() || request.controller.signal.aborted) return false;
     if (!Array.isArray(data.games)) throw new Error('The server did not return a game list. Press Refresh to try again.');
     games = data.games;
+    noteFinishedGames();
     if (data.stats) nytStats = data.stats;
     gameRefreshError = "";
     if (refresh) {
@@ -1499,6 +1504,49 @@ function refreshResultText(report) {
   return when + counts + unchanged + newest;
 }
 
+// Finished games that arrived since this device first listed the account's games are new. Each one is tagged until
+// it is opened: "New", then "Ready" once it is analyzed. The phone app also sends its notifications by this record.
+const ARRIVALS_KEY = 'crossplay.arrivals';
+const LATE_ARRIVAL_MS = 14 * 24 * 60 * 60 * 1000;  // older games come from the saved history, not from NYT
+let arrivals = null;
+function arrivalRecord() {
+  if (arrivals?.owner === usernameOwner()) return arrivals;
+  arrivals = null;
+  try {
+    const saved = JSON.parse(localStorage.getItem(ARRIVALS_KEY));
+    if (saved?.owner === usernameOwner() && Array.isArray(saved.known) && Array.isArray(saved.opened)) arrivals = saved;
+  } catch (_) { /* start again below */ }
+  return arrivals;
+}
+function saveArrivals() {
+  try { localStorage.setItem(ARRIVALS_KEY, JSON.stringify(arrivals)); } catch (_) { /* tags for this visit only */ }
+}
+function noteFinishedGames() {
+  if (viewingSharedGame || arrivalRecord()) return;
+  const known = games.filter(game => game.status === 'completed').map(game => game.id);
+  if (!known.length) return;  // a new account's first import isn't news
+  arrivals = { owner: usernameOwner(), since: Date.now(), opened: [], known };
+  saveArrivals();
+}
+function gameIsNew(game) {
+  const record = arrivalRecord(), time = Number(game?.timestamp || 0);
+  return Boolean(record) && game?.status === 'completed' && !record.known.includes(game.id) &&
+    (time < 100000000000 ? time * 1000 : time) > record.since - LATE_ARRIVAL_MS;
+}
+function markGameOpened(id) {
+  const record = arrivalRecord();
+  if (!record || record.opened.includes(id) || record.known.includes(id)) return;
+  record.opened.push(id);
+  saveArrivals();
+}
+function paintGameTag(card, progress) {
+  const node = card.querySelector('.game-tag'), id = card.dataset.gameId;
+  const fresh = !arrivalRecord()?.opened.includes(id) && gameIsNew(games.find(game => game.id === id));
+  node.hidden = !fresh;
+  const ready = fresh && progress?.kind === 'done';
+  node.classList.toggle('ready', ready);
+  node.textContent = !fresh ? '' : ready ? 'Ready' : 'New';
+}
 function renderGames() {
   byId('refreshStatus').textContent = gameRefreshResult;
   const completed = games.filter(game => game.status === 'completed')
@@ -1523,7 +1571,7 @@ function renderGames() {
     button.setAttribute('aria-label', 'Review game against ' + (game.opponent || 'opponent'));
     const avatar = makeOpponentTile(game.opponent || 'Opponent');
     const top = makeElement('span', 'game-card-top');
-    top.append(makeElement('span', '', game.opponent || 'Opponent'));
+    top.append(makeElement('span', '', game.opponent || 'Opponent'), makeElement('span', 'game-tag'));
     const result = gameResult(game);
     top.append(makeElement('span', 'game-result result-' + result.kind, result.label));
     const bottom = makeElement('span', 'game-card-bottom');
@@ -1655,6 +1703,7 @@ function paintGameProgress(card) {
   const node = card.querySelector('.game-progress');
   if (!node) return;
   const progress = gameAnalysisProgress(card.dataset.gameId);
+  paintGameTag(card, progress);
   node.hidden = !progress;
   if (!progress) return;
   node.className = 'game-progress progress-' + progress.kind;
@@ -3009,6 +3058,7 @@ async function openGame(gameId, { shareToken = null, preloadedReview = null, fro
   reviewView = 'walkthrough';
   flaggedMovesOnly = false;
   activeGameId = gameId;
+  if (!viewingSharedGame) markGameOpened(gameId);
   const panel = byId('reviewPanel'), switching = document.body.classList.contains('game-open');
   const showLoading = () => {
     panel.inert = false;

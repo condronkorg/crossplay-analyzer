@@ -15,6 +15,13 @@ All three exist so that nobody has to copy an NYT cookie.
 - Without a website account, games and analysis are stored on the phone only, and older games stay after NYT stops listing them.
 - **Sync with website** signs in with Google and shares games and analysis with the website. The app also gives the website the NYT session, which it stores encrypted like a remembered cookie. This needs `app-sign-in.html` on the website.
 
+### Finished games while the Android app is closed
+
+- `Background.java` runs about every 30 minutes, when Android allows it. It asks NYT for the recent games with one request, and starts the page (without a screen if the app is closed) only when a game has finished or an analysis was cut short.
+- Android stops the work after about 10 minutes. Every analyzed move is saved, so the next run goes on from there. Leaving the app during an analysis also starts a run.
+- When a new game is analyzed, `Notices.java` shows a notification that opens it. Turning notifications off in the ⋯ menu also turns off the checks.
+- `checkForGames` in `shared/app.js` is the page's side. The iPhone app has none of this: iOS gives a closed app too little time to analyze a game.
+
 ## The website's address
 
 It is in two places, and a test keeps them equal: `webOrigin` in `config.json`, and `matches` in `../extension/manifest.json`. After a change, publish new versions of the apps and the extension. Never use a wildcard such as `*.vercel.app` in `matches`: any site it covers could ask for the NYT session.
@@ -46,4 +53,4 @@ In Chrome or Edge, open `chrome://extensions`, turn on **Developer mode**, choos
 
 ## Tests
 
-`test_phone_app.py` runs the app's web layer with synthetic NYT data and checks `game-data.js` against the server's replay code. `test_nyt_extension.py` covers the extension. Both are part of `npm test`.
+`check_background.py` finishes synthetic games on a virtual Android phone while the app is closed, and expects a notification for each. `test_phone_app.py` runs the app's web layer with synthetic NYT data and checks `game-data.js` against the server's replay code. `test_nyt_extension.py` covers the extension. Both are part of `npm test`.
