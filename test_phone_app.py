@@ -279,6 +279,11 @@ class PhoneAppBrowserTest(unittest.TestCase):
         self.page.evaluate('id => CrosscheckBridge.open(id)', game)
         expect(self.page.locator('#reviewPanel.reel-shell')).to_be_visible()
         self.page.goto('about:blank')
+        # Android can hand over the tap while the page is still starting.
+        self.context.add_init_script("if (location.hash === '#tapped') addEventListener('DOMContentLoaded', () => CrosscheckBridge.open('%s'))" % game)
+        self.page.goto(f'http://127.0.0.1:{self.server.server_port}/#tapped')
+        expect(self.page.locator('#reviewPanel.reel-shell')).to_be_visible()
+        self.page.goto('about:blank')
         self.page.goto(f'http://127.0.0.1:{self.server.server_port}/?review={game}#launch')
         self.page.evaluate('entryLaunchDone()')
         expect(self.page.locator('#reviewPanel.reel-shell')).to_be_visible()

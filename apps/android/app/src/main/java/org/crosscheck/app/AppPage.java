@@ -70,6 +70,13 @@ final class AppPage {
         if (!closed) web.evaluateJavascript(text, null);
     }
 
+    /** Opens a game, also when Android has only just started the app again and the page isn't there yet. */
+    void open(String game, String hash) {
+        web.evaluateJavascript("Boolean(window.CrosscheckBridge && (CrosscheckBridge.open('" + game + "'), true))", opened -> {
+            if (!closed && !"true".equals(opened)) web.loadUrl("https://" + HOST + "/?review=" + game + hash);
+        });
+    }
+
     void close() {
         if (closed) return;
         closed = true;

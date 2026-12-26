@@ -34,9 +34,11 @@
       return false;
     },
     // A tapped notification.
-    open(id) {
-      if (typeof window.openGame === 'function') void window.openGame(id);
-      else location.href = './?review=' + encodeURIComponent(id);
+    async open(id) {
+      if (onReviewPage()) {
+        while (entryStarting) await pause(100);
+        void openGame(id);
+      } else location.href = './?review=' + encodeURIComponent(id);
     },
     check: () => void checkForGames(),
     // Android is about to stop the work or this page.

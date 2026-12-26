@@ -272,7 +272,7 @@ public final class MainActivity extends Activity implements AppPage.Owner {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         String game = tappedGame(intent);
-        if (game != null) page.script("window.CrosscheckBridge && CrosscheckBridge.open('" + game + "')");
+        if (game != null) page.open(game, launching ? "#launch" : "");
         Uri url = intent.getData();
         if (authCall == null || url == null || !"crosscheck".equals(url.getScheme())) return;
         try {
