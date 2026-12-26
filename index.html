@@ -1758,6 +1758,20 @@ function makePlayerStats(stats) {
     table.append(thead, body);
     node.append(table);
   }
+  if (stats.left) {
+    const { games: known, you: mine, opponents: theirs } = stats.left;
+    const node = tile('Ghosted or quit', String(mine + theirs), 'of ' + known + (known === 1 ? ' game' : ' games'), 'left-early');
+    node.classList.add('ps-tile-wide', 'ps-left');
+    const table = makeElement('table', 'ps-averages'), body = makeElement('tbody');
+    for (const [name, count] of [['By you', mine], ['By opponents', theirs]]) {
+      const row = makeElement('tr'), th = makeElement('th', '', name);
+      th.scope = 'row';
+      row.append(th, makeElement('td', '', count), makeElement('td', 'ps-left-share', Math.round(count / known * 100) + '%'));
+      body.append(row);
+    }
+    table.append(body);
+    node.append(table);
+  }
 
   const skill = makeElement('section', 'ps-skill');
   skill.append(makeElement('h3', 'ps-heading', 'Typical skill'));
@@ -7006,6 +7020,9 @@ const EXPLAIN = {
 'NYT gives your current rating and what both players were rated when each game started. Crosscheck works out the rest with the same Elo formula, and shows it only as far back as NYT\u2019s numbers agree.',
     'The averages count each finished game once: your rating after it, and your opponent\u2019s when it started. The 7-day average covers the 7 days up to now.',
     'Your peak is the highest your rating has been. The opponents\u2019 figure is the highest-rated opponent you have faced, not that player\u2019s own peak.']],
+  'left-early': ['Ghosted or quit', [
+    'Finished games that stopped before the end, by who left. Ghosting means letting NYT\u2019s 7 days for a turn run out, which NYT counts as resigning.',
+    'NYT\u2019s game list doesn\u2019t clearly separate the two, so they are counted together. Games still being played are not counted.']],
   'pace': ['Pace', ['The average time you take per turn over all your Crossplay games, as NYT counts it. It includes the time you are away from the game. The opponents\u2019 figure covers the games in your list.']],
   'response-time': ['Response time', [
     'Each player\u2019s average time per turn, then their total for the game, as NYT counts it. It includes time away from the game. The time beside the date on the Summary is both totals added together.',

@@ -1500,6 +1500,14 @@ body[data-review-layout="phone"] .reel-page[data-page="detail"] .flagged-rest { 
 .ps-averages tbody th { font-weight: 600; }
 .ps-averages td { font-weight: 750; }
 .ps-averages td small { display: block; color: var(--muted); font-size: 10.5px; font-weight: 500; line-height: 1.2; }
+.ps-left tbody tr:first-child :is(th, td) { border-top: 0; }
+/* Narrow phones: the counts start below the label. */
+@media (max-width: 360px) {
+  .ps-left > .fun-label { grid-column: 1 / -1; }
+  .ps-left > :is(.ps-big, .fun-sub) { grid-column: 1; }
+  .ps-left .ps-averages { grid-row: 2 / span 2; }
+}
+.ps-averages .ps-left-share { width: 44px; color: var(--muted); font-weight: 500; }
 .ps-big { font-size: 26px; font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* Sideways drags slide the dot instead of turning the page. The dot answers a touch itself: no tap flash or focus ring. */
 .ps-rating-graph { display: block; width: 100%; max-width: 440px; overflow: visible; cursor: pointer; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
