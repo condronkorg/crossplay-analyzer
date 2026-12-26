@@ -1716,10 +1716,21 @@ function makePlayerStats(stats) {
   tile('Typical game', record.scored ? Math.round(record.myAverage) + '–' + Math.round(record.opponentAverage) : '—',
     'average score, yours first', 'typical-score');
   const { now, history, peak } = stats.rating;
-  if (now !== null) tile('NYT rating', String(Math.round(now)), [Math.round(peak) > Math.round(now) ? 'peak ' + Math.round(peak) : '',
-    stats.opponentRating === null ? '' : 'opponents ' + Math.round(stats.opponentRating)].filter(Boolean).join('\n') || 'used to match players', 'nyt-rating');
-  if (stats.turnSeconds !== null) tile('Pace', formatPace(stats.turnSeconds), 'per turn' + (stats.opponentTurnSeconds === null ? ''
-    : '\nopponents ' + formatPace(stats.opponentTurnSeconds)), 'pace');
+  if (now !== null) {
+    const node = tile('NYT rating', String(Math.round(now)), Math.round(peak) > Math.round(now) ? 'peak ' + Math.round(peak) : 'your highest yet', 'nyt-rating');
+    node.classList.add('ps-tile-wide');
+    const table = makeElement('table', 'ps-averages'), head = makeElement('tr'), body = makeElement('tbody'), thead = makeElement('thead');
+    head.append(...['', 'You', 'Opponents'].map(name => makeElement('th', '', name)));
+    thead.append(head);
+    for (const [name, side] of [['7-day avg', stats.rating.week], ['Overall avg', stats.rating.all]]) {
+      const row = makeElement('tr'), th = makeElement('th', '', name);
+      th.scope = 'row';
+      row.append(th, ...[side.you, side.opponents].map(value => makeElement('td', '', value === null ? '—' : Math.round(value))));
+      body.append(row);
+    }
+    table.append(thead, body);
+    node.append(table);
+  }
 
   const skill = makeElement('section', 'ps-skill');
   skill.append(makeElement('h3', 'ps-heading', 'Typical skill'));
@@ -1760,6 +1771,8 @@ function makePlayerStats(stats) {
     line('Draw luck', side => side.draws ? signed(side.drawTotal / side.draws) : '—', 'draw-luck', 'pp per draw');
     line('Points per turn', side => side.turns ? (side.points / side.turns).toFixed(1) : '—');
     line('Sweeps', side => side.sweeps + (side.missed ? ' · ' + side.missed + ' missed' : ''), 'sweeps');
+    const pace = side => side === you ? stats.turnSeconds : stats.opponentTurnSeconds;
+    if (stats.turnSeconds !== null) line('Pace', side => pace(side) === null ? '—' : formatPace(pace(side)), 'pace', 'per turn');
     table.append(thead, body);
     skill.append(bar, key, table);
   }
@@ -6802,7 +6815,7 @@ const EXPLAIN = {
   'nyt-rating': ['NYT rating', [
     'The rating NYT Crossplay keeps for you. It is an Elo rating: it goes up when you win and down when you lose, and beating a higher-rated player is worth more.',
 'NYT gives your current rating and what both players were rated when each game started. Crosscheck works out the rest with the same Elo formula, and shows it only as far back as NYT\u2019s numbers agree.',
-    'The opponents\u2019 figure is their average rating when your games started.']],
+    'The averages count each finished game once: your rating after it, and your opponent\u2019s when it started. The 7-day average covers the 7 days up to now.']],
   'pace': ['Pace', ['The average time you take per turn over all your Crossplay games, as NYT counts it. It includes the time you are away from the game. The opponents\u2019 figure covers the games in your list.']],
   'stages': ['Stages of the game', [
     'Your average win chance lost per graded move, by how many tiles were in the bag before the move. Shorter is better; the opponents’ average for the same stage is beside it.']],

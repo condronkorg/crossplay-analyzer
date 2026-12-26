@@ -46,11 +46,18 @@ class PlayerStatsBrowserTest(unittest.TestCase):
         self.open_list()
         self.page.locator('#statsTab').click()
         self.expect_page('stats')
-        rating, pace = (self.page.locator('.ps-tile', has_text=name) for name in ('NYT rating', 'Pace'))
+        rating = self.page.locator('.ps-tile', has_text='NYT rating')
         expect(rating.locator('.ps-big')).to_have_text('1235')
-        expect(rating.locator('.fun-sub')).to_have_text('opponents 1251')
-        expect(pace.locator('.ps-big')).to_have_text('3.5 h')
-        expect(pace.locator('.fun-sub')).to_have_text('per turn opponents 58 min')
+        expect(rating.locator('.ps-averages tbody tr').nth(0)).to_contain_text('7-day avg')
+        expect(rating.locator('.ps-averages tbody tr').nth(1).locator('td').nth(1)).to_have_text('1251')
+        # Pace is one of the skill rows, which need an analyzed game.
+        self.page.evaluate("""() => {
+          const summarize = CrossplayPlayerStats.summarize;
+          const stats = summarize(games.filter(game => game.status === 'completed').map(game => ({ game, result: 'win', stats: null })), nytStats);
+          byId('statsPage').replaceChildren(...makePlayerStats({ ...stats, analyzed: 1 }));
+        }""")
+        pace = self.page.locator('.ps-table tr', has_text='Pace')
+        expect(pace.locator('td')).to_have_text(['3.5 h', '58 min'])
 
     def test_the_rating_graph_reads_out_the_game_you_pick(self):
         self.open_list()

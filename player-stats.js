@@ -135,7 +135,7 @@
   // Record and score records use every finished game; skill and luck use the analyzed ones.
   // Ties go to the more recent game.
   // nyt: { elo, turn_seconds } as NYT last sent them. Past ratings are on the games they were noted after.
-  function summarize(entries, nyt = null) {
+  function summarize(entries, nyt = null, today = Date.now() / 1000) {
     const recent = [...entries].sort((a, b) => Number(b.game.timestamp || 0) - Number(a.game.timestamp || 0));
     const scored = recent.filter(entry => ['win', 'loss', 'draw'].includes(entry.result));
     const analyzed = recent.filter(entry => entry.stats?.analyzed);
@@ -192,14 +192,19 @@
     };
     const history = ratingHistory(entries.map(entry => entry.game), nyt), last = history.at(-1);
     const now = last?.after ?? nyt?.elo ?? null;
-    const known = scored.filter(entry => Number.isFinite(entry.game.opponent_elo));
     const timed = recent.filter(({ game }) => Number.isFinite(game.opponent_turn_time) && game.turn_count > 1);
     const total = (list, value) => list.reduce((sum, { game }) => sum + value(game), 0);
+    // Average ratings over the games since a time: yours after each game, and the opponents' when theirs started.
+    const averages = since => {
+      const mine = history.filter(({ game }) => game.timestamp >= since);
+      const theirs = scored.filter(({ game }) => game.timestamp >= since && Number.isFinite(game.opponent_elo));
+      return { you: mine.length ? mine.reduce((sum, item) => sum + item.after, 0) / mine.length : null,
+        opponents: theirs.length ? total(theirs, game => game.opponent_elo) / theirs.length : null };
+    };
     return {
-      opponentRating: known.length ? total(known, game => game.opponent_elo) / known.length : null,
       // The players alternate, so each has half of a game's turns.
       opponentTurnSeconds: timed.length ? total(timed, game => game.opponent_turn_time) / total(timed, game => game.turn_count / 2) : null,
-      rating: { now, history, peak: now === null ? null
+      rating: { now, history, week: averages(today - 7 * 86400), all: averages(-Infinity), peak: now === null ? null
         : Math.max(now, ...history.map(item => item.after), ...recent.map(({ game }) => game.start_elo).filter(Number.isFinite)) }, turnSeconds: nyt?.turn_seconds ?? null,
       finished: recent.length, loaded: recent.filter(entry => entry.stats).length, analyzed: analyzed.length,
       record: { win: count('win'), loss: count('loss'), draw: count('draw'), scored: scored.length,

@@ -130,8 +130,22 @@ test('pace and opponents are averaged over the games that have them', () => {
   const stats = summarize(entries, { elo: 1234.6, turn_seconds: 90 });
   assert.equal(stats.rating.now, 1234.6);
   assert.equal(stats.rating.peak, 1452);
-  assert.equal(stats.opponentRating, 1200);
+  assert.equal(stats.rating.all.opponents, 1200);
   assert.equal(stats.opponentTurnSeconds, 120);
   assert.equal(stats.turnSeconds, 90);
-  assert.deepEqual(summarize([entry('x', 1, 3, 2)]).rating, { now: null, peak: null, history: [] });
+  const none = { you: null, opponents: null };
+  assert.deepEqual(summarize([entry('x', 1, 3, 2)]).rating, { now: null, peak: null, history: [], week: none, all: none });
+});
+
+test('the last 7 days have their own average ratings', () => {
+  const day = 86400, today = 100 * day;
+  const entries = [[80, 1200, 1500], [94, 1300, 1400], [99, 1340, 1300]].map(([on, my_elo, opponent_elo]) => {
+    const item = entry('d' + on, on * day, 300, 200);
+    Object.assign(item.game, { my_elo, opponent_elo });
+    return item;
+  });
+  const { week, all } = summarize(entries, null, today).rating;
+  assert.deepEqual(week, { you: 1320, opponents: 1350 });
+  assert.deepEqual(all, { you: 1280, opponents: 1400 });
+  assert.deepEqual(summarize(entries, null, today + 30 * day).rating.week, { you: null, opponents: null });
 });
