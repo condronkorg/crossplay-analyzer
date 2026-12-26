@@ -27,11 +27,12 @@ def screenshot(name):
     (Path(sys.argv[1]) / name).write_bytes(adb('exec-out', 'screencap', '-p'))
 
 
-def check_launch():
-    """Android's launch screen and the page's loading screen must show the tile in the same place."""
+def record_launch():
+    """Open the app from scratch and return where the tile is in each frame that shows it, and the screen's height."""
+    adb('shell', 'am', 'force-stop', APP)
     recording = subprocess.Popen(['adb', 'shell', 'screenrecord', '--time-limit', '25', '/sdcard/launch.mp4'])
     time.sleep(1.5)
-    adb('shell', 'am', 'start', '-W', '-n', f'{APP}/org.crosscheck.app.MainActivity')
+    print('START', adb('shell', 'am', 'start', '-W', '-n', f'{APP}/org.crosscheck.app.MainActivity', text=True).split())
     recording.wait(timeout=60)
     video = Path(sys.argv[1]) / 'android-launch.mp4'
     adb('pull', '/sdcard/launch.mp4', str(video))
@@ -46,6 +47,21 @@ def check_launch():
             places.append((number, int(columns[0]), int(rows[0]), int(columns[-1]), int(rows[-1])))
     changes = [place for index, place in enumerate(places) if not index or place[1:] != places[index - 1][1:]]
     print('LAUNCH tile (frame, left, top, right, bottom)', changes, 'last seen', places[-1:], 'of', number + 1, 'frames')
+    if not places:
+        print('IN FRONT', [line.strip() for line in adb('shell', 'dumpsys', 'window', text=True).splitlines() if 'mCurrentFocus' in line])
+    return places, height
+
+
+def check_launch():
+    """Android's launch screen and the page's loading screen must show the tile in the same place."""
+    # The emulator runner turns animations off, and the page then skips its glide.
+    for scale in ('window_animation_scale', 'transition_animation_scale', 'animator_duration_scale'):
+        adb('shell', 'settings', 'put', 'global', scale, '1')
+    # Right after it starts, the emulator can be too busy to show the app while the screen is recorded.
+    for _ in range(3):
+        places, height = record_launch()
+        if places:
+            break
     # Signed out, the tile then glides up. Until it does, it only breathes by a few pixels.
     middle = height / 2
     if not places or abs((places[0][2] + places[0][4]) / 2 - middle) > height * .02:
