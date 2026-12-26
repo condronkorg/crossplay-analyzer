@@ -24,8 +24,9 @@ class PlayerStatsBrowserTest(unittest.TestCase):
     def expect_page(self, name):
         for tab in ('games', 'stats'):
             expect(self.page.locator('#%sTab' % tab)).to_have_attribute('aria-selected', 'true' if tab == name else 'false')
-        left = self.page.evaluate('gamesTrack.clientWidth') if name == 'stats' else 0
-        self.page.wait_for_function('left => Math.abs(gamesTrack.scrollLeft - left) < 2', arg=left)
+        # The track has no width while a game covers it, so measure it anew on every check.
+        self.page.wait_for_function("""name => gamesTrack.clientWidth
+          && Math.abs(gamesTrack.scrollLeft - (name === 'stats' ? gamesTrack.clientWidth : 0)) < 2""", arg=name)
 
     def test_tabs_appear_only_with_finished_games(self):
         expect(self.page.locator('#gamesTabs')).to_be_hidden()
@@ -61,6 +62,20 @@ class PlayerStatsBrowserTest(unittest.TestCase):
         }""")
         pace = self.page.locator('.ps-table tr', has_text='Pace')
         expect(pace.locator('td')).to_have_text(['3.5 h', '58 min'])
+
+    def test_games_left_early_show_by_who_left(self):
+        self.open_list()
+        self.page.locator('#statsTab').click()
+        self.expect_page('stats')
+        tile = self.page.locator('.ps-left')
+        expect(tile).to_have_count(0)  # nothing to show until NYT's data says how a game ended
+        self.page.evaluate("""() => {
+          games.filter(game => game.status === 'completed').forEach((game, i) => { game.left = i ? 'none' : 'opponent'; });
+          renderPlayerStats();
+        }""")
+        expect(tile).to_contain_text('Ghosted or quit')
+        expect(tile.locator('tr').nth(0).locator('td').first).to_have_text('0')
+        expect(tile.locator('tr').nth(1).locator('td').first).to_have_text('1')
 
     def test_the_rating_graph_reads_out_the_game_you_pick(self):
         self.open_list()
@@ -189,6 +204,17 @@ class PlayerStatsBrowserTest(unittest.TestCase):
         expect(head.locator('.player-theirs .score-elo')).to_have_text('Elo 1290')
         expect(head.locator('.player-mine .score-elo')).to_have_text('Elo 1250 +111')
         expect(head.locator('.player-mine .rating-change')).to_have_class('rating-change change-up')
+
+    def test_a_game_shows_its_total_time_and_each_players_response_time(self):
+        self.open_list()
+        self.page.evaluate("games = [Object.assign(games.find(game => game.id === 'mockgame01'), { my_turn_time: 21600, opponent_turn_time: 3600 })]")
+        self.page.locator('[data-game-id="mockgame01"]').click()
+        expect(self.page.locator('.score-head-meta').first).to_contain_text('6 turns · 7.0 h')
+        row = self.page.locator('.fun-stats tr', has_text='Response time').first
+        # Three turns each; the first one isn't counted in the average.
+        expect(row.locator('td')).to_have_text(['3.0 h · 6.0 h', '30 min · 1.0 h'])
+        # Share links carry no times.
+        self.assertIsNone(self.page.evaluate("(viewingSharedGame = true, gameTimes(currentReview))"))
 
     def test_games_that_tie_for_a_record_open_from_a_list(self):
         self.open_list()

@@ -12,6 +12,14 @@
     const bag = Number(turn.bag_count);
     return bag > 60 ? 'opening' : bag > 21 ? 'middle' : bag > 0 ? 'late' : 'empty';
   };
+  // With the bag empty the rest of the game is known, so a move loses win chance only if it changes the winner.
+  // The points it gave up say more: how much better the final margin could have been, after the best reply.
+  function pointsLeft(turn, point, moves) {
+    const played = point.playedMove?.equity;
+    if (stageOf(turn) !== 'empty' || !Number.isFinite(played)) return null;
+    const margins = [...moves, point.bestMove].map(move => move?.equity).filter(Number.isFinite);
+    return Math.max(0, ...margins.map(margin => margin - played));
+  }
   // What the Best option had that the move played didn't, for moves graded below Excellent. Each move counts once.
   const CAUSES = ['sweep', 'swap', 'score', 'position', 'similar'];
   const POINTS_APART = 5;
@@ -47,7 +55,7 @@
     const points = new Map((quality?.points || []).map(point => [point.turnIndex, point]));
     const breakdown = Review.wpaBreakdown(review, quality, trend);
     const sides = [emptySide(), emptySide()];
-    const stages = sides.map(() => Object.fromEntries(STAGES.map(stage => [stage, { moves: 0, lost: 0 }])));
+    const stages = sides.map(() => Object.fromEntries(STAGES.map(stage => [stage, { moves: 0, lost: 0, left: 0, leftMoves: 0 }])));
     const causes = {};  // yours only
     let low = null;
     turns.forEach((turn, index) => {
@@ -60,6 +68,11 @@
         const stage = stages[turn.mine ? 0 : 1][stageOf(turn)];
         stage.moves++;
         stage.lost += Math.max(0, point.loss);
+        const left = pointsLeft(turn, point, moves);
+        if (left !== null) {
+          stage.leftMoves++;
+          stage.left += left;
+        }
         const cause = turn.mine && point.category !== 'best' && causeOf(turn, point);
         if (cause) {
           const entry = causes[cause] ||= { moves: 0, lost: 0, worst: null };
@@ -166,8 +179,9 @@
 
     const stages = STAGES.map(stage => ({ stage, sides: [0, 1].map(at => analyzed.reduce((sum, { stats }) => {
       const found = stats.stages?.[at][stage];
-      return found ? { moves: sum.moves + found.moves, lost: sum.lost + found.lost } : sum;
-    }, { moves: 0, lost: 0 })) }));
+      return found ? { moves: sum.moves + found.moves, lost: sum.lost + found.lost,
+        left: sum.left + found.left, leftMoves: sum.leftMoves + found.leftMoves } : sum;
+    }, { moves: 0, lost: 0, left: 0, leftMoves: 0 })) }));
     const causes = CAUSES.map(cause => {
       const total = { cause, moves: 0, lost: 0, worst: null };
       for (const { game, stats } of analyzed) {
@@ -234,6 +248,8 @@
       margin: top(scored, entry => entry.result === 'win' ? { value: margin(entry) } : null),
       close: scored.length > 1 ? top(scored, entry => ({ value: Math.abs(margin(entry)) }), -1) : null
     };
+    // Finished games a player left before the end, out of those where NYT's data shows how the game ended.
+    const known = recent.filter(({ game }) => ['none', 'me', 'opponent'].includes(game.left)), leftBy = who => known.filter(({ game }) => game.left === who).length;
     const now = last?.after ?? nyt?.elo ?? null;
     const timed = recent.filter(({ game }) => Number.isFinite(game.opponent_turn_time) && game.turn_count > 1);
     const total = (list, value) => list.reduce((sum, { game }) => sum + value(game), 0);
@@ -255,11 +271,24 @@
       record: { win: count('win'), loss: count('loss'), draw: count('draw'), scored: scored.length,
         streak: scored.length ? { kind: scored[0].result, count: run } : null,
         myAverage: mean('my_score'), opponentAverage: mean('opponent_score') },
+      left: known.length ? { games: known.length, you: leftBy('me'), opponents: leftBy('opponent') } : null,
       sides, stages, causes, strength, pace, best
     };
   }
 
-  const api = { gameStats, summarize, ratingHistory, rate, chance, ratingStep };
+  // Seconds each player took over a finished game, and both together. NYT's total leaves out a player's
+  // first turn (its own average is the total over turns minus games started), so the average does too.
+  function gameTimes(game, turns) {
+    const side = (value, mine) => {
+      const total = Number.isFinite(value) && value > 0 ? value : null, counted = turns.filter(turn => Boolean(turn.mine) === mine).length - 1;
+      return { total, perTurn: total !== null && counted > 0 ? total / counted : null };
+    };
+    const mine = side(game.my_turn_time, true), theirs = side(game.opponent_turn_time, false);
+    if (mine.total === null && theirs.total === null) return null;
+    return { mine, theirs, total: mine.total !== null && theirs.total !== null ? mine.total + theirs.total : null };
+  }
+
+  const api = { gameTimes, gameStats, summarize, ratingHistory, rate, chance, ratingStep };
   if (node) module.exports = api;
   else root.CrossplayPlayerStats = api;
 })(typeof window !== 'undefined' ? window : globalThis);

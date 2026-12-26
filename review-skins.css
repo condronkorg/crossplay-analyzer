@@ -27,7 +27,7 @@
   --cp-lift: rgba(16, 32, 24, .5); --cp-badge-bg: #20332d; --cp-badge-ink: #fff; --rack-tile: #f3ecd8;
   --rack-tile-ink: #2b2a24; --rack-tile-edge: #cdbf98; --board-frame: transparent; --board-frame-pad: 0px;
   --board-under: transparent; --heat: #0f8f8a; --heat-line: #0f8f8a; --heat-soft: #d4ebea; --swing-skill: #7d58d2;
-  --swing-luck: #b98200;
+  --swing-luck: #b98200; --alert: #99413e; --on-alert: #fff;
 }
 
 /* Sage: the original tool, dark */
@@ -52,7 +52,7 @@
   --cp-preview-ink: #e4ede7; --cp-empty-ink: #7d8f84; --cp-coord: #7f9287; --cp-shade: rgba(0, 0, 0, .35);
   --cp-lift: rgba(0, 0, 0, .6); --cp-badge-bg: #e4ede7; --cp-badge-ink: #0f1613; --rack-tile: #d8cfb6;
   --rack-tile-ink: #1d1b15; --rack-tile-edge: #9f957a; --heat: #3cc9bd; --heat-line: #3cc9bd; --heat-soft: #1e3e39;
-  --swing-skill: #9a7be6; --swing-luck: #bd8d24;
+  --swing-skill: #9a7be6; --swing-luck: #bd8d24; --alert: #dd7873; --on-alert: #0f1613;
 }
 
 /* Pastel: soft tile tints, light */
@@ -76,6 +76,7 @@
   --cp-preview: #e6f4dc; --cp-preview-line: #3f8a6a; --cp-preview-ink: #2e2a3b; --cp-empty-ink: #7d7690;
   --cp-coord: #857e9a; --cp-shade: rgba(60, 40, 90, .18); --cp-lift: rgba(60, 40, 90, .35); --cp-badge-bg: #3b3346;
   --heat: #e5539c; --heat-line: #d23f8a; --heat-soft: #f7dcea; --swing-skill: #9678d8; --swing-luck: #bf8526;
+  --alert: #b25769;
 }
 
 /* Pastel: soft tile tints, dark */
@@ -101,7 +102,7 @@
   --cp-preview-line: #8fd1b0; --cp-preview-ink: #ede8f5; --cp-empty-ink: #827a95; --cp-coord: #8f87a3;
   --cp-shade: rgba(0, 0, 0, .3); --cp-lift: rgba(0, 0, 0, .55); --cp-badge-bg: #ede8f5; --cp-badge-ink: #17151d;
   --rack-tile: #d8cfb6; --rack-tile-ink: #1d1b15; --rack-tile-edge: #9f957a; --heat: #ff8fca; --heat-line: #ff8fca;
-  --heat-soft: #493246; --swing-skill: #b9a2ee; --swing-luck: #e0b466;
+  --heat-soft: #493246; --swing-skill: #b9a2ee; --swing-luck: #e0b466; --alert: #e88699; --on-alert: #17151d;
 }
 
 /* Wood: a warm tournament board, light */
@@ -126,6 +127,7 @@
   --cp-preview-line: #2f6b4f; --cp-preview-ink: #33261a; --cp-empty-ink: #86745a; --cp-coord: #86705a;
   --cp-shade: rgba(60, 35, 10, .3); --cp-lift: rgba(40, 25, 10, .45); --cp-badge-bg: #33261a; --cp-badge-ink: #fffcf6;
   --heat: #a86a00; --heat-line: #a86a00; --heat-soft: #efe2ca; --swing-skill: #7d5cbc; --swing-luck: #b5701c;
+  --alert: #8b2d2a;
 }
 
 /* Wood: a warm tournament board, dark */
@@ -151,7 +153,8 @@
   --cp-preview: #2c3a26; --cp-preview-line: #9bd4b3; --cp-preview-ink: #f3e8d8; --cp-empty-ink: #9c8768;
   --cp-coord: #9c8768; --cp-shade: rgba(0, 0, 0, .4); --cp-lift: rgba(0, 0, 0, .6); --cp-badge-bg: #f3e8d8;
   --cp-badge-ink: #15100c; --rack-tile: #d8cfb6; --rack-tile-ink: #1d1b15; --rack-tile-edge: #9f957a; --heat: #f2b544;
-  --heat-line: #f2b544; --heat-soft: #45341b; --swing-skill: #a085d8; --swing-luck: #d69a45;
+  --heat-line: #f2b544; --heat-soft: #45341b; --swing-skill: #a085d8; --swing-luck: #d69a45; --alert: #d1655e;
+  --on-alert: #15100c;
 }
 
 /* Mono: grays, with only the grades in color, light */
@@ -174,7 +177,7 @@
   --cp-top: #7c3aed; --cp-inaccuracy: #f0b400; --cp-mistake: #f07018; --cp-blunder: #b3163c; --cp-preview: #e6e6e6;
   --cp-preview-line: #141414; --cp-preview-ink: #141414; --cp-empty-ink: #7a7a7a; --cp-coord: #7a7a7a;
   --cp-lift: rgba(0, 0, 0, .45); --cp-badge-bg: #141414; --heat: #141414; --heat-line: #141414; --heat-soft: #d5d5d5;
-  --swing-skill: #7c3aed; --swing-luck: #a87f00;
+  --swing-skill: #7c3aed; --swing-luck: #a87f00; --alert: #8c112f;
 }
 
 /* Mono: grays, with only the grades in color, dark */
@@ -200,7 +203,7 @@
   --cp-preview-line: #f2f2f2; --cp-preview-ink: #f2f2f2; --cp-empty-ink: #6b6b6b; --cp-coord: #7a7a7a;
   --cp-shade: rgba(0, 0, 0, .4); --cp-lift: rgba(0, 0, 0, .6); --cp-badge-bg: #f2f2f2; --cp-badge-ink: #0b0b0b;
   --rack-tile: #d8cfb6; --rack-tile-ink: #1d1b15; --rack-tile-edge: #9f957a; --heat: #ffffff; --heat-line: #ffffff;
-  --heat-soft: #404040; --swing-skill: #a37cf5; --swing-luck: #d9a400;
+  --heat-soft: #404040; --swing-skill: #a37cf5; --swing-luck: #d9a400; --alert: #e5516b; --on-alert: #0b0b0b;
 }
 
 /* Classic: maroon and wood, like an old-school board, light */
@@ -226,7 +229,7 @@
   --cp-coord: #6e1a28; --cp-shade: rgba(60, 35, 10, .3); --cp-lift: rgba(40, 25, 10, .45); --cp-badge-bg: #6e1a28;
   --cp-badge-ink: #fffaf1; --rack-tile: #ecc98d; --rack-tile-ink: #2e1a0a; --rack-tile-edge: #b98d4f;
   --board-frame: #6e1a28; --board-frame-pad: 5px; --board-under: #dfc9a3; --heat: #7a1730; --heat-line: #7a1730;
-  --heat-soft: #e7d1ce; --swing-skill: #81508f; --swing-luck: #ad7a1e;
+  --heat-soft: #e7d1ce; --swing-skill: #81508f; --swing-luck: #ad7a1e; --alert: #8b2d2a;
 }
 
 /* Classic: maroon and wood, like an old-school board, dark */
@@ -253,7 +256,7 @@
   --cp-coord: #d9b9a0; --cp-shade: rgba(0, 0, 0, .4); --cp-lift: rgba(0, 0, 0, .6); --cp-badge-bg: #f7e6d0;
   --cp-badge-ink: #180a0d; --rack-tile: #d7b072; --rack-tile-ink: #24140a; --rack-tile-edge: #9a733e;
   --board-frame: #4d0c18; --board-frame-pad: 5px; --board-under: #2a1d14; --heat: #ffc861; --heat-line: #ffc861;
-  --heat-soft: #4c3224; --swing-skill: #b48ac4; --swing-luck: #cf9d4c;
+  --heat-soft: #4c3224; --swing-skill: #b48ac4; --swing-luck: #cf9d4c; --alert: #d1655e; --on-alert: #15100c;
 }
 
 /* Deluxe: walnut, navy and gold, like a modern deluxe board, light */
@@ -279,7 +282,7 @@
   --cp-coord: #d4b46a; --cp-shade: rgba(60, 35, 10, .3); --cp-lift: rgba(40, 25, 10, .45); --cp-badge-bg: #14233f;
   --cp-badge-ink: #f3e7c8; --rack-tile: #f1dcaa; --rack-tile-ink: #22180a; --rack-tile-edge: #bf9c58;
   --board-frame: #5a3a22; --board-frame-pad: 6px; --board-under: #16264a; --heat: #ffc22e; --heat-line: #a07a1c;
-  --heat-soft: #eee5d0; --swing-skill: #5d5cb8; --swing-luck: #a07a1c;
+  --heat-soft: #eee5d0; --swing-skill: #5d5cb8; --swing-luck: #a07a1c; --alert: #8b2d2a;
 }
 
 /* Deluxe: walnut, navy and gold, like a modern deluxe board, dark */
@@ -306,7 +309,7 @@
   --cp-coord: #d4b46a; --cp-shade: rgba(0, 0, 0, .4); --cp-lift: rgba(0, 0, 0, .6); --cp-badge-bg: #f1e8d4;
   --cp-badge-ink: #0b1222; --rack-tile: #dcc08a; --rack-tile-ink: #1f160a; --rack-tile-edge: #9c7d44;
   --board-frame: #3f2816; --board-frame-pad: 6px; --board-under: #0f1b33; --heat: #ffc22e; --heat-line: #ffc22e;
-  --heat-soft: #3d392f; --swing-skill: #8f93e0; --swing-luck: #d3ad4e;
+  --heat-soft: #3d392f; --swing-skill: #8f93e0; --swing-luck: #d3ad4e; --alert: #d1655e; --on-alert: #15100c;
 }
 
 /* Holiday: a snowy pine board in a candy-cane frame, light */
@@ -359,7 +362,7 @@
   --cp-lift: rgba(0, 0, 0, .6); --cp-badge-bg: #eef5f1; --cp-badge-ink: #08121c; --rack-tile: #d4a66c;
   --rack-tile-ink: #2a1608; --rack-tile-edge: #8e5f2e; --board-frame: #a61d2d; --board-frame-pad: 6px;
   --board-under: #0c2418; --heat: #cdeeff; --heat-line: #cdeeff; --heat-soft: #31424f; --swing-skill: #9aa0f0;
-  --swing-luck: #e2b04a;
+  --swing-luck: #e2b04a; --alert: #cd6f6b; --on-alert: #15100c;
 }
 
 /* Fourth of July: a denim-blue board with red and white piping, light */
@@ -385,7 +388,7 @@
   --cp-shade: rgba(60, 35, 10, .3); --cp-lift: rgba(40, 25, 10, .45); --cp-badge-bg: #fffaf0; --cp-badge-ink: #152a52;
   --rack-tile: #fffdf6; --rack-tile-ink: #152a52; --rack-tile-edge: #7f95bf; --board-frame: #c4283a;
   --board-frame-pad: 8px; --board-under: #213f72; --heat: #ffffff; --heat-line: #5a7dbb; --heat-soft: #e1e7ef;
-  --swing-skill: #7a4fb8; --swing-luck: #b5820f;
+  --swing-skill: #7a4fb8; --swing-luck: #b5820f; --alert: #a7403e;
 }
 
 /* Fourth of July: a denim-blue board with red and white piping, dark */
@@ -412,7 +415,7 @@
   --cp-shade: rgba(0, 0, 0, .4); --cp-lift: rgba(0, 0, 0, .6); --cp-badge-bg: #f1f4fc; --cp-badge-ink: #070d1c;
   --rack-tile: #f3f0e6; --rack-tile-ink: #101f3f; --rack-tile-edge: #6b80ad; --board-frame: #b02234;
   --board-frame-pad: 8px; --board-under: #0e1c3c; --heat: #ffffff; --heat-line: #ffffff; --heat-soft: #394151;
-  --swing-skill: #a98af0; --swing-luck: #e0b24a;
+  --swing-skill: #a98af0; --swing-luck: #e0b24a; --alert: #dd6e6b; --on-alert: #15100c;
 }
 
 /* Valentine's: a blush board in a chocolate frame, light */
@@ -438,7 +441,7 @@
   --cp-shade: rgba(60, 35, 10, .3); --cp-lift: rgba(40, 25, 10, .45); --cp-badge-bg: #54302a; --cp-badge-ink: #fff4ec;
   --rack-tile: #7a4a3a; --rack-tile-ink: #fff1e6; --rack-tile-edge: #4a271e; --board-frame: #5f362c;
   --board-frame-pad: 11px; --board-under: #f3d3d9; --heat: #e6209a; --heat-line: #e6209a; --heat-soft: #fbd5ea;
-  --swing-skill: #8a55c0; --swing-luck: #b87434;
+  --swing-skill: #8a55c0; --swing-luck: #b87434; --alert: #9c3231;
 }
 
 /* Valentine's: a blush board in a chocolate frame, dark */
@@ -465,7 +468,7 @@
   --cp-shade: rgba(0, 0, 0, .4); --cp-lift: rgba(0, 0, 0, .6); --cp-badge-bg: #fbeeec; --cp-badge-ink: #3a1c1c;
   --rack-tile: #8a5a48; --rack-tile-ink: #fff3ea; --rack-tile-edge: #4a271e; --board-frame: #754739;
   --board-frame-pad: 11px; --board-under: #26130e; --heat: #ff2ea6; --heat-line: #ff2ea6; --heat-soft: #4b1830;
-  --swing-skill: #b894ea; --swing-luck: #dfa266;
+  --swing-skill: #b894ea; --swing-luck: #dfa266; --alert: #dd6e6b; --on-alert: #15100c;
 }
 
 /* St. Patrick's: an emerald board in a gold braid, light */
@@ -491,7 +494,7 @@
   --cp-shade: rgba(60, 35, 10, .3); --cp-lift: rgba(40, 25, 10, .45); --cp-badge-bg: #fff9ea; --cp-badge-ink: #0f3324;
   --rack-tile: #eedfb2; --rack-tile-ink: #0f3324; --rack-tile-edge: #b8923a; --board-frame: #083b27;
   --board-frame-pad: 9px; --board-under: #073b27; --heat: #ffd54a; --heat-line: #a07a10; --heat-soft: #eee6cf;
-  --swing-skill: #7560c4; --swing-luck: #a3820f;
+  --swing-skill: #7560c4; --swing-luck: #a3820f; --alert: #a23e3b;
 }
 
 /* St. Patrick's: an emerald board in a gold braid, dark */
@@ -518,7 +521,7 @@
   --cp-shade: rgba(0, 0, 0, .4); --cp-lift: rgba(0, 0, 0, .6); --cp-badge-bg: #f6f1df; --cp-badge-ink: #0c2a1d;
   --rack-tile: #e6d6a6; --rack-tile-ink: #0c2a1d; --rack-tile-edge: #a5822f; --board-frame: #052517;
   --board-frame-pad: 9px; --board-under: #042016; --heat: #ffd54a; --heat-line: #ffd54a; --heat-soft: #373e1e;
-  --swing-skill: #a394ec; --swing-luck: #dc8f3c;
+  --swing-skill: #a394ec; --swing-luck: #dc8f3c; --alert: #dd6e6b; --on-alert: #15100c;
 }
 
 /* Halloween: a midnight-plum board with cobwebs, light */
@@ -544,7 +547,7 @@
   --cp-shade: rgba(60, 35, 10, .3); --cp-lift: rgba(40, 25, 10, .45); --cp-badge-bg: #fbf5e6; --cp-badge-ink: #2a1a3a;
   --rack-tile: #d3d0cb; --rack-tile-ink: #241a2c; --rack-tile-edge: #8a8590; --board-frame: #170d22;
   --board-frame-pad: 8px; --board-under: #1f122e; --heat: #9dff4f; --heat-line: #4c8a14; --heat-soft: #dfe7ce;
-  --swing-skill: #8a55cf; --swing-luck: #c2670c;
+  --swing-skill: #8a55cf; --swing-luck: #c2670c; --alert: #a7403e;
 }
 
 /* Halloween: a midnight-plum board with cobwebs, dark */
@@ -571,7 +574,7 @@
   --cp-shade: rgba(0, 0, 0, .4); --cp-lift: rgba(0, 0, 0, .6); --cp-badge-bg: #f5eee3; --cp-badge-ink: #170e22;
   --rack-tile: #bdb9b8; --rack-tile-ink: #1c1226; --rack-tile-edge: #77717f; --board-frame: #07030c;
   --board-frame-pad: 8px; --board-under: #120a1c; --heat: #9dff4f; --heat-line: #9dff4f; --heat-soft: #2f392a;
-  --swing-skill: #a47fee; --swing-luck: #d6c04a;
+  --swing-skill: #a47fee; --swing-luck: #d6c04a; --alert: #dd6e6b; --on-alert: #15100c;
 }
 
 /* New Year's: a black-tie board in a gold art deco frame, light */
@@ -597,7 +600,7 @@
   --cp-shade: rgba(60, 35, 10, .3); --cp-lift: rgba(40, 25, 10, .45); --cp-badge-bg: #fdf6e2; --cp-badge-ink: #17181f;
   --rack-tile: #e9d8a6; --rack-tile-ink: #1b1c24; --rack-tile-edge: #a98f4c; --board-frame: #101116;
   --board-frame-pad: 11px; --board-under: #15161c; --heat: #ffd27a; --heat-line: #94793a; --heat-soft: #ece6d7;
-  --swing-skill: #6f62b4; --swing-luck: #9a7a2c;
+  --swing-skill: #6f62b4; --swing-luck: #9a7a2c; --alert: #a7403e;
 }
 
 /* New Year's: a black-tie board in a gold art deco frame, dark */
@@ -624,7 +627,7 @@
   --cp-shade: rgba(0, 0, 0, .4); --cp-lift: rgba(0, 0, 0, .6); --cp-badge-bg: #f6f1e2; --cp-badge-ink: #12131a;
   --rack-tile: #dcc98f; --rack-tile-ink: #17181f; --rack-tile-edge: #8f7738; --board-frame: #050609;
   --board-frame-pad: 11px; --board-under: #0c0d12; --heat: #ffd27a; --heat-line: #ffd27a; --heat-soft: #3d352b;
-  --swing-skill: #a49ae2; --swing-luck: #cf8e52;
+  --swing-skill: #a49ae2; --swing-luck: #cf8e52; --alert: #dd6e6b; --on-alert: #15100c;
 }
 
 /* Dark modes: a dark square on a dark page gets a light halo, like the chart markers, so the opponent's mark still reads. */

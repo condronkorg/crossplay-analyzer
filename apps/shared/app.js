@@ -563,9 +563,9 @@
   document.head.append(style);
   document.addEventListener('DOMContentLoaded', () => { setUpAuth(); setUpEngine(); setUpAccount(); shareAppearance(); void setUpNotices(); });
 
-  // Asking for a retry is also asking to sign in again if the NYT session has ended.
+  // Pressing Refresh or Recalculate is also asking to sign in again if the NYT session has ended.
   document.addEventListener('click', event => {
-    if (event.target.closest?.('#retryBackground')) promptedForSignIn = false;
+    if (event.target.closest?.('#refreshButton, #refreshBubble')) promptedForSignIn = false;
   }, true);
 
   let refreshedAt = Date.now();
