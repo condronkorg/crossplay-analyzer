@@ -5635,6 +5635,12 @@ function makeGameRating(review, mine) {
   return node;
 }
 
+// Both players' time over the whole game. Like the ratings, share links don't carry it.
+function gameTimes(review) {
+  const game = !viewingSharedGame && games.find(item => item.id === review.id);
+  return game ? CrossplayPlayerStats.gameTimes(game, review.turns) : null;
+}
+
 function makeSummary(review) {
   const result = gameResult(review);
   const you = viewingSharedGame ? review.my_name || 'Player' : 'You';
@@ -5651,7 +5657,9 @@ function makeSummary(review) {
     : margin === null ? [winner, 'won'] : winner === 'You' ? ['You won', 'by ' + margin] : [winner, 'won by ' + margin];
   parts.forEach((part, index) => verdict.append(index ? ' ' : '', makeElement('span', '', part)));
   const record = headToHead(review);
-  head.append(makeElement('p', 'score-head-meta', formatDate(review.timestamp) + ' · ' + review.turns.length + ' turns'));
+  const times = gameTimes(review);
+  head.append(makeElement('p', 'score-head-meta', formatDate(review.timestamp) + ' · ' + review.turns.length + ' turns'
+    + (times?.total ? ' · ' + formatPace(times.total) : '')));
   const row = makeElement('div', 'score-head-row');
   const side = mine => {
     const winner = result.kind === (mine ? 'win' : 'loss');
@@ -6896,6 +6904,8 @@ function makeFunStats(review) {
     return extreme(side, won ? 'low' : 'high');
   }), "winner's low · loser's high", 'low-point');
   line('Clutch', sides.map(side => side.clutchTurns ? side.clutch + ' of ' + side.clutchTurns : '—'), 'best on close turns', 'clutch');
+  const times = gameTimes(review), time = value => value === null ? '—' : formatPace(value);
+  if (times) line('Response time', [times.mine, times.theirs].map(({ perTurn, total }) => total === null ? '—' : time(perTurn) + ' · ' + time(total)), 'average · total', 'response-time');
   table.append(thead, body);
   panel.append(table);
   return panel;
@@ -6988,6 +6998,9 @@ const EXPLAIN = {
     'The averages count each finished game once: your rating after it, and your opponent\u2019s when it started. The 7-day average covers the 7 days up to now.',
     'Your peak is the highest your rating has been. The opponents\u2019 figure is the highest-rated opponent you have faced, not that player\u2019s own peak.']],
   'pace': ['Pace', ['The average time you take per turn over all your Crossplay games, as NYT counts it. It includes the time you are away from the game. The opponents\u2019 figure covers the games in your list.']],
+  'response-time': ['Response time', [
+    'Each player\u2019s average time per turn, then their total for the game, as NYT counts it. It includes time away from the game. The time beside the date on the Summary is both totals added together.',
+    'NYT leaves out each player\u2019s first turn, so the average does too, and the game may have run a little longer from start to finish.']],
   'stages': ['Stages of the game', [
     'Your average win chance lost per graded move, by how many tiles were in the bag before the move. Shorter is better; the opponents’ average for the same stage is beside it.']],
   'causes': ['What you missed', [
