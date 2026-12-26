@@ -78,6 +78,38 @@ class PlayerStatsBrowserTest(unittest.TestCase):
         self.page.mouse.click(box['x'] + box['width'] - 12, box['y'] + 40)
         expect(self.page.locator('.ps-rating-note')).to_contain_text('1235')
 
+    def test_the_rating_dot_follows_the_finger_along_the_line_and_lands_on_a_game(self):
+        self.page.emulate_media(reduced_motion='no-preference')
+        self.open_list()
+        self.page.evaluate("""() => {
+          const game = games.find(game => game.status === 'completed');
+          games = [1250, 1300, 1280].map((my_elo, i) => ({ ...game, id: 'rated' + i, timestamp: 1792000000 + i * 90000, my_elo, opponent_elo: 1300 }));
+          renderPlayerStats();
+        }""")
+        self.page.locator('#statsTab').click()
+        self.expect_page('stats')
+        graph = self.page.locator('.ps-rating-graph')
+        dot = "() => { const c = document.querySelector('.ps-rating-graph circle'); return [+c.getAttribute('cx'), +c.getAttribute('cy'), +c.getAttribute('r')]; }"
+        line = self.page.evaluate("document.querySelector('.ps-rating-graph polyline').getAttribute('points').split(' ').map(p => p.split(',').map(Number))")
+        self.assertEqual(self.page.evaluate(dot), [*line[-1], 6])
+        graph.scroll_into_view_if_needed()
+        box = graph.bounding_box()
+        across = lambda at: box['x'] + at / 340 * box['width']
+        (x0, y0), (x1, y1) = line[-3], line[-2]
+        between = x0 + (x1 - x0) * .7
+        self.page.mouse.move(across(line[-1][0]), box['y'] + 40)
+        self.page.mouse.down()
+        self.page.mouse.move(across(between), box['y'] + 40, steps=8)
+        # Held between two games: the dot waits under the finger, on the line, swollen.
+        self.page.wait_for_function(f"at => Math.abs(({dot})()[0] - at) < .5 && ({dot})()[2] > 7.5", arg=between)
+        x, y, _ = self.page.evaluate(dot)
+        self.assertAlmostEqual(y, y0 + (y1 - y0) * (x - x0) / (x1 - x0), delta=.1)
+        expect(self.page.locator('.ps-rating-note')).to_contain_text('1300')
+        self.page.mouse.up()
+        self.page.wait_for_function(f"([x, y]) => {{ const d = ({dot})(); return Math.abs(d[0] - x) < .01 && Math.abs(d[1] - y) < .06 && d[2] === 6; }}", arg=[x1, y1])
+        self.expect_page('stats')
+        self.assertEqual(graph.evaluate("node => [document.activeElement === node, getComputedStyle(node).outlineStyle]"), [True, 'none'])
+
     def test_a_game_shows_both_ratings_and_the_change(self):
         self.open_list()
         self.page.evaluate("""() => {
