@@ -56,8 +56,55 @@ class GamesScreenBrowserTest(unittest.TestCase):
     def test_refresh_says_whether_there_is_anything_new(self):
         self.open_list()
         self.page.locator('#refreshButton').click()
-        expect(self.page.locator('#refreshBrief')).to_have_text('nothing new')
+        expect(self.page.locator('.look-result')).to_have_text('No new')
+        expect(self.page.locator('.look-result')).to_be_visible()
+        expect(self.page.locator('.look-refresh')).to_be_visible()
         expect(self.page.locator('#refreshButton')).not_to_have_attribute('aria-busy', 'true')
+
+    def test_the_bar_holds_only_the_name_refresh_and_the_menu(self):
+        self.open_list()
+        for size in ({'width': 390, 'height': 844}, {'width': 1200, 'height': 800}):
+            self.page.set_viewport_size(size)
+            self.assertEqual(self.page.locator('.panel.account').evaluate("node => node.innerText.split('\\n').map(line => line.trim()).filter(Boolean)"),
+                             ['Signed in as', 'Demo Player', 'Refresh'])
+            expect(self.page.get_by_role('button', name='Manage connection', exact=True)).to_be_visible()
+
+    def test_the_bar_keeps_its_size_through_a_refresh_and_a_failure(self):
+        self.open_list()
+        boxes = '''() => ['.panel.account', '#refreshButton', '#gamesTabs'].map(selector => {
+          const {x, y, width, height} = document.querySelector(selector).getBoundingClientRect();
+          return [x, y, width, height].map(Math.round).join(' ');
+        })'''
+        for size in ({'width': 390, 'height': 844}, {'width': 1200, 'height': 800}):
+            self.page.set_viewport_size(size)
+            before = self.page.evaluate(boxes)
+            for change in ("byId('refreshButton').setAttribute('aria-busy', 'true')", "showRefreshResult('12 new')",
+                           "showRefreshResult('')", "setFailedGames(1, 'Quackle error in 1 game')", 'setFailedGames(0)'):
+                self.page.evaluate('() => { %s; }' % change)
+                self.assertEqual(self.page.evaluate(boxes), before, change)
+
+    def test_a_failed_game_turns_refresh_into_recalculate(self):
+        self.open_list()
+        self.page.evaluate('''() => {
+          const queue = getReviewQueue(); queue.pump = () => {};
+          const context = {review: {id: 'failed', opponent: 'Opponent', turns: []}, states: ['error'], error: 'Engine stopped',
+            cache: {pending: new Map()}, quality: {points: []}};
+          queue.ids.push('failed'); queue.contexts.set('failed', context);
+          updateBackgroundStatus();
+        }''')
+        button = self.page.get_by_role('button', name='Recalculate', exact=True)
+        bubble = self.page.locator('#refreshBubble')
+        expect(button).to_be_visible()
+        expect(bubble).to_have_text('Quackle error in 1 game')
+        expect(bubble).to_be_visible()
+        # The reason is in the menu, and the note makes way for it.
+        self.page.get_by_role('button', name='Manage connection', exact=True).click()
+        expect(self.page.locator('#backgroundStatus')).to_contain_text('Engine stopped')
+        expect(self.page.locator('#backgroundStatus li')).to_be_visible()
+        expect(bubble).to_be_hidden()
+        self.page.get_by_role('button', name='Manage connection', exact=True).click()
+        with self.page.expect_request('**/api/crossplay/games*'):  # it checks NYT as well
+            button.click()
 
     def test_the_list_stays_until_the_game_is_ready_and_comes_back_in_place(self):
         self.open_list()

@@ -390,7 +390,7 @@ class PhoneAppBrowserTest(unittest.TestCase):
         # Background work must not keep opening NYT's page.
         self.page.evaluate("api('games').catch(() => {})")
         self.assertEqual(self.count('nyt.signIn'), 2)
-        self.page.evaluate("document.getElementById('retryBackground').click()")
+        self.page.evaluate("document.getElementById('refreshButton').click()")
         self.page.evaluate("api('games').catch(() => {})")
         self.assertEqual(self.count('nyt.signIn'), 3)
 
