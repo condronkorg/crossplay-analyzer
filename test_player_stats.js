@@ -82,12 +82,29 @@ test('weak moves are grouped once by what Best had, and stages by the bag', () =
     point(5, 1, played, move('BIG', 40))] } });
   assert.deepEqual(Object.fromEntries(Object.entries(stats.causes).map(([key, item]) => [key, [item.moves, item.lost, item.worst.index]])),
     { sweep: [1, 12, 0], swap: [1, 3, 1], score: [1, 6, 2], position: [1, 7, 3], similar: [1, 2, 4] });
-  assert.deepEqual(stats.stages[0], { opening: { moves: 2, lost: 15 }, middle: { moves: 2, lost: 13 }, late: { moves: 1, lost: 2 }, empty: { moves: 1, lost: 1 } });
+  const none = { left: 0, leftMoves: 0 };
+  assert.deepEqual(stats.stages[0], { opening: { moves: 2, lost: 15, ...none }, middle: { moves: 2, lost: 13, ...none },
+    late: { moves: 1, lost: 2, ...none }, empty: { moves: 1, lost: 1, ...none } });
   const both = summarize([entry('a', 1, 400, 300, stats), entry('b', 2, 400, 300, stats)]);
   assert.deepEqual(both.causes.map(item => item.cause), ['sweep', 'position', 'score', 'swap', 'similar']);
   assert.equal(both.causes[0].lost, 24);
   assert.equal(both.causes[0].worst.game.id, 'b', 'ties go to the newer game');
-  assert.deepEqual(both.stages[0].sides[0], { moves: 4, lost: 30 });
+  assert.deepEqual(both.stages[0].sides[0], { moves: 4, lost: 30, ...none });
+});
+
+test('endgame moves count the points left even when no win chance was lost', () => {
+  const move = (word, score, equity) => ({ word, score, equity, action: 'place', tiles: word, position: '8H' });
+  const point = (turnIndex, playedMove, bestMove) => ({ turnIndex, loss: 0, category: 'best', playedMove, bestMove });
+  // Equity is the final margin the move leads to: its points less the opponent's best reply.
+  const juba = move('JUBA', 36, 1), jube = move('JUBE', 45, 10), free = move('FREE', 35, 35);
+  const turns = [turn(true, 'CAB 8H 20', 20, { bag_count: 3 }), turn(true, 'JUBA 8H 36', 36, { bag_count: 0 }), turn(false, 'FREE 8H 35', 35, { bag_count: 0 })];
+  const stats = gameStats({ turns }, { trend: null, isTop: () => true, movesFor: item => item === turns[1] ? [jube, juba] : [free],
+    quality: { points: [point(0, move('CAB', 20, 4), move('BIG', 25, 9)), point(1, juba, juba), point(2, free, free)] } });
+  assert.deepEqual(stats.stages[0].empty, { moves: 1, lost: 0, left: 9, leftMoves: 1 });
+  assert.deepEqual(stats.stages[1].empty, { moves: 1, lost: 0, left: 0, leftMoves: 1 });
+  assert.deepEqual(stats.stages[0].late, { moves: 1, lost: 0, left: 0, leftMoves: 0 });
+  const empty = summarize([entry('a', 1, 400, 300, stats), entry('b', 2, 400, 300, stats)]).stages.at(-1);
+  assert.deepEqual(empty.sides[0], { moves: 2, lost: 0, left: 18, leftMoves: 2 });
 });
 
 // Twenty-five games rated the way NYT does it, from the first one at 1000.

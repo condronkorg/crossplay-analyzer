@@ -2146,9 +2146,18 @@ function makePlayerPatterns(stats, signed) {
     return node;
   };
   const byStage = group('By stage · pp per move', 'stages');
-  const most = Math.max(.1, ...stages.map(item => perMove(item.sides[0])));
+  const leftPerMove = side => side.leftMoves ? side.left / side.leftMoves : 0;
+  const inPoints = item => item.stage === 'empty' && item.sides[0].leftMoves > 0;
+  const most = Math.max(.1, ...stages.filter(item => !inPoints(item)).map(item => perMove(item.sides[0])));
   for (const item of stages) {
     const [mine, theirs] = item.sides;
+    if (inPoints(item)) {  // points, not pp, so it has no bar on the scale of the others
+      const row = makePatternRow(stageNames.empty[0], 'points left, bag empty' + (theirs.leftMoves ? ' · opponents ' + signed(-leftPerMove(theirs)) : '')
+        + (perMove(mine) >= .05 ? ' · ' + signed(-perMove(mine)) + ' pp' : ''), signed(-leftPerMove(mine)) + ' pts', 0);
+      row.querySelector('.ps-bar').remove();
+      byStage.append(row);
+      continue;
+    }
     byStage.append(makePatternRow(stageNames[item.stage][0], stageNames[item.stage][1] + (theirs.moves ? ' · opponents ' + signed(-perMove(theirs)) : ''),
       signed(-perMove(mine)), perMove(mine) / most, item === weakest ? 'ps-bar-top' : ''));
   }
@@ -6989,7 +6998,8 @@ const EXPLAIN = {
     'Your peak is the highest your rating has been. The opponents\u2019 figure is the highest-rated opponent you have faced, not that player\u2019s own peak.']],
   'pace': ['Pace', ['The average time you take per turn over all your Crossplay games, as NYT counts it. It includes the time you are away from the game. The opponents\u2019 figure covers the games in your list.']],
   'stages': ['Stages of the game', [
-    'Your average win chance lost per graded move, by how many tiles were in the bag before the move. Shorter is better; the opponents’ average for the same stage is beside it.']],
+    'Your average win chance lost per graded move, by how many tiles were in the bag before the move. Shorter is better; the opponents’ average for the same stage is beside it.',
+    'The endgame is in points instead. Once the bag is empty the rest of the game is known, so a move costs win chance only if it changes the winner. Points left is how much better your final margin could have been with the best analyzed move, after the opponent’s best reply. If endgame moves did cost you win chance, that is shown in pp too.']],
   'causes': ['What you missed', [
     'Every move of yours graded Inaccuracy, Mistake or Blunder is compared with the Best option and counted once, in this order: Best was a sweep you didn’t play; Best was a swap; Best scored at least 5 points more; Best scored at least 5 points less, so it won on tiles kept or board position; or the scores were within 5 points.',
     'The percentage is that group’s share of all the win chance those moves lost. Tap a row to open its worst move.']],
