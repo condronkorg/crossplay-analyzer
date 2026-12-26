@@ -46,7 +46,7 @@ class Nyt(BaseHTTPRequestHandler):
             games = [with_id(first, name) for name in listed]
             body, kind = json.dumps({'msgs': [{'recent-games': {'games': games}}]}).encode(), 'application/json'
         elif '/mp/game/' in path:
-            body, kind = json.dumps(with_id(nyt.get('/svc/games/mp/game/' + first['id']), path.split('/')[-1])).encode(), 'application/json'
+            body, kind = json.dumps(with_id(first, path.split('/')[-1])).encode(), 'application/json'
         elif path == '/svc/games/player':
             body, kind = json.dumps(nyt.get(path)).encode(), 'application/json'
         else:
@@ -88,8 +88,9 @@ def wait(what, look, seconds=60):
     print('REQUESTS', requests[-20:])
     print('IN FRONT', [line.strip() for line in shell('dumpsys', 'window').splitlines() if 'mCurrentFocus' in line])
     print('JOBS', [line.strip() for line in shell('dumpsys', 'jobscheduler').splitlines() if APP in line][-20:])
-    print('LOG', '\n'.join(line for line in adb('logcat', '-d', '-t', '4000').decode(errors='replace').splitlines()
-                           if re.search(r'crosscheck|chromium|AndroidRuntime|System.err', line))[-6000:])
+    log = adb('logcat', '-d').decode(errors='replace').splitlines()
+    print('CRASHES', '\n'.join(line for line in log if 'AndroidRuntime:' in line)[-4000:])
+    print('LOG', '\n'.join(line for line in log if re.search(r'crosscheck|chromium', line))[-4000:])
     raise SystemExit(f'Waited {seconds} s for {what}')
 
 
