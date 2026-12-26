@@ -49,7 +49,6 @@ def record_launch():
     print('LAUNCH tile (frame, left, top, right, bottom)', changes, 'last seen', places[-1:], 'of', number + 1, 'frames')
     if not places:
         print('IN FRONT', [line.strip() for line in adb('shell', 'dumpsys', 'window', text=True).splitlines() if 'mCurrentFocus' in line])
-    print('STEPS', adb('logcat', '-d', '-s', 'CrosscheckLaunch', 'ActivityTaskManager:I', text=True).splitlines()[-14:])
     return places, height
 
 
@@ -124,8 +123,6 @@ def check_glide():
     while not evaluate("Boolean(document.querySelector('.entry-tile'))"):
         time.sleep(.05)
     glide = evaluate(GLIDE)
-    print('SEEN', evaluate("[performance.now(), entrySeenAt, performance.getEntriesByType('paint').map(p => [p.name, p.startTime]), performance.getEntriesByType('navigation').map(n => [n.responseEnd, n.domInteractive, n.loadEventEnd]), typeof entryLaunchDone, window.entryLaunchOver]"))
-    print('STEPS', adb('logcat', '-d', '-s', 'CrosscheckLaunch', text=True).splitlines()[-6:])
     print('GLIDE (ms, behind the launch screen, tile middle)', glide)
     if glide['calm']:
         raise SystemExit('Animations are off, so the glide was not checked')

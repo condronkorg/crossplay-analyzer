@@ -72,10 +72,8 @@ public final class MainActivity extends Activity {
         setContentView(root);
         Screen.fitInsideSystemBars(this, root, getColor(R.color.paper));
         if (Build.VERSION.SDK_INT >= 31) {
-            android.util.Log.i("CrosscheckLaunch", "created");
             launching = true;
             getSplashScreen().setOnExitAnimationListener(screen -> {
-                android.util.Log.i("CrosscheckLaunch", "launch screen handed over");
                 launchScreen = screen;
                 clearLaunchScreen();
             });
@@ -97,7 +95,6 @@ public final class MainActivity extends Activity {
     }
 
     private void pageIsShown() {
-        android.util.Log.i("CrosscheckLaunch", "page shown");
         pageShown = true;
         clearLaunchScreen();
         // Android doesn't show a launch screen every time.
@@ -106,7 +103,6 @@ public final class MainActivity extends Activity {
 
     private void launchIsOver() {
         if (!launching || launchScreen != null) return;
-        android.util.Log.i("CrosscheckLaunch", "launch over");
         launching = false;
         web.evaluateJavascript("window.entryLaunchOver = true; window.entryLaunchDone && entryLaunchDone()", null);
     }
@@ -159,7 +155,6 @@ public final class MainActivity extends Activity {
 
         @Override
         public void onPageCommitVisible(WebView view, String url) {
-            android.util.Log.i("CrosscheckLaunch", "page visible");
             if (launching) lineUpLoadingScreen(view);
         }
 
