@@ -318,6 +318,13 @@ class PhoneAppBrowserTest(unittest.TestCase):
                 expect(self.page.locator('.entry.leaving')).to_have_count(0)
                 expect(self.page.locator('html:not([data-entry])')).to_have_count(1)
 
+    def test_launch_that_ends_before_the_page_is_ready_is_not_missed(self):
+        self.connected = True
+        self.page.add_init_script('window.entryLaunchOver = true')
+        self.page.goto(f'http://127.0.0.1:{self.server.server_port}/#launch')
+        expect(self.page.locator('html:not([data-launch])')).to_have_count(1, timeout=3000)
+        expect(self.page.locator('html:not([data-entry])')).to_have_count(1)
+
     def test_about_page_shows_the_app_build(self):
         self.sign_in()
         self.page.locator('#accountSettingsButton').click()

@@ -1149,7 +1149,8 @@ window.entryLaunchDone = () => {
   }
   syncEntry();
 };
-if ('launch' in document.documentElement.dataset) setTimeout(entryLaunchDone, ENTRY_LONGEST_LAUNCH_MS);
+// The launch screen can be gone before this script has run: the app then leaves entryLaunchOver.
+if ('launch' in document.documentElement.dataset) setTimeout(entryLaunchDone, window.entryLaunchOver ? 0 : ENTRY_LONGEST_LAUNCH_MS);
 function putEntryControlsBack() {
   for (const putBack of entryPlaces.values()) putBack();
   entryPlaces.clear();

@@ -104,7 +104,7 @@ public final class MainActivity extends Activity {
     private void launchIsOver() {
         if (!launching || launchScreen != null) return;
         launching = false;
-        web.evaluateJavascript("window.entryLaunchDone && entryLaunchDone()", null);
+        web.evaluateJavascript("window.entryLaunchOver = true; window.entryLaunchDone && entryLaunchDone()", null);
     }
 
     // The launch screen centers its tile on the whole screen, the page on the part between the system bars.

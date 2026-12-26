@@ -62,6 +62,9 @@ def check_launch():
         places, height = record_launch()
         if places:
             break
+    # Android opens its launch screen with a short movement of its own, so start where the tile first rests.
+    spots = [place[1:] for place in places]
+    places = places[next((index for index, spot in enumerate(spots) if spots[index:index + 5] == [spot] * 5), 0):]
     # Signed out, the tile then glides up. Until it does, it only breathes by a few pixels.
     middle = height / 2
     if not places or abs((places[0][2] + places[0][4]) / 2 - middle) > height * .02:
@@ -118,7 +121,14 @@ def check_glide():
             time.sleep(.1)
     glide = evaluate(GLIDE)
     print('GLIDE (ms, behind the launch screen, tile middle)', glide)
-    return glide
+    if glide['calm']:
+        raise SystemExit('Animations are off, so the glide was not checked')
+    waited = [place for place in glide['places'] if place[1]]
+    if not waited:
+        raise SystemExit('The page was followed too late to see the tile behind the launch screen')
+    start, end = waited[-1][2], glide['places'][-1][2]
+    if not any(min(start, end) + 5 < place[2] < max(start, end) - 5 for place in glide['places']):
+        raise SystemExit('The tile cuts to its new place')
 
 
 time.sleep(2)
