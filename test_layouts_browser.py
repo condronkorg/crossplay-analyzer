@@ -913,6 +913,18 @@ class ReviewLayoutsTest(unittest.TestCase):
         self.assertEqual(self.page.evaluate('AUTOPLAY_DELAY / boardSpeed'), 1200)
         self.page.evaluate("setBoardSpeed(1)")
 
+    def test_game_switcher_has_room_for_descenders(self):
+        self.open_game()
+        for width, height in ((390, 844), (1280, 800)):
+            self.page.set_viewport_size({'width': width, 'height': height})
+            size = self.page.locator('.reel-shell .game-switcher').evaluate("""select => {
+              const style = getComputedStyle(select);
+              return { room: select.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom),
+                       font: parseFloat(style.fontSize) };
+            }""")
+            # The select clips its text to this room; a line needs about 1.2 times the font size.
+            self.assertGreaterEqual(size['room'], size['font'] * 1.4, width)
+
     def test_skins_recolor_the_review_and_are_remembered(self):
         self.open_game()
         paper = lambda: self.page.evaluate('getComputedStyle(document.body).backgroundColor')
