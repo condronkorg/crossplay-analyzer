@@ -1,66 +1,51 @@
 package org.crosscheck.app;
 
-import android.annotation.SuppressLint;
+import android.Manifest;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
-import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
-import android.content.IntentFilter;
 import android.graphics.Color;
 import android.net.Uri;
-import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
-import android.webkit.CookieManager;
-import android.webkit.JavascriptInterface;
-import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
-import android.webkit.WebResourceRequest;
-import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
-import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.window.SplashScreenView;
-import java.io.ByteArrayInputStream;
-import java.io.IOException;
-import java.util.HashMap;
-import java.util.Iterator;
 import java.util.Locale;
-import java.util.Map;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 /** Shows the bundled web files and answers the calls that apps/shared/app.js makes. */
-public final class MainActivity extends Activity {
-    // Google reserves this host for files served by an app, so it can never be a real website.
-    private static final String HOST = "appassets.androidplatform.net";
+public final class MainActivity extends Activity implements AppPage.Owner {
     private static final int NYT_SIGN_IN = 1;
     private static final int CHOOSE_FILE = 2;
+    private static final int NOTICES = 3;
     private static final int LONGEST_LAUNCH_MS = 6000;
     private static final int NO_LAUNCH_SCREEN_MS = 600;
-    private static final Map<String, String> TYPES = Map.of(
-        "html", "text/html", "js", "text/javascript", "css", "text/css", "json", "application/json",
-        "wasm", "application/wasm", "svg", "image/svg+xml", "png", "image/png", "ico", "image/x-icon", "txt", "text/plain");
+    private static MainActivity current;  // main thread only
 
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final ExecutorService worker = Executors.newFixedThreadPool(4);
     private FrameLayout root;
+    private AppPage page;
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
     private Integer nytCall;
     private Integer authCall;
+    private Integer noticesCall;
+    private boolean onScreen;
+    private boolean analyzing;
     private View launchScreen;
     private boolean pageShown;
     private boolean launching;
@@ -79,7 +64,45 @@ public final class MainActivity extends Activity {
             });
             handler.postDelayed(this::pageIsShown, LONGEST_LAUNCH_MS);
         }
-        showWeb();
+        Background.handOver();
+        current = this;
+        String game = state == null ? tappedGame(getIntent()) : null;
+        showWeb(game == null ? "/" : "/?review=" + game);
+    }
+
+    /** Whether the person can see the app. */
+    static boolean onScreen() { return current != null && current.onScreen; }
+
+    /** Has the app's page look for finished games while the app is in the background. False if there is no page. */
+    static boolean check() {
+        if (current == null) return false;
+        current.page.script("window.CrosscheckBridge && CrosscheckBridge.check()");
+        return true;
+    }
+
+    static void save() {
+        if (current != null) current.page.script("window.CrosscheckBridge && CrosscheckBridge.save()");
+    }
+
+    // The game of a tapped notification. Opening the app again from the recent apps repeats the old intent.
+    private static String tappedGame(Intent intent) {
+        String game = intent.getStringExtra(Notices.GAME);
+        return Notices.isGame(game) && (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0 ? game : null;
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        onScreen = true;
+        Notices.clear(this);
+        Background.schedule(this);
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        onScreen = false;
+        if (analyzing) Background.carryOn(this);
     }
 
     // Android's launch screen stays until the page has drawn its own tile in the same place. Then it fades, and
@@ -121,59 +144,24 @@ public final class MainActivity extends Activity {
             }));
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
-    private void showWeb() {
-        web = new WebView(this);
-        web.setBackgroundColor(Color.TRANSPARENT);
-        web.getSettings().setJavaScriptEnabled(true);
-        web.getSettings().setDomStorageEnabled(true);
-        web.getSettings().setAllowFileAccess(false);
-        web.getSettings().setAllowContentAccess(false);
-        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
-        web.setWebViewClient(new Pages());
+    private void showWeb(String address) {
+        page = new AppPage(this, this, address + (launching ? "#launch" : ""));
+        web = page.web;
         web.setWebChromeClient(new Files());
-        web.addJavascriptInterface(new Bridge(), "CrosscheckNative");
         root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        web.loadUrl("https://" + HOST + (launching ? "/#launch" : "/"));
     }
 
-    private final class Pages extends WebViewClient {
-        @Override
-        public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-            Uri url = request.getUrl();
-            if (!HOST.equals(url.getHost())) return null;
-            String path = url.getPath() == null || url.getPath().equals("/") ? "/index.html" : url.getPath();
-            String type = TYPES.getOrDefault(path.substring(path.lastIndexOf('.') + 1), "application/octet-stream");
-            boolean text = type.startsWith("text/") || type.endsWith("json");
-            try {
-                return new WebResourceResponse(type, text ? "utf-8" : null, 200, "OK",
-                    Map.of("Cache-Control", "no-cache"), getAssets().open("www" + path));
-            } catch (IOException e) {
-                return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", Map.of(), new ByteArrayInputStream(new byte[0]));
-            }
-        }
+    @Override
+    public void shown(WebView view) {
+        if (launching) lineUpLoadingScreen(view);
+    }
 
-        @Override
-        public void onPageCommitVisible(WebView view, String url) {
-            if (launching) lineUpLoadingScreen(view);
-        }
-
-        // The bridge is only for the bundled files: every other page opens in the browser.
-        @Override
-        public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-            if (HOST.equals(request.getUrl().getHost())) return false;
-            openInBrowser(request.getUrl());
-            return true;
-        }
-
-        // Android can stop the page's process to free memory. Start it again instead of closing the app.
-        @Override
-        public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
-            root.removeView(view);
-            view.destroy();
-            showWeb();
-            return true;
-        }
+    // Start the page again instead of closing the app.
+    @Override
+    public void gone() {
+        root.removeView(web);
+        page.close();
+        showWeb("/");
     }
 
     private final class Files extends WebChromeClient {
@@ -191,63 +179,16 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private final class Bridge {
-        @JavascriptInterface
-        public void post(String text) {
-            try {
-                JSONObject message = new JSONObject(text);
-                int id = message.getInt("id");
-                String name = message.getString("name");
-                JSONObject args = message.getJSONObject("args");
-                if (name.equals("nyt.get") || name.equals("web.request")) worker.execute(() -> request(id, name, args));
-                else handler.post(() -> run(id, name, args));
-            } catch (JSONException e) {
-                throw new IllegalArgumentException(e);
-            }
-        }
-    }
-
-    private void request(int id, String name, JSONObject args) {
-        try {
-            Nyt.Response response = name.equals("nyt.get") ? Nyt.get(args.getString("path")) : websiteRequest(args);
-            settle(id, true, new JSONObject().put("status", response.status).put("body", response.body));
-        } catch (IOException e) {
-            fail(id, "offline", "Could not connect. Check your internet connection.");
-        } catch (JSONException e) {
-            fail(id, "invalid", "The app sent an invalid request.");
-        }
-    }
-
-    private static Nyt.Response websiteRequest(JSONObject args) throws IOException, JSONException {
-        String origin = args.getString("origin"), path = args.getString("path");
-        if (!origin.startsWith("https://") || !path.startsWith("/api/crossplay/")) throw new JSONException("Unexpected address");
-        Map<String, String> headers = new HashMap<>();
-        JSONObject given = args.getJSONObject("headers");
-        for (Iterator<String> names = given.keys(); names.hasNext(); ) {
-            String header = names.next();
-            headers.put(header, given.getString(header));
-        }
-        headers.put("Origin", origin);
-        String body = args.isNull("body") ? null : args.getString("body");
-        if (args.optBoolean("nytSession")) body = new JSONObject(body).put("nyt_s", Nyt.session()).toString();
-        return Nyt.send(args.getString("method"), origin + path, headers, body);
-    }
-
-    private void run(int id, String name, JSONObject args) {
+    @Override
+    public boolean run(int id, String name, JSONObject args) {
         switch (name) {
-            case "nyt.status" -> settle(id, true, connected());
             case "nyt.signIn" -> {
-                if (nytCall != null) settle(nytCall, true, connected());
+                // An ended session shows NYT's page only to someone who is looking.
+                if (!onScreen) { settle(id, true, Background.notConnected()); return true; }
+                if (nytCall != null) settle(nytCall, true, page.connected());
                 nytCall = id;
                 startActivityForResult(new Intent(this, NytSignInActivity.class)
                     .putExtra(NytSignInActivity.URL, args.optString("url")), NYT_SIGN_IN);
-            }
-            case "nyt.signOut" -> {
-                Nyt.setConnected(this, false);
-                CookieManager.getInstance().removeAllCookies(removed -> {
-                    CookieManager.getInstance().flush();
-                    settle(id, true, null);
-                });
             }
             case "auth.open" -> {
                 if (authCall != null) fail(authCall, "cancelled", "Google sign-in was closed before it finished.");
@@ -267,38 +208,58 @@ public final class MainActivity extends Activity {
                 settle(id, true, null);
             }
             case "app.keepAwake" -> {
-                Intent battery = registerReceiver((BroadcastReceiver) null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-                boolean charging = battery != null && battery.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
-                if (args.optBoolean("on") && charging) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                analyzing = args.optBoolean("on");
+                if (analyzing && AppPage.charging(this)) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 settle(id, true, null);
             }
-            default -> fail(id, "unknown", "This app version cannot do that. Update the app.");
+            case "app.notices" -> notices(id, args);
+            default -> { return false; }
         }
+        return true;
     }
 
-    private JSONObject connected() {
-        try {
-            return new JSONObject().put("connected", Nyt.connected(this));
-        } catch (JSONException e) {
-            throw new IllegalStateException(e);
+    // Asks for Android's permission once by itself, and again whenever the person turns notifications on.
+    private void notices(int id, JSONObject args) {
+        boolean turnOn = args.optBoolean("on"), ask = args.optBoolean("ask") && !Notices.asked(this);
+        if (args.has("on")) Notices.setOn(this, turnOn);
+        if ((turnOn || ask) && !Notices.allowed(this) && noticesCall == null) {
+            boolean canAsk = Build.VERSION.SDK_INT >= 33 &&
+                (!Notices.asked(this) || shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS));
+            Notices.setAsked(this);
+            if (canAsk) {
+                noticesCall = id;
+                requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, NOTICES);
+                return;
+            }
+            // Android no longer shows its question after a second no. Its settings can still allow them.
+            if (turnOn) {
+                noticesCall = id;
+                startActivityForResult(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()), NOTICES);
+                return;
+            }
         }
+        noticesChanged(id);
     }
 
-    private void settle(int id, boolean ok, JSONObject value) {
-        String script = "window.CrosscheckBridge && CrosscheckBridge.settle(" + id + "," + ok + "," + value + ")";
-        handler.post(() -> web.evaluateJavascript(script, null));
+    private void noticesChanged(Integer id) {
+        Background.schedule(this);
+        if (id != null) settle(id, true, Notices.status(this));
     }
 
-    private void fail(int id, String code, String message) {
-        try {
-            settle(id, false, new JSONObject().put("code", code).put("message", message));
-        } catch (JSONException e) {
-            throw new IllegalStateException(e);
-        }
+    @Override
+    public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        if (request != NOTICES) return;
+        noticesChanged(noticesCall);
+        noticesCall = null;
     }
 
-    private void openInBrowser(Uri url) {
+    private void settle(int id, boolean ok, JSONObject value) { page.settle(id, ok, value); }
+
+    private void fail(int id, String code, String message) { page.fail(id, code, message); }
+
+    @Override
+    public void openInBrowser(Uri url) {
         // The extra shows the page as a tab over the app where the browser supports it.
         Bundle tab = new Bundle();
         tab.putBinder("android.support.customtabs.extra.SESSION", null);
@@ -310,6 +271,8 @@ public final class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        String game = tappedGame(intent);
+        if (game != null) page.open(game, launching ? "#launch" : "");
         Uri url = intent.getData();
         if (authCall == null || url == null || !"crosscheck".equals(url.getScheme())) return;
         try {
@@ -342,6 +305,9 @@ public final class MainActivity extends Activity {
         } else if (request == CHOOSE_FILE && fileCallback != null) {
             fileCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
             fileCallback = null;
+        } else if (request == NOTICES) {
+            noticesChanged(noticesCall);
+            noticesCall = null;
         }
     }
 
@@ -360,8 +326,8 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        worker.shutdown();
-        web.destroy();
+        if (current == this) current = null;
+        page.close();
         super.onDestroy();
     }
 }

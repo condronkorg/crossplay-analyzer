@@ -32,7 +32,17 @@
       if (document.body.classList.contains('game-open')) { window.closeGame(); return true; }
       if (!/\/(index\.html)?$/.test(location.pathname)) { location.href = './'; return true; }
       return false;
-    }
+    },
+    // A tapped notification.
+    async open(id) {
+      if (onReviewPage()) {
+        while (entryStarting) await pause(100);
+        void openGame(id);
+      } else location.href = './?review=' + encodeURIComponent(id);
+    },
+    check: () => void checkForGames(),
+    // Android is about to stop the work or this page.
+    save() { if (typeof window.flushAllAnalysis === 'function') window.flushAllAnalysis(); }
   };
 
   // ── Storage on the device ──────────────────────────────────────────────
@@ -451,6 +461,90 @@
     bag.browserWorkerBudget = () => navigator.hardwareConcurrency >= 8 && (navigator.deviceMemory || 0) >= 8 ? 3 : budget();
   }
 
+  // ── Finished games while the app is closed ─────────────────────────────
+  // Android runs this page, on screen or not, to look for finished games and analyze them (Background.java).
+  const STALLED_MS = 30 * 1000;
+  const pause = time => new Promise(resolve => setTimeout(resolve, time));
+  const onReviewPage = () => typeof gameAnalysisProgress === 'function';
+  let checking = false, asked = false, movedAt = 0;
+  async function checkForGames() {
+    asked = true;  // also when an earlier check was frozen halfway
+    if (checking) return;
+    if (!onReviewPage()) { void native('app.checked', { done: true, refined: true }).catch(() => {}); return; }
+    checking = true;
+    try {
+      while (entryStarting) await pause(250);
+      for (;;) {
+        if (asked) {
+          asked = false;
+          if (nytConfigured && !manualRefreshState) await loadGames({ refresh: true, background: true, recheck: true });
+          movedAt = Date.now();
+        }
+        const work = remainingWork();
+        if (work.busy) movedAt = Date.now();
+        const done = !work.left || Date.now() - movedAt > STALLED_MS, refined = done && !work.busy;
+        if (done) {
+          await tellReadyGames();
+          flushAllAnalysis();
+          await analysisSaveQueue;
+        }
+        await native('app.checked', { done, refined });
+        if (refined && !asked) break;
+        await pause(3000);
+      }
+    } catch (_) { void native('app.checked', { done: true, refined: true, failed: true }).catch(() => {}); }
+    finally {
+      checking = false;
+      promptedForSignIn = false;  // nobody saw NYT's page if the session ended during the check
+    }
+  }
+  function remainingWork() {
+    const queue = reviewQueue, finished = games.filter(game => game.status === 'completed');
+    return { busy: Boolean(queue && (queue.running || queue.loading.size || finishingGames)),
+      left: finished.some(game => ['queued', 'running'].includes(gameAnalysisProgress(game.id)?.kind)) };
+  }
+  // One notification for each new game whose analysis finishes. Android drops it while the app is on screen.
+  const noticeText = game => {
+    const score = game.my_score + '–' + game.opponent_score;
+    return { win: 'You won ' + score, loss: 'You lost ' + score, draw: 'Draw ' + score }[gameResult(game).kind] || 'See how you played';
+  };
+  let telling = Promise.resolve();
+  function tellReadyGames() {
+    return telling = telling.then(async () => {
+      if (viewingSharedGame) return;
+      const ready = games.filter(game => gameIsNew(game) && gameAnalysisProgress(game.id)?.kind === 'done');
+      if (!ready.length) return;
+      const told = await store.get('told') || [];
+      for (const game of ready) {
+        if (told.includes(game.id)) continue;
+        told.push(game.id);
+        await store.set('told', told.slice(-500));
+        await native('app.notify', { id: game.id, title: 'Your game with ' + (game.opponent || 'your opponent') + ' is ready', text: noticeText(game) });
+      }
+    }).catch(() => {});
+  }
+  async function setUpNotices() {
+    if (!onReviewPage()) return;
+    let notices;
+    try { notices = await native('app.notices'); }
+    catch (_) { return; }  // the iPhone app has no background checks
+    const button = Object.assign(document.createElement('button'), { id: 'appNoticesButton', type: 'button' });
+    const show = ({ on }) => {
+      button.textContent = 'Notifications: ' + (on ? 'on' : 'off');
+      button.setAttribute('aria-pressed', String(on));
+    };
+    show(notices);
+    button.addEventListener('click', async () => show(await native('app.notices', { on: button.getAttribute('aria-pressed') !== 'true' })));
+    document.querySelector('.account-actions').append(button);
+    setInterval(() => void tellReadyGames(), 5000);
+    // Android asks for permission once, when there are games to notify about.
+    const first = setInterval(async () => {
+      if (document.hidden || entryStarting || !games.length) return;
+      clearInterval(first);
+      show(await native('app.notices', { ask: true }));
+    }, 1000);
+  }
+
   function shareAppearance() {
     let last = '';
     const send = () => {
@@ -467,7 +561,7 @@
   const style = document.createElement('style');
   style.textContent = '#cookieForm, .app-device-only .share-details { display: none !important; }';
   document.head.append(style);
-  document.addEventListener('DOMContentLoaded', () => { setUpAuth(); setUpEngine(); setUpAccount(); shareAppearance(); });
+  document.addEventListener('DOMContentLoaded', () => { setUpAuth(); setUpEngine(); setUpAccount(); shareAppearance(); void setUpNotices(); });
 
   // Pressing Refresh or Recalculate is also asking to sign in again if the NYT session has ended.
   document.addEventListener('click', event => {
@@ -478,11 +572,12 @@
   document.addEventListener('visibilitychange', () => {
     if (document.hidden || Date.now() - refreshedAt < RESUME_REFRESH_MS || !document.getElementById('cookieForm')) return;
     refreshedAt = Date.now();
-    if (nytConfigured && !manualRefreshState) void loadGames({ refresh: true, background: true });
+    if (nytConfigured && !manualRefreshState) void loadGames({ refresh: true, background: true, recheck: true });
   });
   // While the phone charges, stay on until every game is analyzed and refined.
   setInterval(() => {
     const busy = typeof reviewQueue !== 'undefined' && Boolean(reviewQueue?.running || finishingGames);
     void native('app.keepAwake', { on: busy }).catch(() => {});
   }, 20000);
+  if (location.hash === '#background') document.addEventListener('DOMContentLoaded', () => void checkForGames());
 })();

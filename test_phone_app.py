@@ -4,6 +4,7 @@ import json
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
 import unittest.mock
 from functools import partial
@@ -95,6 +96,7 @@ class PhoneAppBrowserTest(unittest.TestCase):
 
     def setUp(self):
         self.connected = self.offline = self.expired = False
+        self.notices = True
         self.calls = []
         self.web = {'configured': False, 'analysis': {}, 'stored': {}, 'saves': []}
         self.nyt = MockCrossplayClient(MOCK_COOKIE)
@@ -133,6 +135,9 @@ class PhoneAppBrowserTest(unittest.TestCase):
         if name == 'web.request':
             status, body = self.website(args)
             return ok({'status': status, 'body': json.dumps(body)})
+        if name == 'app.notices':
+            self.notices = args.get('on', self.notices)
+            return ok({'on': self.notices})
         return ok()
 
     def website(self, args):
@@ -173,14 +178,129 @@ class PhoneAppBrowserTest(unittest.TestCase):
     def count(self, name):
         return sum(call[0] == name for call in self.calls)
 
-    def sign_in(self):
+    def sign_in(self, games=2):
         self.open()
         self.page.get_by_role('button', name='Sign in to NYT').click()
-        expect(self.page.locator('.game-card')).to_have_count(2)
+        expect(self.page.locator('.game-card')).to_have_count(games)
 
     def use_website_account(self):
         self.context.add_init_script('''localStorage.setItem('crossplay.supabase.session', JSON.stringify(
           {access_token: 'synthetic', refresh_token: 'synthetic', expires_at: 4102444800, user: %s}));''' % json.dumps(GOOGLE_USER))
+
+    # The game that finishes while the app is closed, and an engine that has every game analyzed as soon as `ready` says so.
+    def hold_back_a_game(self):
+        subscription = self.nyt.get('/svc/games/mp/subscribe/fallback')
+        games = subscription['msgs'][0]['recent-games']['games']
+        late = next(game for game in games if game.get('game_status') == 'completed')
+        late['timestamp'] = int(time.time())
+        real = self.nyt.get
+        self.nyt.get = lambda path: {'msgs': [{'recent-games': {'games': [game for game in games if self.finished or game is not late]}}]} \
+            if path.endswith('/fallback') else real(path)
+        self.finished = False
+        self.context.add_init_script('''addEventListener('DOMContentLoaded', () => {
+          if (!document.getElementById('gameList')) return;
+          getReviewQueue().concurrency = 0;
+          gameAnalysisProgress = id => window.ready ? {kind: 'done', label: 'Analyzed', fraction: 1} : {kind: 'queued', label: 'Waiting to analyze', fraction: 0};
+        })''')
+        return late['id']
+
+    def named(self, name):
+        return [args for call, args in self.calls if call == name]
+
+    def test_a_game_that_finishes_later_is_tagged_until_it_is_opened(self):
+        late = self.hold_back_a_game()
+        self.sign_in(1)
+        expect(self.page.locator('.game-tag:visible')).to_have_count(0)
+        self.finished = True
+        self.page.get_by_role('button', name='Refresh', exact=True).click()
+        tag = self.page.locator(f'.game-card[data-game-id="{late}"] .game-tag')
+        expect(tag).to_have_text('New')
+        self.page.evaluate('ready = true; refreshGameProgress()')
+        expect(tag).to_have_text('Ready')
+        expect(self.page.locator('.game-tag:visible')).to_have_count(1)
+        self.open()
+        expect(tag).to_have_text('New')
+        self.page.locator(f'.game-card[data-game-id="{late}"]').click()
+        expect(self.page.locator('#reviewPanel.reel-shell')).to_be_visible()
+        self.page.evaluate('CrosscheckBridge.back()')
+        expect(self.page.locator('.game-card')).to_have_count(2)
+        expect(self.page.locator('.game-tag:visible')).to_have_count(0)
+
+    def test_background_check_finds_a_finished_game_and_tells_once_it_is_analyzed(self):
+        late = self.hold_back_a_game()
+        self.sign_in(1)
+        self.finished = True
+        self.page.goto('about:blank')
+        self.calls.clear()
+        self.page.goto(f'http://127.0.0.1:{self.server.server_port}/#background')
+        expect(self.page.locator('.game-card')).to_have_count(2)
+        self.page.wait_for_function("gameIsNew(games.find(game => game.id === '%s'))" % late)
+        self.page.wait_for_timeout(1000)
+        self.assertEqual(self.named('app.notify'), [])
+        self.assertFalse(any(report['done'] for report in self.named('app.checked')))
+        self.page.evaluate('ready = true')
+        for _ in range(80):
+            if any(report['refined'] for report in self.named('app.checked')):
+                break
+            self.page.wait_for_timeout(100)
+        self.assertTrue(self.named('app.checked')[-1]['refined'])
+        notices = self.named('app.notify')
+        self.assertEqual([notice['id'] for notice in notices], [late])
+        self.assertRegex(notices[0]['title'], '^Your game with .+ is ready$')
+        self.assertRegex(notices[0]['text'], r'^(You won|You lost|Draw) \d+–\d+$')
+        # The next check has nothing new to tell.
+        self.page.evaluate('CrosscheckBridge.check()')
+        self.page.wait_for_timeout(1000)
+        self.assertEqual(len(self.named('app.notify')), 1)
+
+    def test_background_check_stops_when_nothing_moves_or_the_session_ended(self):
+        self.hold_back_a_game()
+        self.sign_in(1)
+        self.expired = True
+        self.page.clock.install()
+        self.page.evaluate('Object.assign(reviewQueue, {concurrency: 0, running: 0}); CrosscheckBridge.check()')
+        for _ in range(20):
+            self.page.clock.run_for(3000)
+            self.page.wait_for_timeout(50)
+        self.assertTrue(self.named('app.checked')[-1]['refined'])
+
+    def test_website_account_asks_nyt_again_in_a_background_check(self):
+        self.connected = True
+        self.use_website_account()
+        self.context.add_init_script("addEventListener('DOMContentLoaded', () => { getReviewQueue().concurrency = 0; })")
+        self.open()
+        expect(self.page.locator('.game-card')).to_have_count(2)
+        self.calls.clear()
+        self.page.evaluate('CrosscheckBridge.check()')
+        self.page.wait_for_timeout(1000)
+        asked = [json.loads(args['body']) for args in self.named('web.request') if args['path'].endswith('/games/refresh')]
+        self.assertEqual(asked, [{'if_stale': False}])
+
+    def test_notifications_can_be_turned_off_in_the_menu(self):
+        self.sign_in()
+        self.page.wait_for_timeout(1500)
+        self.assertEqual(self.named('app.notices'), [{}, {'ask': True}])
+        self.page.locator('#accountSettingsButton').click()
+        switch = self.page.locator('#appNoticesButton')
+        expect(switch).to_have_text('Notifications: on')
+        switch.click()
+        expect(switch).to_have_text('Notifications: off')
+        self.assertFalse(self.notices)
+
+    def test_a_tapped_notification_opens_its_game(self):
+        self.sign_in()
+        game = self.page.evaluate("games.find(game => game.status === 'completed').id")
+        self.page.evaluate('id => CrosscheckBridge.open(id)', game)
+        expect(self.page.locator('#reviewPanel.reel-shell')).to_be_visible()
+        self.page.goto('about:blank')
+        # Android can hand over the tap while the page is still starting.
+        self.context.add_init_script("if (location.hash === '#tapped') addEventListener('DOMContentLoaded', () => CrosscheckBridge.open('%s'))" % game)
+        self.page.goto(f'http://127.0.0.1:{self.server.server_port}/#tapped')
+        expect(self.page.locator('#reviewPanel.reel-shell')).to_be_visible()
+        self.page.goto('about:blank')
+        self.page.goto(f'http://127.0.0.1:{self.server.server_port}/?review={game}#launch')
+        self.page.evaluate('entryLaunchDone()')
+        expect(self.page.locator('#reviewPanel.reel-shell')).to_be_visible()
 
     def test_first_sync_sends_the_phones_analysis_and_keeps_the_websites(self):
         self.sign_in()

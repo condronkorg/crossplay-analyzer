@@ -4,4 +4,5 @@
     <string name="nyt_title">Sign in to NYT</string>
     <string name="nyt_hint">Use your email here. Google\'s button does not work inside apps, but the same email address does.</string>
     <string name="cancel">Cancel</string>
+    <string name="notices">Games ready to review</string>
 </resources>

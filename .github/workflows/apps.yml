@@ -39,6 +39,8 @@ jobs:
           echo "CROSSCHECK_KEYSTORE_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
       - run: gradle --no-daemon assembleRelease assembleDebug lintRelease
         working-directory: apps/android
+        env:
+          CROSSCHECK_TEST_NYT: http://127.0.0.1:8130
       - uses: actions/upload-artifact@v4
         with:
           name: crosscheck-android
@@ -55,6 +57,7 @@ jobs:
           arch: x86_64
           profile: pixel_7
           ram-size: 4096M
+          cores: 4
           script: bash apps/check_android.sh
       - uses: actions/upload-artifact@v4
         if: always()
