@@ -273,7 +273,19 @@
     };
   }
 
-  const api = { gameStats, summarize, ratingHistory, rate, chance, ratingStep };
+  // Seconds each player took over a finished game, and both together. NYT's total leaves out a player's
+  // first turn (its own average is the total over turns minus games started), so the average does too.
+  function gameTimes(game, turns) {
+    const side = (value, mine) => {
+      const total = Number.isFinite(value) && value > 0 ? value : null, counted = turns.filter(turn => Boolean(turn.mine) === mine).length - 1;
+      return { total, perTurn: total !== null && counted > 0 ? total / counted : null };
+    };
+    const mine = side(game.my_turn_time, true), theirs = side(game.opponent_turn_time, false);
+    if (mine.total === null && theirs.total === null) return null;
+    return { mine, theirs, total: mine.total !== null && theirs.total !== null ? mine.total + theirs.total : null };
+  }
+
+  const api = { gameTimes, gameStats, summarize, ratingHistory, rate, chance, ratingStep };
   if (node) module.exports = api;
   else root.CrossplayPlayerStats = api;
 })(typeof window !== 'undefined' ? window : globalThis);

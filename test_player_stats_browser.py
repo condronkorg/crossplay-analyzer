@@ -190,6 +190,17 @@ class PlayerStatsBrowserTest(unittest.TestCase):
         expect(head.locator('.player-mine .score-elo')).to_have_text('Elo 1250 +111')
         expect(head.locator('.player-mine .rating-change')).to_have_class('rating-change change-up')
 
+    def test_a_game_shows_its_total_time_and_each_players_response_time(self):
+        self.open_list()
+        self.page.evaluate("games = [Object.assign(games.find(game => game.id === 'mockgame01'), { my_turn_time: 21600, opponent_turn_time: 3600 })]")
+        self.page.locator('[data-game-id="mockgame01"]').click()
+        expect(self.page.locator('.score-head-meta').first).to_contain_text('6 turns · 7.0 h')
+        row = self.page.locator('.fun-stats tr', has_text='Response time').first
+        # Three turns each; the first one isn't counted in the average.
+        expect(row.locator('td')).to_have_text(['3.0 h · 6.0 h', '30 min · 1.0 h'])
+        # Share links carry no times.
+        self.assertIsNone(self.page.evaluate("(viewingSharedGame = true, gameTimes(currentReview))"))
+
     def test_games_that_tie_for_a_record_open_from_a_list(self):
         self.open_list()
         self.page.evaluate("""() => {

@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { gameStats, summarize, ratingHistory, rate, chance, ratingStep } = require('./player-stats.js');
+const { gameTimes, gameStats, summarize, ratingHistory, rate, chance, ratingStep } = require('./player-stats.js');
 
 const grid = Array(15).fill('.'.repeat(15));
 const turn = (mine, action, score, extra = {}) => ({ mine, action, score, grid, rack: 'ABCDEFG', bag_count: 50, ...extra });
@@ -230,4 +230,14 @@ test('pace compares the faster and slower halves, once there are enough games', 
   assert.deepEqual([pace.split, pace.faster.games, pace.slower.games, pace.faster.lost, pace.slower.lost], [500, 4, 5, 100, 350]);
   assert.deepEqual([pace.faster.win, pace.slower.win], [2, 2]);
   assert.equal(summarize(ratedRun(rows.slice(0, 7))).pace, null);
+});
+
+test('a game\'s time is both totals together, with each average leaving out the first turn as NYT does', () => {
+  const turns = [turn(true, 'CAT 8G 5', 5), turn(false, 'DOG 8G 5', 5), turn(true, 'PASS 0', 0), turn(false, 'PASS 0', 0), turn(true, 'PASS 0', 0)];
+  assert.deepEqual(gameTimes({ my_turn_time: 7200, opponent_turn_time: 1800 }, turns),
+    { mine: { total: 7200, perTurn: 3600 }, theirs: { total: 1800, perTurn: 1800 }, total: 9000 });
+  // Without both times there is no game total; without either there is nothing to show.
+  assert.deepEqual(gameTimes({ my_turn_time: 7200 }, turns.slice(0, 2)),
+    { mine: { total: 7200, perTurn: null }, theirs: { total: null, perTurn: null }, total: null });
+  assert.equal(gameTimes({}, turns), null);
 });
