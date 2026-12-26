@@ -1777,10 +1777,10 @@ async function setGamesView(change) {
   keepGamesView(next);
   if (rival) { endStatsJump(); playerStatsShown = ''; }  // drawn anew at once, even under a finger
   renderGames();
-  if (rival) { byId('statsPage').scrollTo({ top: 0, behavior: 'instant' }); byId('statsDots').replaceChildren(); }
+  if (rival) { byId('statsPage').scrollTo({ top: 0, behavior: 'instant' }); recordsList()?.scrollTo({ top: 0, behavior: 'instant' }); byId('statsDots').replaceChildren(); }
   byId('gamesPage').scrollTop = 0;
   paintStatsDots();
-  page.getAnimations().forEach(animation => animation.cancel());
+  page.getAnimations().forEach(animation => { if (!(animation instanceof CSSAnimation)) animation.cancel(); });  // the edge fade is a CSS one
   if (stillMotion()) return;
   if (gamesPager.page === 'stats') { page.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' }); return; }
   const height = innerHeight;
@@ -1958,14 +1958,20 @@ function paintStatsDots() {
   });
   node.querySelectorAll('button').forEach((button, index) => button.setAttribute('aria-current', String(index === shown)));
 }
-// On a short screen a card's content shrinks a little to fit. What is still too long scrolls inside the card's place.
+// On a short screen a card's content shrinks a little to fit. What is still too long scrolls inside the card.
+// Records doesn't shrink: its list scrolls (ps-scroll in makePlayerStats).
 function fitStatsCards() {
   const page = byId('statsPage'), cards = statsCards(), bodies = cards.map(card => card.firstElementChild);
-  for (const body of bodies) body.style.zoom = '';
+  const places = bodies.map(body => body.scrollTop);
+  for (const body of bodies) { body.style.zoom = ''; body.classList.remove('ps-scroll'); }
   if (!page.clientHeight || !statsInCards()) return;
   const style = cards.length ? getComputedStyle(cards[0]) : null, room = page.clientHeight - parseFloat(style?.paddingTop) - parseFloat(style?.paddingBottom) - 2;
   const heights = bodies.map(body => body.getBoundingClientRect().height);
-  bodies.forEach((body, index) => { if (heights[index] > room) body.style.zoom = Math.max(.82, (room - 4) / heights[index]).toFixed(3); });
+  bodies.forEach((body, index) => {
+    if (heights[index] <= room) return;
+    body.style.zoom = Math.max(.82, (room - 4) / heights[index]).toFixed(3);
+    if (body.getBoundingClientRect().height > room + 1) { body.classList.add('ps-scroll'); body.scrollTop = places[index]; }
+  });
 }
 let statsHeight = 0;
 function fitStatsCardsIfResized() {
@@ -1989,6 +1995,13 @@ byId('statsPage').addEventListener('scroll', () => {
   statsSettle = setTimeout(settleStats, 200);
 }, { passive: true });
 byId('statsPage').addEventListener('touchstart', endStatsJump, { passive: true });
+// A list scrolling inside a card holds a redraw back too.
+byId('statsPage').addEventListener('scroll', event => {
+  if (event.target === event.currentTarget) return;
+  clearTimeout(statsSettle);
+  statsSettle = setTimeout(settleStats, 200);
+}, { capture: true, passive: true });
+const recordsList = () => byId('statsPage').querySelector('.ps-records .ps-scroll');
 
 // ---------- Parts of the Stats cards ----------
 // The last ten results, oldest first. Each opens its game.
@@ -2255,9 +2268,11 @@ function renderPlayerStats() {
   if (signature === playerStatsShown || busy || playerStatsShown && pressing()) return;
   playerStatsShown = signature;
   const focused = page.contains(document.activeElement) ? document.activeElement.closest('[data-record]')?.dataset.record : null;
+  const scrolled = recordsList()?.scrollTop || 0;
   page.replaceChildren(...makePlayerStats(stats));
   if (focused) page.querySelector('[data-record="' + focused + '"]')?.focus({ preventScroll: true });
   fitStatsCards();
+  if (scrolled && recordsList()) recordsList().scrollTop = scrolled;
   paintStatsDots();
   gamesPager.resize();
 }
@@ -2359,13 +2374,10 @@ function makePlayerStats(stats) {
 
   const patterns = makePlayerPatterns(stats, signed, rival);
 
-  // Two cards of records, so each fits a phone screen: the scores and times, then how the games were played.
-  const recordCards = ['Records', 'Skill and luck records'].map(title => {
-    const section = makeElement('section', 'ps-records'), grid = makeElement('div', 'ps-record-grid');
-    section.append(makeElement('h3', 'ps-heading', title), grid);
-    return { section, grid };
-  });
-  let [{ grid }] = recordCards;  // row() adds to this one
+  // The last card, and the one longer than a phone screen: its list scrolls under the heading.
+  const records = makeElement('section', 'ps-records'), recordList = makeElement('div', 'ps-scroll');
+  const grid = makeElement('div', 'ps-record-grid');
+  records.append(makeElement('h3', 'ps-heading', 'Records'), recordList);
   const result = game => ({ win: 'Won ', loss: 'Lost ', draw: 'Drew ' })[gameResult(game).kind] || '';
   // One record. When games tie for it, the card opens a list of them instead of a game.
   const row = (key, label, pick, { value, unit = '', detail, tied = value, line = detail, rated = () => '', explain }) => {
@@ -2428,7 +2440,6 @@ function makePlayerStats(stats) {
   row('close', 'Closest', best.close, { value: item => item.value ? 'By ' + item.value : 'Tied', detail: score });
   row('fastest', 'Fastest game', best.fastest, { value: item => formatPace(item.value), detail: score, explain: 'game-speed' });
   row('slowest', 'Slowest game', best.slowest, { value: item => formatPace(item.value), detail: score, explain: 'game-speed' });
-  ({ grid } = recordCards[1]);
   row('bests', 'Most Best moves', best.bests, { value: item => String(item.value), unit: item => 'of ' + item.moves, detail: item => 'of ' + item.moves + ' moves · ' + score(item), explain: 'most-best' });
   row('clean', 'Blunder-free games', best.clean, { value: () => '', detail: score, tied: pick => String(pick.ties.length), explain: 'blunder-free' });
   row('lucky', 'Luckiest', best.lucky, { value: pp, unit: 'pp', detail: item => 'from your draws · ' + score(item), explain: 'game-luck' });
@@ -2443,8 +2454,7 @@ function makePlayerStats(stats) {
     ? 'Skill and luck use the ' + stats.analyzed + ' of ' + stats.finished + ' finished games analyzed so far.'
     : 'Based on ' + stats.finished + (stats.finished === 1 ? ' analyzed game.' : ' analyzed games.'))
     + (stats.loaded < stats.finished ? ' Loading the plays of ' + (stats.finished - stats.loaded) + ' more.' : ''));
-  const [records, playRecords] = recordCards.map(({ section, grid }) => grid.childElementCount ? section : null);
-  (playRecords || records)?.append(status);
+  recordList.append(grid, status);
   // Each part is a card of its own. Against one opponent, a head to head takes the place of the first three.
   const card = (id, title, ...parts) => {
     const shown = parts.filter(Boolean);
@@ -2458,13 +2468,11 @@ function makePlayerStats(stats) {
   };
   const pace = rival ? null : makeMatchups({ strength: [], pace: stats.pace }, signed);
   if (rival) return [card('rival', 'Head to head', makeHeadToHead(stats, rival)), card('skill', 'Skill', skill),
-    card('losses', 'Where you lose', patterns), card('records', 'Records', records),
-    card('play-records', 'Skill and luck records', playRecords)].filter(Boolean);
+    card('losses', 'Where you lose', patterns), card('records', 'Records', records)].filter(Boolean);
   hero.prepend(makeElement('h3', 'ps-heading', 'Summary'));
   hero.append(makeForm());
   return [card('summary', 'Summary', hero), card('rating', 'Rating', makeRatingGraph(history)), card('skill', 'Skill', skill, pace), card('losses', 'Where you lose', patterns),
-    card('opponents', 'Opponents', makeOpponents(), makeMatchups({ strength: stats.strength }, signed)), card('records', 'Records', records),
-    card('play-records', 'Skill and luck records', playRecords)].filter(Boolean);
+    card('opponents', 'Opponents', makeOpponents(), makeMatchups({ strength: stats.strength }, signed)), card('records', 'Records', records)].filter(Boolean);
 }
 function formatPace(seconds) {
   const minutes = seconds / 60, hours = minutes / 60;
@@ -2785,24 +2793,13 @@ const gamesPager = (() => {
       buttons[name].tabIndex = on ? 0 : -1;
       pages[name].inert = !on;
     }
-    markEdges();
     setProgress(page === 'stats' ? 1 : 0);
   }
   const setProgress = value => { for (const node of [tabs, byId('gamesFilter')]) node.style.setProperty('--tab-progress', value.toFixed(4)); };
   function resize() {
     if (!visible() || moving) return;
-    markEdges();
     track.style.height = pages[page].offsetHeight + 'px';
   }
-  // Phones: whether the card on screen goes on past the top or bottom edge, where it fades out.
-  function markEdges() {
-    const node = pages[page], hidden = node.scrollHeight - node.clientHeight;
-    // Stats cards each fill the screen: they fade at the edges only while they move.
-    const cards = page === 'stats' && statsInCards();
-    track.parentElement.classList.toggle('more-above', !cards && node.scrollTop > 2);
-    track.parentElement.classList.toggle('more-below', !cards && hidden - node.scrollTop > 2);
-  }
-  for (const node of Object.values(pages)) node.addEventListener('scroll', markEdges, { passive: true });
   // Where the window will be once a page has settled: its own last place, or just under the tabs.
   function placeOf(name) {
     const tabsTop = top() - tabs.offsetHeight - 16;
@@ -2847,11 +2844,12 @@ const gamesPager = (() => {
   }
   // A hidden page forgets how far it was scrolled: note it before a game covers the list, put it back after.
   let left = null;
-  function leave() { settle(); left = { window: window.scrollY, games: pages.games.scrollTop, stats: pages.stats.scrollTop }; }
+  function leave() { settle(); left = { window: window.scrollY, games: pages.games.scrollTop, stats: pages.stats.scrollTop, records: recordsList()?.scrollTop || 0 }; }
   function comeBack() {
     restore();
     if (!left) return;
     for (const name of Object.keys(pages)) pages[name].scrollTop = left[name];
+    if (recordsList()) recordsList().scrollTop = left.records;
     window.scrollTo({ top: left.window, behavior: 'instant' });
     left = null;
   }
@@ -3288,10 +3286,10 @@ function setSliding(on) {
   sliding = on;
   if (on) quacklePool?.hold(); else quacklePool?.release();
 }
-// Swiping between the review's pages: a redraw in the middle makes the page stutter, so it waits until they rest.
+// Swiping between pages, or scrolling inside one: a redraw in the middle makes it stutter, so it waits until they rest.
 let pagesMovedAt = -Infinity, touching = false;
 document.addEventListener('scroll', event => {
-  if (event.target.matches?.('.reel-pane, .reel-track, .player-stats')) pagesMovedAt = performance.now();
+  if (event.target.matches?.('.reel-pane, .reel-track, .player-stats, .moves-scroll, .reel-scroll, .ps-scroll')) pagesMovedAt = performance.now();
 }, { capture: true, passive: true });
 const followTouches = event => { touching = event.touches.length > 0; };
 for (const type of ['touchstart', 'touchend', 'touchcancel']) document.addEventListener(type, followTouches, { capture: true, passive: true });

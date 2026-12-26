@@ -268,7 +268,7 @@ class PlayerStatsBrowserTest(unittest.TestCase):
         expect(self.page.locator('.pick-sheet')).to_contain_text('Blunder-free games · 4')
         expect(self.page.locator('.pick-sheet .ps-tie')).to_have_count(4)
 
-    CARDS = ['Summary', 'Rating', 'Skill', 'Where you lose', 'Opponents', 'Records', 'Skill and luck records']
+    CARDS = ['Summary', 'Rating', 'Skill', 'Where you lose', 'Opponents', 'Records']
 
     def open_full_stats(self, size=layouts.PHONE):
         """Stats with every card, from three opponents and made-up grades."""
@@ -328,6 +328,35 @@ class PlayerStatsBrowserTest(unittest.TestCase):
                 over = self.page.evaluate("statsCards().filter(card => card.offsetHeight > statsPage.clientHeight + 1).map(card => card.dataset.title + ' ' + card.offsetHeight + '/' + statsPage.clientHeight)")
                 self.assertEqual(over, [], (size, opponent))
 
+    def test_records_scroll_inside_their_card_and_then_swipe_to_the_card_before(self):
+        self.page.emulate_media(reduced_motion='no-preference')
+        self.open_full_stats({'width': 390, 'height': 700})
+        state = lambda: self.page.evaluate("[Math.round(recordsList().scrollTop), recordsList().scrollHeight - recordsList().clientHeight]")
+        fades = lambda: self.page.evaluate("['--fade-above', '--fade-below'].map(name => getComputedStyle(recordsList()).getPropertyValue(name))")
+        self.page.locator('#statsDots').get_by_role('button', name='Records', exact=True).click()
+        self.expect_card(5)
+        self.assertGreater(state()[1], 60)
+        self.assertEqual(fades(), ['0px', '28px'])
+        heading = self.page.locator('.ps-records .ps-heading').bounding_box()
+        for _ in range(3):
+            self.swipe((200, 640), (200, 360))
+            self.page.wait_for_timeout(500)
+        top, most = state()
+        self.assertAlmostEqual(top, most, delta=1)
+        self.assertEqual(fades(), ['28px', '0px'])
+        self.expect_card(5)
+        self.assertEqual(self.page.locator('.ps-records .ps-heading').bounding_box(), heading)
+        # New results keep the place.
+        self.page.evaluate("playerStatsShown = ''; renderPlayerStats()")
+        self.assertAlmostEqual(state()[0], top, delta=1)
+        # From further down a swipe only scrolls the list back; the next one, from its top, moves the cards.
+        self.swipe((200, 360), (200, 660))
+        self.page.wait_for_timeout(600)
+        self.assertEqual(state()[0], 0)
+        self.expect_card(5)
+        self.swipe((200, 320), (200, 660))
+        self.expect_card(4)
+
     def test_picking_an_opponent_turns_stats_into_a_head_to_head(self):
         self.open_full_stats()
         self.page.locator('#opponentFilter').click()
@@ -344,7 +373,7 @@ class PlayerStatsBrowserTest(unittest.TestCase):
         expect(self.page.locator('.ps-rival .score-verdict')).to_have_text('Ash won last 3')
         expect(self.page.locator('.ps-margin')).to_have_count(3)
         expect(self.page.locator('.ps-skill .ps-table thead th').last).to_have_text('Ash')
-        self.assertEqual(self.page.evaluate('statsCards().map(card => card.dataset.title)'), ['Head to head', 'Skill', 'Where you lose', 'Records', 'Skill and luck records'])
+        self.assertEqual(self.page.evaluate('statsCards().map(card => card.dataset.title)'), ['Head to head', 'Skill', 'Where you lose', 'Records'])
         self.page.locator('#gamesTab').click()
         self.expect_page('games')
         expect(self.page.locator('.game-card')).to_have_count(3)

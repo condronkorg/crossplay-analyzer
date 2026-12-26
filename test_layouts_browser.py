@@ -878,6 +878,11 @@ class ReviewLayoutsTest(unittest.TestCase):
 
         # In the middle of the list the same swipe scrolls the list, not the pages.
         at = open_options(400)
+        # Both ends go on, so both fade; the top fade starts under the list's own header.
+        self.assertEqual(self.page.evaluate("""() => {
+          const list = document.querySelector('.moves-scroll'), style = getComputedStyle(list);
+          return ['--fade-above', '--fade-below'].map(name => style.getPropertyValue(name)).concat(style.scrollbarWidth);
+        }"""), ['28px', '28px', 'none'])
         touch('touchStart', {'x': at['x'], 'y': at['y']})
         for step in range(1, 11):
             touch('touchMove', {'x': at['x'], 'y': at['y'] + step * 12})
