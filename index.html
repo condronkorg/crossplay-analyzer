@@ -6242,6 +6242,9 @@ function makeSummary(review) {
   const parts = !winner ? (result.kind === 'draw' ? ['Tie', 'game'] : ['Game', 'complete'])
     : margin === null ? [winner, 'won'] : winner === 'You' ? ['You won', 'by ' + margin] : [winner, 'won by ' + margin];
   parts.forEach((part, index) => verdict.append(index ? ' ' : '', makeElement('span', '', part)));
+  // The Times skin sets the result as a headline across the page, sized by its length and its longer half.
+  verdict.style.setProperty('--headline-length', parts.join(' ').length);
+  verdict.style.setProperty('--headline-part', Math.max(...parts.map(part => part.length)));
   const record = headToHead(review);
   const times = gameTimes(review);
   head.append(makeElement('p', 'score-head-meta', formatDate(review.timestamp) + ' · ' + review.turns.length + ' turns'

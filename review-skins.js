@@ -9,6 +9,7 @@
     { id: 'mono', name: 'Mono', note: 'Grays; only grades in color', square: '#ececec', ink: '#141414', tiles: ['#2db36a', '#f0b400', '#f07018', '#b3163c'] },
     { id: 'classic', name: 'Classic', note: 'Maroon and wood, old school', square: '#6e1a28', ink: '#fdf0dc', tiles: ['#4a8c52', '#d4a828', '#cf6f26', '#b23a36'] },
     { id: 'deluxe', name: 'Deluxe', note: 'Walnut, navy and gold', square: '#1f3359', ink: '#f3e7c8', tiles: ['#c99a36', '#3d74c4', '#9ec0e6', '#5a3a22'] },
+    { id: 'times', name: 'Times', note: 'Old newsprint and headlines', square: '#f6f1e3', ink: '#191612', tiles: ['#191612', '#7d7465', '#c9c0ad', '#b2312f'] },
     { id: 'holiday', name: 'Holiday', note: 'Snow, pine and candy canes', square: '#1f4f3a', ink: '#fffaf0', tiles: ['#c62f3a', '#fffaf0', '#f0c53c', '#1d6b45'] },
     { id: 'fourth', name: 'Fourth of July', note: 'Bunting and fireworks', square: '#2a4c86', ink: '#fffaf0', tiles: ['#c4283a', '#fffaf0', '#f0c53c', '#6fa3e8'] },
     { id: 'valentine', name: 'Valentine\u2019s', note: 'Chocolates and hearts', square: '#fbe8ea', ink: '#432326', tiles: ['#c9587f', '#7a4a3a', '#f6d0d9', '#fff8ee'] },
@@ -70,6 +71,8 @@
     // The year the New Year's skin welcomes: next year's until the end of December, then this one's.
     const now = new Date();
     root.style.setProperty('--new-year', `"${now.getFullYear() + (now.getMonth() >= 6 ? 1 : 0)}"`);
+    // Today's date for the Times skin's dateline.
+    root.style.setProperty('--dateline', `"${now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}"`);
     document.querySelectorAll('.skin-menu').forEach(sync);
   }
 
