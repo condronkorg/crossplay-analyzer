@@ -179,6 +179,8 @@
     const margin = entry => Number(entry.game.my_score) - Number(entry.game.opponent_score);
     const luck = entry => entry.stats.sides[0].draws ? { value: entry.stats.sides[0].drawTotal } : null;
     const lucky = top(analyzed, luck), unlucky = top(analyzed, luck, -1);
+    const history = ratingHistory(entries.map(entry => entry.game), nyt), last = history.at(-1);
+    const before = new Map(history.map(item => [item.game.id, item.before]));
     const best = {
       word: top(recent, ({ stats }) => stats?.word ? { value: stats.word.score, ...stats.word } : null),
       score: top(scored, entry => ({ value: Number(entry.game.my_score) })),
@@ -187,10 +189,14 @@
       unlucky: unlucky && unlucky.game !== lucky.game ? unlucky : null,
       played: top(analyzed, ({ stats: { sides: [mine] } }) => mine.rated ? { value: -mine.lost / mine.rated } : null),
       comeback: top(analyzed, ({ result, stats }) => result === 'win' && stats.low?.value < 50 ? { ...stats.low } : null, -1),
+      // The win over the opponent rated furthest above you going in.
+      upset: top(scored, ({ game, result }) => {
+        const mine = before.get(game.id) ?? game.start_elo, value = Math.round(game.opponent_elo) - Math.round(mine);
+        return result === 'win' && value > 0 ? { value, rating: game.opponent_elo } : null;
+      }),
       margin: top(scored, entry => entry.result === 'win' ? { value: margin(entry) } : null),
       close: scored.length > 1 ? top(scored, entry => ({ value: Math.abs(margin(entry)) }), -1) : null
     };
-    const history = ratingHistory(entries.map(entry => entry.game), nyt), last = history.at(-1);
     const now = last?.after ?? nyt?.elo ?? null;
     const timed = recent.filter(({ game }) => Number.isFinite(game.opponent_turn_time) && game.turn_count > 1);
     const total = (list, value) => list.reduce((sum, { game }) => sum + value(game), 0);

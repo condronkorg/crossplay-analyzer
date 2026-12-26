@@ -117,6 +117,26 @@ class PlayerStatsBrowserTest(unittest.TestCase):
         self.expect_page('stats')
         self.assertEqual(graph.evaluate("node => [document.activeElement === node, getComputedStyle(node).outlineStyle]"), [True, 'none'])
 
+    def test_the_games_list_shows_what_each_game_did_to_the_rating(self):
+        self.open_list()
+        self.page.evaluate("""() => {
+          const game = games.find(game => game.status === 'completed');
+          const { rate } = CrossplayPlayerStats, first = rate(1250, 1290, 1, 200);
+          // Won from 1250 against 1290: 200 x (1 - 0.443) = +111. Then lost from 1361 to 1300: -200 x 0.587 = -117.
+          games = [{ my_score: 400, opponent_score: 300, start_elo: 1250, my_elo: first, opponent_elo: 1290 },
+            { my_score: 300, opponent_score: 400, start_elo: first, my_elo: rate(first, 1300, 0, 200), opponent_elo: 1300 }]
+            .map((rated, i) => ({ ...game, ...rated, id: 'rated' + i, opponent: 'a_very_long_player_name_for_a_card', timestamp: 1792000000 + i * 90000 }));
+          games.push({ ...game, id: 'unrated', timestamp: 1791000000, start_elo: null, my_elo: null, opponent_elo: null });
+          renderGames();
+        }""")
+        cards = self.page.locator('.game-card')
+        expect(cards.nth(0).locator('.rating-change')).to_have_text('\u2212117')
+        expect(cards.nth(0).locator('.rating-change')).to_have_class('rating-change change-down')
+        expect(cards.nth(1).locator('.rating-change')).to_have_text('+111')
+        expect(cards.nth(2).locator('.rating-change')).to_have_count(0)
+        # A long name gives way, so the change and the result stay on the card.
+        self.assertTrue(cards.nth(0).evaluate("card => card.querySelector('.game-result').getBoundingClientRect().right < card.getBoundingClientRect().right"))
+
     def test_a_game_shows_both_ratings_and_the_change(self):
         self.open_list()
         self.page.evaluate("""() => {

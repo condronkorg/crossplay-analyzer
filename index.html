@@ -1490,6 +1490,7 @@ function renderGames() {
       'No recent Crossplay games were returned for this account.');
     return;
   }
+  const rated = new Map(CrossplayPlayerStats.ratingHistory(completed, nytStats).map(item => [item.game.id, ratingChange(item)]));
   // Built aside and swapped in at once, so the list keeps its place.
   const cards = document.createDocumentFragment();
   for (const game of completed) {
@@ -1500,6 +1501,8 @@ function renderGames() {
     const top = makeElement('span', 'game-card-top');
     top.append(makeElement('span', '', game.opponent || 'Opponent'));
     const result = gameResult(game);
+    const change = rated.get(game.id) ?? null;
+    if (change !== null) top.append(makeRatingChange(change));
     top.append(makeElement('span', 'game-result result-' + result.kind, result.label));
     const bottom = makeElement('span', 'game-card-bottom');
     bottom.append(makeElement('span', '', formatDate(game.timestamp)));
@@ -1812,6 +1815,7 @@ function makePlayerStats(stats) {
   row('played', 'Best-played game', best.played, signed(best.played?.value ?? 0) + ' pp', 'per move · ' + (best.played ? score(best.played.game) : ''), 'best-played');
   row('comeback', 'Biggest comeback', best.comeback, 'From ' + (best.comeback?.value < 1 ? '<1' : Math.round(best.comeback?.value)) + '%',
     'win chance on turn ' + (best.comeback?.index + 1), 'comeback');
+  row('upset', 'Biggest upset', best.upset, best.upset?.value + ' above you', best.upset ? 'rated ' + Math.round(best.upset.rating) + ' · ' + score(best.upset.game) : '', 'upset');
   row('margin', 'Biggest win', best.margin, 'By ' + best.margin?.value, best.margin ? score(best.margin.game) : '');
   row('close', 'Closest game', best.close, best.close?.value ? 'By ' + best.close.value : 'Tied', best.close ? score(best.close.game) : '');
   records.append(grid);
@@ -6826,6 +6830,7 @@ const EXPLAIN = {
     'The total draw luck in your row of that game\u2019s Summary: the win chance your opening rack and every refill added or cost you, in percentage points. The opponent\u2019s draws are not counted.',
     'Only fully analyzed games are compared.']],
   'best-played': ['Best-played game', ['The analyzed game where your moves gave up the least win chance on average, compared with the Best option each turn.']],
+  'upset': ['Biggest upset', ['Your win against the opponent whose NYT rating was furthest above yours going into the game.']],
   'comeback': ['Biggest comeback', ['The win where your chance fell the lowest at any point on the win chance chart, before or after a move or a refill.']],
   'points-left': ['Points left on board', [
     'For each move: the score of the best analyzed option minus the score of the move played, never below 0. Best means best by win chance, so when the best option scored less than the play made, that turn counts as 0.',

@@ -137,6 +137,18 @@ test('pace and opponents are averaged over the games that have them', () => {
   assert.deepEqual(summarize([entry('x', 1, 3, 2)]).rating, { now: null, peak: null, history: [], week: none, all: none });
 });
 
+test('the biggest upset is the win over the opponent rated furthest above you', () => {
+  const game = (id, timestamp, mine, theirs, start_elo, opponent_elo) => {
+    const item = entry(id, timestamp, mine, theirs);
+    Object.assign(item.game, { start_elo, opponent_elo });
+    return item;
+  };
+  const entries = [game('even', 1, 300, 200, 1500, 1520), game('upset', 2, 300, 290, 1200, 1410), game('lost', 3, 200, 300, 1000, 1600)];
+  const { upset } = summarize(entries).best;
+  assert.deepEqual([upset.game.id, upset.value, upset.rating], ['upset', 210, 1410]);
+  assert.equal(summarize([game('x', 1, 300, 200, 1500, 1400), entry('y', 2, 300, 200)]).best.upset, null);
+});
+
 test('the last 7 days have their own average ratings', () => {
   const day = 86400, today = 100 * day;
   const entries = [[80, 1200, 1500], [94, 1300, 1400], [99, 1340, 1300]].map(([on, my_elo, opponent_elo]) => {
