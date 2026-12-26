@@ -721,7 +721,7 @@ html[data-skin="times"] body:not([data-review-layout="classic"]) {
   :is(.rack-crown, .score-crown, .player-crown), .board-rack .rack-crown { width: 1.5em; height: 1.2em; background: var(--hat) center / contain no-repeat; -webkit-mask: none; mask: none; }
   .board-rack.rack-theirs .rack-crown { background-image: var(--hat-light); }
   .board-rack.rack-mine .rack-crown { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 18'%3E%3Cpath d='M5.600 13.500C5.800 8 6.600 3 9 1.800c1.700-.8 2.700.7 4 .7s2.300-1.500 4-.7c2.400 1.200 3.200 6.200 3.400 11.700z' fill='%23191612'/%3E%3Cpath d='M5.700 10.300Q13 12.300 20.300 10.300V12.500Q13 14.300 5.600 12.500z' fill='%238c826e'/%3E%3Cpath d='M.6 12.700C3.500 13.500 7.500 13 13 13s9.500.5 12.400-.3C24.400 16.200 18.500 17.500 13 17.500S1.600 16.200.6 12.700z' fill='%23191612'/%3E%3Cg transform='rotate(12 17 8)'%3E%3Crect x='14.200' y='4' width='6.600' height='8' fill='%23fbf7ec' stroke='%23191612' stroke-width='.9'/%3E%3Cpath d='M15.700 6.600h3.600M15.700 9.200h3.600' stroke='%23191612' stroke-width='1.100'/%3E%3C/g%3E%3C/svg%3E"); }
-  .score-crown { top: -12px; font-size: 22px; filter: none; }
+  .score-crown { top: -19px; font-size: 22px; filter: none; }
 
   /* ---------- Sweep: an extra edition ---------- */
   .sweep-badge { gap: .4em; padding: 5px 12px; border: 0; background: var(--ink); color: var(--on-ink); font: 700 21px/1 var(--head); letter-spacing: .04em; text-shadow: none; box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--ink), 0 5px 14px rgba(0, 0, 0, .35); }
