@@ -1509,7 +1509,27 @@ body[data-review-layout="phone"] .reel-page[data-page="detail"] .flagged-rest { 
 .ps-rating-graph text { fill: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
 .ps-rating-graph polyline { fill: none; stroke: var(--green); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .ps-rating-graph circle { fill: var(--ink); filter: drop-shadow(0 1.5px 2.5px color-mix(in srgb, var(--shadow) 45%, transparent)); }
-.ps-rating-note { margin: 0 0 4px; color: var(--muted); font-size: 12.5px; }
+.ps-rating-graph .ps-guide { stroke: var(--ink); opacity: .35; }
+/* Skill and luck: one color each, the same in every theme, checked against each theme's cards. */
+:root { --swing-skill: #7d58d2; --swing-luck: #b98200; }
+:root[data-theme="dark"] { --swing-skill: #9a7be6; --swing-luck: #bd8d24; }
+.swing-skill { fill: var(--swing-skill); background: var(--swing-skill); }
+.swing-luck { fill: var(--swing-luck); background: var(--swing-luck); }
+.swing-minor { opacity: .38; }
+.ps-swatch { display: inline-block; width: 8px; height: 8px; margin-right: 4px; border-radius: 2px; }
+.ps-rating-pick { display: flex; align-items: center; gap: 12px; max-width: 440px; }
+.ps-rating-story { margin: 0 0 6px; color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+.ps-rating-story .swing-luck { margin-left: 5px; }
+.ps-rating-note { display: grid; flex: 1 1 auto; min-width: 0; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.ps-rating-note > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ps-rating-open { flex: none; min-height: 40px; padding: 6px 12px; font-size: 12.5px; }
+.ps-rating-open:disabled { visibility: hidden; }
+.ps-decided { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 12px; max-width: 440px; margin-top: 12px; }
+.ps-decided > :first-child, .ps-decided-bar { grid-column: 1 / -1; }
+.ps-decided-bar { display: flex; gap: 2px; height: 8px; border-radius: 4px; overflow: hidden; }
+.ps-decided-bar > i { flex: 1 1 0; }
+.ps-decided-side { display: grid; font-size: 13px; }
+.ps-decided-side small { color: var(--muted); font-size: 11.5px; }
 .ps-rating-note strong { color: var(--ink); font-size: 15px; font-variant-numeric: tabular-nums; }
 .ps-heading { margin: 0 0 8px; font-size: 15px; }
 /* Ringed like the grade marks in the key below it; the ring color also fills the gaps between grades. */
@@ -1534,6 +1554,8 @@ body[data-review-layout="phone"] .reel-page[data-page="detail"] .flagged-rest { 
 .ps-bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
 .ps-bar::after { content: ''; display: block; width: var(--share); height: 100%; border-radius: inherit; background: var(--muted); }
 .ps-bar-top::after { background: var(--down-ink); }
+.ps-bar-won::after { background: var(--green); }
+.ps-fine { margin: 4px 0 0; color: var(--muted); font-size: 11.5px; line-height: 1.4; }
 .ps-record-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 6px; }
 .ps-open, .ps-open:hover:not(:disabled) {
   display: flex; align-items: center; gap: 8px; width: 100%; padding: 0; border: 0; background: none; color: inherit; font-weight: inherit; text-align: left;
@@ -1560,9 +1582,9 @@ body[data-review-layout="phone"] .reel-page[data-page="detail"] .flagged-rest { 
 .ps-chevron { flex: none; color: var(--muted); font-size: 22px; line-height: 1; }
 .ps-empty, .ps-status { margin: 0; color: var(--muted); font-size: 12px; }
 @media (min-width: 900px) {
-  .player-stats { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr; gap: 16px 24px; }
-  :is(.ps-hero, .ps-rating, .ps-skill) { grid-column: 1; }
-  .ps-patterns { grid-column: 2; grid-row: 1 / span 3; }
+  .player-stats { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto auto 1fr; gap: 16px 24px; }
+  :is(.ps-hero, .ps-rating, .ps-matchups, .ps-skill) { grid-column: 1; }
+  .ps-patterns { grid-column: 2; grid-row: 1 / span 4; }
   .ps-records, .ps-status { grid-column: 1 / -1; }
 }
 

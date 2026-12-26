@@ -89,7 +89,8 @@
   // the game started. K is 200 for a player's first 10 games, 100 for the next 10 and 50 after that. NYT doesn't
   // publish this; it was worked out from its numbers and matches them to the second decimal.
   const ratingStep = index => index < 10 ? 200 : index < 20 ? 100 : 50;
-  const rate = (rating, opponent, result, step) => rating + step * (result - 1 / (1 + 10 ** ((opponent - rating) / 400)));
+  const chance = (rating, opponent) => 1 / (1 + 10 ** ((opponent - rating) / 400));  // of winning, by the ratings alone
+  const rate = (rating, opponent, result, step) => rating + step * (result - chance(rating, opponent));
   function ratingBefore(after, opponent, result, step) {
     let low = after - step, high = after + step;  // rate() only rises with the rating, so halve the range
     for (let i = 0; i < 60; i++) {
@@ -130,6 +131,19 @@
     kept.forEach(item => delete item.unsure);
     return kept;
   }
+
+  // What moved one analyzed game from even to its result, in points of win chance for you. Skill is what the
+  // opponent's moves gave up less what yours did; luck is all the rest: both players' draws, who went first and
+  // the tiles nobody could see. They add up to +50 in a win and -50 in a loss, and the one that brought more than
+  // half of that decided the game.
+  function swing({ result, stats }) {
+    if (!stats?.analyzed || !stats.sides.every(side => side.rated) || !['win', 'loss', 'draw'].includes(result)) return null;
+    const total = result === 'win' ? 50 : result === 'loss' ? -50 : 0, skill = stats.sides[1].lost - stats.sides[0].lost;
+    return { skill, luck: total - skill, by: total ? skill / total > .5 ? 'skill' : 'luck' : null };
+  }
+
+  const STRENGTH_GAP = 100;  // rated this far above or below you: a stronger or weaker opponent
+  const PACE_GAMES = 8;      // fewer than this say nothing about pace
 
   // entries: [{ game, result: 'win' | 'loss' | 'draw' | 'complete', stats: gameStats() or null }].
   // Record and score records use every finished game; skill and luck use the analyzed ones.
@@ -182,8 +196,26 @@
     const margin = entry => Number(entry.game.my_score) - Number(entry.game.opponent_score);
     const luck = entry => entry.stats.sides[0].draws ? { value: entry.stats.sides[0].drawTotal } : null;
     const lucky = top(analyzed, luck), unlucky = top(analyzed, luck, -1);
-    const history = ratingHistory(entries.map(entry => entry.game), nyt), last = history.at(-1);
-    const before = new Map(history.map(item => [item.game.id, item.before]));
+    const swings = new Map(analyzed.map(entry => [entry.game.id, swing(entry)]));
+    const history = ratingHistory(entries.map(entry => entry.game), nyt).map(item => ({ ...item, ...swings.get(item.game.id) }));
+    const last = history.at(-1), before = new Map(history.map(item => [item.game.id, item.before]));
+    const ratingOf = game => before.get(game.id) ?? game.start_elo;  // yours going in
+    // How far above you the opponent was rated going in, from the whole numbers on screen.
+    const gapOf = game => Math.round(game.opponent_elo) - Math.round(ratingOf(game));
+    const tally = list => {
+      const mine = list.filter(entry => entry.stats?.analyzed).map(entry => entry.stats.sides[0]), sum = key => mine.reduce((n, side) => n + side[key], 0);
+      return { games: list.length, win: list.filter(entry => entry.result === 'win').length, loss: list.filter(entry => entry.result === 'loss').length,
+        draw: list.filter(entry => entry.result === 'draw').length, rated: sum('rated'), lost: sum('lost') };
+    };
+    const matched = scored.filter(({ game }) => Number.isFinite(game.opponent_elo) && Number.isFinite(ratingOf(game)));
+    const strength = [['higher', gap => gap >= STRENGTH_GAP], ['even', gap => Math.abs(gap) < STRENGTH_GAP], ['lower', gap => gap <= -STRENGTH_GAP]]
+      .map(([kind, fits]) => ({ kind, ...tally(matched.filter(({ game }) => fits(gapOf(game)))) })).filter(group => group.games);
+    // Your analyzed games in two halves by the time you took per turn; an odd one out goes with the slower half.
+    const paceOf = ({ game, stats }) => game.my_turn_time / stats.sides[0].turns;
+    const paced = analyzed.filter(entry => entry.stats.sides[0].rated && Number.isFinite(paceOf(entry))).sort((a, b) => paceOf(a) - paceOf(b));
+    const middle = Math.floor(paced.length / 2);
+    const pace = paced.length < PACE_GAMES || paceOf(paced[0]) === paceOf(paced.at(-1)) ? null
+      : { split: paceOf(paced[middle]), faster: tally(paced.slice(0, middle)), slower: tally(paced.slice(middle)) };
     const best = {
       word: top(recent, ({ stats }) => stats?.word ? { value: stats.word.score, ...stats.word } : null),
       score: top(scored, entry => ({ value: Number(entry.game.my_score) })),
@@ -196,8 +228,8 @@
       comeback: top(analyzed, ({ result, stats }) => result === 'win' && stats.low?.value < 50 ? { ...stats.low } : null, -1),
       // The win over the opponent rated furthest above you going in.
       upset: top(scored, ({ game, result }) => {
-        const mine = before.get(game.id) ?? game.start_elo, value = Math.round(game.opponent_elo) - Math.round(mine);
-        return result === 'win' && value > 0 ? { value, rating: game.opponent_elo } : null;
+        const value = gapOf(game);
+        return result === 'win' && value > 0 ? { value, rating: game.opponent_elo, chance: chance(ratingOf(game), game.opponent_elo) } : null;
       }),
       margin: top(scored, entry => entry.result === 'win' ? { value: margin(entry) } : null),
       close: scored.length > 1 ? top(scored, entry => ({ value: Math.abs(margin(entry)) }), -1) : null
@@ -221,11 +253,11 @@
       record: { win: count('win'), loss: count('loss'), draw: count('draw'), scored: scored.length,
         streak: scored.length ? { kind: scored[0].result, count: run } : null,
         myAverage: mean('my_score'), opponentAverage: mean('opponent_score') },
-      sides, stages, causes, best
+      sides, stages, causes, strength, pace, best
     };
   }
 
-  const api = { gameStats, summarize, ratingHistory, rate, ratingStep };
+  const api = { gameStats, summarize, ratingHistory, rate, chance, ratingStep };
   if (node) module.exports = api;
   else root.CrossplayPlayerStats = api;
 })(typeof window !== 'undefined' ? window : globalThis);

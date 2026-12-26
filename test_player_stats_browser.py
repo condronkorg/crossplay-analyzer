@@ -71,12 +71,12 @@ class PlayerStatsBrowserTest(unittest.TestCase):
         self.expect_page('stats')
         graph, note = self.page.locator('.ps-rating-graph'), self.page.locator('.ps-rating-note')
         expect(note).to_contain_text('1235')
-        expect(note).to_contain_text('lost to')
+        expect(note).to_contain_text('Lost to')
         expect(note.locator('.rating-change')).to_have_class('rating-change change-down')
         graph.focus()
         self.page.keyboard.press('ArrowLeft')
         expect(note).to_contain_text('1250')
-        expect(note).to_contain_text('beat')
+        expect(note).to_contain_text('Beat')
         expect(note).to_contain_text('rated 1300')
         # The pick stays when the page redraws as analysis comes in.
         self.page.evaluate("playerStatsShown = ''; renderPlayerStats()")
@@ -118,6 +118,49 @@ class PlayerStatsBrowserTest(unittest.TestCase):
         self.page.wait_for_function(f"([x, y]) => {{ const d = ({dot})(); return Math.abs(d[0] - x) < .01 && Math.abs(d[1] - y) < .06 && d[2] === 6; }}", arg=[x1, y1])
         self.expect_page('stats')
         self.assertEqual(graph.evaluate("node => [document.activeElement === node, getComputedStyle(node).outlineStyle]"), [True, 'none'])
+
+    def test_skill_and_luck_bars_and_the_open_button_follow_the_picked_game(self):
+        self.open_list()
+        # Lost by a little more skill, won on luck, and one game not analyzed yet.
+        self.page.evaluate("""() => {
+          getReviewQueue().pump = () => {};
+          const { rate, summarize } = CrossplayPlayerStats, real = games.filter(game => game.status === 'completed');
+          let rating = 1250;
+          const rated = [[300, 340, 45, 10], [400, 340, 30, 20], [380, 340, null, null]].map(([mine, theirs, lost, lostTheirs], i) => {
+            const start_elo = rating, side = lost => ({ turns: 10, rated: 10, lost, points: 0, draws: 0, drawTotal: 0, sweeps: 0, missed: 0, grades: { best: 10, excellent: 0, inaccuracy: 0, mistake: 0, blunder: 0 } });
+            rating = rate(rating, 1300, mine > theirs ? 1 : 0, 200);
+            const game = { ...real[0], id: i === 1 ? real[0].id : 'rated' + i, opponent: 'rival' + i, timestamp: 1792000000 + i * 90000, my_score: mine, opponent_score: theirs, start_elo, my_elo: rating, opponent_elo: 1300 };
+            return { game, result: mine > theirs ? 'win' : 'loss', stats: lost === null ? null : { analyzed: true, word: null, low: null, sides: [side(lost), side(lostTheirs)] } };
+          });
+          const stats = summarize(rated);
+          renderPlayerStats = () => {};
+          byId('statsPage').replaceChildren(...makePlayerStats(stats));
+        }""")
+        self.page.locator('#statsTab').click()
+        self.expect_page('stats')
+        graph, story, button = (self.page.locator(at) for at in ('.ps-rating-graph', '.ps-rating-story', '.ps-rating-open'))
+        # Skill above and luck below: the game lost on skill, then the one won on luck despite worse moves.
+        self.assertEqual(self.page.locator('.ps-swing').evaluate_all("bars => bars.map(bar => bar.getAttribute('class'))"),
+                         ['ps-swing swing-skill', 'ps-swing swing-skill swing-minor', 'ps-swing swing-luck swing-minor', 'ps-swing swing-luck'])
+        expect(self.page.locator('.ps-decided-side')).to_have_text(['1 mostly skillwon 0, lost 1', '1 mostly luckwon 1, lost 0'])
+        expect(story).to_have_text('Not fully analyzed yet')
+        place = button.bounding_box()
+        graph.focus()
+        self.page.keyboard.press('ArrowLeft')
+        expect(story).to_have_text('Mostly luck: skill \u221210 luck +60 pp')
+        self.page.keyboard.press('ArrowLeft')
+        expect(story).to_have_text('Mostly skill: skill \u221235 luck \u221215 pp')
+        self.page.keyboard.press('ArrowLeft')  # where the graph starts, before any game
+        expect(button).to_be_disabled()
+        self.page.keyboard.press('ArrowRight')
+        self.page.keyboard.press('ArrowRight')
+        self.assertEqual(button.bounding_box(), place)
+        button.click()
+        expect(self.page.locator('#reviewPanel.reel-shell')).to_have_count(1)
+        self.assertEqual(self.page.evaluate('currentReview.id'), self.page.evaluate("games.find(game => game.status === 'completed').id"))
+        self.page.locator('.back-to-games').click()
+        self.expect_page('stats')
+        expect(button).to_be_focused()
 
     def test_the_games_list_shows_what_each_game_did_to_the_rating(self):
         self.open_list()

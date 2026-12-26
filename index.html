@@ -1788,10 +1788,10 @@ function makePlayerStats(stats) {
   const grid = makeElement('div', 'ps-record-grid');
   const result = game => ({ win: 'Won ', loss: 'Lost ', draw: 'Drew ' })[gameResult(game).kind] || '';
   // One record. When games tie for it, the card opens a list of them instead of a game.
-  const row = (key, label, pick, { value, unit = '', detail, tied = value, line = detail, explain }) => {
+  const row = (key, label, pick, { value, unit = '', detail, tied = value, line = detail, rated = () => '', explain }) => {
     if (!pick) return;
     const { ties } = pick, single = ties.length === 1;
-    const where = ({ game }) => 'vs ' + (game.opponent || 'Opponent') + ' · ' + formatDate(game.timestamp);
+    const where = item => 'vs ' + (item.game.opponent || 'Opponent') + rated(item) + ' · ' + formatDate(item.game.timestamp);
     const visit = (button, item) => {
       button.setAttribute('aria-label', label + ': ' + value(item) + ' ' + detail(item) + '. Open the game against ' + (item.game.opponent || 'Opponent')
         + (Number.isInteger(item.index) ? ' at turn ' + (item.index + 1) : ''));
@@ -1847,7 +1847,8 @@ function makePlayerStats(stats) {
   row('played', 'Best-played game', best.played, { value: pp, detail: item => 'per move · ' + score(item), explain: 'best-played' });
   row('comeback', 'Biggest comeback', best.comeback, { value: item => 'From ' + (item.value < 1 ? '<1' : Math.round(item.value)) + '%',
     detail: item => 'win chance on turn ' + (item.index + 1), explain: 'comeback' });
-  row('upset', 'Biggest upset', best.upset, { value: item => item.value + ' above you', detail: item => 'rated ' + Math.round(item.rating) + ' · ' + score(item), explain: 'upset' });
+  row('upset', 'Biggest upset', best.upset, { value: item => item.value + ' above you', detail: item => (item.chance < .01 ? '<1' : Math.round(item.chance * 100)) + '% chance · ' + score(item),
+    rated: item => ', rated ' + Math.round(item.rating), explain: 'upset' });
   row('margin', 'Biggest win', best.margin, { value: item => 'By ' + item.value, detail: score });
   row('close', 'Closest game', best.close, { value: item => item.value ? 'By ' + item.value : 'Tied', detail: score });
   records.append(grid);
@@ -1857,7 +1858,7 @@ function makePlayerStats(stats) {
     ? 'Skill and luck use the ' + stats.analyzed + ' of ' + stats.finished + ' finished games analyzed so far.'
     : 'Based on ' + stats.finished + (stats.finished === 1 ? ' analyzed game.' : ' analyzed games.'))
     + (stats.loaded < stats.finished ? ' Loading the plays of ' + (stats.finished - stats.loaded) + ' more.' : ''));
-  return [hero, makeRatingGraph(history), skill, patterns, records, status].filter(Boolean);
+  return [hero, makeRatingGraph(history), makeMatchups(stats, signed), skill, patterns, records, status].filter(Boolean);
 }
 function formatPace(seconds) {
   const minutes = seconds / 60, hours = minutes / 60;
@@ -1877,9 +1878,10 @@ function makeRatingGraph(history) {
   if (history.length < 2) return null;
   const section = makeElement('section', 'ps-rating');
   section.append(explainable(makeElement('h3', 'ps-heading', 'Rating over time'), 'nyt-rating'));
-  const points = history.map(({ game, before, after }) => ({ game, before, after, rating: after }));
+  const points = history.map(item => ({ ...item, rating: item.after })), decided = points.filter(point => point.by);
   if (history[0].before !== null) points.unshift({ game: null, rating: history[0].before });
-  const W = 340, H = 150, left = 34, right = 10, top = 10, bottom = 20;
+  // Once games are analyzed, two rows of bars under the line show what skill and luck did in each.
+  const W = 340, H = decided.length ? 236 : 150, left = 34, right = 10, top = 10, bottom = decided.length ? 106 : 20;
   const ratings = points.map(point => point.rating), step = Math.max(...ratings) - Math.min(...ratings) > 300 ? 100 : 50;
   const low = Math.floor(Math.min(...ratings) / step) * step, high = Math.max(low + step, Math.ceil(Math.max(...ratings) / step) * step);
   const x = index => left + index / (points.length - 1) * (W - left - right), y = rating => top + (high - rating) / (high - low) * (H - top - bottom);
@@ -1897,7 +1899,27 @@ function makeRatingGraph(history) {
     svg.append(text);
   }
   svg.append(svgElement('polyline', { points: points.map((point, index) => x(index).toFixed(1) + ',' + y(point.rating).toFixed(1)).join(' ') }));
-  const dot = svgElement('circle', {}), note = makeElement('p', 'ps-rating-note');
+  const guide = decided.length ? svgElement('line', { class: 'ps-guide', y1: top, y2: H - 18 }) : null;
+  if (guide) {
+    svg.append(guide);
+    const half = 19, width = Math.min(8, (x(1) - x(0)) * .7);
+    const most = Math.min(100, Math.max(50, ...points.flatMap(point => [point.skill, point.luck]).filter(Number.isFinite).map(Math.abs)));  // one scale for both
+    for (const [kind, name, middle] of [['skill', 'Skill', H - 80], ['luck', 'Luck', H - 38]]) {
+      const text = svgElement('text', { x: left - 6, y: middle + 3.5, 'text-anchor': 'end' });
+      text.textContent = name;
+      svg.append(text, svgElement('line', { x1: left, x2: W - right, y1: middle, y2: middle }));
+      points.forEach((point, index) => {
+        if (!Number.isFinite(point[kind])) return;
+        const height = Math.max(1.2, Math.min(1, Math.abs(point[kind]) / most) * half);
+        svg.append(svgElement('rect', { class: 'ps-swing swing-' + kind + (point.by === kind ? '' : ' swing-minor'), rx: Math.min(1.5, width / 3), width, height,
+          x: x(index) - width / 2, y: point[kind] > 0 ? middle - height : middle }));
+      });
+    }
+  }
+  const dot = svgElement('circle', {}), note = makeElement('div', 'ps-rating-note'), story = makeElement('p', 'ps-rating-story'), open = makeElement('button', 'ps-rating-open', 'Open game');
+  open.type = 'button';
+  open.dataset.record = 'rating';
+  open.addEventListener('click', () => { gamesPager.record = 'rating'; void openGameAtTurn(points[svg.dataset.index].game.id, null, open); });
   svg.append(dot);
   // The dot rides the line on two springs: one draws it to `goal` (the finger, or the picked game), the other
   // swells it while it is held. A tap puts it straight on the tapped game, where it pops up from half its size.
@@ -1907,6 +1929,7 @@ function makeRatingGraph(history) {
     const spot = (place.at - left) / (W - left - right) * (points.length - 1), from = Math.max(0, Math.min(points.length - 2, Math.floor(spot)));
     const a = y(points[from].rating), b = y(points[from + 1].rating);
     dot.setAttribute('cx', place.at.toFixed(2));
+    for (const end of ['x1', 'x2']) guide?.setAttribute(end, place.at.toFixed(2));
     dot.setAttribute('cy', (a + (b - a) * (spot - from)).toFixed(2));
     dot.setAttribute('r', (R * size.at).toFixed(2));
   };
@@ -1941,12 +1964,17 @@ function makeRatingGraph(history) {
     const point = points[index], { game } = point;
     ratingPick = index === points.length - 1 ? null : game ? game.id : 'start';
     const change = game && ratingChange(point);
-    note.replaceChildren(makeElement('strong', '', String(Math.round(point.rating))), ' ',
-      ...(game && change !== null ? [makeRatingChange(change), ' '] : []), (!game ? 'before ' + day(history[0].game)
-      : ({ win: 'beat ', loss: 'lost to ', draw: 'tied ' }[gameResult(game).kind] || 'played ')
-        + (game.opponent || 'Opponent') + (Number.isFinite(game.opponent_elo) ? ', rated ' + Math.round(game.opponent_elo) : '') + ' · ' + day(game)));
+    // Always the same number of lines, so nothing below moves as the dot does.
+    const lines = [[makeElement('strong', '', String(Math.round(point.rating))), ' ', ...(game && change !== null ? [makeRatingChange(change), ' '] : []),
+      game ? '· ' + day(game) : ''], [!game ? 'Before your first game here' : ({ win: 'Beat ', loss: 'Lost to ', draw: 'Tied ' }[gameResult(game).kind] || 'Played ')
+      + (game.opponent || 'Opponent') + (Number.isFinite(game.opponent_elo) ? ', rated ' + Math.round(game.opponent_elo) : '')]];
+    note.replaceChildren(...lines.map(parts => { const line = makeElement('span'); line.append(...parts); return line; }));
+    story.replaceChildren(...(!game ? ['\u00a0'] : !Number.isFinite(point.skill) ? ['Not fully analyzed yet'] : [point.by ? 'Mostly ' + point.by + ': ' : '',
+      makeElement('i', 'ps-swatch swing-skill'), 'skill ' + signedWhole(Math.round(point.skill)) + ' ', makeElement('i', 'ps-swatch swing-luck'), 'luck ' + signedWhole(Math.round(point.luck)) + ' pp']));
+    open.disabled = !game;
+    open.setAttribute('aria-label', 'Open game' + (game ? ' against ' + (game.opponent || 'Opponent') + ', ' + day(game) : ''));
     svg.setAttribute('aria-valuenow', index);
-    svg.setAttribute('aria-valuetext', note.textContent);
+    svg.setAttribute('aria-valuetext', [...note.children, ...(decided.length ? [story] : [])].map(line => line.textContent.trim()).filter(Boolean).join(', '));
     svg.dataset.index = index;
   };
   const slideTo = index => { show(index); goal = x(index); run(); };
@@ -1996,7 +2024,62 @@ function makeRatingGraph(history) {
   show(kept < 0 ? points.length - 1 : kept);
   place.at = goal = x(Number(svg.dataset.index));
   draw();
-  section.append(note, svg);
+  const picked = makeElement('div', 'ps-rating-pick');
+  picked.append(note, open);
+  section.append(picked, ...(decided.length ? [story, svg, makeDecided(decided)] : [svg]));
+  return section;
+}
+// How many of the games on the graph came down to skill and how many to luck, won and lost.
+function makeDecided(points) {
+  const node = makeElement('div', 'ps-decided'), split = makeElement('div', 'ps-decided-bar');
+  split.setAttribute('aria-hidden', 'true');
+  node.append(explainable(makeElement('small', 'fun-label', 'What decided your games'), 'decided'), split);
+  for (const kind of ['skill', 'luck']) {
+    const games = points.filter(point => point.by === kind), won = games.filter(point => point.skill + point.luck > 0).length;
+    const text = makeElement('span', 'ps-decided-side'), name = makeElement('b', '');
+    name.append(makeElement('i', 'ps-swatch swing-' + kind), games.length + ' mostly ' + kind);
+    text.append(name, makeElement('small', '', 'won ' + won + ', lost ' + (games.length - won)));
+    node.append(text);
+    if (!games.length) continue;
+    const part = makeElement('i', 'swing-' + kind);
+    part.style.flexGrow = games.length;
+    split.append(part);
+  }
+  return node;
+}
+// One row of a comparison: a name with a line under it, a value, and a bar for its share.
+function makePatternRow(title, small, value, share, cls = '') {
+  const row = makeElement('div', 'ps-pattern'), text = makeElement('span', 'ps-pattern-text'), bar = makeElement('span', 'ps-bar ' + cls);
+  text.append(makeElement('b', '', title), makeElement('small', '', small));
+  bar.style.setProperty('--share', (share * 100).toFixed(1) + '%');
+  bar.setAttribute('aria-hidden', 'true');
+  row.append(text, makeElement('strong', 'ps-pattern-value', value), bar);
+  return row;
+}
+// Your results against stronger and weaker opponents, and your moves in the games you played faster and slower.
+function makeMatchups({ strength, pace }, signed) {
+  if (!strength.length && !pace) return null;
+  const section = makeElement('section', 'ps-matchups');
+  const group = (title, key) => {
+    const node = makeElement('div', 'ps-pattern-group');
+    node.append(explainable(makeElement('small', 'fun-label', title), key));
+    section.append(node);
+    return node;
+  };
+  const quality = side => signed(-side.lost / side.rated) + ' pp';
+  if (strength.length) {
+    const rows = group('By opponent strength', 'strength');
+    const names = { higher: ['Higher rated', '100 or more above you'], even: ['About even', 'within 100 of you'], lower: ['Lower rated', '100 or more below you'] };
+    for (const side of strength) rows.append(makePatternRow(names[side.kind][0], names[side.kind][1] + (side.rated ? ' · ' + quality(side) + ' per move' : ''),
+      side.win + '–' + side.loss + (side.draw ? '–' + side.draw : ''), side.win / side.games, 'ps-bar-won'));
+  }
+  if (pace) {
+    const { faster, slower, split } = pace, rows = group('Pace and play', 'pace-play'), lost = side => side.lost / side.rated;
+    const most = Math.max(.1, lost(faster), lost(slower));
+    rows.append(makePatternRow('Your faster games', 'under ' + formatPace(split) + ' a turn · won ' + faster.win + ' of ' + faster.games, quality(faster), lost(faster) / most),
+      makePatternRow('Your slower games', formatPace(split) + ' a turn or more · won ' + slower.win + ' of ' + slower.games, quality(slower), lost(slower) / most),
+      makeElement('p', 'ps-fine', 'Win chance lost per move. With ' + (faster.games + slower.games) + ' games, treat it as a hint.'));
+  }
   return section;
 }
 // Where you usually lose win chance: by stage of the game, and by what the Best option had that your move didn't.
@@ -2037,12 +2120,9 @@ function makePlayerPatterns(stats, signed) {
   const byStage = group('By stage · pp per move', 'stages');
   const most = Math.max(.1, ...stages.map(item => perMove(item.sides[0])));
   for (const item of stages) {
-    const [mine, theirs] = item.sides, row = makeElement('div', 'ps-pattern');
-    const text = makeElement('span', 'ps-pattern-text');
-    text.append(makeElement('b', '', stageNames[item.stage][0]), makeElement('small', '', stageNames[item.stage][1]
-      + (theirs.moves ? ' · opponents ' + signed(-perMove(theirs)) : '')));
-    row.append(text, makeElement('strong', 'ps-pattern-value', signed(-perMove(mine))), bar(perMove(mine) / most, item === weakest));
-    byStage.append(row);
+    const [mine, theirs] = item.sides;
+    byStage.append(makePatternRow(stageNames[item.stage][0], stageNames[item.stage][1] + (theirs.moves ? ' · opponents ' + signed(-perMove(theirs)) : ''),
+      signed(-perMove(mine)), perMove(mine) / most, item === weakest ? 'ps-bar-top' : ''));
   }
   if (stats.causes.length) {
     const byCause = group('By what you missed · share of loss', 'causes');
@@ -6890,7 +6970,18 @@ const EXPLAIN = {
   'best-played': ['Best-played game', ['The analyzed game where your moves gave up the least win chance on average, compared with the Best option each turn.']],
   'most-best': ['Most Best moves', ['The most moves you made in one game that were graded Best, the top option of the analysis. Only fully analyzed games count.']],
   'fewest-blunders': ['Fewest blunders', ['The fewest of your moves graded Blunder in one game. Only fully analyzed games count.']],
-  'upset': ['Biggest upset', ['Your win against the opponent whose NYT rating was furthest above yours going into the game.']],
+  'upset': ['Biggest upset', ['Your win against the opponent whose NYT rating was furthest above yours going into the game.',
+    'The chance is what the standard Elo formula gives for that gap in ratings. It knows nothing about how either of you had been playing.']],
+  'decided': ['Skill and luck', [
+    'Every game starts even and ends won or lost, so 50 points of win chance (pp) have to come from somewhere. Skill is the win chance your opponent\u2019s moves gave up minus what yours did. Luck is the rest: the tiles you both drew, who went first, and tiles neither of you could see.',
+    'The two add up to about +50 in a win and \u221250 in a loss. Whichever brought more than half of that decided the game. A bar pointing up helped you, and the solid one of each pair decided the game.',
+    'Only fully analyzed games are counted.']],
+  'strength': ['By opponent strength', [
+    'Your won\u2013lost record by how far the opponent\u2019s NYT rating was from yours going into the game. The bar is the share you won.',
+    'The figure under each name is your average win chance lost per move in those games, from the ones fully analyzed. Closer to 0 is better.']],
+  'pace-play': ['Pace and play', [
+    'Your analyzed games in two halves, by the average time you took per turn. The value is the win chance your moves gave up on average; closer to 0 and a shorter bar are better.',
+    'The time is NYT\u2019s, and it includes the time you were away from the game, so a slow game isn\u2019t always one you thought hard about.']],
   'comeback': ['Biggest comeback', ['The win where your chance fell the lowest at any point on the win chance chart, before or after a move or a refill.']],
   'points-left': ['Points left on board', [
     'For each move: the score of the best analyzed option minus the score of the move played, never below 0. Best means best by win chance, so when the best option scored less than the play made, that turn counts as 0.',

@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { gameStats, summarize, ratingHistory, rate, ratingStep } = require('./player-stats.js');
+const { gameStats, summarize, ratingHistory, rate, chance, ratingStep } = require('./player-stats.js');
 
 const grid = Array(15).fill('.'.repeat(15));
 const turn = (mine, action, score, extra = {}) => ({ mine, action, score, grid, rack: 'ABCDEFG', bag_count: 50, ...extra });
@@ -146,6 +146,7 @@ test('the biggest upset is the win over the opponent rated furthest above you', 
   const entries = [game('even', 1, 300, 200, 1500, 1520), game('upset', 2, 300, 290, 1200, 1410), game('lost', 3, 200, 300, 1000, 1600)];
   const { upset } = summarize(entries).best;
   assert.deepEqual([upset.game.id, upset.value, upset.rating], ['upset', 210, 1410]);
+  assert.equal(upset.chance.toFixed(3), '0.230');
   assert.equal(summarize([game('x', 1, 300, 200, 1500, 1400), entry('y', 2, 300, 200)]).best.upset, null);
 });
 
@@ -175,4 +176,40 @@ test('the last 7 days have their own average ratings', () => {
   assert.deepEqual(week, { you: 1320, opponents: 1350 });
   assert.deepEqual(all, { you: 1280, opponents: 1400 });
   assert.deepEqual(summarize(entries, null, today + 30 * day).rating.week, { you: null, opponents: null });
+});
+
+// Rated games in finish order: [mine, theirs, your win chance lost, the opponent's, seconds you took, opponent's rating].
+const ratedRun = rows => {
+  let rating = 1000;
+  return rows.map(([mine, theirs, lost, lostTheirs, seconds, opponent], index) => {
+    const item = entry('g' + index, index + 1, mine, theirs, lost === null ? null
+      : { ...analyzed({}), sides: [side({ turns: 10, rated: 10, lost }), side({ turns: 10, rated: 10, lost: lostTheirs })] });
+    Object.assign(item.game, { start_elo: rating, opponent_elo: opponent, my_turn_time: seconds });
+    rating = item.game.my_elo = rate(rating, opponent, mine > theirs ? 1 : mine < theirs ? 0 : .5, ratingStep(index));
+    return item;
+  });
+};
+
+test('skill and luck add up to the result, and the larger part decided it', () => {
+  const { history } = summarize(ratedRun([[300, 200, 20, 60, 1, 1000], [300, 200, 50, 40, 1, 1000], [200, 300, 45, 15, 1, 1000],
+    [200, 300, 10, 40, 1, 1000], [300, 300, 10, 40, 1, 1000], [300, 200, null, null, 1, 1000]])).rating;
+  assert.deepEqual(history.map(({ skill, luck, by }) => [skill, luck, by]), [[40, 10, 'skill'], [-10, 60, 'luck'], [-30, -20, 'skill'],
+    [30, -80, 'luck'], [30, -30, null], [undefined, undefined, undefined]]);
+});
+
+test('results by opponent strength go by the ratings when each game started', () => {
+  const { strength } = summarize(ratedRun([[300, 200, 20, 0, 1, 1100], [200, 300, null, null, 1, 1600], [300, 200, 30, 0, 1, 900], [250, 250, 10, 0, 1, 1200]]));
+  // Your ratings going in: 1000, 1128, 1116, 1156.
+  assert.deepEqual(strength.map(group => [group.kind, group.win, group.loss, group.draw, group.lost, group.rated]),
+    [['higher', 1, 1, 0, 20, 10], ['even', 0, 0, 1, 10, 10], ['lower', 1, 0, 0, 30, 10]]);
+  assert.deepEqual(summarize([entry('unrated', 1, 300, 200)]).strength, []);
+  assert.equal(chance(1200, 1200), .5);
+});
+
+test('pace compares the faster and slower halves, once there are enough games', () => {
+  const rows = [90, 10, 80, 20, 70, 30, 60, 40, 50].map((seconds, i) => [300 - i * 30, 200, seconds, 0, seconds * 100, 1000]);
+  const { pace } = summarize(ratedRun(rows));
+  assert.deepEqual([pace.split, pace.faster.games, pace.slower.games, pace.faster.lost, pace.slower.lost], [500, 4, 5, 100, 350]);
+  assert.deepEqual([pace.faster.win, pace.slower.win], [2, 2]);
+  assert.equal(summarize(ratedRun(rows.slice(0, 7))).pace, null);
 });
