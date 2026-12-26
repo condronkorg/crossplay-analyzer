@@ -85,10 +85,57 @@
     return { ...stats, analyzed: true, sides, low, stages, causes };
   }
 
+  // NYT rates games in the order they finish: rating + K * (result - expected), against the opponent's rating when
+  // the game started. K is 200 for a player's first 10 games, 100 for the next 10 and 50 after that. NYT doesn't
+  // publish this; it was worked out from its numbers and matches them to the second decimal.
+  const ratingStep = index => index < 10 ? 200 : index < 20 ? 100 : 50;
+  const rate = (rating, opponent, result, step) => rating + step * (result - 1 / (1 + 10 ** ((opponent - rating) / 400)));
+  function ratingBefore(after, opponent, result, step) {
+    let low = after - step, high = after + step;  // rate() only rises with the rating, so halve the range
+    for (let i = 0; i < 60; i++) {
+      const middle = (low + high) / 2;
+      if (rate(middle, opponent, result, step) < after) low = middle; else high = middle;
+    }
+    return (low + high) / 2;
+  }
+  // [{ game, before, after }], oldest first: your rating around each finished game, worked back from the current one.
+  // It goes back only as far as NYT's own numbers confirm it: a rating noted after a game (my_elo), or one
+  // that a game started at (start_elo). nyt: { elo, games } as NYT last sent them.
+  function ratingHistory(games, nyt = null) {
+    const list = games.filter(game => game.status === undefined || game.status === 'completed')
+      .sort((a, b) => Number(a.timestamp || 0) - Number(b.timestamp || 0));
+    const starts = games.map(game => game.start_elo).filter(Number.isFinite);  // games in progress count too
+    const confirmed = rating => starts.some(start => Math.abs(start - rating) < .02);
+    const earlier = Math.max(0, (nyt?.games || 0) - list.length), history = [];
+    let after = nyt?.elo ?? null, trusted = 0;
+    for (let at = list.length - 1; at >= 0; at--) {
+      const game = list[at], noted = Number.isFinite(game.my_elo);
+      if (noted) after = game.my_elo;
+      if (after === null) break;
+      const margin = Number(game.my_score) - Number(game.opponent_score);
+      if (!Number.isFinite(game.opponent_elo) || !Number.isFinite(margin)) {
+        if (noted || confirmed(after)) { history.push({ game, before: null, after }); trusted = history.length; }
+        after = null;
+        continue;
+      }
+      const before = ratingBefore(after, game.opponent_elo, margin > 0 ? 1 : margin < 0 ? 0 : .5, ratingStep(earlier + at));
+      history.push({ game, before, after });
+      if (confirmed(before)) trusted = history.length;
+      else if (noted || confirmed(after)) { trusted = history.length; history.at(-1).unsure = true; }
+      after = before;
+    }
+    const kept = history.slice(0, trusted).reverse();
+    // The oldest one kept is confirmed after its game; before it only if NYT shows that number too.
+    if (kept[0]?.unsure) kept[0].before = null;
+    kept.forEach(item => delete item.unsure);
+    return kept;
+  }
+
   // entries: [{ game, result: 'win' | 'loss' | 'draw' | 'complete', stats: gameStats() or null }].
   // Record and score records use every finished game; skill and luck use the analyzed ones.
   // Ties go to the more recent game.
-  function summarize(entries) {
+  // nyt: { elo, turn_seconds } as NYT last sent them. Past ratings are on the games they were noted after.
+  function summarize(entries, nyt = null) {
     const recent = [...entries].sort((a, b) => Number(b.game.timestamp || 0) - Number(a.game.timestamp || 0));
     const scored = recent.filter(entry => ['win', 'loss', 'draw'].includes(entry.result));
     const analyzed = recent.filter(entry => entry.stats?.analyzed);
@@ -143,7 +190,17 @@
       margin: top(scored, entry => entry.result === 'win' ? { value: margin(entry) } : null),
       close: scored.length > 1 ? top(scored, entry => ({ value: Math.abs(margin(entry)) }), -1) : null
     };
+    const history = ratingHistory(entries.map(entry => entry.game), nyt), last = history.at(-1);
+    const now = last?.after ?? nyt?.elo ?? null;
+    const known = scored.filter(entry => Number.isFinite(entry.game.opponent_elo));
+    const timed = recent.filter(({ game }) => Number.isFinite(game.opponent_turn_time) && game.turn_count > 1);
+    const total = (list, value) => list.reduce((sum, { game }) => sum + value(game), 0);
     return {
+      opponentRating: known.length ? total(known, game => game.opponent_elo) / known.length : null,
+      // The players alternate, so each has half of a game's turns.
+      opponentTurnSeconds: timed.length ? total(timed, game => game.opponent_turn_time) / total(timed, game => game.turn_count / 2) : null,
+      rating: { now, history, peak: now === null ? null
+        : Math.max(now, ...history.map(item => item.after), ...recent.map(({ game }) => game.start_elo).filter(Number.isFinite)) }, turnSeconds: nyt?.turn_seconds ?? null,
       finished: recent.length, loaded: recent.filter(entry => entry.stats).length, analyzed: analyzed.length,
       record: { win: count('win'), loss: count('loss'), draw: count('draw'), scored: scored.length,
         streak: scored.length ? { kind: scored[0].result, count: run } : null,
@@ -152,7 +209,7 @@
     };
   }
 
-  const api = { gameStats, summarize };
+  const api = { gameStats, summarize, ratingHistory, rate, ratingStep };
   if (node) module.exports = api;
   else root.CrossplayPlayerStats = api;
 })(typeof window !== 'undefined' ? window : globalThis);

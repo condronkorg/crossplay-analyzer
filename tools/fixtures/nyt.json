@@ -3,7 +3,15 @@
   "player": {
     "player": {
       "user_id": 1001,
-      "username": "Demo Player"
+      "username": "Demo Player",
+      "stats": {
+        "crossplay": {
+          "elo": 1234.5,
+          "avg_turn_time": 12600.5,
+          "won": 1,
+          "lost": 1
+        }
+      }
     }
   },
   "subscription": {
@@ -19,12 +27,16 @@
                 {
                   "id": 1001,
                   "username": "Demo Player",
-                  "score": 10
+                  "score": 10,
+                  "initial_elo_rating": 1210.25,
+                  "total_turn_time": 30000
                 },
                 {
                   "id": 1002,
                   "username": "Demo Cedar",
-                  "score": 4
+                  "score": 4,
+                  "initial_elo_rating": 1190.5,
+                  "total_turn_time": 12000
                 }
               ],
               "turn_count": 6,
@@ -79,12 +91,16 @@
                 {
                   "id": 1001,
                   "username": "Demo Player",
-                  "score": 4
+                  "score": 4,
+                  "initial_elo_rating": 1225.5,
+                  "total_turn_time": 45000
                 },
                 {
                   "id": 1002,
                   "username": "Demo River",
-                  "score": 10
+                  "score": 10,
+                  "initial_elo_rating": 1310.75,
+                  "total_turn_time": 9000
                 }
               ],
               "turn_count": 6,

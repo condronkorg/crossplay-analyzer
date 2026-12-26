@@ -131,6 +131,36 @@
     };
   }
 
+  // summarize plus both ratings when the game started and both players' total turn seconds.
+  // Kept with a game in your own list, never in its review, which share links show.
+  function listGame(game, me) {
+    const [mine, theirs] = splitPlayers(game, me), extra = {};
+    for (const [name, player, field] of [['start_elo', mine, 'initial_elo_rating'], ['opponent_elo', theirs, 'initial_elo_rating'],
+      ['my_turn_time', mine, 'total_turn_time'], ['opponent_turn_time', theirs, 'total_turn_time']]) {
+      if (Number.isFinite(player[field]) && player[field] > 0) extra[name] = player[field];
+    }
+    return { ...summarize(game, me), ...extra };
+  }
+
+  // NYT's rating and pace for the signed-in player, or null if it sent neither.
+  function playerStats(player) {
+    const crossplay = (player?.stats || player)?.crossplay, found = {};
+    for (const [name, field] of [['elo', 'elo'], ['turn_seconds', 'avg_turn_time'], ['games', 'completed']]) {
+      const value = crossplay?.[field];
+      if (Number.isFinite(value) && value > 0) found[name] = value;
+    }
+    return Object.keys(found).length ? found : null;
+  }
+
+  // Keep the rating history on the games: NYT only sends the current rating, which belongs to the newest finished game.
+  function recordRatings(summaries, saved, stats) {
+    const known = new Map(saved.filter(game => game.my_elo != null).map(game => [game.id, game.my_elo]));
+    const rated = summaries.map(game => known.has(game.id) ? { ...game, my_elo: known.get(game.id) } : game);
+    const newest = [...rated, ...saved].filter(game => game.status === 'completed' && Number.isFinite(game.timestamp))
+      .reduce((best, game) => !best || game.timestamp > best.timestamp ? game : best, null);
+    return stats?.elo && newest ? rated.map(game => game.id === newest.id ? { ...game, my_elo: stats.elo } : game) : rated;
+  }
+
   function review(game, me) {
     if (game.game_status !== 'completed') throw fail('Only finished games can be reviewed', 403);
     const [mine] = splitPlayers(game, me);
@@ -161,7 +191,7 @@
     return Array.isArray(players) && players.length === 2 && players.every(player => Array.isArray(player.plays));
   }
 
-  const api = { GAME_ID, fail, recentGames, hasPlays, summarize, review };
+  const api = { GAME_ID, fail, recentGames, hasPlays, summarize, listGame, playerStats, recordRatings, review };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CrosscheckGameData = api;
 })(typeof window !== 'undefined' ? window : globalThis);

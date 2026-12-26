@@ -17,6 +17,7 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
+from crossplay_server import record_ratings
 from crossplay_server import CrossplayClient, CrossplayError, Handler, SESSION_COOKIE, game_review
 from tools.mock_nyt import EMPTY_COOKIE, EXPIRED_COOKIE, MOCK_COOKIE, OUTAGE_COOKIE
 from tools.test_support import mock_server
@@ -73,7 +74,8 @@ class CrossplayAPITest(unittest.TestCase):
 
     def test_connect_identity_and_cookie_privacy(self):
         payload, headers = self.connect()
-        self.assertEqual(payload, {'configured': True, 'user_id': 1001, 'username': 'Demo Player'})
+        self.assertEqual(payload, {'configured': True, 'user_id': 1001, 'username': 'Demo Player',
+                                   'stats': {'elo': 1234.5, 'turn_seconds': 12600.5}})
         self.assertEqual(headers['Cache-Control'], 'no-store')
         self.assertIn('HttpOnly', headers['Set-Cookie'])
         self.assertIn('SameSite=Lax', headers['Set-Cookie'])
@@ -113,6 +115,23 @@ class CrossplayAPITest(unittest.TestCase):
             self.assertEqual(payload['refresh']['added'], 0)
             self.assertEqual(payload['refresh']['updated'], 1)
             self.assertNotIn(MOCK_COOKIE, json.dumps(payload))
+            self.assertEqual(payload['stats'], {'elo': 1234.5, 'turn_seconds': 12600.5})
+            self.assertEqual(rows['mockgame02']['opponent_elo'], 1310.75)
+
+    def test_the_current_rating_is_noted_on_the_newest_finished_game(self):
+        game = lambda id, timestamp, **extra: {'id': id, 'status': 'completed', 'timestamp': timestamp, **extra}
+        active = {**game('active', 9), 'status': 'in-progress'}
+        rated = record_ratings([game('new', 3), game('old', 2), active], [game('old', 2, my_elo=1200)], {'elo': 1220})
+        self.assertEqual([item.get('my_elo') for item in rated], [1220, 1200, None])
+        # An older list never moves a newer game's rating, and a missing rating keeps what was noted.
+        self.assertEqual(record_ratings([game('old', 2)], [game('new', 3, my_elo=1220)], {'elo': 1300}), [game('old', 2)])
+        self.assertEqual(record_ratings([game('old', 2)], [game('old', 2, my_elo=1200)], None)[0]['my_elo'], 1200)
+
+    def test_reviews_which_can_be_shared_leave_out_ratings(self):
+        self.connect()
+        review = self.request('GET', 'games/mockgame01/review')[1]
+        self.assertNotIn('elo', json.dumps(review))
+        self.assertNotIn('turn_time', json.dumps(review))
 
     def test_recent_games_filter_and_summaries(self):
         self.connect()
@@ -237,7 +256,7 @@ class CrossplayAPITest(unittest.TestCase):
 
     def test_empty_account(self):
         self.connect(EMPTY_COOKIE)
-        self.assertEqual(self.request('GET', 'games')[:2], (200, {'games': []}))
+        self.assertEqual(self.request('GET', 'games')[:2], (200, {'games': [], 'stats': {'elo': 1234.5, 'turn_seconds': 12600.5}}))
 
     def test_rejected_cookie_does_not_create_session(self):
         status, payload, headers = self.request('PUT', 'token', {'nyt_s': EXPIRED_COOKIE})

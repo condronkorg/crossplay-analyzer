@@ -108,7 +108,8 @@
   async function fetchMe() {
     const player = (await nyt('/svc/games/player')).player || {};
     if (!player.user_id) throw Data.fail('Your NYT session ended. Sign in to NYT again.', 401);
-    const me = { user_id: player.user_id, username: player.username };
+    const me = { user_id: player.user_id, username: player.username }, stats = Data.playerStats(player);
+    if (stats) me.stats = stats;
     await store.set('nyt/me', me);
     return me;
   }
@@ -118,18 +119,21 @@
   let servedSavedGames = false;
   async function importGames(me) {
     const recent = Data.recentGames(await nyt('/svc/games/mp/subscribe/fallback'));
+    // One at a time, so an ended session asks for sign-in once. The games matter more than the rating.
+    const { stats } = await fetchMe().catch(() => me);
     const prefix = 'nyt/' + me.user_id + '/';
     for (const game of recent) {
       if (game.game_status !== 'completed' || !Data.hasPlays(game)) continue;
       try { await store.set(prefix + 'review/' + game.id, Data.review(game, me.user_id)); }
       catch (_) { /* opening the game fetches it again and reports the reason */ }
     }
-    const summaries = recent.map(game => Data.summarize(game, me.user_id));
+    const summaries = recent.map(game => Data.listGame(game, me.user_id));
     // NYT only lists recent games. Keep the older ones that this phone has already imported.
-    return update(prefix + 'games', saved => {
+    const games = await update(prefix + 'games', saved => {
       const fresh = new Set(summaries.map(game => game.id));
-      return [...summaries, ...(saved || []).filter(game => !fresh.has(game.id) && game.status === 'completed')];
+      return [...Data.recordRatings(summaries, saved || [], stats), ...(saved || []).filter(game => !fresh.has(game.id) && game.status === 'completed')];
     });
+    return { games, stats };
   }
   async function deviceApi(method, route, body) {
     if (route === 'status') return { configured: await nytConnected() };
@@ -151,7 +155,7 @@
       // The first list of a visit comes from storage, so games appear at once; the page then checks NYT.
       const saved = servedSavedGames ? null : await store.get(prefix + 'games');
       servedSavedGames = true;
-      return { games: saved || await importGames(me) };
+      return saved ? { games: saved, stats: me.stats } : importGames(me);
     }
     const match = route.match(/^games\/([a-z0-9]{6,32})\/(review|analysis)$/);
     if (!match) throw Data.fail('Unknown endpoint', 404);

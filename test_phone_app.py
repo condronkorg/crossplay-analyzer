@@ -29,15 +29,18 @@ class GameDataTest(unittest.TestCase):
         games = [client.game(game['id'].lower()) for game in recent if game.get('game_status') == 'completed']
         self.assertGreaterEqual(len(games), 2)
         expected = {
-            'summaries': [crossplay_server.summarize_game(game, me) for game in recent],
+            'summaries': [crossplay_server.list_game(game, me) for game in recent],
+            'stats': client.me()['stats'],
+            'rated': crossplay_server.record_ratings([crossplay_server.list_game(game, me) for game in recent], [], client.me()['stats']),
             'reviews': [crossplay_server.game_review(game, me) for game in games],
         }
         script = '''const D = require('./apps/shared/game-data.js');
-          const {subscription, games, me} = JSON.parse(require('fs').readFileSync(0, 'utf8'));
-          console.log(JSON.stringify({summaries: D.recentGames(subscription).map(g => D.summarize(g, me)),
+          const {subscription, games, me, player} = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+          console.log(JSON.stringify({summaries: D.recentGames(subscription).map(g => D.listGame(g, me)),
+            stats: D.playerStats(player), rated: D.recordRatings(D.recentGames(subscription).map(g => D.listGame(g, me)), [], D.playerStats(player)),
             reviews: games.map(g => D.review(g, me))}));'''
         run = subprocess.run(['node', '-e', script], cwd=ROOT, text=True, capture_output=True, check=True, input=json.dumps(
-            {'subscription': json.loads(FIXTURE.read_text())['subscription'], 'games': games, 'me': me}))
+            {'subscription': json.loads(FIXTURE.read_text())['subscription'], 'games': games, 'me': me, 'player': json.loads(FIXTURE.read_text())['player']['player']}))
         self.assertEqual(json.loads(run.stdout), expected)
 
     def test_unfinished_games_and_incomplete_lists_are_refused(self):

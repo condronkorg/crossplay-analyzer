@@ -1318,6 +1318,7 @@ function clearAccountUi(message) {
   byId('saveCookieButton').textContent = 'Connect';
   byId('gameCount').textContent = 'Connect to load your games';
   games = [];
+  nytStats = null;
   activeGameId = null;
   currentReview = null;
   byId('reviewPanel').replaceChildren(makeElement('div', 'review-placeholder', 'Choose a finished game to replay its turns.'));
@@ -1423,6 +1424,7 @@ async function loadGames({ refresh = false, background = false, manual = false, 
     if (!current() || request.controller.signal.aborted) return false;
     if (!Array.isArray(data.games)) throw new Error('The server did not return a game list. Press Refresh to try again.');
     games = data.games;
+    if (data.stats) nytStats = data.stats;
     gameRefreshError = "";
     if (refresh) {
       gameRefreshResult = refreshResultText(data.refresh);
@@ -1665,6 +1667,7 @@ function gameStatsFor(game) {
   playerStatsMemo.set(context, { ready, quality: context.quality, trend: context.trend, stats });
   return stats;
 }
+let nytStats = null;  // the signed-in player's rating and pace, from NYT
 function renderPlayerStats() {
   const page = byId('statsPage');
   const finished = viewingSharedGame ? [] : games.filter(game => game.status === 'completed');
@@ -1681,7 +1684,7 @@ function renderPlayerStats() {
   }
   // After a reload on Stats the tab is already lit, but the page could not be scrolled to until now.
   if (appearing) gamesPager.restore();
-  const stats = CrossplayPlayerStats.summarize(finished.map(game => ({ game, result: gameResult(game).kind, stats: gameStatsFor(game) })));
+  const stats = CrossplayPlayerStats.summarize(finished.map(game => ({ game, result: gameResult(game).kind, stats: gameStatsFor(game) })), nytStats);
   const signature = JSON.stringify(stats);
   // Rebuilding under a finger would lose the tap; the next progress check tries again.
   if (signature === playerStatsShown || pressing()) return;
@@ -1702,6 +1705,7 @@ function makePlayerStats(stats) {
     const name = makeElement('small', 'fun-label', label);
     node.append(key ? explainable(name, key) : name, makeElement('strong', 'ps-big', value), makeElement('span', 'fun-sub', note));
     hero.append(node);
+    return node;
   };
   const streak = record.streak;
   tile('Won–lost' + (record.draw ? '–drawn' : ''), record.win + '–' + record.loss + (record.draw ? '–' + record.draw : ''),
@@ -1709,6 +1713,11 @@ function makePlayerStats(stats) {
       streak && streak.count > 1 ? (streak.kind === 'win' ? 'won last ' : streak.kind === 'loss' ? 'lost last ' : 'drew last ') + streak.count : ''].filter(Boolean).join(' · '));
   tile('Typical game', record.scored ? Math.round(record.myAverage) + '–' + Math.round(record.opponentAverage) : '—',
     'average score, yours first', 'typical-score');
+  const { now, history, peak } = stats.rating;
+  if (now !== null) tile('NYT rating', String(Math.round(now)), [Math.round(peak) > Math.round(now) ? 'peak ' + Math.round(peak) : '',
+    stats.opponentRating === null ? '' : 'opponents ' + Math.round(stats.opponentRating)].filter(Boolean).join('\n') || 'used to match players', 'nyt-rating');
+  if (stats.turnSeconds !== null) tile('Pace', formatPace(stats.turnSeconds), 'per turn' + (stats.opponentTurnSeconds === null ? ''
+    : '\nopponents ' + formatPace(stats.opponentTurnSeconds)), 'pace');
 
   const skill = makeElement('section', 'ps-skill');
   skill.append(makeElement('h3', 'ps-heading', 'Typical skill'));
@@ -1797,7 +1806,73 @@ function makePlayerStats(stats) {
     ? 'Skill and luck use the ' + stats.analyzed + ' of ' + stats.finished + ' finished games analyzed so far.'
     : 'Based on ' + stats.finished + (stats.finished === 1 ? ' analyzed game.' : ' analyzed games.'))
     + (stats.loaded < stats.finished ? ' Loading the plays of ' + (stats.finished - stats.loaded) + ' more.' : ''));
-  return [hero, skill, patterns, records, status].filter(Boolean);
+  return [hero, makeRatingGraph(history), skill, patterns, records, status].filter(Boolean);
+}
+function formatPace(seconds) {
+  const minutes = seconds / 60, hours = minutes / 60;
+  return minutes < 1 ? '<1 min' : minutes < 59.5 ? Math.round(minutes) + ' min'
+    : hours < 47.95 ? hours.toFixed(1) + ' h' : (hours / 24).toFixed(1) + ' days';
+}
+const signedWhole = value => (value > 0 ? '+' : value < 0 ? '−' : '±') + Math.abs(value);
+// Whole numbers that add up on screen: 1245 − 10 = 1235.
+const ratingChange = ({ before, after }) => before === null ? null : Math.round(after) - Math.round(before);
+// Your rating after each finished game. Tap or point at a game to read it.
+let ratingPick = null;
+function makeRatingGraph(history) {
+  if (history.length < 2) return null;
+  const section = makeElement('section', 'ps-rating');
+  section.append(explainable(makeElement('h3', 'ps-heading', 'Rating over time'), 'nyt-rating'));
+  const points = history.map(({ game, before, after }) => ({ game, before, after, rating: after }));
+  if (history[0].before !== null) points.unshift({ game: null, rating: history[0].before });
+  const W = 340, H = 150, left = 34, right = 10, top = 10, bottom = 20;
+  const ratings = points.map(point => point.rating), step = Math.max(...ratings) - Math.min(...ratings) > 300 ? 100 : 50;
+  const low = Math.floor(Math.min(...ratings) / step) * step, high = Math.max(low + step, Math.ceil(Math.max(...ratings) / step) * step);
+  const x = index => left + index / (points.length - 1) * (W - left - right), y = rating => top + (high - rating) / (high - low) * (H - top - bottom);
+  const svg = svgElement('svg', { class: 'ps-rating-graph', viewBox: '0 0 ' + W + ' ' + H, tabindex: 0, role: 'slider',
+    'aria-label': 'Rating after each game', 'aria-valuemin': 0, 'aria-valuemax': points.length - 1 });
+  for (let value = low; value <= high; value += step) {
+    const text = svgElement('text', { x: left - 6, y: y(value) + 3.5, 'text-anchor': 'end' });
+    text.textContent = value;
+    svg.append(svgElement('line', { x1: left, x2: W - right, y1: y(value), y2: y(value) }), text);
+  }
+  const day = game => new Date(game.timestamp * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  for (const [at, anchor, game] of [[left, 'start', history[0].game], [W - right, 'end', history.at(-1).game]]) {
+    const text = svgElement('text', { x: at, y: H - 4, 'text-anchor': anchor });
+    text.textContent = day(game);
+    svg.append(text);
+  }
+  svg.append(svgElement('polyline', { points: points.map((point, index) => x(index).toFixed(1) + ',' + y(point.rating).toFixed(1)).join(' ') }));
+  const dot = svgElement('circle', { r: 5 }), note = makeElement('p', 'ps-rating-note');
+  svg.append(dot);
+  const show = index => {
+    const point = points[index], { game } = point;
+    ratingPick = index === points.length - 1 ? null : game ? game.id : 'start';
+    dot.setAttribute('cx', x(index).toFixed(1));
+    dot.setAttribute('cy', y(point.rating).toFixed(1));
+    const change = game && ratingChange(point);
+    note.replaceChildren(makeElement('strong', '', String(Math.round(point.rating))), ' ' + (!game ? 'before ' + day(history[0].game)
+      : (change === null ? '' : '(' + signedWhole(change) + ') ') + ({ win: 'beat ', loss: 'lost to ', draw: 'tied ' }[gameResult(game).kind] || 'played ')
+        + (game.opponent || 'Opponent') + (Number.isFinite(game.opponent_elo) ? ', rated ' + Math.round(game.opponent_elo) : '') + ' · ' + day(game)));
+    svg.setAttribute('aria-valuenow', index);
+    svg.setAttribute('aria-valuetext', note.textContent);
+    svg.dataset.index = index;
+  };
+  const point = event => {
+    const box = svg.getBoundingClientRect(), at = ((event.clientX - box.left) / box.width * W - left) / (W - left - right);
+    show(Math.max(0, Math.min(points.length - 1, Math.round(at * (points.length - 1)))));
+  };
+  svg.addEventListener('click', point);
+  svg.addEventListener('pointermove', event => { if (event.pointerType === 'mouse') point(event); });
+  svg.addEventListener('keydown', event => {
+    const move = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[event.key];
+    if (!move) return;
+    event.preventDefault();
+    show(Math.max(0, Math.min(points.length - 1, Number(svg.dataset.index) + move)));
+  });
+  const kept = points.findIndex(point => ratingPick !== null && (point.game ? point.game.id : 'start') === ratingPick);
+  show(kept < 0 ? points.length - 1 : kept);
+  section.append(note, svg);
+  return section;
 }
 // Where you usually lose win chance: by stage of the game, and by what the Best option had that your move didn't.
 function makePlayerPatterns(stats, signed) {
@@ -5309,6 +5384,19 @@ function makeGradeStrip(players, you, opponent) {
   return strip;
 }
 
+// Both ratings going into the game, and what it did to yours. Only for your own games: share links don't carry them.
+function makeGameRating(review, mine) {
+  const game = !viewingSharedGame && games.find(item => item.id === review.id);
+  if (!game) return null;
+  const known = mine && CrossplayPlayerStats.ratingHistory(games, nytStats).find(item => item.game.id === game.id);
+  const rating = mine ? known?.before ?? game.start_elo : game.opponent_elo;
+  if (!Number.isFinite(rating)) return null;
+  const node = makeElement('span', 'score-name score-elo', 'Elo ' + Math.round(rating));
+  const change = known ? ratingChange(known) : null;
+  if (change !== null) node.append(' ', makeElement('b', '', signedWhole(change)));
+  return node;
+}
+
 function makeSummary(review) {
   const result = gameResult(review);
   const you = viewingSharedGame ? review.my_name || 'Player' : 'You';
@@ -5341,6 +5429,8 @@ function makeSummary(review) {
     badge.append(avatar);
     const text = makeElement('div', 'score-text');
     text.append(makeElement('strong', 'score-big', (mine ? review.my_score : review.opponent_score) ?? '—'), makeElement('span', 'score-name', mine ? you : opponent));
+    const rating = makeGameRating(review, mine);
+    if (rating) text.append(rating);
     node.append(badge, text);
     return node;
   };
@@ -6654,6 +6744,11 @@ const EXPLAIN = {
   'pp': ['Percentage points', [
     'Win chance changes are in percentage points (pp): going from 60% to 45% is −15 pp. Summary rows show the average per move or draw, with the game total in brackets.']],
   'typical-score': ['Typical game', ['The average final score, yours first, over every finished game in your list.']],
+  'nyt-rating': ['NYT rating', [
+    'The rating NYT Crossplay keeps for you. It is an Elo rating: it goes up when you win and down when you lose, and beating a higher-rated player is worth more.',
+'NYT gives your current rating and what both players were rated when each game started. Crosscheck works out the rest with the same Elo formula, and shows it only as far back as NYT\u2019s numbers agree.',
+    'The opponents\u2019 figure is their average rating when your games started.']],
+  'pace': ['Pace', ['The average time you take per turn over all your Crossplay games, as NYT counts it. It includes the time you are away from the game. The opponents\u2019 figure covers the games in your list.']],
   'stages': ['Stages of the game', [
     'Your average win chance lost per graded move, by how many tiles were in the bag before the move. Shorter is better; the opponents’ average for the same stage is beside it.']],
   'causes': ['What you missed', [
@@ -9965,6 +10060,7 @@ byId('cookieForm').addEventListener('submit', async event => {
     activeNytCookie = data.remembered ? '' : token.replace(/^NYT-S=/, '').trim().replace(/^"|"$/g, '');
     input.value = '';
     rememberUsername('');
+    nytStats = data.stats || null;
     updateAccountUi(data.username);
     if (refreshInProgress || (!persistenceEnabled && signedInUser)) await refreshGames();
     else await loadGames({ refresh: true });
@@ -10173,6 +10269,7 @@ async function start() {
       nytConfigured = true;
       try {
         const me = await api('me');
+        nytStats = me.stats || null;
         updateAccountUi(me.username || '');
       } catch (error) {
         setConnection('Saved NYT cookie could not be used: ' + error.message, 'error');
@@ -10188,6 +10285,7 @@ async function start() {
     }
     try {
       const me = await api('me');
+      nytStats = me.stats || null;
       updateAccountUi(me.username || '');
       await loadGames();
     } catch (error) {

@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { gameStats, summarize } = require('./player-stats.js');
+const { gameStats, summarize, ratingHistory, rate, ratingStep } = require('./player-stats.js');
 
 const grid = Array(15).fill('.'.repeat(15));
 const turn = (mine, action, score, extra = {}) => ({ mine, action, score, grid, rack: 'ABCDEFG', bag_count: 50, ...extra });
@@ -88,4 +88,50 @@ test('weak moves are grouped once by what Best had, and stages by the bag', () =
   assert.equal(both.causes[0].lost, 24);
   assert.equal(both.causes[0].worst.game.id, 'b', 'ties go to the newer game');
   assert.deepEqual(both.stages[0].sides[0], { moves: 4, lost: 30 });
+});
+
+// Twenty-five games rated the way NYT does it, from the first one at 1000.
+function ratedGames() {
+  let rating = 1000;
+  const after = [], games = Array.from({ length: 25 }, (_, index) => {
+    const won = index % 3 !== 1, opponent_elo = 1100 + index * 17 % 250, start_elo = index < 2 ? 1000 : after[index - 2];
+    after.push(rating = rate(rating, opponent_elo, won ? 1 : 0, ratingStep(index)));
+    return { id: 'g' + index, status: 'completed', timestamp: index + 1, my_score: won ? 400 : 300, opponent_score: 350, opponent_elo, start_elo };
+  });
+  return { games, after };
+}
+const close = (found, wanted) => assert.ok(Math.abs(found - wanted) < .01, found + ' is not ' + wanted);
+
+test('every past rating is worked back from the current one', () => {
+  const { games, after } = ratedGames();
+  const history = ratingHistory([...games].reverse(), { elo: after.at(-1), games: 25 });
+  assert.equal(history.length, 25);
+  close(history[0].before, 1000);
+  history.forEach((item, index) => { assert.equal(item.game.id, 'g' + index); close(item.after, after[index]); });
+  // A list that starts later still knows how many games came first.
+  const recent = ratingHistory(games.slice(8), { elo: after.at(-1), games: 25 });
+  close(recent[0].after, after[Number(recent[0].game.id.slice(1))]);
+  assert.ok(recent.length >= 16);
+});
+
+test('ratings NYT does not confirm are left out, and noted ones are always kept', () => {
+  const { games, after } = ratedGames();
+  assert.deepEqual(ratingHistory(games, { elo: 2000, games: 25 }), []);
+  assert.deepEqual(ratingHistory(games), []);
+  const noted = games.map((game, index) => ({ ...game, start_elo: undefined, ...(index > 22 ? { my_elo: after[index] } : {}) }));
+  assert.deepEqual(ratingHistory(noted, { elo: 2000, games: 25 }).map(item => item.after), after.slice(23));
+  assert.deepEqual(ratingHistory([], { elo: 1200 }), []);
+});
+
+test('pace and opponents are averaged over the games that have them', () => {
+  const rated = (id, timestamp, extra) => { const item = entry(id, timestamp, 300, 200); Object.assign(item.game, extra); return item; };
+  const entries = [rated('b', 2, { opponent_elo: 1300, opponent_turn_time: 1200, turn_count: 20 }),
+    rated('a', 1, { opponent_elo: 1100, opponent_turn_time: 600, turn_count: 10 }), rated('c', 3, { start_elo: 1452 })];
+  const stats = summarize(entries, { elo: 1234.6, turn_seconds: 90 });
+  assert.equal(stats.rating.now, 1234.6);
+  assert.equal(stats.rating.peak, 1452);
+  assert.equal(stats.opponentRating, 1200);
+  assert.equal(stats.opponentTurnSeconds, 120);
+  assert.equal(stats.turnSeconds, 90);
+  assert.deepEqual(summarize([entry('x', 1, 3, 2)]).rating, { now: null, peak: null, history: [] });
 });

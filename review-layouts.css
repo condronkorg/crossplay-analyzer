@@ -637,6 +637,8 @@ body:not(.review-unified) .board-rack { display: none; }
 .score-big { font-size: 34px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
 .score-side:not(.player-winner) .score-big { color: var(--muted); }
 .score-name { overflow: hidden; color: var(--muted); font-size: 12px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.score-elo { font-size: 11px; font-variant-numeric: tabular-nums; }
+.score-elo b { color: var(--ink); font-weight: 750; }
 .score-verdict { align-self: center; padding: 3px 8px; border-radius: 999px; background: var(--surface); color: var(--ink); font-size: 11px; font-weight: 750; white-space: nowrap; box-shadow: inset 0 0 0 1px var(--line); }
 .summary-stats { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; table-layout: fixed; }
 .summary-stats th, .summary-stats td { padding: 0 4px; height: 26px; border-bottom: 1px solid var(--line-soft); }
@@ -1483,7 +1485,16 @@ body[data-review-layout="phone"] .reel-page[data-page="detail"] .flagged-rest { 
 .player-stats .fun-label { justify-self: start; }
 .ps-hero { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .ps-tile { align-content: start; }
+.ps-tile .fun-sub { white-space: pre-line; }
 .ps-big { font-size: 26px; font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ps-rating-graph { display: block; width: 100%; max-width: 440px; cursor: pointer; touch-action: manipulation; }
+.ps-rating-graph:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
+.ps-rating-graph line { stroke: var(--line); stroke-width: 1; }
+.ps-rating-graph text { fill: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+.ps-rating-graph polyline { fill: none; stroke: var(--green); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ps-rating-graph circle { fill: var(--green); stroke: var(--surface); stroke-width: 2; }
+.ps-rating-note { margin: 0 0 4px; color: var(--muted); font-size: 12.5px; }
+.ps-rating-note strong { color: var(--ink); font-size: 15px; font-variant-numeric: tabular-nums; }
 .ps-heading { margin: 0 0 8px; font-size: 15px; }
 /* Ringed like the grade marks in the key below it; the ring color also fills the gaps between grades. */
 .ps-grades { display: flex; gap: 2px; box-sizing: border-box; height: 18px; margin: 0 1px; border: 1.5px solid var(--you-ring); border-radius: 6px; background: var(--you-ring); box-shadow: 0 0 0 1px var(--you-outline); overflow: hidden; }
@@ -1522,10 +1533,9 @@ body[data-review-layout="phone"] .reel-page[data-page="detail"] .flagged-rest { 
 .ps-chevron { flex: none; color: var(--muted); font-size: 22px; line-height: 1; }
 .ps-empty, .ps-status { margin: 0; color: var(--muted); font-size: 12px; }
 @media (min-width: 900px) {
-  .player-stats { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 16px 24px; }
-  .ps-hero { grid-column: 1; }
-  .ps-skill { grid-column: 1; }
-  .ps-patterns { grid-column: 2; grid-row: 1 / span 2; }
+  .player-stats { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr; gap: 16px 24px; }
+  :is(.ps-hero, .ps-rating, .ps-skill) { grid-column: 1; }
+  .ps-patterns { grid-column: 2; grid-row: 1 / span 3; }
   .ps-records, .ps-status { grid-column: 1 / -1; }
 }
 

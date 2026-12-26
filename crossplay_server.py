@@ -293,6 +293,19 @@ def summarize_game(game, me):
     }
 
 
+# Kept with a game in your own list, never in its review, which share links show.
+LIST_FIELDS = (('start_elo', 0, 'initial_elo_rating'), ('opponent_elo', 1, 'initial_elo_rating'),
+               ('my_turn_time', 0, 'total_turn_time'), ('opponent_turn_time', 1, 'total_turn_time'))
+
+
+def list_game(game, me):
+    """summarize_game plus both ratings when the game started and both players' total turn seconds."""
+    players = split_players(game, me)
+    extra = {name: players[side].get(field) for name, side, field in LIST_FIELDS}
+    return {**summarize_game(game, me), **{name: value for name, value in extra.items()
+                                          if type(value) in (int, float) and math.isfinite(value) and value > 0}}
+
+
 def game_review(game, me):
     """A completed game's summary plus every turn, for the review page."""
     if game.get('game_status') != 'completed':
@@ -304,6 +317,40 @@ def game_review(game, me):
         'turns': game_timeline(game, me),
     })
     return review
+
+
+def player_stats(player):
+    """NYT's rating and pace for the signed-in player, or None if it sent neither."""
+    stats = player.get('stats') if isinstance(player.get('stats'), dict) else player
+    crossplay = stats.get('crossplay')
+    if not isinstance(crossplay, dict):
+        return None
+    found = {}
+    for name, field in (('elo', 'elo'), ('turn_seconds', 'avg_turn_time'), ('games', 'completed')):
+        value = crossplay.get(field)
+        if type(value) in (int, float) and math.isfinite(value) and value > 0:
+            found[name] = value
+    return found or None
+
+
+def newest_finished(games):
+    finished = [game for game in games if game.get('status') == 'completed'
+                and type(game.get('timestamp')) in (int, float)]
+    return max(finished, key=lambda game: game['timestamp'], default=None)
+
+
+def record_ratings(summaries, saved, stats):
+    """Keep the rating history on the games: NYT only sends the current rating.
+
+    The current rating belongs to the newest finished game. Ratings noted
+    earlier stay with their games.
+    """
+    known = {str(game.get('id')): game['my_elo'] for game in saved if game.get('my_elo') is not None}
+    rated = [{**game, 'my_elo': known[str(game['id'])]} if str(game['id']) in known else game for game in summaries]
+    newest = newest_finished([*rated, *saved])
+    if stats and 'elo' in stats and newest:
+        rated = [{**game, 'my_elo': stats['elo']} if game['id'] == newest['id'] else game for game in rated]
+    return rated
 
 
 # ── NYT client ────────────────────────────────────────────────────────────
@@ -339,13 +386,16 @@ class CrossplayClient:
         except urllib.error.URLError as e:
             raise CrossplayError(f'Could not reach NYT: {e.reason}')
 
-    def me(self):
+    def me(self, fresh=False):
         with self._lock:
-            if self._me is None:
+            if self._me is None or fresh:
                 player = self.get('/svc/games/player').get('player') or {}
                 if not player.get('user_id'):
                     raise CrossplayError('NYT did not recognize this cookie; is it from a logged-in session?', 401)
                 self._me = {'user_id': player['user_id'], 'username': player.get('username')}
+                stats = player_stats(player)
+                if stats:
+                    self._me['stats'] = stats
             return self._me
 
     def recent_games(self):
@@ -665,6 +715,12 @@ class Handler(SimpleHTTPRequestHandler):
 
     def upsert_game_review(self, user_id, review):
         summary = {key: review.get(key) for key in ('id', 'status', 'opponent', 'my_score', 'opponent_score', 'turn_count', 'timestamp')}
+        saved = self.supabase_data_request('GET', 'crossplay_games', {
+            'select': 'summary', 'user_id': 'eq.' + user_id, 'nyt_game_id': 'eq.' + str(review['id']), 'limit': '1',
+        })
+        # Ratings and turn times are not part of the review.
+        if saved and isinstance(saved[0].get('summary'), dict):
+            summary = {**saved[0]['summary'], **summary}
         self.upsert_game_summaries(user_id, [summary])
         self.supabase_data_request('PATCH', 'crossplay_games', {
             'user_id': 'eq.' + user_id,
@@ -1463,8 +1519,9 @@ class Handler(SimpleHTTPRequestHandler):
         if client is None:
             raise CrossplayError('Connect your NYT cookie before importing recent games.', 409)
         me = client.me()
-        summaries = [summarize_game(game, me['user_id']) for game in client.recent_games()]
-        previous = {str(game['id']): game for game in self.persistent_games(user_id)} if report is not None else {}
+        summaries = [list_game(game, me['user_id']) for game in client.recent_games()]
+        previous = {str(game['id']): game for game in self.persistent_games(user_id)}
+        summaries = record_ratings(summaries, previous.values(), me.get('stats'))
         current = {str(game['id']): game for game in summaries}
         self.upsert_game_summaries(user_id, summaries)
         checked_at = datetime.now(timezone.utc).isoformat()
@@ -1476,8 +1533,12 @@ class Handler(SimpleHTTPRequestHandler):
                           if self.finite_number(game.get('timestamp'))]
             report.update(status='refreshed', checked_at=checked_at, fetched=len(current),
                           added=sum(key not in previous for key in current),
-                          updated=sum(key in previous and previous[key] != game for key, game in current.items()),
+                          updated=sum(key in previous and any(previous[key].get(field) != game.get(field) for field in
+                                          ('status', 'opponent', 'my_score', 'opponent_score', 'turn_count', 'timestamp'))
+                                      for key, game in current.items()),
                           newest_timestamp=max(timestamps, default=None))
+            if me.get('stats'):
+                report['stats'] = me['stats']
         return self.persistent_games(user_id)
 
     def current_session(self):
@@ -1639,15 +1700,16 @@ class Handler(SimpleHTTPRequestHandler):
             session_id, client = self.current_session()
             if client is None:
                 return self.send_json(409, {'error': 'Paste your NYT-S cookie first'})
-            me = client.me()
+            listing = route == 'games' and self.game_page_parameters() is None
+            me = client.me(fresh=True) if listing else client.me()  # the rating moves; who you are doesn't
             if route == 'me':
                 return self.send_json(200, me)
             if route == 'games':
                 games = client.recent_games()
-                summaries = [summarize_game(g, me['user_id']) for g in games]
+                summaries = [list_game(g, me['user_id']) for g in games]
                 page = self.game_page_parameters()
                 if page is None:
-                    return self.send_json(200, {'games': summaries})
+                    return self.send_json(200, {'games': summaries, **({'stats': me['stats']} if 'stats' in me else {})})
                 page_size, after = page
                 remaining = sorted((game for game in summaries if after is None or game['id'] > after),
                                    key=lambda game: game['id'])
@@ -1687,7 +1749,8 @@ class Handler(SimpleHTTPRequestHandler):
             body = self.read_json_body() if int(self.headers.get('Content-Length') or 0) else {}
             report = {}
             games = self.refresh_persistent_games(user_id, body.get('if_stale') is True, report=report)
-            return self.send_json(200, {'games': games, 'refresh': report})
+            stats = report.pop('stats', None)
+            return self.send_json(200, {'games': games, 'refresh': report, **({'stats': stats} if stats else {})})
         match = re.match(r'^games/([^/]+)/review$', route)
         if match and method == 'GET':
             game_id = match.group(1).lower()
