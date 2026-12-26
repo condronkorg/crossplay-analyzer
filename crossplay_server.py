@@ -298,12 +298,33 @@ LIST_FIELDS = (('start_elo', 0, 'initial_elo_rating'), ('opponent_elo', 1, 'init
                ('my_turn_time', 0, 'total_turn_time'), ('opponent_turn_time', 1, 'total_turn_time'))
 
 
+def early_exit(game, me):
+    """Who left a finished game before its end: 'me', 'opponent', 'none', or None if NYT's data doesn't say.
+
+    A game played to the end has final_round set for both players. A player who runs out of time or resigns
+    loses, so the other one is the winner. NYT's game_outcome is kept as sent: how it tells the two apart is unknown.
+    """
+    if game.get('game_status') != 'completed':
+        return {}
+    rounds = [player.get('final_round') for player in (game.get('game_data') or {}).get('players') or []]
+    if len(rounds) != 2 or not all(type(value) is bool for value in rounds):
+        return {}
+    if all(rounds):
+        return {'left': 'none'}
+    winner = game.get('winner')
+    if winner not in [player['id'] for player in game['players']]:
+        return {}
+    outcome = game.get('game_outcome')
+    return {'left': 'opponent' if winner == me else 'me', **({'outcome': outcome} if isinstance(outcome, str) else {})}
+
+
 def list_game(game, me):
-    """summarize_game plus both ratings when the game started and both players' total turn seconds."""
+    """summarize_game plus both ratings when the game started, both players' total turn seconds and who left early."""
     players = split_players(game, me)
     extra = {name: players[side].get(field) for name, side, field in LIST_FIELDS}
     return {**summarize_game(game, me), **{name: value for name, value in extra.items()
-                                          if type(value) in (int, float) and math.isfinite(value) and value > 0}}
+                                          if type(value) in (int, float) and math.isfinite(value) and value > 0},
+            **early_exit(game, me)}
 
 
 def game_review(game, me):

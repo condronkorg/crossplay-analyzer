@@ -43,6 +43,20 @@ class GameDataTest(unittest.TestCase):
             {'subscription': json.loads(FIXTURE.read_text())['subscription'], 'games': games, 'me': me, 'player': json.loads(FIXTURE.read_text())['player']['player']}))
         self.assertEqual(json.loads(run.stdout), expected)
 
+    def test_who_left_early_matches_the_server(self):
+        def game(rounds, winner=1, status='completed', outcome='won'):
+            return {'id': 'g', 'game_status': status, 'game_outcome': outcome, 'winner': winner,
+                    'players': [{'id': 1}, {'id': 2}], 'game_data': {'players': [{'id': 1, 'final_round': rounds[0]}, {'id': 2, 'final_round': rounds[1]}]}}
+        games = [game([True, True]), game([False, False]), game([True, False], winner=2, outcome='other'),
+                 game([False, False], winner=None), game([None, None]), game([False, False], status='in-progress')]
+        expected = [{'left': 'none'}, {'left': 'opponent', 'outcome': 'won'}, {'left': 'me', 'outcome': 'other'}, {}, {}, {}]
+        fields = lambda item: {key: item[key] for key in ('left', 'outcome') if key in item}
+        self.assertEqual([fields(crossplay_server.list_game(item, 1)) for item in games], expected)
+        script = """const D = require('./apps/shared/game-data.js');
+          console.log(JSON.stringify(JSON.parse(require('fs').readFileSync(0, 'utf8')).map(g => D.listGame(g, 1))));"""
+        run = subprocess.run(['node', '-e', script], cwd=ROOT, text=True, capture_output=True, check=True, input=json.dumps(games))
+        self.assertEqual([fields(item) for item in json.loads(run.stdout)], expected)
+
     def test_unfinished_games_and_incomplete_lists_are_refused(self):
         script = '''const D = require('./apps/shared/game-data.js');
           const errors = [() => D.review({game_status: 'active'}, 1), () => D.recentGames({msgs: []}), () => D.recentGames({})]

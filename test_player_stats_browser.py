@@ -62,6 +62,20 @@ class PlayerStatsBrowserTest(unittest.TestCase):
         pace = self.page.locator('.ps-table tr', has_text='Pace')
         expect(pace.locator('td')).to_have_text(['3.5 h', '58 min'])
 
+    def test_games_left_early_show_by_who_left(self):
+        self.open_list()
+        self.page.locator('#statsTab').click()
+        self.expect_page('stats')
+        tile = self.page.locator('.ps-left')
+        expect(tile).to_have_count(0)  # nothing to show until NYT's data says how a game ended
+        self.page.evaluate("""() => {
+          games.filter(game => game.status === 'completed').forEach((game, i) => { game.left = i ? 'none' : 'opponent'; });
+          renderPlayerStats();
+        }""")
+        expect(tile).to_contain_text('Ghosted or quit')
+        expect(tile.locator('tr').nth(0).locator('td').first).to_have_text('0')
+        expect(tile.locator('tr').nth(1).locator('td').first).to_have_text('1')
+
     def test_the_rating_graph_reads_out_the_game_you_pick(self):
         self.open_list()
         self.page.evaluate("""() => {

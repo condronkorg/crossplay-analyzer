@@ -131,7 +131,18 @@
     };
   }
 
-  // summarize plus both ratings when the game started and both players' total turn seconds.
+  // Who left a finished game before its end: left is 'me', 'opponent' or 'none', and missing if NYT's data doesn't say.
+  // A game played to the end has final_round set for both players. A player who runs out of time or resigns
+  // loses, so the other one is the winner. NYT's game_outcome is kept as sent: how it tells the two apart is unknown.
+  function earlyExit(game, me) {
+    const rounds = (game.game_data?.players || []).map(player => player.final_round);
+    if (game.game_status !== 'completed' || rounds.length !== 2 || !rounds.every(value => typeof value === 'boolean')) return {};
+    if (rounds.every(Boolean)) return { left: 'none' };
+    if (!game.players.some(player => player.id === game.winner)) return {};
+    return { left: game.winner === me ? 'opponent' : 'me', ...(typeof game.game_outcome === 'string' ? { outcome: game.game_outcome } : {}) };
+  }
+
+  // summarize plus both ratings when the game started, both players' total turn seconds and who left early.
   // Kept with a game in your own list, never in its review, which share links show.
   function listGame(game, me) {
     const [mine, theirs] = splitPlayers(game, me), extra = {};
@@ -139,7 +150,7 @@
       ['my_turn_time', mine, 'total_turn_time'], ['opponent_turn_time', theirs, 'total_turn_time']]) {
       if (Number.isFinite(player[field]) && player[field] > 0) extra[name] = player[field];
     }
-    return { ...summarize(game, me), ...extra };
+    return { ...summarize(game, me), ...extra, ...earlyExit(game, me) };
   }
 
   // NYT's rating and pace for the signed-in player, or null if it sent neither.

@@ -234,6 +234,8 @@
       margin: top(scored, entry => entry.result === 'win' ? { value: margin(entry) } : null),
       close: scored.length > 1 ? top(scored, entry => ({ value: Math.abs(margin(entry)) }), -1) : null
     };
+    // Finished games a player left before the end, out of those where NYT's data shows how the game ended.
+    const known = recent.filter(({ game }) => ['none', 'me', 'opponent'].includes(game.left)), leftBy = who => known.filter(({ game }) => game.left === who).length;
     const now = last?.after ?? nyt?.elo ?? null;
     const timed = recent.filter(({ game }) => Number.isFinite(game.opponent_turn_time) && game.turn_count > 1);
     const total = (list, value) => list.reduce((sum, { game }) => sum + value(game), 0);
@@ -255,6 +257,7 @@
       record: { win: count('win'), loss: count('loss'), draw: count('draw'), scored: scored.length,
         streak: scored.length ? { kind: scored[0].result, count: run } : null,
         myAverage: mean('my_score'), opponentAverage: mean('opponent_score') },
+      left: known.length ? { games: known.length, you: leftBy('me'), opponents: leftBy('opponent') } : null,
       sides, stages, causes, strength, pace, best
     };
   }

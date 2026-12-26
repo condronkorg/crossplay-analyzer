@@ -123,6 +123,13 @@ test('ratings NYT does not confirm are left out, and noted ones are always kept'
   assert.deepEqual(ratingHistory([], { elo: 1200 }), []);
 });
 
+test('games left early are counted by who left, and only where NYT shows how they ended', () => {
+  const ended = (id, left) => { const item = entry(id, 1, 300, 200); if (left) item.game.left = left; return item; };
+  assert.deepEqual(summarize([ended('a', 'none'), ended('b', 'opponent'), ended('c', 'me'), ended('d', 'opponent'), ended('e')]).left,
+    { games: 4, you: 1, opponents: 2 });
+  assert.equal(summarize([ended('a')]).left, null);
+});
+
 test('pace and opponents are averaged over the games that have them', () => {
   const rated = (id, timestamp, extra) => { const item = entry(id, timestamp, 300, 200); Object.assign(item.game, extra); return item; };
   const entries = [rated('b', 2, { opponent_elo: 1300, opponent_turn_time: 1200, turn_count: 20 }),
