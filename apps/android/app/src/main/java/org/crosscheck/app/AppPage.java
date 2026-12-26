@@ -1,0 +1,210 @@
+package org.crosscheck.app;
+
+import android.annotation.SuppressLint;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.BatteryManager;
+import android.os.Handler;
+import android.os.Looper;
+import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/** The bundled web files in a web view, with answers to the calls that apps/shared/app.js makes. */
+final class AppPage {
+    /** What only the owner of the page can do: MainActivity on screen, Background without one. */
+    interface Owner {
+        /** Returns false for a call it doesn't know. */
+        boolean run(int id, String name, JSONObject args);
+        default void shown(WebView view) {}
+        void gone();
+        void openInBrowser(Uri url);
+    }
+
+    // Google reserves this host for files served by an app, so it can never be a real website.
+    private static final String HOST = "appassets.androidplatform.net";
+    private static final Map<String, String> TYPES = Map.of(
+        "html", "text/html", "js", "text/javascript", "css", "text/css", "json", "application/json",
+        "wasm", "application/wasm", "svg", "image/svg+xml", "png", "image/png", "ico", "image/x-icon", "txt", "text/plain");
+
+    final WebView web;
+    private final Context context;
+    private final Owner owner;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final ExecutorService worker = Executors.newFixedThreadPool(4);
+    private boolean closed;
+
+    @SuppressLint("SetJavaScriptEnabled")
+    AppPage(Context context, Owner owner, String address) {
+        this.context = context;
+        this.owner = owner;
+        web = new WebView(context);
+        web.setBackgroundColor(Color.TRANSPARENT);
+        web.getSettings().setJavaScriptEnabled(true);
+        web.getSettings().setDomStorageEnabled(true);
+        web.getSettings().setAllowFileAccess(false);
+        web.getSettings().setAllowContentAccess(false);
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
+        web.setWebViewClient(new Pages());
+        web.addJavascriptInterface(new Bridge(), "CrosscheckNative");
+        web.loadUrl("https://" + HOST + address);
+    }
+
+    void script(String text) {
+        if (!closed) web.evaluateJavascript(text, null);
+    }
+
+    void close() {
+        if (closed) return;
+        closed = true;
+        worker.shutdown();
+        web.destroy();
+    }
+
+    static boolean charging(Context context) {
+        Intent battery = context.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        return battery != null && battery.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
+    }
+
+    private final class Pages extends WebViewClient {
+        @Override
+        public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+            Uri url = request.getUrl();
+            if (!HOST.equals(url.getHost())) return null;
+            String path = url.getPath() == null || url.getPath().equals("/") ? "/index.html" : url.getPath();
+            String type = TYPES.getOrDefault(path.substring(path.lastIndexOf('.') + 1), "application/octet-stream");
+            boolean text = type.startsWith("text/") || type.endsWith("json");
+            try {
+                return new WebResourceResponse(type, text ? "utf-8" : null, 200, "OK",
+                    Map.of("Cache-Control", "no-cache"), context.getAssets().open("www" + path));
+            } catch (IOException e) {
+                return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", Map.of(), new ByteArrayInputStream(new byte[0]));
+            }
+        }
+
+        @Override
+        public void onPageCommitVisible(WebView view, String url) {
+            owner.shown(view);
+        }
+
+        // The bridge is only for the bundled files: every other page opens in the browser.
+        @Override
+        public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+            if (HOST.equals(request.getUrl().getHost())) return false;
+            owner.openInBrowser(request.getUrl());
+            return true;
+        }
+
+        // Android can stop the page's process to free memory.
+        @Override
+        public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+            owner.gone();
+            return true;
+        }
+    }
+
+    private final class Bridge {
+        @JavascriptInterface
+        public void post(String text) {
+            try {
+                JSONObject message = new JSONObject(text);
+                int id = message.getInt("id");
+                String name = message.getString("name");
+                JSONObject args = message.getJSONObject("args");
+                handler.post(() -> {
+                    if (closed) return;
+                    if (name.equals("nyt.get") || name.equals("web.request")) worker.execute(() -> request(id, name, args));
+                    else run(id, name, args);
+                });
+            } catch (JSONException e) {
+                throw new IllegalArgumentException(e);
+            }
+        }
+    }
+
+    private void run(int id, String name, JSONObject args) {
+        switch (name) {
+            case "nyt.status" -> settle(id, true, connected());
+            case "nyt.signOut" -> {
+                Nyt.setConnected(context, false);
+                CookieManager.getInstance().removeAllCookies(removed -> {
+                    CookieManager.getInstance().flush();
+                    settle(id, true, null);
+                });
+            }
+            case "app.notify" -> {
+                Notices.show(context, args.optString("id"), args.optString("title"), args.optString("text"));
+                settle(id, true, null);
+            }
+            case "app.checked" -> {
+                Background.checked(context, args.optBoolean("done"), args.optBoolean("refined"));
+                settle(id, true, null);
+            }
+            default -> {
+                if (!owner.run(id, name, args)) fail(id, "unknown", "This app version cannot do that. Update the app.");
+            }
+        }
+    }
+
+    private void request(int id, String name, JSONObject args) {
+        try {
+            Nyt.Response response = name.equals("nyt.get") ? Nyt.get(args.getString("path")) : websiteRequest(args);
+            settle(id, true, new JSONObject().put("status", response.status).put("body", response.body));
+        } catch (IOException e) {
+            fail(id, "offline", "Could not connect. Check your internet connection.");
+        } catch (JSONException e) {
+            fail(id, "invalid", "The app sent an invalid request.");
+        }
+    }
+
+    private static Nyt.Response websiteRequest(JSONObject args) throws IOException, JSONException {
+        String origin = args.getString("origin"), path = args.getString("path");
+        if (!origin.startsWith("https://") || !path.startsWith("/api/crossplay/")) throw new JSONException("Unexpected address");
+        Map<String, String> headers = new HashMap<>();
+        JSONObject given = args.getJSONObject("headers");
+        for (Iterator<String> names = given.keys(); names.hasNext(); ) {
+            String header = names.next();
+            headers.put(header, given.getString(header));
+        }
+        headers.put("Origin", origin);
+        String body = args.isNull("body") ? null : args.getString("body");
+        if (args.optBoolean("nytSession")) body = new JSONObject(body).put("nyt_s", Nyt.session()).toString();
+        return Nyt.send(args.getString("method"), origin + path, headers, body);
+    }
+
+    JSONObject connected() {
+        try {
+            return new JSONObject().put("connected", Nyt.connected(context));
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    void settle(int id, boolean ok, JSONObject value) {
+        handler.post(() -> script("window.CrosscheckBridge && CrosscheckBridge.settle(" + id + "," + ok + "," + value + ")"));
+    }
+
+    void fail(int id, String code, String message) {
+        try {
+            settle(id, false, new JSONObject().put("code", code).put("message", message));
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+}

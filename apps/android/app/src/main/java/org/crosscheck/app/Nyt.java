@@ -26,7 +26,7 @@ final class Nyt {
         }
     }
 
-    private static final String SITE = "https://www.nytimes.com";
+    private static final String SITE = BuildConfig.NYT_SITE;
     // The same client name that the website's server sends.
     private static final String USER_AGENT = "Crossplay/7955 CFNetwork Darwin";
 

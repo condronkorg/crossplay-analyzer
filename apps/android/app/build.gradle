@@ -23,8 +23,15 @@ android {
         }
     }
     buildTypes {
-        debug { applicationIdSuffix '.debug' }
-        release { if (signing) signingConfig signingConfigs.release }
+        // The check on a virtual phone gives the debug app a stand-in for NYT (apps/check_background.py).
+        debug {
+            applicationIdSuffix '.debug'
+            buildConfigField 'String', 'NYT_SITE', "\"${System.getenv('CROSSCHECK_TEST_NYT') ?: 'https://www.nytimes.com'}\""
+        }
+        release {
+            buildConfigField 'String', 'NYT_SITE', '"https://www.nytimes.com"'
+            if (signing) signingConfig signingConfigs.release
+        }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
