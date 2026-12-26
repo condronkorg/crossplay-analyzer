@@ -29,6 +29,7 @@ REGULAR_CHECK = '1'  # Background.CHECK
 nyt = MockCrossplayClient(MOCK_COOKIE)
 first = next(game for game in nyt.recent_games() if game.get('game_status') == 'completed')
 listed = [first['id']]
+requests = []
 
 
 def with_id(game, name):
@@ -38,6 +39,7 @@ def with_id(game, name):
 class Nyt(BaseHTTPRequestHandler):
     def do_GET(self):
         path = self.path.split('?')[0]
+        requests.append((round(time.time()), path))
         if path == '/login':
             body, kind = b'<h1>Signed in</h1>', 'text/html'
         elif path.endswith('/fallback'):
@@ -80,6 +82,14 @@ def wait(what, look, seconds=60):
         if found:
             return found
         time.sleep(1)
+    screenshot('android-stuck.png')
+    print('PAGE', evaluate("JSON.stringify([location.href, document.getElementById('connectionState')?.textContent, "
+                           "document.getElementById('refreshStatus')?.textContent, typeof games === 'undefined' ? null : games])"))
+    print('REQUESTS', requests[-20:])
+    print('IN FRONT', [line.strip() for line in shell('dumpsys', 'window').splitlines() if 'mCurrentFocus' in line])
+    print('JOBS', [line.strip() for line in shell('dumpsys', 'jobscheduler').splitlines() if APP in line][-20:])
+    print('LOG', '\n'.join(line for line in adb('logcat', '-d', '-t', '4000').decode(errors='replace').splitlines()
+                           if re.search(r'crosscheck|chromium|AndroidRuntime|System.err', line))[-6000:])
     raise SystemExit(f'Waited {seconds} s for {what}')
 
 
