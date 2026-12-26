@@ -24,8 +24,9 @@ class PlayerStatsBrowserTest(unittest.TestCase):
     def expect_page(self, name):
         for tab in ('games', 'stats'):
             expect(self.page.locator('#%sTab' % tab)).to_have_attribute('aria-selected', 'true' if tab == name else 'false')
-        left = self.page.evaluate('gamesTrack.clientWidth') if name == 'stats' else 0
-        self.page.wait_for_function('left => Math.abs(gamesTrack.scrollLeft - left) < 2', arg=left)
+        # The track has no width while a game covers it, so measure it anew on every check.
+        self.page.wait_for_function("""name => gamesTrack.clientWidth
+          && Math.abs(gamesTrack.scrollLeft - (name === 'stats' ? gamesTrack.clientWidth : 0)) < 2""", arg=name)
 
     def test_tabs_appear_only_with_finished_games(self):
         expect(self.page.locator('#gamesTabs')).to_be_hidden()
