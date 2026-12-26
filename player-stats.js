@@ -247,7 +247,9 @@
     return {
       // The players alternate, so each has half of a game's turns.
       opponentTurnSeconds: timed.length ? total(timed, game => game.opponent_turn_time) / total(timed, game => game.turn_count / 2) : null,
-      rating: { now, history, week: averages(today - 7 * 86400), all: averages(-Infinity), peak: now === null ? null
+      rating: { now, history, week: averages(today - 7 * 86400), all: averages(-Infinity),
+        // The highest-rated opponent of a finished game, by the rating they started it with.
+        opponentPeak: scored.reduce((most, { game }) => Number.isFinite(game.opponent_elo) ? Math.max(most ?? 0, game.opponent_elo) : most, null), peak: now === null ? null
         : Math.max(now, ...history.map(item => item.after), ...recent.map(({ game }) => game.start_elo).filter(Number.isFinite)) }, turnSeconds: nyt?.turn_seconds ?? null,
       finished: recent.length, loaded: recent.filter(entry => entry.stats).length, analyzed: analyzed.length,
       record: { win: count('win'), loss: count('loss'), draw: count('draw'), scored: scored.length,

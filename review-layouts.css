@@ -1492,7 +1492,7 @@ body[data-review-layout="phone"] .reel-page[data-page="detail"] .flagged-rest { 
 .ps-tile { align-content: start; }
 /* The rating runs across both columns: the number on the left, the averages on the right. On narrow
    phones its label runs on over the table's empty corner. */
-.ps-tile-wide { grid-column: 1 / -1; grid-template-columns: auto minmax(0, 1fr); column-gap: 24px; }
+.ps-tile-wide { grid-column: 1 / -1; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto 1fr; column-gap: 24px; }
 .ps-averages { grid-column: 2; grid-row: 1 / span 3; align-self: center; justify-self: end; width: 100%; max-width: 260px; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
 .ps-averages :is(th, td) { padding: 4px 0 4px 8px; text-align: right; white-space: nowrap; }
 .ps-averages :is(th, td):first-child { padding-left: 0; text-align: left; }
@@ -1500,6 +1500,7 @@ body[data-review-layout="phone"] .reel-page[data-page="detail"] .flagged-rest { 
 .ps-averages tbody :is(th, td) { border-top: 1px solid var(--line); }
 .ps-averages tbody th { font-weight: 600; }
 .ps-averages td { font-weight: 750; }
+.ps-averages td small { display: block; color: var(--muted); font-size: 10.5px; font-weight: 500; line-height: 1.2; }
 .ps-big { font-size: 26px; font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* Sideways drags slide the dot instead of turning the page. The dot answers a touch itself: no tap flash or focus ring. */
 .ps-rating-graph { display: block; width: 100%; max-width: 440px; overflow: visible; cursor: pointer; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
@@ -1582,9 +1583,12 @@ body[data-review-layout="phone"] .reel-page[data-page="detail"] .flagged-rest { 
 .ps-chevron { flex: none; color: var(--muted); font-size: 22px; line-height: 1; }
 .ps-empty, .ps-status { margin: 0; color: var(--muted); font-size: 12px; }
 @media (min-width: 900px) {
-  .player-stats { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto auto 1fr; gap: 16px 24px; }
-  :is(.ps-hero, .ps-rating, .ps-matchups, .ps-skill) { grid-column: 1; }
-  .ps-patterns { grid-column: 2; grid-row: 1 / span 4; }
+  .player-stats { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr; gap: 16px 24px; }
+  :is(.ps-hero, .ps-rating, .ps-skill) { grid-column: 1; }
+  .ps-patterns { grid-column: 2; grid-row: 1 / span 3; }
+  .ps-matchups { display: grid; grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 24px; }
+  .ps-matchups > .ps-heading { grid-column: 1 / -1; }
+  .ps-matchups > .ps-pattern-group { align-content: start; margin: 0; }
   .ps-records, .ps-status { grid-column: 1 / -1; }
 }
 

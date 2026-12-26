@@ -50,6 +50,9 @@ class PlayerStatsBrowserTest(unittest.TestCase):
         expect(rating.locator('.ps-big')).to_have_text('1235')
         expect(rating.locator('.ps-averages tbody tr').nth(0)).to_contain_text('7-day avg')
         expect(rating.locator('.ps-averages tbody tr').nth(1).locator('td').nth(1)).to_have_text('1251')
+        expect(rating.locator('.fun-sub')).to_have_text('current Elo')
+        most = self.page.evaluate("Math.round(Math.max(...games.filter(game => game.status === 'completed').map(game => game.opponent_elo)))")
+        expect(rating.locator('.ps-averages tbody tr').nth(2)).to_contain_text(f'{most}highest faced')
         # Pace is one of the skill rows, which need an analyzed game.
         self.page.evaluate("""() => {
           const summarize = CrossplayPlayerStats.summarize;
@@ -138,23 +141,27 @@ class PlayerStatsBrowserTest(unittest.TestCase):
         }""")
         self.page.locator('#statsTab').click()
         self.expect_page('stats')
-        graph, story, button = (self.page.locator(at) for at in ('.ps-rating-graph', '.ps-rating-story', '.ps-rating-open'))
+        graph, story, button = (self.page.locator(at) for at in ('.ps-rating-graph', '.ps-rating-story .explain > span:first-child', '.ps-rating-open'))
         # Skill above and luck below: the game lost on skill, then the one won on luck despite worse moves.
         self.assertEqual(self.page.locator('.ps-swing').evaluate_all("bars => bars.map(bar => bar.getAttribute('class'))"),
                          ['ps-swing swing-skill', 'ps-swing swing-skill swing-minor', 'ps-swing swing-luck swing-minor', 'ps-swing swing-luck'])
-        expect(self.page.locator('.ps-decided-side')).to_have_text(['1 mostly skillwon 0, lost 1', '1 mostly luckwon 1, lost 0'])
+        expect(self.page.locator('.ps-decided-side')).to_have_text(['Skill 1won 0, lost 1', 'Luck 1won 1, lost 0'])
         expect(story).to_have_text('Not fully analyzed yet')
         place = button.bounding_box()
         graph.focus()
         self.page.keyboard.press('ArrowLeft')
-        expect(story).to_have_text('Mostly luck: skill \u221210 luck +60 pp')
+        expect(story).to_have_text('Skill \u221210 Luck +60 pp')
         self.page.keyboard.press('ArrowLeft')
-        expect(story).to_have_text('Mostly skill: skill \u221235 luck \u221215 pp')
+        expect(story).to_have_text('Skill \u221235 Luck \u221215 pp')
         self.page.keyboard.press('ArrowLeft')  # where the graph starts, before any game
         expect(button).to_be_disabled()
+        expect(story).to_be_hidden()
         self.page.keyboard.press('ArrowRight')
         self.page.keyboard.press('ArrowRight')
         self.assertEqual(button.bounding_box(), place)
+        self.page.locator('.ps-rating-story .explain').click()
+        expect(self.page.locator('.explain-text').first).to_contain_text('Skill is the win chance')
+        self.page.keyboard.press('Escape')
         button.click()
         expect(self.page.locator('#reviewPanel.reel-shell')).to_have_count(1)
         self.assertEqual(self.page.evaluate('currentReview.id'), self.page.evaluate("games.find(game => game.status === 'completed').id"))

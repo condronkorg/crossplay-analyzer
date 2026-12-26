@@ -1719,19 +1719,20 @@ function makePlayerStats(stats) {
       streak && streak.count > 1 ? (streak.kind === 'win' ? 'won last ' : streak.kind === 'loss' ? 'lost last ' : 'drew last ') + streak.count : ''].filter(Boolean).join(' · '));
   tile('Typical game', record.scored ? Math.round(record.myAverage) + '–' + Math.round(record.opponentAverage) : '—',
     'average score, yours first', 'typical-score');
-  const { now, history, peak } = stats.rating;
+  const { now, history, peak, opponentPeak } = stats.rating;
   if (now !== null) {
-    const node = tile('NYT rating', String(Math.round(now)), Math.round(peak) > Math.round(now) ? 'peak ' + Math.round(peak) : 'your highest yet', 'nyt-rating');
+    const node = tile('NYT rating', String(Math.round(now)), 'current Elo', 'nyt-rating');
     node.classList.add('ps-tile-wide');
     const table = makeElement('table', 'ps-averages'), head = makeElement('tr'), body = makeElement('tbody'), thead = makeElement('thead');
     head.append(...['', 'You', 'Opponents'].map(name => makeElement('th', '', name)));
     thead.append(head);
-    for (const [name, side] of [['7-day avg', stats.rating.week], ['Overall avg', stats.rating.all]]) {
+    for (const [name, side] of [['7-day avg', stats.rating.week], ['Overall avg', stats.rating.all], ['Peak', { you: peak, opponents: opponentPeak }]]) {
       const row = makeElement('tr'), th = makeElement('th', '', name);
       th.scope = 'row';
       row.append(th, ...[side.you, side.opponents].map(value => makeElement('td', '', value === null ? '—' : Math.round(value))));
       body.append(row);
     }
+    if (opponentPeak !== null) body.lastChild.lastChild.append(makeElement('small', '', 'highest faced'));  // not their own peak, which NYT doesn't give
     table.append(thead, body);
     node.append(table);
   }
@@ -1858,7 +1859,7 @@ function makePlayerStats(stats) {
     ? 'Skill and luck use the ' + stats.analyzed + ' of ' + stats.finished + ' finished games analyzed so far.'
     : 'Based on ' + stats.finished + (stats.finished === 1 ? ' analyzed game.' : ' analyzed games.'))
     + (stats.loaded < stats.finished ? ' Loading the plays of ' + (stats.finished - stats.loaded) + ' more.' : ''));
-  return [hero, makeRatingGraph(history), makeMatchups(stats, signed), skill, patterns, records, status].filter(Boolean);
+  return [hero, makeRatingGraph(history), skill, patterns, makeMatchups(stats, signed), records, status].filter(Boolean);
 }
 function formatPace(seconds) {
   const minutes = seconds / 60, hours = minutes / 60;
@@ -1916,11 +1917,14 @@ function makeRatingGraph(history) {
       });
     }
   }
-  const dot = svgElement('circle', {}), note = makeElement('div', 'ps-rating-note'), story = makeElement('p', 'ps-rating-story'), open = makeElement('button', 'ps-rating-open', 'Open game');
+  const dot = svgElement('circle', {}), note = makeElement('div', 'ps-rating-note'), story = makeElement('span'), values = makeElement('p', 'ps-rating-story'), open = makeElement('button', 'ps-rating-open', 'Open game');
   open.type = 'button';
   open.dataset.record = 'rating';
   open.addEventListener('click', () => { gamesPager.record = 'rating'; void openGameAtTurn(points[svg.dataset.index].game.id, null, open); });
   svg.append(dot);
+  const explained = makeElement('span');
+  explained.append(story);
+  values.append(explainable(explained, 'decided'));
   // The dot rides the line on two springs: one draws it to `goal` (the finger, or the picked game), the other
   // swells it while it is held. A tap puts it straight on the tapped game, where it pops up from half its size.
   const R = 6, place = { at: 0, speed: 0 }, size = { at: 1, speed: 0 };
@@ -1969,8 +1973,9 @@ function makeRatingGraph(history) {
       game ? '· ' + day(game) : ''], [!game ? 'Before your first game here' : ({ win: 'Beat ', loss: 'Lost to ', draw: 'Tied ' }[gameResult(game).kind] || 'Played ')
       + (game.opponent || 'Opponent') + (Number.isFinite(game.opponent_elo) ? ', rated ' + Math.round(game.opponent_elo) : '')]];
     note.replaceChildren(...lines.map(parts => { const line = makeElement('span'); line.append(...parts); return line; }));
-    story.replaceChildren(...(!game ? ['\u00a0'] : !Number.isFinite(point.skill) ? ['Not fully analyzed yet'] : [point.by ? 'Mostly ' + point.by + ': ' : '',
-      makeElement('i', 'ps-swatch swing-skill'), 'skill ' + signedWhole(Math.round(point.skill)) + ' ', makeElement('i', 'ps-swatch swing-luck'), 'luck ' + signedWhole(Math.round(point.luck)) + ' pp']));
+    story.replaceChildren(...(!game ? ['\u00a0'] : !Number.isFinite(point.skill) ? ['Not fully analyzed yet'] : [
+      makeElement('i', 'ps-swatch swing-skill'), 'Skill ' + signedWhole(Math.round(point.skill)) + ' ', makeElement('i', 'ps-swatch swing-luck'), 'Luck ' + signedWhole(Math.round(point.luck)) + ' pp']));
+    values.style.visibility = game ? '' : 'hidden';
     open.disabled = !game;
     open.setAttribute('aria-label', 'Open game' + (game ? ' against ' + (game.opponent || 'Opponent') + ', ' + day(game) : ''));
     svg.setAttribute('aria-valuenow', index);
@@ -2026,7 +2031,7 @@ function makeRatingGraph(history) {
   draw();
   const picked = makeElement('div', 'ps-rating-pick');
   picked.append(note, open);
-  section.append(picked, ...(decided.length ? [story, svg, makeDecided(decided)] : [svg]));
+  section.append(picked, ...(decided.length ? [values, svg, makeDecided(decided)] : [svg]));
   return section;
 }
 // How many of the games on the graph came down to skill and how many to luck, won and lost.
@@ -2037,7 +2042,7 @@ function makeDecided(points) {
   for (const kind of ['skill', 'luck']) {
     const games = points.filter(point => point.by === kind), won = games.filter(point => point.skill + point.luck > 0).length;
     const text = makeElement('span', 'ps-decided-side'), name = makeElement('b', '');
-    name.append(makeElement('i', 'ps-swatch swing-' + kind), games.length + ' mostly ' + kind);
+    name.append(makeElement('i', 'ps-swatch swing-' + kind), (kind === 'skill' ? 'Skill ' : 'Luck ') + games.length);
     text.append(name, makeElement('small', '', 'won ' + won + ', lost ' + (games.length - won)));
     node.append(text);
     if (!games.length) continue;
@@ -2060,6 +2065,7 @@ function makePatternRow(title, small, value, share, cls = '') {
 function makeMatchups({ strength, pace }, signed) {
   if (!strength.length && !pace) return null;
   const section = makeElement('section', 'ps-matchups');
+  section.append(makeElement('h3', 'ps-heading', 'Opponents and pace'));
   const group = (title, key) => {
     const node = makeElement('div', 'ps-pattern-group');
     node.append(explainable(makeElement('small', 'fun-label', title), key));
@@ -6957,7 +6963,8 @@ const EXPLAIN = {
   'nyt-rating': ['NYT rating', [
     'The rating NYT Crossplay keeps for you. It is an Elo rating: it goes up when you win and down when you lose, and beating a higher-rated player is worth more.',
 'NYT gives your current rating and what both players were rated when each game started. Crosscheck works out the rest with the same Elo formula, and shows it only as far back as NYT\u2019s numbers agree.',
-    'The averages count each finished game once: your rating after it, and your opponent\u2019s when it started. The 7-day average covers the 7 days up to now.']],
+    'The averages count each finished game once: your rating after it, and your opponent\u2019s when it started. The 7-day average covers the 7 days up to now.',
+    'Your peak is the highest your rating has been. The opponents\u2019 figure is the highest-rated opponent you have faced, not that player\u2019s own peak.']],
   'pace': ['Pace', ['The average time you take per turn over all your Crossplay games, as NYT counts it. It includes the time you are away from the game. The opponents\u2019 figure covers the games in your list.']],
   'stages': ['Stages of the game', [
     'Your average win chance lost per graded move, by how many tiles were in the bag before the move. Shorter is better; the opponents’ average for the same stage is beside it.']],
@@ -6973,8 +6980,9 @@ const EXPLAIN = {
   'upset': ['Biggest upset', ['Your win against the opponent whose NYT rating was furthest above yours going into the game.',
     'The chance is what the standard Elo formula gives for that gap in ratings. It knows nothing about how either of you had been playing.']],
   'decided': ['Skill and luck', [
-    'Every game starts even and ends won or lost, so 50 points of win chance (pp) have to come from somewhere. Skill is the win chance your opponent\u2019s moves gave up minus what yours did. Luck is the rest: the tiles you both drew, who went first, and tiles neither of you could see.',
-    'The two add up to about +50 in a win and \u221250 in a loss. Whichever brought more than half of that decided the game. A bar pointing up helped you, and the solid one of each pair decided the game.',
+    'Skill is the win chance your opponent\u2019s moves gave up minus what yours gave up, with every move compared with the Best option. If they gave up 40 points of win chance (pp) in a game and you gave up 25, your skill is +15.',
+    'Luck is everything else that moved the win chance: the tiles you both drew, who went first, and tiles you couldn\u2019t see. A game starts at about 50%, so a win is worth +50 and a loss \u221250, and luck is what\u2019s left after skill. In that example it is +35 if you won and \u221265 if you lost.',
+    'A bar pointing up helped you. The solid bar of each pair brought more than half of the result, so it decided the game.',
     'Only fully analyzed games are counted.']],
   'strength': ['By opponent strength', [
     'Your won\u2013lost record by how far the opponent\u2019s NYT rating was from yours going into the game. The bar is the share you won.',

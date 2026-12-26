@@ -130,11 +130,12 @@ test('pace and opponents are averaged over the games that have them', () => {
   const stats = summarize(entries, { elo: 1234.6, turn_seconds: 90 });
   assert.equal(stats.rating.now, 1234.6);
   assert.equal(stats.rating.peak, 1452);
+  assert.equal(stats.rating.opponentPeak, Math.max(...entries.map(({ game }) => game.opponent_elo).filter(Number.isFinite)));
   assert.equal(stats.rating.all.opponents, 1200);
   assert.equal(stats.opponentTurnSeconds, 120);
   assert.equal(stats.turnSeconds, 90);
   const none = { you: null, opponents: null };
-  assert.deepEqual(summarize([entry('x', 1, 3, 2)]).rating, { now: null, peak: null, history: [], week: none, all: none });
+  assert.deepEqual(summarize([entry('x', 1, 3, 2)]).rating, { now: null, peak: null, opponentPeak: null, history: [], week: none, all: none });
 });
 
 test('the biggest upset is the win over the opponent rated furthest above you', () => {
