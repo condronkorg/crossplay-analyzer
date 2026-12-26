@@ -1,5 +1,5 @@
 /* Skins: every color in the review comes from these slots, so a skin is one set of values per mode.
-   The page's <html> carries data-skin (sage, pastel, wood, mono, classic, deluxe, holiday, fourth,
+   The page's <html> carries data-skin (sage, pastel, wood, mono, classic, deluxe, times, holiday, fourth,
    valentine, stpatrick, halloween, newyear) and data-theme (light or dark); see
    review-skins.js. Sage light is the default look. The classic layout always keeps the default. */
 
@@ -310,6 +310,59 @@
   --cp-badge-ink: #0b1222; --rack-tile: #dcc08a; --rack-tile-ink: #1f160a; --rack-tile-edge: #9c7d44;
   --board-frame: #3f2816; --board-frame-pad: 6px; --board-under: #0f1b33; --heat: #ffc22e; --heat-line: #ffc22e;
   --heat-soft: #3d392f; --swing-skill: #8f93e0; --swing-luck: #d3ad4e; --alert: #d1655e; --on-alert: #15100c;
+}
+
+/* Times: an old newspaper, black ink on newsprint, light */
+:root[data-skin="times"]:not([data-theme="dark"]) body:not([data-review-layout="classic"]) {
+  --paper: #f1ebda; --surface: #f6f1e3; --surface-2: #efe8d6; --surface-3: #e6dec9; --hover: #ede6d3;
+  --selected: #e3dac3; --line: #c9bfa8; --line-soft: #dcd3be; --line-strong: #8c826e; --ink: #191612; --muted: #5e564a;
+  --on-ink: #f6f1e3; --green: #191612; --accent-soft: #e8e0cc; --accent-strong: #000; --on-accent: #f6f1e3;
+  --focus: #7a4a1e; --shadow: #2b2417; --up-ink: #2a6239; --up-soft: #dde5cd; --down-ink: #99312a; --down-soft: #f0d9cb;
+  --g-best-ink: #2a6239; --g-inaccuracy-ink: #775508; --g-mistake-ink: #904713; --g-blunder-ink: #962a2a;
+  --g-best-soft: #dde5cd; --g-inaccuracy-soft: #f0e2b8; --g-mistake-soft: #f2dcc2; --g-blunder-soft: #f0d5cc;
+  --on-grade-edge: 0 0 1px rgba(25, 22, 18, .8), 0 0 2px rgba(25, 22, 18, .5); --you-fill: #fbf7ec; --you-ink: #191612;
+  --you-border: #8c826e; --you-ring: #fbf7ec; --you-outline: #7d7363; --opp-fill: #191612; --opp-ink: #f6f1e3;
+  --opp-border: #6f6656; --opp-ring: #191612; --opp-halo: rgba(246, 241, 227, .9); --winner: #191612; --crown: #191612;
+  --band-up: #f3eddd; --band-down: #e5dcc7; --chart-mid: #a89d87; --sweep: #a87708; --sweep-soft: #f0e2b8;
+  --mark-empty: #cfc5af; --highlight: #ece0bd; --highlight-strong: #d9c993; --winbar-you: #fbf7ec;
+  --winbar-opp: #191612; --winbar-edge: #191612; --winbar-mid: #8c826e; --winbar-stripe: #bdb29b; --winbar-up: #4f8f5a;
+  --winbar-up-edge: #2a6239; --winbar-down: #c4574c; --winbar-down-edge: #8c2a24; --cp-gray-edge: #6f6656;
+  --cp-square: #f8f3e6; --cp-3l-bg: #c9c0ad; --cp-3l-ink: #191612; --cp-2l-bg: #e3dbc8; --cp-2l-ink: #4b4438;
+  --cp-2w-bg: #857b6b; --cp-2w-ink: #fbf7ec; --cp-3w-bg: #191612; --cp-3w-ink: #f6f1e3; --cp-gray: #a1978a;
+  --cp-theirs-letter: #120f0b; --cp-mine-edge: 0 0 1px #120f0b, 0 0 2px #120f0b, 0 1px 1px rgba(0, 0, 0, .45);
+  --cp-best: #4a9860; --cp-top: #8a6cca; --cp-inaccuracy: #d6a72b; --cp-mistake: #cf6f2a; --cp-blunder: #c2433e;
+  --cp-preview: #e9dfc4; --cp-preview-line: #191612; --cp-preview-ink: #191612; --cp-empty-ink: #7a705f;
+  --cp-coord: #5e564a; --cp-shade: rgba(25, 22, 18, .28); --cp-lift: rgba(25, 22, 18, .5); --cp-badge-bg: #191612;
+  --cp-badge-ink: #f6f1e3; --rack-tile: #fbf7ec; --rack-tile-ink: #191612; --rack-tile-edge: #8c826e;
+  --board-frame: #f6f1e3; --board-frame-pad: 5px; --board-under: #191612; --heat: #ff5a36; --heat-line: #b03420;
+  --heat-soft: #e9cfc0; --swing-skill: #6b569c; --swing-luck: #a06f12; --alert: #973430;
+}
+
+/* Times: an old newspaper, black ink on newsprint, dark */
+:root[data-skin="times"][data-theme="dark"] body:not([data-review-layout="classic"]) {
+  color-scheme: dark;
+  --paper: #13110d; --surface: #1a1712; --surface-2: #221e18; --surface-3: #2b2620; --hover: #26221b;
+  --selected: #352f26; --line: #423b30; --line-soft: #2e2921; --line-strong: #74695a; --ink: #ece4d2; --muted: #b0a592;
+  --on-ink: #13110d; --green: #ece4d2; --accent-soft: #2b2620; --accent-strong: #fff8e6; --on-accent: #13110d;
+  --focus: #d9a566; --shadow: #000; --up-ink: #8fcb98; --up-soft: #1f3022; --down-ink: #f09a8a; --down-soft: #3b211b;
+  --g-best-ink: #8fcb98; --g-inaccuracy-ink: #e6c260; --g-mistake-ink: #eda068; --g-blunder-ink: #f0918a;
+  --g-best-soft: #1f3022; --g-inaccuracy-soft: #383016; --g-mistake-soft: #3b2716; --g-blunder-soft: #3d201c;
+  --on-grade: #13110d; --on-grade-edge: none; --you-fill: #ece4d2; --you-ink: #191612; --you-border: #74695a;
+  --you-ring: #fff8e6; --you-outline: #b0a592; --opp-fill: #0a0907; --opp-ink: #ece4d2; --opp-border: #8f8472;
+  --opp-ring: #0a0907; --opp-halo: rgba(236, 228, 210, .85); --winner: #ece4d2; --crown: #ece4d2; --band-up: #1f1b15;
+  --band-down: #2c2720; --chart-mid: #5d5446; --sweep: #e0b24a; --sweep-soft: #383016; --mark-empty: #494236;
+  --highlight: #383018; --highlight-strong: #54491f; --winbar-you: #ece4d2; --winbar-opp: #0a0907;
+  --winbar-edge: #8f8472; --winbar-mid: #8f8472; --winbar-stripe: #b0a592; --winbar-up: #5aa567;
+  --winbar-up-edge: #a5dcab; --winbar-down: #dc6a5c; --winbar-down-edge: #f7b0a4; --cp-gray-edge: #5d5446;
+  --cp-square: #1f1b15; --cp-3l-bg: #4a4337; --cp-3l-ink: #f0e8d6; --cp-2l-bg: #322c23; --cp-2l-ink: #c4b9a4;
+  --cp-2w-bg: #857b6b; --cp-2w-ink: #13110d; --cp-3w-bg: #ece4d2; --cp-3w-ink: #191612; --cp-gray: #6d6455;
+  --cp-theirs-letter: #0c0a07; --cp-mine-edge: 0 0 1px #000, 0 0 2px #000, 0 1px 1px rgba(0, 0, 0, .5);
+  --cp-best: #47995f; --cp-top: #9474d8; --cp-inaccuracy: #d9ac35; --cp-mistake: #d97a34; --cp-blunder: #d2504a;
+  --cp-preview: #3a3327; --cp-preview-line: #ece4d2; --cp-preview-ink: #ece4d2; --cp-empty-ink: #8f8472;
+  --cp-coord: #a09582; --cp-shade: rgba(0, 0, 0, .4); --cp-lift: rgba(0, 0, 0, .6); --cp-badge-bg: #ece4d2;
+  --cp-badge-ink: #13110d; --rack-tile: #d8cfb6; --rack-tile-ink: #1d1b15; --rack-tile-edge: #9f957a;
+  --board-frame: #1a1712; --board-frame-pad: 5px; --board-under: #74695a; --heat: #ff5a36; --heat-line: #ff8a70;
+  --heat-soft: #432c23; --swing-skill: #a292d0; --swing-luck: #c99a45; --alert: #d96c67; --on-alert: #13110d;
 }
 
 /* Holiday: a snowy pine board in a candy-cane frame, light */

@@ -425,10 +425,56 @@ NEWYEAR_DARK = skin(CLASSIC_DARK,
  cp_preview='#3a3e52', cp_preview_line='#f0d898', cp_preview_ink='#fff',
  rack_tile='#dcc98f', rack_tile_ink='#17181f', rack_tile_edge='#8f7738', board_frame='#050609', board_frame_pad='11px')
 
+# Times: an old newspaper. Black ink on aged newsprint, a crossword-grid board whose darkest squares are worth the most,
+# and grades in dulled spot inks, the only color on the page. Dark mode is the same paper on microfilm: a warm negative.
+TIMES_LIGHT = skin(MONO_LIGHT,
+ paper='#f1ebda', surface='#f6f1e3', surface_2='#efe8d6', surface_3='#e6dec9', hover='#ede6d3', selected='#e3dac3',
+ line='#c9bfa8', line_soft='#dcd3be', line_strong='#8c826e', ink='#191612', muted='#5e564a', on_ink='#f6f1e3',
+ green='#191612', accent_soft='#e8e0cc', accent_strong='#000', on_accent='#f6f1e3', focus='#7a4a1e', shadow='#2b2417',
+ up_ink='#2a6239', up_soft='#dde5cd', down_ink='#99312a', down_soft='#f0d9cb',
+ g_best_ink='#2a6239', g_inaccuracy_ink='#775508', g_mistake_ink='#904713', g_blunder_ink='#962a2a',
+ g_best_soft='#dde5cd', g_inaccuracy_soft='#f0e2b8', g_mistake_soft='#f2dcc2', g_blunder_soft='#f0d5cc', on_grade='#fff',
+ on_grade_edge='0 0 1px rgba(25, 22, 18, .8), 0 0 2px rgba(25, 22, 18, .5)',
+ you_fill='#fbf7ec', you_ink='#191612', you_border='#8c826e', you_ring='#fbf7ec', you_outline='#7d7363',
+ opp_fill='#191612', opp_ink='#f6f1e3', opp_border='#6f6656', opp_ring='#191612', opp_halo='rgba(246, 241, 227, .9)',
+ winner='#191612', crown='#191612', band_up='#f3eddd', band_down='#e5dcc7', chart_mid='#a89d87', sweep='#a87708',
+ sweep_soft='#f0e2b8', mark_empty='#cfc5af', highlight='#ece0bd', highlight_strong='#d9c993',
+ winbar_you='#fbf7ec', winbar_opp='#191612', winbar_edge='#191612', winbar_mid='#8c826e', winbar_stripe='#bdb29b',
+ winbar_up='#4f8f5a', winbar_up_edge='#2a6239', winbar_down='#c4574c', winbar_down_edge='#8c2a24', cp_gray_edge='#6f6656',
+ cp_square='#f8f3e6', cp_3l_bg='#c9c0ad', cp_3l_ink='#191612', cp_2l_bg='#e3dbc8', cp_2l_ink='#4b4438',
+ cp_2w_bg='#857b6b', cp_2w_ink='#fbf7ec', cp_3w_bg='#191612', cp_3w_ink='#f6f1e3', cp_gray='#a1978a',
+ cp_mine_letter='#fff', cp_theirs_letter='#120f0b',
+ cp_mine_edge='0 0 1px #120f0b, 0 0 2px #120f0b, 0 1px 1px rgba(0, 0, 0, .45)',
+ cp_best='#4a9860', cp_top='#8a6cca', cp_inaccuracy='#d6a72b', cp_mistake='#cf6f2a', cp_blunder='#c2433e',
+ cp_preview='#e9dfc4', cp_preview_line='#191612', cp_preview_ink='#191612', cp_empty_ink='#7a705f', cp_coord='#5e564a',
+ cp_shade='rgba(25, 22, 18, .28)', cp_lift='rgba(25, 22, 18, .5)', cp_badge_bg='#191612', cp_badge_ink='#f6f1e3',
+ rack_tile='#fbf7ec', rack_tile_ink='#191612', rack_tile_edge='#8c826e', board_frame='#f6f1e3', board_frame_pad='5px', board_under='#191612')
+
+TIMES_DARK = skin(MONO_DARK,
+ paper='#13110d', surface='#1a1712', surface_2='#221e18', surface_3='#2b2620', hover='#26221b', selected='#352f26',
+ line='#423b30', line_soft='#2e2921', line_strong='#74695a', ink='#ece4d2', muted='#b0a592', on_ink='#13110d',
+ green='#ece4d2', accent_soft='#2b2620', accent_strong='#fff8e6', on_accent='#13110d', focus='#d9a566', shadow='#000',
+ up_ink='#8fcb98', up_soft='#1f3022', down_ink='#f09a8a', down_soft='#3b211b',
+ g_best_ink='#8fcb98', g_inaccuracy_ink='#e6c260', g_mistake_ink='#eda068', g_blunder_ink='#f0918a',
+ g_best_soft='#1f3022', g_inaccuracy_soft='#383016', g_mistake_soft='#3b2716', g_blunder_soft='#3d201c', on_grade='#13110d',
+ you_fill='#ece4d2', you_ink='#191612', you_border='#74695a', you_ring='#fff8e6', you_outline='#b0a592',
+ opp_fill='#0a0907', opp_ink='#ece4d2', opp_border='#8f8472', opp_ring='#0a0907', opp_halo='rgba(236, 228, 210, .85)',
+ winner='#ece4d2', crown='#ece4d2', band_up='#1f1b15', band_down='#2c2720', chart_mid='#5d5446', sweep='#e0b24a',
+ sweep_soft='#383016', mark_empty='#494236', highlight='#383018', highlight_strong='#54491f',
+ winbar_you='#ece4d2', winbar_opp='#0a0907', winbar_edge='#8f8472', winbar_mid='#8f8472', winbar_stripe='#b0a592',
+ winbar_up='#5aa567', winbar_up_edge='#a5dcab', winbar_down='#dc6a5c', winbar_down_edge='#f7b0a4', cp_gray_edge='#5d5446',
+ cp_square='#1f1b15', cp_3l_bg='#4a4337', cp_3l_ink='#f0e8d6', cp_2l_bg='#322c23', cp_2l_ink='#c4b9a4',
+ cp_2w_bg='#857b6b', cp_2w_ink='#13110d', cp_3w_bg='#ece4d2', cp_3w_ink='#191612', cp_gray='#6d6455',
+ cp_theirs_letter='#0c0a07', cp_best='#47995f', cp_top='#9474d8', cp_inaccuracy='#d9ac35', cp_mistake='#d97a34', cp_blunder='#d2504a',
+ cp_preview='#3a3327', cp_preview_line='#ece4d2', cp_preview_ink='#ece4d2', cp_empty_ink='#8f8472', cp_coord='#a09582',
+ cp_badge_bg='#ece4d2', cp_badge_ink='#13110d',
+ rack_tile='#ddd3bd', rack_tile_ink='#191612', rack_tile_edge='#8f8472', board_frame='#1a1712', board_frame_pad='5px', board_under='#74695a')
+
 SKINS = {('sage', 'light'): SAGE_LIGHT, ('sage', 'dark'): SAGE_DARK, ('pastel', 'light'): PASTEL_LIGHT, ('pastel', 'dark'): PASTEL_DARK,
          ('wood', 'light'): WOOD_LIGHT, ('wood', 'dark'): WOOD_DARK, ('mono', 'light'): MONO_LIGHT, ('mono', 'dark'): MONO_DARK,
          ('classic', 'light'): CLASSIC_LIGHT, ('classic', 'dark'): CLASSIC_DARK,
          ('deluxe', 'light'): DELUXE_LIGHT, ('deluxe', 'dark'): DELUXE_DARK,
+         ('times', 'light'): TIMES_LIGHT, ('times', 'dark'): TIMES_DARK,
          ('holiday', 'light'): HOLIDAY_LIGHT, ('holiday', 'dark'): HOLIDAY_DARK,
          ('fourth', 'light'): FOURTH_LIGHT, ('fourth', 'dark'): FOURTH_DARK,
          ('valentine', 'light'): VALENTINE_LIGHT, ('valentine', 'dark'): VALENTINE_DARK,
@@ -447,6 +493,7 @@ HEAT = {'sage': (('#0f8f8a', '#0f8f8a'), ('#3cc9bd', '#3cc9bd')),        # teal
         'mono': (('#141414', '#141414'), ('#ffffff', '#ffffff')),        # ink, or white
         'classic': (('#7a1730', '#7a1730'), ('#ffc861', '#ffc861')),     # maroon, or lamplight
         'deluxe': (('#ffc22e', '#a07a1c'), ('#ffc22e', '#ffc22e')),      # gold leaf
+        'times': (('#ff5a36', '#b03420'), ('#ff5a36', '#ff8a70')),       # proofreader's red pencil
         'holiday': (('#cdeeff', '#3885aa'), ('#cdeeff', '#cdeeff')),     # frost
         'fourth': (('#ffffff', '#5a7dbb'), ('#ffffff', '#ffffff')),      # white stars
         'valentine': (('#e6209a', '#e6209a'), ('#ff2ea6', '#ff2ea6')),   # rose
@@ -468,6 +515,7 @@ SWING = {'sage': (('#7d58d2', '#b98200'), ('#9a7be6', '#bd8d24')),
          'mono': (('#7c3aed', '#a87f00'), ('#a37cf5', '#d9a400')),       # full strength
          'classic': (('#81508f', '#ad7a1e'), ('#b48ac4', '#cf9d4c')),    # plum and brass
          'deluxe': (('#5d5cb8', '#a07a1c'), ('#8f93e0', '#d3ad4e')),     # indigo and gold leaf
+         'times': (('#6b569c', '#a06f12'), ('#a292d0', '#c99a45')),      # violet and ochre printing inks
          'holiday': (('#6a62c8', '#b87a14'), ('#9aa0f0', '#e2b04a')),    # frosty violet and candlelight
          'fourth': (('#7a4fb8', '#b5820f'), ('#a98af0', '#e0b24a')),     # violet and brass band
          'valentine': (('#8a55c0', '#b87434'), ('#b894ea', '#dfa266')),  # orchid and rose gold
