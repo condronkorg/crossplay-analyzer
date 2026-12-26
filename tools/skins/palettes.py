@@ -1,5 +1,6 @@
 # Skin palettes: every color slot per skin and mode. Sage light is the default look. After editing, run
 # check.py, then gen.py to rewrite review-skins.css.
+# A new graphic gets slots here too, in shades that vary with each skin, rather than colors of its own in the CSS.
 BASE_KEYS = None
 SAGE_LIGHT = dict(
  paper='#f5f7f3', surface='#fff', **{'surface-2': '#f2f5ef', 'surface-3': '#eef1ec'}, hover='#f3f6f1', selected='#e8efe3',
@@ -458,3 +459,20 @@ def _mix(a, b, part):
 for (_s, _m), _p in SKINS.items():
     _heat, _line = HEAT[_s][_m == 'dark']
     _p.update({'heat': _heat, 'heat-line': _line, 'heat-soft': _mix(_line, _p['surface'], .18)})
+
+# Skill and luck on Stats, light then dark. Always a purple and a gold, in shades that suit the skin and stand
+# apart from its accent, which draws the rating line above them.
+SWING = {'sage': (('#7d58d2', '#b98200'), ('#9a7be6', '#bd8d24')),
+         'pastel': (('#9678d8', '#bf8526'), ('#b9a2ee', '#e0b466')),     # lilac and honey
+         'wood': (('#7d5cbc', '#b5701c'), ('#a085d8', '#d69a45')),       # violet and amber
+         'mono': (('#7c3aed', '#a87f00'), ('#a37cf5', '#d9a400')),       # full strength
+         'classic': (('#81508f', '#ad7a1e'), ('#b48ac4', '#cf9d4c')),    # plum and brass
+         'deluxe': (('#5d5cb8', '#a07a1c'), ('#8f93e0', '#d3ad4e')),     # indigo and gold leaf
+         'holiday': (('#6a62c8', '#b87a14'), ('#9aa0f0', '#e2b04a')),    # frosty violet and candlelight
+         'fourth': (('#7a4fb8', '#b5820f'), ('#a98af0', '#e0b24a')),     # violet and brass band
+         'valentine': (('#8a55c0', '#b87434'), ('#b894ea', '#dfa266')),  # orchid and rose gold
+         'stpatrick': (('#7560c4', '#a3820f'), ('#a394ec', '#dc8f3c')),  # heather and gold, or copper beside the gold line
+         'halloween': (('#8a55cf', '#c2670c'), ('#a47fee', '#d6c04a')),  # witch's purple and pumpkin, or moonlight beside the orange line
+         'newyear': (('#6f62b4', '#9a7a2c'), ('#a49ae2', '#cf8e52'))}    # dusk and champagne, or bronze beside the gold line
+for (_s, _m), _p in SKINS.items():
+    _p['swing-skill'], _p['swing-luck'] = SWING[_s][_m == 'dark']

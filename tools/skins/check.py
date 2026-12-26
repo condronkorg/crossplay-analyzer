@@ -52,6 +52,14 @@ for (s, m), p in SKINS.items():
         if d < 12: issues.append(f'heat on {sq} dE {d:.0f}')
     c = cr(p['heat-line'], p['surface'])
     if c < 3: issues.append(f'heat-line/surface {c:.2f}<3')
+    # Skill and luck bars show on the page and tell apart from each other and from the rating line.
+    skill, luck = p['swing-skill'], p['swing-luck']
+    for name, color in (('swing-skill', skill), ('swing-luck', luck)):
+        c = cr(color, p['surface']); d = de(lab(color), lab(p['green']))
+        if c < 3: issues.append(f'{name}/surface {c:.2f}<3')
+        if d < 20: issues.append(f'{name}~green dE {d:.0f}')
+    d = min(de(lab(skill), lab(luck)), *(de(sim(skill, k), sim(luck, k)) for k in MAT))
+    if d < 20: issues.append(f'swing-skill~swing-luck dE {d:.0f}')
     if m == 'dark':
         for g in GR:
             c = cr(p['on-grade'], p[g])
