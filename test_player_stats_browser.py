@@ -104,11 +104,13 @@ class PlayerStatsBrowserTest(unittest.TestCase):
         across = lambda at: box['x'] + at / 340 * box['width']
         (x0, y0), (x1, y1) = line[-3], line[-2]
         between = x0 + (x1 - x0) * .7
+        # Drawn towards the nearer game: .3 of the way back from it becomes .3 x .6 x .6.
+        rests = x1 - (x1 - x0) * .108
         self.page.mouse.move(across(line[-1][0]), box['y'] + 40)
         self.page.mouse.down()
         self.page.mouse.move(across(between), box['y'] + 40, steps=8)
         # Held between two games: the dot waits under the finger, on the line, swollen.
-        self.page.wait_for_function(f"at => Math.abs(({dot})()[0] - at) < .5 && ({dot})()[2] > 7.5", arg=between)
+        self.page.wait_for_function(f"at => Math.abs(({dot})()[0] - at) < .5 && ({dot})()[2] > 7.5", arg=rests)
         x, y, _ = self.page.evaluate(dot)
         self.assertAlmostEqual(y, y0 + (y1 - y0) * (x - x0) / (x1 - x0), delta=.1)
         expect(self.page.locator('.ps-rating-note')).to_contain_text('1300')

@@ -1870,7 +1870,9 @@ const ratingChange = ({ before, after }) => before === null ? null : Math.round(
 const makeRatingChange = change => makeElement('b', 'rating-change' + (change > 0 ? ' change-up' : change < 0 ? ' change-down' : ''), signedWhole(change));
 // Your rating after each finished game. Tap a game or slide along the line to read it.
 let ratingPick = null;
-const ratingDots = new WeakMap();  // graph -> its dot's move(x) and end(x), for followDrags
+// How much a dragged dot clings to each game: 1 follows the finger evenly, higher lingers longer and crosses faster.
+const RATING_STICK = 3;
+const ratingDots = new WeakMap();  // graph -> what a press on it starts, for followDrags
 function makeRatingGraph(history) {
   if (history.length < 2) return null;
   const section = makeElement('section', 'ps-rating');
@@ -1897,10 +1899,10 @@ function makeRatingGraph(history) {
   svg.append(svgElement('polyline', { points: points.map((point, index) => x(index).toFixed(1) + ',' + y(point.rating).toFixed(1)).join(' ') }));
   const dot = svgElement('circle', {}), note = makeElement('p', 'ps-rating-note');
   svg.append(dot);
-  // The dot rides the line on two springs: one keeps it by `goal`, the other swells it while it is pressed or
-  // travels. `goal` is the finger, or after a tap or a release it walks to the picked game as a finger would.
+  // The dot rides the line on two springs: one draws it to `goal` (the finger, or the picked game), the other
+  // swells it while it is held. A tap puts it straight on the tapped game, where it pops up from half its size.
   const R = 6, place = { at: 0, speed: 0 }, size = { at: 1, speed: 0 };
-  let goal = 0, walk = null, held = false, last = 0;
+  let goal = 0, held = false, last = 0;
   const draw = () => {
     const spot = (place.at - left) / (W - left - right) * (points.length - 1), from = Math.max(0, Math.min(points.length - 2, Math.floor(spot)));
     const a = y(points[from].rating), b = y(points[from + 1].rating);
@@ -1916,25 +1918,19 @@ function makeRatingGraph(history) {
     if (!svg.isConnected) { ratingDotMoving = false; return; }
     for (let ms = Math.min(40, now - last); ms > 0; ms -= 4) {
       const seconds = Math.min(4, ms) / 1000;
-      if (walk) {
-        const done = Math.min(1, Math.max(0, now - ms - walk.start) / walk.time);
-        goal = walk.from + (walk.to - walk.from) * (1 - Math.cos(Math.PI * done)) / 2;
-        if (done === 1) walk = null;
-      }
-      pull(place, goal, 900, 60, seconds);
-      pull(size, held || walk ? 1.4 : 1, 420, 14, seconds);
+      if (held) pull(place, goal, 900, 60, seconds); else pull(place, goal, 300, 34, seconds);
+      pull(size, held ? 1.4 : 1, 420, 14, seconds);
     }
     last = now;
-    const resting = !held && !walk && Math.abs(goal - place.at) < .05 && Math.abs(place.speed) < 1 && Math.abs(size.at - 1) < .005 && Math.abs(size.speed) < .05;
+    const resting = !held && Math.abs(goal - place.at) < .05 && Math.abs(place.speed) < 1 && Math.abs(size.at - 1) < .005 && Math.abs(size.speed) < .05;
     if (resting) Object.assign(place, { at: goal, speed: 0 }), Object.assign(size, { at: 1, speed: 0 });
     draw();
     if (!resting) { requestAnimationFrame(frame); return; }
     ratingDotMoving = false;
     if (playerStatsWaiting) renderPlayerStats();
   };
-  const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const run = () => {
-    if (still()) { walk = null; place.at = goal; draw(); return; }
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { place.at = goal; size.at = 1; draw(); return; }
     if (ratingDotMoving) return;
     ratingDotMoving = true;
     last = performance.now();
@@ -1953,31 +1949,48 @@ function makeRatingGraph(history) {
     svg.setAttribute('aria-valuetext', note.textContent);
     svg.dataset.index = index;
   };
-  const pick = index => {
-    show(index);
-    const to = x(index), far = Math.abs(to - place.at);
-    if (walk?.to === to || !walk && !held && far < .05) return run();
-    // Longer ways take longer, but not in proportion: about 0.2 s to the next game and 0.6 s across the graph.
-    if (still()) goal = to; else walk = { from: place.at, to, start: performance.now(), time: 130 + 27 * Math.sqrt(far) };
-    run();
+  const slideTo = index => { show(index); goal = x(index); run(); };
+  const jumpTo = index => {
+    slideTo(index);
+    Object.assign(place, { at: goal, speed: 0 });
+    Object.assign(size, { at: .5, speed: 0 });
+    draw();
   };
   const under = clientX => {
     const box = svg.getBoundingClientRect();
     return Math.max(left, Math.min(W - right, (clientX - box.left) / box.width * W));
   };
   const nearest = at => Math.round((at - left) / (W - left - right) * (points.length - 1));
-  ratingDots.set(svg, {
-    press() { held = true; walk = null; goal = place.at; run(); },
-    move(clientX) { goal = under(clientX); show(nearest(goal)); run(); },
-    end(clientX) { pick(clientX === null ? Number(svg.dataset.index) : nearest(under(clientX))); held = false; run(); }
+  // Where a dragged dot goes: drawn towards the nearest game, and level with the finger halfway between two.
+  const drawn = at => {
+    const gap = x(1) - x(0), rest = x(nearest(at)), off = (at - rest) / (gap / 2);
+    return rest + Math.sign(off) * Math.abs(off) ** RATING_STICK * gap / 2;
+  };
+  ratingDots.set(svg, clientX => {
+    // The dot jumps to a finger that rests a moment, or to a quick tap when it lifts, but not to one that starts a scroll.
+    const before = Number(svg.dataset.index);
+    let jumped = false;
+    const jump = () => { jumped = held = true; jumpTo(nearest(under(clientX))); };
+    const wait = setTimeout(jump, 70);
+    return {
+      move(to) { clearTimeout(wait); held = true; show(nearest(under(to))); goal = drawn(under(to)); run(); },
+      end(to, moved) {
+        clearTimeout(wait);
+        if (!moved && to !== null && !jumped) jump();
+        held = false;
+        if (moved) slideTo(to === null ? Number(svg.dataset.index) : nearest(under(to)));
+        else if (jumped && to === null) jumpTo(before);
+      }
+    };
   });
-  svg.addEventListener('click', event => pick(nearest(under(event.clientX))));
-  svg.addEventListener('pointermove', event => { if (event.pointerType === 'mouse' && !event.buttons) { walk = null; const index = nearest(under(event.clientX)); show(index); goal = x(index); run(); } });
+  // A click without a press, as from a screen reader; after a press the dot is there already.
+  svg.addEventListener('click', event => { const index = nearest(under(event.clientX)); if (goal !== x(index)) jumpTo(index); });
+  svg.addEventListener('pointermove', event => { if (event.pointerType === 'mouse' && !event.buttons) slideTo(nearest(under(event.clientX))); });
   svg.addEventListener('keydown', event => {
     const move = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[event.key];
     if (!move) return;
     event.preventDefault();
-    pick(Math.max(0, Math.min(points.length - 1, Number(svg.dataset.index) + move)));
+    slideTo(Math.max(0, Math.min(points.length - 1, Number(svg.dataset.index) + move)));
   });
   const kept = points.findIndex(point => ratingPick !== null && (point.game ? point.game.id : 'start') === ratingPick);
   show(kept < 0 ? points.length - 1 : kept);
@@ -2590,7 +2603,7 @@ document.addEventListener('touchstart', event => {
 function pagesMoving() {
   return performance.now() - pagesMovedAt < (touching ? 1500 : 180);  // a finger may pause halfway
 }
-// Follow a finger or the mouse along the turn slider or a chart. begin(area) returns move(x), called once the
+// Follow a finger or the mouse along the turn slider or a chart. begin(area, x) returns move(x), called once the
 // drag has left its starting point, and end(x, moved, target), with x null when the browser took the touch away;
 // or nothing, when there is nothing to follow.
 // Fingers are followed by their own touch and not as "the primary pointer": a palm or thumb resting on the screen
@@ -2601,7 +2614,7 @@ function followDrags(selector, begin) {
     const area = target.closest?.(selector);
     if (!area) return null;
     active?.finish(null);  // a drag whose end never arrived
-    const steps = begin(area);
+    const steps = begin(area, x);
     if (!steps) return null;
     let moved = false;
     setSliding(true);  // from the press on, so that the first step isn't waiting behind a redraw
@@ -4929,7 +4942,7 @@ function scrubPreview(selection) {
   if (select) select.value = String(index);
   return true;
 }
-followDrags('.ps-rating-graph', graph => { const dot = ratingDots.get(graph); dot.press(); return dot; });
+followDrags('.ps-rating-graph', (graph, x) => ratingDots.get(graph)(x));
 followDrags('.move-timeline .mt-body, .game-chart .mt-body', body => {
   if (!currentReview) return null;
   timelineClickCancelled = false;
