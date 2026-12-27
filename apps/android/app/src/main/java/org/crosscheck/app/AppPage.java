@@ -160,7 +160,8 @@ final class AppPage {
                 settle(id, true, null);
             }
             case "app.checked" -> {
-                Background.checked(context, args.optBoolean("done"), args.optBoolean("refined"));
+                Background.checked(context, args.optBoolean("done"), args.optBoolean("refined"),
+                    args.isNull("failed") ? null : args.optString("failed"));
                 settle(id, true, null);
             }
             default -> {

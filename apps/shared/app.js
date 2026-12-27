@@ -470,29 +470,42 @@
   async function checkForGames() {
     asked = true;  // also when an earlier check was frozen halfway
     if (checking) return;
-    if (!onReviewPage()) { void native('app.checked', { done: true, refined: true }).catch(() => {}); return; }
+    if (!onReviewPage()) { void native('app.checked', { done: true, refined: true, failed: 'page' }).catch(() => {}); return; }
     checking = true;
+    let listed = false, retries = 0;
     try {
       while (entryStarting) await pause(250);
       for (;;) {
         if (asked) {
           asked = false;
-          if (nytConfigured && !manualRefreshState) await loadGames({ refresh: true, background: true, recheck: true });
+          retries = 0;
+          listed = Boolean(nytConfigured && !manualRefreshState && await loadGames({ refresh: true, background: true, recheck: true }));
+          newestFirst();
           movedAt = Date.now();
         }
         const work = remainingWork();
         if (work.busy) movedAt = Date.now();
-        const done = !work.left || Date.now() - movedAt > STALLED_MS, refined = done && !work.busy;
+        else if (work.broken && retries < 2) {
+          retries++;
+          movedAt = Date.now();
+          await recalculateFailedGames();
+          await pause(3000);
+          continue;
+        }
+        const stalled = Date.now() - movedAt > STALLED_MS;
+        const done = !work.left || stalled, refined = done && !work.busy;
+        // Android tries again later unless the list came from NYT and every new game is analyzed.
+        const failed = !listed ? 'list' : work.unread ? 'analysis' : null;
         if (done) {
           await tellReadyGames();
           flushAllAnalysis();
           await analysisSaveQueue;
         }
-        await native('app.checked', { done, refined });
+        await native('app.checked', { done, refined, failed });
         if (refined && !asked) break;
         await pause(3000);
       }
-    } catch (_) { void native('app.checked', { done: true, refined: true, failed: true }).catch(() => {}); }
+    } catch (_) { void native('app.checked', { done: true, refined: true, failed: 'page' }).catch(() => {}); }
     finally {
       checking = false;
       promptedForSignIn = false;  // nobody saw NYT's page if the session ended during the check
@@ -500,8 +513,14 @@
   }
   function remainingWork() {
     const queue = reviewQueue, finished = games.filter(game => game.status === 'completed');
-    return { busy: Boolean(queue && (queue.running || queue.loading.size || finishingGames)),
+    const waiting = finished.filter(gameIsNew).map(game => gameAnalysisProgress(game.id)?.kind).filter(kind => kind !== 'done' && kind !== 'paused');
+    return { unread: waiting.length > 0, broken: waiting.includes('error'), busy: Boolean(queue && (queue.running || queue.loading.size || finishingGames)),
       left: finished.some(game => ['queued', 'running'].includes(gameAnalysisProgress(game.id)?.kind)) };
+  }
+  // A game that just finished goes ahead of older ones that still need analysis.
+  function newestFirst() {
+    const finishedAt = new Map(games.map(game => [game.id, Number(game.timestamp || 0)]));
+    reviewQueue?.ids.sort((a, b) => (finishedAt.get(b) || 0) - (finishedAt.get(a) || 0));
   }
   // One notification for each new game whose analysis finishes. Android drops it while the app is on screen.
   const noticeText = game => {
@@ -523,19 +542,28 @@
       }
     }).catch(() => {});
   }
+  // How the last background check ended, when it wasn't simply done (Background.java).
+  const NOTES = { working: 'analyzing', paused: 'Android paused the analysis', offline: 'no connection', session: 'sign in to NYT again',
+    nyt: 'NYT didn’t answer', list: 'games didn’t load, will retry', analysis: 'analysis didn’t finish, will retry', page: 'didn’t finish, will retry' };
   async function setUpNotices() {
     if (!onReviewPage()) return;
     let notices;
     try { notices = await native('app.notices'); }
     catch (_) { return; }  // the iPhone app has no background checks
     const button = Object.assign(document.createElement('button'), { id: 'appNoticesButton', type: 'button' });
-    const show = ({ on }) => {
+    const detail = Object.assign(document.createElement('span'), { id: 'appNoticesDetail', className: 'account-detail' });
+    const show = ({ on, checked, note, restricted }) => {
+      const time = checked && new Date(checked), today = time && time.toDateString() === new Date().toDateString();
+      detail.textContent = !on ? '' : restricted ? 'Android restricts this app’s battery use, so checks can’t run' :
+        !time ? 'No background check yet' : 'Last check ' + time.toLocaleString([], today ? { hour: 'numeric', minute: '2-digit' }
+          : { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + (NOTES[note] ? ' · ' + NOTES[note] : '');
       button.textContent = 'Notifications: ' + (on ? 'on' : 'off');
       button.setAttribute('aria-pressed', String(on));
     };
     show(notices);
     button.addEventListener('click', async () => show(await native('app.notices', { on: button.getAttribute('aria-pressed') !== 'true' })));
-    document.querySelector('.account-actions').append(button);
+    document.querySelector('.account-actions').append(button, detail);
+    document.getElementById('accountSettingsButton').addEventListener('click', async () => show(await native('app.notices')));
     setInterval(() => void tellReadyGames(), 5000);
     // Android asks for permission once, when there are games to notify about.
     const first = setInterval(async () => {
