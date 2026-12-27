@@ -344,8 +344,8 @@
   --cp-coord: #5e564a; --cp-shade: rgba(25, 22, 18, .28); --cp-lift: rgba(25, 22, 18, .5); --cp-badge-bg: #191612;
   --cp-badge-ink: #f6f1e3; --rack-tile: #fbf7ec; --rack-tile-ink: #191612; --rack-tile-edge: #8c826e;
   --board-frame: #f6f1e3; --board-frame-pad: 5px; --board-under: #191612; --heat: #ff5a36; --heat-line: #b03420;
-  --heat-soft: #e9cfc0; --swing-skill: #6b569c; --swing-luck: #a06f12; --party-1: #c93a28; --party-2: #d9a53a;
-  --party-3: #191612; --party-4: #8a8170; --alert: #973430;
+  --heat-soft: #e9cfc0; --swing-skill: #6b569c; --swing-luck: #a06f12; --party-1: #3a3a3a; --party-2: #f6f6f6;
+  --party-3: #969696; --party-4: #b4b4b4; --alert: #973430;
 }
 
 /* Times: an old newspaper, black ink on newsprint, dark */
@@ -372,8 +372,8 @@
   --cp-coord: #a09582; --cp-shade: rgba(0, 0, 0, .4); --cp-lift: rgba(0, 0, 0, .6); --cp-badge-bg: #ece4d2;
   --cp-badge-ink: #13110d; --rack-tile: #d8cfb6; --rack-tile-ink: #1d1b15; --rack-tile-edge: #9f957a;
   --board-frame: #1a1712; --board-frame-pad: 5px; --board-under: #74695a; --heat: #ff5a36; --heat-line: #ff8a70;
-  --heat-soft: #432c23; --swing-skill: #a292d0; --swing-luck: #c99a45; --party-1: #e8553a; --party-2: #e0b24a;
-  --party-3: #ece4d2; --party-4: #9a907c; --alert: #d96c67; --on-alert: #13110d;
+  --heat-soft: #432c23; --swing-skill: #a292d0; --swing-luck: #c99a45; --party-1: #d9d9d9; --party-2: #2e2e2e;
+  --party-3: #8c8c8c; --party-4: #b4b4b4; --alert: #d96c67; --on-alert: #13110d;
 }
 
 /* Holiday: a snowy pine board in a candy-cane frame, light */

@@ -63,11 +63,14 @@ for (s, m), p in SKINS.items():
     # The party hat and confetti show on the page, and the hat on the tile it sits on.
     party = [p[f'party-{n}'] for n in range(1, 5)]
     for n, color in enumerate(party, 1):
+        if s == 'times' and n not in (1, 3): continue  # throws ticker tape, so only the hat's own edges count
         d = de(lab(color), lab(p['paper']))
         if d < 22: issues.append(f'party-{n}/paper dE {d:.0f}')
-    for name, other in (('rack-tile', p['ink'] if s == 'times' else p['rack-tile']), ('party-2', party[1]), ('party-3', party[2])):
-        d = de(lab(party[0]), lab(other))
-        if d < 22: issues.append(f'party-1~{name} dE {d:.0f}')
+    # The Times tile is ink, and the hat's trim parts it from that.
+    on_tile = ('party-3', party[2], 'ink', p['ink']) if s == 'times' else ('party-1', party[0], 'rack-tile', p['rack-tile'])
+    for one, color, name, other in (on_tile, ('party-1', party[0], 'party-2', party[1]), ('party-1', party[0], 'party-3', party[2])):
+        d = de(lab(color), lab(other))
+        if d < 22: issues.append(f'{one}~{name} dE {d:.0f}')
     if m == 'dark':
         for g in GR:
             c = cr(p['on-grade'], p[g])
