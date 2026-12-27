@@ -1,0 +1,98 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const G = require('./move-grading.js');
+const samples = require('./grading-samples.json');
+const Review = require('./review-analysis.js');
+const Bag = require('./bag-emptying-analysis.js');
+
+const option = (win, points, score = points) => ({ win, points, score, equity: points });
+const defaults = G.preset('points');
+
+test('close games keep the win chance grade', () => {
+  const result = G.grade([option(.60, 10), option(.54, 40)], 1, defaults);
+  assert.equal(result.weight, 0);
+  assert.ok(Math.abs(result.loss - 6) < 1e-9);
+  assert.equal(result.category, 'mistake');
+  assert.deepEqual(result.best, [0]);
+});
+
+test('a decided game grades the points given up, the same when winning or losing', () => {
+  for (const win of [.99, .01]) {
+    const result = G.grade([option(win, 40), option(win, 30)], 1, defaults);
+    assert.equal(result.weight, 1);
+    assert.equal(result.loss, 4);
+    assert.equal(G.label(result), 'Inaccuracy');
+  }
+});
+
+test('points alone stop below the capped grade, win chance does not', () => {
+  assert.equal(G.grade([option(1, 100), option(1, 0)], 1, defaults).category, 'mistake');
+  assert.equal(G.grade([option(1, 100), option(1, 0)], 1, { ...defaults, pointsCap: 'inaccuracy' }).category, 'inaccuracy');
+  assert.equal(G.grade([option(1, 100), option(1, 0)], 1, { ...defaults, pointsCap: 'blunder' }).category, 'blunder');
+  assert.equal(G.grade([option(.98, 0), option(.80, 0)], 1, defaults).category, 'blunder');
+});
+
+test('a riskier high scorer is never Best, and the safe play is not marked down', () => {
+  const result = G.grade([option(.98, 10), option(.95, 60)], 0, defaults);
+  assert.deepEqual(result.best, [0]);
+  assert.equal(G.label(result), 'Best');
+});
+
+test('exact ties are all Best', () => {
+  assert.deepEqual(G.grade([option(1, 20), option(1, 20), option(1, 10)], 0, defaults).best, [0, 1]);
+});
+
+test('points phase in without a jump', () => {
+  let last = null;
+  for (let win = .5; win <= 1; win += .0005) {
+    const { loss } = G.grade([option(win, 30), option(win, 10)], 1, defaults);
+    if (last !== null) assert.ok(loss >= last && loss - last < .1, String(win));
+    last = loss;
+  }
+});
+
+test('share of chances matches plain loss near 50% and grows at the ends', () => {
+  const share = { ...G.preset('share'), share: 100 };
+  assert.ok(Math.abs(G.winLoss(.505, .495, share) - 1) < .01);
+  assert.ok(G.winLoss(.06, .03, share) > 15);
+  assert.equal(G.winLoss(.01, .005, share) < 1, true);
+});
+
+test('settings survive export and import, and bad files are refused', () => {
+  const picked = { ...defaults, pointsStart: 90, pointsCap: 'blunder' };
+  const file = G.importSettings(G.exportSettings(picked, ' Ed '));
+  assert.deepEqual(file, { name: 'Ed', settings: picked });
+  assert.throws(() => G.importSettings('nope'), /JSON/);
+  assert.throws(() => G.importSettings('{"settings":{}}'), /grading file/);
+  const odd = G.normalize({ pointsStart: 98, pointsFull: 60, inaccuracy: 9, mistake: 2, blunder: 'x', extra: 1 });
+  assert.equal(odd.pointsFull, 99);
+  assert.ok(odd.inaccuracy < odd.mistake && odd.mistake < odd.blunder);
+  assert.equal('extra' in odd, false);
+});
+
+test('points come from the final margin when it is known', () => {
+  const move = { equity: 1, staticEquity: 2, margin: 3 };
+  assert.deepEqual([0, 10, 40].map(bag => G.optionPoints(move, bag).points), [1, 3, 1]);
+  assert.deepEqual(G.optionPoints({ equity: 1, staticEquity: 2 }, 10), { points: 2, exact: false });
+});
+
+test('the current grade matches the review rules on every sample move', () => {
+  for (const game of samples) for (const turn of game.turns) {
+    const moves = turn.moves.map(([name, score, win, equity, points]) => ({ name, score, win, equity, points }));
+    const now = G.gradeToday(moves, turn.played, turn.bag);
+    assert.equal(now.category, Review.qualityBand(now.loss));
+    const fresh = G.grade(moves, turn.played, defaults);
+    assert.ok(fresh.loss >= 0 && fresh.order.length === moves.length && fresh.best.includes(fresh.order[0]));
+  }
+});
+
+test('the final margin divides every turn by every sampled game', () => {
+  const state = Bag.create({ moves: [{ action: 'place', position: '8H', tiles: 'CAT', score: 10, equity: 10 }], actualIndex: 0,
+    bagEmptyingIndices: [], bagCount: 10, finalTurnsRemaining: 0, seed: 1 });
+  // Two games: the play for 10, a reply for 20 in both, and a third turn for 30 that only one game reached.
+  Bag.incorporate(state, { start: 0, offset: 0, completed: 2, moves: [{ samples: 2, terminalSamples: 2, win: .5, winSum: 1, equity: 0,
+    residualSum: 0, equityStatistics: [[0, 0, 20, 2], [0, 1, 40, 2], [1, 0, 30, 1]] }] });
+  const [move] = Bag.finish(state, 2, false).moves;
+  assert.equal(move.margin, 5);
+  assert.equal(move.equity, 20);
+});

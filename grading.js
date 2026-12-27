@@ -1,0 +1,358 @@
+/* The Grading lab page. The grading itself is in move-grading.js. */
+(function() {
+  'use strict';
+  const G = window.CrosscheckGrading, $ = id => document.getElementById(id);
+  const el = (tag, cls, text) => { const node = document.createElement(tag); if (cls) node.className = cls; if (text !== undefined) node.textContent = text; return node; };
+  const load = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (_) { return fallback; } };
+  const store = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch (_) { /* this visit only */ } };
+  const STATE = 'crosscheck.gradingLab', MARGINS = 'crosscheck.gradingMargins', PAGE = 5;
+  const GRADES = ['Best', 'Excellent', 'Inaccuracy', 'Mistake', 'Blunder'];
+  const CLASSES = { Best: 'g-top', Excellent: 'g-best', Inaccuracy: 'g-inaccuracy', Mistake: 'g-mistake', Blunder: 'g-blunder' };
+  const DECIDED = .95;  // the summary line and the Decided filter
+  const pct = value => value + '%', plain = String;
+  const FIELDS = [
+    ['pointsWeight', 'Points count', pct, 'How much points matter once the game is decided. 0% grades by win chance alone.'],
+    ['pointsStart', 'Start counting at', v => v + '% / ' + (100 - v) + '%', 'Points begin to matter when the best move’s win chance is above the first number or below the second.'],
+    ['pointsFull', 'Count in full at', v => v + '% / ' + (100 - v) + '%', 'From here on points count fully. In between, they phase in smoothly.'],
+    ['pointsPerPp', 'Points per 1% win chance', plain, 'How many points weigh the same as 1% of win chance. Higher is kinder. With the usual limits, 2.5 makes 5 points an Inaccuracy and 12.5 a Mistake.'],
+    ['pointsFree', 'Free points', plain, 'Points you can give up before it counts at all.'],
+    ['pointsCap', 'Worst grade from points', null, 'Points alone can’t grade a move lower than this. Losing win chance still can.'],
+    ['tie', 'Equally safe within', pct, 'Moves this close to the best win chance count as just as safe, and the one worth the most points is Best. Smaller gaps are often sampling noise.', true],
+    ['share', 'Judge by share of chances', pct, 'Dropping from 4% to 2% loses half your chances. Higher values grade by that share instead of the plain 2%.', true],
+    ['shareFloor', 'Smallest chance to trust', pct, 'Win chances closer than this to 0% or 100% are treated as this much, because they are mostly noise. Only used by the setting above.', true],
+    ['inaccuracy', 'Inaccuracy from', pct, 'Loss where a move stops being Excellent.', true],
+    ['mistake', 'Mistake from', pct, 'Loss where a move becomes a Mistake.', true],
+    ['blunder', 'Blunder from', pct, 'Loss where a move becomes a Blunder.', true]
+  ];
+
+  const saved = load(STATE, {});
+  let settings = G.normalize(saved.settings), show = 'changed', who = 'both', source = 'samples';
+  let samples = [], mine = [], listed = [], next = 0, busy = false, run = 0, pool = null;
+  const openMoves = new Set();
+  const games = () => source === 'mine' ? mine : samples;
+  const TRY = ['tryBest', 'tryPlayed', 'tryPoints'];
+  const save = () => store(STATE, { settings, name: $('settingsName').value, position: TRY.map(id => $(id).value) });
+
+  // ---- Settings ----
+  const inputs = {};
+  function buildFields() {
+    for (const [key, text, format, help, more] of FIELDS) {
+      const rule = G.FIELDS[key], row = el('div', 'field'), head = el('div', 'field-head'), label = el('label', '', text);
+      const info = el('button', 'info'), note = el('p', 'info-text', help), input = el(rule.options ? 'select' : 'input');
+      input.id = 'set-' + key; label.htmlFor = input.id;
+      note.id = input.id + '-help'; note.hidden = true;
+      info.type = 'button'; info.setAttribute('aria-label', 'About ' + text); info.setAttribute('aria-expanded', 'false'); info.setAttribute('aria-controls', note.id);
+      info.addEventListener('click', () => { note.hidden = !note.hidden; info.setAttribute('aria-expanded', String(!note.hidden)); });
+      head.append(label, info);
+      if (rule.options) for (const option of rule.options) input.append(new Option(option[0].toUpperCase() + option.slice(1), option));
+      else {
+        Object.assign(input, { type: 'range', min: rule.min, max: rule.max, step: rule.step });
+        head.append(el('output'));
+      }
+      input.addEventListener('input', () => change({ ...settings, [key]: rule.options ? input.value : Number(input.value) }));
+      row.append(head, note, input);
+      inputs[key] = { input, output: head.querySelector('output'), format };
+      $(more ? 'fieldsMore' : 'fieldsMain').append(row);
+    }
+    for (const [id, item] of Object.entries(G.PRESETS)) {
+      const button = el('button', '', item.name);
+      button.type = 'button'; button.dataset.preset = id;
+      button.addEventListener('click', () => change(G.preset(id)));
+      $('presets').append(button);
+    }
+  }
+  function change(value) { settings = G.normalize(value); save(); queue(); }
+  function showSettings() {
+    for (const [key, { input, output, format }] of Object.entries(inputs)) {
+      if (input.value !== String(settings[key])) input.value = settings[key];
+      if (output) { output.textContent = format(settings[key]); input.setAttribute('aria-valuetext', output.textContent); }
+    }
+    const same = id => JSON.stringify(G.preset(id)) === JSON.stringify(settings);
+    document.querySelectorAll('[data-preset]').forEach(button => button.setAttribute('aria-pressed', String(same(button.dataset.preset))));
+    document.querySelectorAll('[data-set]').forEach(node => {
+      const key = node.dataset.set;
+      node.textContent = key === 'pointsCap' ? { inaccuracy: 'an Inaccuracy', mistake: 'a Mistake', blunder: 'a Blunder' }[settings.pointsCap] : settings[key];
+    });
+    $('json').textContent = G.exportSettings(settings, $('settingsName').value);
+  }
+
+  // ---- Results ----
+  const chip = name => el('span', 'grade ' + CLASSES[name], name);
+  const nowNew = (now, fresh) => {
+    const box = el('span', 'now-new');
+    if (now === fresh) box.append(chip(fresh));
+    else box.append(chip(now), el('span', '', '→'), chip(fresh));
+    return box;
+  };
+  const top = turn => Math.max(...turn.moves.map(move => move.win));
+  const isDecided = turn => Math.max(top(turn), 1 - top(turn)) >= DECIDED;
+  const one = value => (Math.round(value * 10) / 10).toFixed(1);
+  const winText = win => one(win * 100) + '%';
+  function rate() {
+    const rows = [];
+    for (const game of games()) game.turns.forEach((turn, at) => {
+      if (!turn || (who === 'you' && !turn.mine)) return;
+      const now = G.gradeToday(turn.moves, turn.played, turn.bag), fresh = G.grade(turn.moves, turn.played, settings);
+      rows.push({ game, turn, at, id: game.id + ':' + at, result: fresh, now: G.label(now), fresh: G.label(fresh) });
+    });
+    return rows;
+  }
+  function showCounts(rows) {
+    const table = $('counts'), head = el('tr'), body = el('tbody'), thead = el('thead');
+    head.append(el('th'));
+    for (const name of GRADES) { const cell = el('th', CLASSES[name]); cell.append(el('span', 'swatch'), name); head.append(cell); }
+    thead.append(head);
+    const count = (key, name) => rows.filter(row => row[key] === name).length;
+    for (const [key, text] of [['now', 'Now'], ['fresh', 'New']]) {
+      const line = el('tr');
+      line.append(el('th', '', text));
+      for (const name of GRADES) line.append(el('td', '', count(key, name)));
+      body.append(line);
+    }
+    table.replaceChildren(thead, body);
+    const decided = rows.filter(row => isDecided(row.turn)), marked = key => decided.filter(row => GRADES.indexOf(row[key]) > 1).length;
+    $('decidedLine').textContent = !rows.length ? '' : !decided.length ? 'No decided positions (95%+ or 5%−) here.'
+      : 'Decided positions marked down: ' + marked('now') + ' now, ' + marked('fresh') + ' new, of ' + decided.length;
+  }
+  function showCurve(rows) {
+    const svg = $('curve'), width = svg.clientWidth, height = svg.clientHeight;
+    if (!width) return;
+    const left = 40, right = width - 12, topY = 14, base = height - 26;
+    const x = win => left + win * (right - left), y = weight => base - weight * (base - topY);
+    const ns = (tag, attrs, text) => { const node = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value); if (text) node.textContent = text; return node; };
+    svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    const points = Array.from({ length: 201 }, (_, i) => [x(i / 200), y(settings.pointsWeight / 100 * G.decided(i / 200, settings))].map(v => v.toFixed(1)).join(','));
+    const parts = [0, .5, 1].flatMap(level => [ns('line', { x1: left, x2: right, y1: y(level), y2: y(level), stroke: 'var(--line)' }),
+      ns('text', { x: left - 7, y: y(level) + 4, 'text-anchor': 'end' }, level * 100 + '%')]);
+    parts.push(ns('polygon', { points: `${left},${base} ${points.join(' ')} ${right},${base}`, fill: 'var(--swing-skill)', 'fill-opacity': .14 }),
+      ns('polyline', { points: points.join(' '), fill: 'none', stroke: 'var(--swing-skill)', 'stroke-width': 2, 'stroke-linejoin': 'round' }));
+    for (const [win, anchor] of [[0, 'start'], [.25, 'middle'], [.5, 'middle'], [.75, 'middle'], [1, 'end']])
+      parts.push(ns('text', { x: x(win), y: height - 6, 'text-anchor': anchor }, win * 100 + '%' + (win === .5 ? ' win chance' : '')));
+    for (const row of [...rows].sort((a, b) => GRADES.indexOf(a.fresh) - GRADES.indexOf(b.fresh)))
+      parts.push(ns('circle', { cx: x(top(row.turn)), cy: y(row.result.weight), r: 4.5, class: CLASSES[row.fresh], fill: 'var(--grade)', stroke: 'var(--surface)', 'stroke-width': 1.5 }));
+    svg.replaceChildren(...parts);
+  }
+
+  // The sum behind one grade, a line per step.
+  function steps(result, moves, played, exact = true) {
+    const table = el('table', 'steps'), body = el('tbody'), best = result.best[0];
+    const line = (text, detail, value) => {
+      const row = el('tr'), name = el('td', '', text);
+      if (detail) name.append(el('small', '', detail));
+      row.append(name, el('td', '', value)); body.append(row);
+    };
+    if (result.isBest) line('Best move', result.best.length > 1 ? 'Tied for Best' : '', '0');
+    else {
+      line('Win chance given up', winText(moves[best].win) + ' − ' + winText(moves[played].win) + (settings.share ? ', ' + settings.share + '% by share' : ''), one(result.win));
+      line('Points given up', (exact ? '' : '≈ ') + one(result.given) + ' points' + (settings.pointsFree ? ' − ' + settings.pointsFree + ' free' : '') +
+        ' × ' + Math.round(result.weight * 100) + '% ÷ ' + settings.pointsPerPp, one(result.points));
+      line('Loss', result.loss < result.win + result.points - 1e-6 ? 'Held to the worst grade points can give' : '', one(result.loss));
+    }
+    table.append(body);
+    return table;
+  }
+  function moveBody({ turn, result }) {
+    const box = el('div', 'move-body'), exact = turn.moves.every(move => move.exact);
+    box.append(steps(result, turn.moves, turn.played, exact));
+    const list = result.order.slice(0, 6);
+    if (!list.includes(turn.played)) list.push(turn.played);
+    const scroll = el('div', 'scroll'), table = el('table', 'options'), thead = el('thead'), head = el('tr'), body = el('tbody');
+    for (const text of ['Move', 'Score', 'Win', exact ? 'Points' : 'Points ≈', 'Loss']) head.append(el('th', '', text));
+    thead.append(head);
+    for (const at of list) {
+      const move = turn.moves[at], row = el('tr', at === turn.played ? 'played' : '');
+      const cells = [move.name + (move.position ? ' ' + move.position : '') + (at === turn.played ? ' (played)' : ''), move.score, winText(move.win), one(move.points), one(result.losses[at].loss)];
+      cells.forEach(text => row.append(el('td', '', text)));
+      body.append(row);
+    }
+    table.append(thead, body); scroll.append(table); box.append(scroll);
+    return box;
+  }
+  function showMoves(rows) {
+    const kept = rows.filter(row => show === 'all' || (show === 'decided' ? isDecided(row.turn) : row.now !== row.fresh));
+    const out = [];
+    let game = null;
+    for (const row of kept) {
+      if (row.game !== game) { game = row.game; out.push(el('p', 'game-name', 'vs ' + game.opponent + ' · ' + game.mine + '–' + game.theirs)); }
+      const item = el('details', 'move'), summary = el('summary'), text = el('span'), move = row.turn.moves[row.turn.played];
+      text.append(el('b', '', move.name + ' ' + move.score), el('small', '', 'Turn ' + (row.at + 1) + ' · ' + (row.turn.mine ? 'You' : game.opponent) + ' · best ' + winText(top(row.turn))));
+      summary.append(text, nowNew(row.now, row.fresh));
+      item.append(summary);
+      const fill = () => { if (item.children.length === 1) item.append(moveBody(row)); };
+      if (openMoves.has(row.id)) { item.open = true; fill(); }
+      item.addEventListener('toggle', () => { if (item.open) { fill(); openMoves.add(row.id); } else openMoves.delete(row.id); });
+      out.push(item);
+    }
+    if (!out.length) out.push(el('p', 'empty', !rows.length ? 'No games loaded yet.' : show === 'changed' ? 'No grades change with these settings.' : 'No moves here.'));
+    $('moves').replaceChildren(...out);
+  }
+  function showTry() {
+    const number = (id, high) => Math.min(high, Math.max(0, Number($(id).value) || 0));
+    const best = number('tryBest', 100) / 100, played = Math.min(best, number('tryPlayed', 100) / 100), points = number('tryPoints', 150);
+    const moves = [{ win: best, points, score: points, equity: points }, { win: played, points: 0, score: 0, equity: 0 }];
+    const result = G.grade(moves, 1, settings), now = G.gradeToday(moves, 1, 30);
+    $('tryResult').replaceChildren(steps(result, moves, 1), nowNew(G.label(now), G.label(result)));
+  }
+  let queued = 0;
+  function queue() { queued ||= requestAnimationFrame(render); }
+  function render() {
+    queued = 0;
+    const rows = rate();
+    showSettings(); showCounts(rows); showCurve(rows); showTry(); showMoves(rows); showSource();
+  }
+
+  // ---- Games ----
+  const waiting = () => games().flatMap(game => game.turns.map((turn, at) => ({ game, turn, at }))
+    .filter(({ turn, at }) => turn && game.source?.[at] && turn.moves.some(move => !move.exact) && G.decided(top(turn), settings) * settings.pointsWeight > 0));
+  let notice = '';
+  function showSource() {
+    document.querySelectorAll('[data-source]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.source === source)));
+    const loaded = mine.length, left = listed.length - next, todo = source === 'mine' ? waiting().length : 0;
+    $('sourceNote').textContent = source === 'samples' ? (samples.length ? samples.length + ' games the engine played against itself.' : notice || 'Loading…')
+      : notice || loaded + ' of your finished games' + (left ? ', ' + left + ' more to load' : '') + '. Only you see them.';
+    $('moreGames').hidden = source !== 'mine' || busy || !left;
+    $('moreGames').textContent = 'Load ' + Math.min(PAGE, left) + ' more';
+    $('exactPoints').hidden = source !== 'mine' || busy || !todo;
+    $('exactPoints').textContent = 'Work out exact points · ' + todo + (todo === 1 ? ' move' : ' moves');
+  }
+  async function api(path) {
+    const token = await window.CrossplayAuth.accessToken();
+    const response = await fetch('/api/crossplay/' + path, { cache: 'no-store', headers: token ? { Authorization: 'Bearer ' + token } : {} });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw Object.assign(new Error(data.error || 'Request failed (' + response.status + ').'), { status: response.status });
+    return data;
+  }
+  const cache = new AnalysisCache();
+  const marginsKey = (game, at) => game.id + ':' + at;
+  function fromReview(summary, review) {
+    const results = review.stored_analysis?.turn_analyses || {}, known = load(MARGINS, {});
+    const game = { id: review.id || summary.id, opponent: summary.opponent, mine: summary.my_score, theirs: summary.opponent_score, source: [] };
+    game.turns = (review.turns || []).map((turn, at) => {
+      let result = null;
+      try { result = results[cache.key(turn, 'review')]; } catch (_) { /* unreadable turn */ }
+      if (!result) return null;
+      game.source[at] = { turn, result };
+      const margins = known[marginsKey(game, at)];
+      return G.fromReview(turn, result, margins?.length === result.moves.length ? margins : undefined);
+    });
+    return game;
+  }
+  async function loadMine() {
+    if (busy) return;
+    busy = true; notice = 'Loading your games…'; showSource();
+    try {
+      if (!listed.length) {
+        const signedIn = await window.CrossplayAuth.initialize().catch(() => null);
+        const status = await api('status');
+        if (status.auth_required && !signedIn) throw Object.assign(new Error(), { signIn: true });
+        listed = ((await api('games')).games || []).filter(game => game.status === 'completed')
+          .sort((a, b) => Number(b.timestamp) - Number(a.timestamp));
+      }
+      const until = Math.min(listed.length, next + PAGE);
+      let skipped = 0;
+      while (next < until) {
+        notice = 'Loading game ' + (next + 1) + ' of ' + listed.length + '…'; showSource();
+        const summary = listed[next], game = fromReview(summary, await api('games/' + encodeURIComponent(summary.id) + '/review'));
+        next++;
+        if (game.turns.some(Boolean)) { mine.push(game); queue(); } else skipped++;
+      }
+      notice = !listed.length ? 'No finished games yet.' : skipped ? skipped + (skipped === 1 ? ' game isn’t' : ' games aren’t') + ' analyzed yet. Open Game review to analyze ' + (skipped === 1 ? 'it' : 'them') + ', then come back.' : '';
+    } catch (error) {
+      notice = error.signIn || [401, 409].includes(error.status) ? 'Sign in on Game review first, then come back to this page.' : 'Couldn’t load your games. ' + error.message;
+    }
+    busy = false; queue();
+  }
+  // Runs the engine again on the turns whose saved results have no average final margin, and keeps the answers
+  // in this browser. The draws are the same as in the review, so the win chances are too.
+  async function workOutPoints() {
+    const todo = waiting(), mark = ++run;
+    busy = true;
+    try {
+      pool ||= QuackleWorkerPool.forBrowser();
+      for (const [done, { game, at }] of todo.entries()) {
+        notice = 'Working out points: ' + (done + 1) + ' of ' + todo.length + '…'; showSource();
+        const { turn, result } = game.source[at];
+        const fresh = await pool.run('simulateReview', {
+          gridJson: JSON.stringify(turn.grid), rack: String(turn.rack), playerScore: Number(turn.mover_score) || 0, opponentScore: Number(turn.other_score) || 0,
+          numMoves: 15, iterations: CrossplayBagEmptying.fullIterations(Number(turn.bag_count)), bagCount: Number(turn.bag_count), finalTurnsRemaining: 0,
+          played: CrossplayReview.playedMove(turn), seed: cache.seed(turn)
+        }, {});
+        if (mark !== run) return;
+        const margins = result.moves.map(move => fresh.moves.find(item => ['action', 'position', 'tiles'].every(key => item[key] === move[key]))?.margin);
+        if (margins.every(Number.isFinite)) {
+          game.turns[at] = G.fromReview(turn, result, margins);
+          store(MARGINS, { ...load(MARGINS, {}), [marginsKey(game, at)]: margins.map(value => Math.round(value * 1000) / 1000) });
+        } else game.source[at] = null;  // the engine lists different options now: keep the stand-in
+        queue();
+      }
+      notice = '';
+    } catch (error) { notice = 'Couldn’t work out the points. ' + error.message; }
+    busy = false; queue();
+  }
+
+  // ---- Page ----
+  function pressed(attribute, value) { document.querySelectorAll('[data-' + attribute + ']').forEach(button => button.setAttribute('aria-pressed', String(button.dataset[attribute] === value))); }
+  function tab(name) {
+    const method = name === 'method';
+    $('tune').hidden = method; $('method').hidden = !method;
+    $('tabTune').setAttribute('aria-selected', String(!method)); $('tabMethod').setAttribute('aria-selected', String(method));
+    if (!method) queue();
+  }
+  const say = text => { $('shareNote').textContent = text; };
+  function takeSettings(text) {
+    try {
+      const file = G.importSettings(text);
+      $('settingsName').value = file.name;
+      change(file.settings);
+      say(file.name ? 'Now using “' + file.name + '”.' : 'Settings loaded.');
+      $('importBox').hidden = true; $('openImport').setAttribute('aria-expanded', 'false');
+    } catch (error) { say(error.message); }
+  }
+
+  buildFields();
+  $('settingsName').value = typeof saved.name === 'string' ? saved.name : '';
+  $('settingsName').addEventListener('input', () => { save(); showSettings(); });
+  $('copySettings').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('json').textContent); say('Copied. Paste it in a message or a file.'); }
+    catch (_) { getSelection().selectAllChildren($('json')); say('Couldn’t copy by itself. The text below is selected, so copy it from there.'); }
+  });
+  $('downloadSettings').hidden = Boolean(window.CROSSCHECK_LAB_PREVIEW);
+  $('downloadSettings').addEventListener('click', () => {
+    const link = el('a'), name = $('settingsName').value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    link.href = URL.createObjectURL(new Blob([$('json').textContent + '\n'], { type: 'application/json' }));
+    link.download = 'crosscheck-grading' + (name ? '-' + name : '') + '.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    say('Downloaded ' + link.download + '.');
+  });
+  $('openImport').addEventListener('click', () => { $('importBox').hidden = !$('importBox').hidden; $('openImport').setAttribute('aria-expanded', String(!$('importBox').hidden)); });
+  $('importSettings').addEventListener('click', () => takeSettings($('importText').value));
+  $('importFile').addEventListener('change', async event => { const file = event.target.files[0]; if (file) takeSettings(await file.text()); event.target.value = ''; });
+  document.querySelectorAll('[data-source]').forEach(button => button.addEventListener('click', () => {
+    source = button.dataset.source;
+    if (source === 'mine' && window.CROSSCHECK_LAB_PREVIEW) notice = 'Your own games load here once this page is on the website. This preview can’t reach them.';
+    else if (source === 'mine' && !mine.length) void loadMine();
+    queue();
+  }));
+  document.querySelectorAll('[data-show]').forEach(button => button.addEventListener('click', () => { show = button.dataset.show; pressed('show', show); queue(); }));
+  document.querySelectorAll('[data-who]').forEach(button => button.addEventListener('click', () => { who = button.dataset.who; pressed('who', who); queue(); }));
+  $('moreGames').addEventListener('click', () => void loadMine());
+  $('exactPoints').addEventListener('click', () => void workOutPoints());
+  TRY.forEach((id, at) => {
+    if (typeof saved.position?.[at] === 'string') $(id).value = saved.position[at];
+    $(id).addEventListener('input', () => { save(); showTry(); });
+  });
+  $('tabTune').addEventListener('click', () => { history.replaceState(null, '', '#calculator'); tab('tune'); });
+  $('tabMethod').addEventListener('click', () => { history.replaceState(null, '', '#method'); tab('method'); });
+  addEventListener('hashchange', () => tab(location.hash === '#method' ? 'method' : 'tune'));
+  if (location.hash === '#method') tab('method');
+  new ResizeObserver(queue).observe($('curve'));
+
+  const expand = list => list.map(game => ({ ...game, turns: game.turns.map(turn => ({ ...turn,
+    moves: turn.moves.map(([name, score, win, equity, points, position]) => ({ name, position, score, win, equity, points, exact: true })) })) }));
+  (window.CROSSCHECK_LAB_PREVIEW ? Promise.resolve(window.CROSSCHECK_LAB_PREVIEW) : fetch('grading-samples.json').then(response => {
+    if (!response.ok) throw new Error();
+    return response.json();
+  })).then(list => { samples = expand(list); }).catch(() => { notice = 'The sample games didn’t load. Reload to try again.'; }).finally(queue);
+  render();
+})();

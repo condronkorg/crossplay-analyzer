@@ -131,6 +131,10 @@
           ) +
           sums[i].residual / iterations
         : sums[i].equity / iterations,
+      // Average final margin this move adds. `equity` averages each later turn over only the games that reached
+      // it, so between moves it can be off by a whole turn's score; this divides by every game.
+      ...(sums[i].statistics ? { margin: Object.values(sums[i].terms).reduce(
+        (total, term) => total + (term.player === 0 ? 1 : -1) * term.total, sums[i].residual) / iterations } : {}),
       samples: iterations,
       terminalSamples: iterations,
     }));

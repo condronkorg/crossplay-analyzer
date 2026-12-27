@@ -50,6 +50,7 @@
       <li><a href="terms.html">Terms</a></li>
       <li><a href="screenshot.html">Screenshot analyzer</a></li>
       <li><a href="manual.html">Manual board</a></li>
+      <li id="gradingLab"><a href="grading.html">Grading lab</a></li>
     </ul>
   </article>
   <footer class="site-footer"><span>Crosscheck · Powered by Quackle</span><span><a href="about.html">About</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></span></footer>
@@ -57,7 +58,10 @@
 <script>
   // Only the phone apps have a build number (see apps/build_web.py).
   const app = window.CROSSCHECK_APP_CONFIG;
-  if (app) document.getElementById('appVersion').textContent = 'App build ' + app.build;
+  if (app) {
+    document.getElementById('appVersion').textContent = 'App build ' + app.build;
+    document.getElementById('gradingLab').remove();  // website only
+  }
 </script>
 </body>
 </html>

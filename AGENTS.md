@@ -6,6 +6,7 @@ Contributor guide for Crossplay Board Analyzer. It can review finished NYT Cross
 
 - `index.html` — game review UI, same-origin API connection, turn replay, and on-demand Quackle analysis.
 - `player-stats.js` — averages, records and loss patterns across games for the Stats page beside the games list (no DOM).
+- `grading.html`, `grading.js`, `grading.css` and `move-grading.js` — the Grading lab: tunable move grades compared with the current ones, with settings exported as JSON. It does not change the review's grades. `grading-samples.json` holds engine self-play games.
 - `screenshot.html` — offline screenshot parsing: grid detection, tile detection, OCR, word finding, and Quackle analysis.
 - `manual.html` — manual board-input page.
 - `crossplay_server.py` — localhost static server and JSON proxy for NYT Crossplay requests. Local browser sessions are held in memory. In Vercel, Supabase Auth identifies users; the page can hold the NYT-S value in memory, or the function can decrypt a remembered per-user cookie from Supabase before making NYT requests.

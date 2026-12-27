@@ -1,0 +1,120 @@
+"""The Grading lab page. The grading rules have node tests in test_move_grading.js."""
+import functools
+import http.server
+import json
+import threading
+import unittest
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+ROOT = Path(__file__).resolve().parent
+GRID = ['.' * 15] * 7 + ['......CAT......'] + ['.' * 15] * 7
+TURN = {'mine': True, 'grid': GRID, 'rack': 'AEINRST', 'mover_score': 300, 'other_score': 180, 'bag_count': 10,
+        'final_turns_remaining': 0, 'action': '(T)IN I8 12', 'swapped_tiles': ''}
+
+
+class QuietHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+def option(tiles, position, score, equity):
+    return {'action': 'place', 'tiles': tiles, 'position': position, 'score': score, 'win': 1, 'equity': 0, 'staticEquity': equity}
+
+
+class GradingLabTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(QuietHandler, directory=str(ROOT)))
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        cls.playwright = sync_playwright().start()
+        cls.browser = cls.playwright.chromium.launch()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.playwright.stop()
+        cls.server.shutdown()
+
+    def setUp(self):
+        self.context = self.browser.new_context(viewport={'width': 390, 'height': 844})
+        self.context.grant_permissions(['clipboard-read', 'clipboard-write'])
+        self.page = self.context.new_page()
+        self.errors = []
+        self.page.on('pageerror', lambda error: self.errors.append(str(error)))
+        self.url = f'http://127.0.0.1:{self.server.server_port}/grading.html'
+
+    def tearDown(self):
+        self.context.close()
+        self.assertEqual(self.errors, [])
+
+    def slide(self, name, value):
+        self.page.locator('#set-' + name).evaluate("(input, value) => { input.value = value; input.dispatchEvent(new Event('input')); }", value)
+
+    def test_sliders_change_the_new_grades_only_and_are_remembered(self):
+        self.page.goto(self.url)
+        line = self.page.locator('#decidedLine')
+        expect(line).to_contain_text('1 now, 5 new')
+        now = self.page.locator('#counts tbody tr').first.inner_text()
+        self.slide('pointsWeight', '0')
+        expect(line).to_contain_text('1 now, 1 new')
+        self.assertEqual(self.page.locator('#counts tbody tr').first.inner_text(), now)
+        self.page.reload()
+        expect(self.page.locator('#set-pointsWeight')).to_have_value('0')
+        self.assertLessEqual(self.page.evaluate('document.documentElement.scrollWidth'), 390)
+
+    def test_settings_copy_and_load_as_json(self):
+        self.page.goto(self.url)
+        self.slide('pointsPerPp', '4')
+        self.page.fill('#settingsName', 'Kinder')
+        self.page.click('#copySettings')
+        expect(self.page.locator('#shareNote')).to_contain_text('Copied')
+        text = self.page.evaluate('navigator.clipboard.readText()')
+        self.assertEqual((json.loads(text)['name'], json.loads(text)['settings']['pointsPerPp']), ('Kinder', 4))
+        with self.page.expect_download() as download:
+            self.page.click('#downloadSettings')
+        self.assertEqual(download.value.suggested_filename, 'crosscheck-grading-kinder.json')
+        self.page.locator('[data-preset="points"]').click()
+        self.page.click('#openImport')
+        self.page.fill('#importText', '{}')
+        self.page.click('#importSettings')
+        expect(self.page.locator('#shareNote')).to_contain_text('not a Crosscheck grading file')
+        self.page.fill('#importText', text)
+        self.page.click('#importSettings')
+        expect(self.page.locator('#set-pointsPerPp')).to_have_value('4')
+
+    def test_your_finished_games_are_graded_and_exact_points_fill_in(self):
+        self.page.goto(self.url)
+        key = self.page.evaluate("turn => new AnalysisCache().key(turn, 'review')", TURN)
+        moves = [option('.RAINS', 'I8', 30, 40), option('.IN', 'I8', 12, 20)]
+        review = {'id': 'abc123', 'turns': [TURN], 'stored_analysis': {'turn_analyses': {key: {'moves': moves, 'selected': moves[1]}}}}
+        asked = []
+
+        def answer(route):
+            path = route.request.url.split('/api/crossplay/')[1]
+            asked.append(path)
+            game = {'opponent': 'riverbend', 'my_score': 400, 'opponent_score': 300, 'timestamp': 1}
+            route.fulfill(json={'status': {'configured': True},
+                                'games': {'games': [{**game, 'id': 'abc123', 'status': 'completed'}, {**game, 'id': 'live01', 'status': 'active'}]},
+                                'games/abc123/review': review}[path])
+        self.page.route('**/api/crossplay/**', answer)
+        self.page.evaluate('window.CrossplayAuth.initialize = async () => null; window.CrossplayAuth.accessToken = async () => null')
+        self.page.locator('[data-source="mine"]').click()
+        row = self.page.locator('.move')
+        expect(row).to_have_count(1)
+        expect(row).to_contain_text('TIN 12')
+        expect(row.locator('.grade')).to_have_text(['Excellent', 'Mistake'])
+        self.assertNotIn('games/live01/review', asked)
+        row.locator('summary').click()
+        expect(row).to_contain_text('≈ 20.0 points')
+        # The engine is stubbed: only its final margins are new.
+        self.page.evaluate("""moves => { QuackleWorkerPool.forBrowser = () => ({ run: async () => ({ moves: moves.map((move, i) => ({ ...move, margin: [30, 25][i] })) }) }); }""", moves)
+        self.page.click('#exactPoints')
+        expect(row.locator('.grade')).to_have_text(['Excellent', 'Inaccuracy'])
+        expect(row).to_contain_text('5.0 points')
+        expect(self.page.locator('#exactPoints')).to_be_hidden()
+
+
+if __name__ == '__main__':
+    unittest.main()
