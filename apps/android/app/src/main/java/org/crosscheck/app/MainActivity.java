@@ -34,7 +34,7 @@ public final class MainActivity extends Activity implements AppPage.Owner {
     private static final int NYT_SIGN_IN = 1;
     private static final int CHOOSE_FILE = 2;
     private static final int NOTICES = 3;
-    private static final int LONGEST_LAUNCH_MS = 6000;
+    private static final int LONGEST_LAUNCH_MS = 300;
     private static final int NO_LAUNCH_SCREEN_MS = 600;
     private static MainActivity current;  // main thread only
 
@@ -165,7 +165,7 @@ public final class MainActivity extends Activity implements AppPage.Owner {
 
     @Override
     public void shown(WebView view) {
-        if (launching) lineUpLoadingScreen(view);
+        handler.postDelayed(() -> lineUpLoadingScreen(view), 1500);
     }
 
     // Start the page again instead of closing the app.
