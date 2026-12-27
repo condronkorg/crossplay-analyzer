@@ -28,15 +28,15 @@ class PerfectInfoBrowserTest(unittest.TestCase):
             action:'DINE 8G 10',rack_after:'FOUABCD'};
           currentReview={...currentReview,turns:[first,other]};c.review=currentReview;
           c.cache.results={};c.cache.errors.clear();c.cache.shared=true;c.states=['done','done'];
-          c.quality={state:'done',points:[0,1].map(turnIndex=>({turnIndex,playedWin:.4,bestWin:.8,
-            category:'blunder',loss:40,samples:iterations}))};
+          c.quality={state:'done',points:[0,1].map(turnIndex=>({turnIndex,playedWin:.8,bestWin:.8,
+            category:'best',loss:0,samples:iterations}))};
           c.trend={state:'done',points:[]};window.piContext=c;
           for(const t of currentReview.turns){
             const moves=[{action:'place',position:'8G',tiles:t.mine?'CAT':'DINE',score:10,
-              leave:'ERS?',win:.4,equity:22},{action:'pass',position:'',tiles:'',score:0,
-              leave:t.rack,win:.8,equity:18}].map(m=>({...m,staticEquity:m.equity,samples:iterations}));
+              leave:'ERS?',win:.8,equity:22},{action:'pass',position:'',tiles:'',score:0,
+              leave:t.rack,win:.4,equity:18}].map(m=>({...m,staticEquity:m.equity,samples:iterations}));
             c.cache.results[c.cache.key(t,iterations===64?'preview':'review')]={
-              simulated:true,iterationsRequested:iterations,iterationsCompleted:iterations,moves,selected:moves[0],best:moves[1],
+              simulated:true,iterationsRequested:iterations,iterationsCompleted:iterations,moves,selected:moves[0],best:moves[0],
               seed:c.cache.seed(t),samplingVersion:'paired-review-v1',plies:2,playToEnd:false,simulationMode:'2-ply',
               winModel:'bogowin',bagCount:86,finalTurnsRemaining:0,candidateCount:2,totalPlayaheads:2*iterations,
               bestStaticEquity:22,staticMoves:moves.map(m=>({...m,equity:m.staticEquity}))};
@@ -97,7 +97,7 @@ class PerfectInfoBrowserTest(unittest.TestCase):
             self.page.evaluate('completeScheduled(55)')
             expect(self.page.locator('.moves-table tbody tr').first.locator('td').nth(4)).to_have_text('12.5%')
             self.assertTrue(self.page.evaluate('["before","move","draw"].every(phase=>Number.isFinite(trendResults.turns[7][phase].mine))'))
-            expect(self.page.locator('.moves-table tbody tr').first.locator('td').nth(3)).to_have_text('40.0%')
+            expect(self.page.locator('.moves-table tbody tr').first.locator('td').nth(3)).to_have_text('80.0%')
             self.assertTrue(self.page.evaluate('''()=>{
               const batches=completedMessages.filter(m=>m.type==='evaluatePolicyStateBatch');
               return new Set(batches.map(m=>JSON.stringify([m.payload.state,m.payload.iterations,m.payload.offset]))).size===batches.length;
@@ -114,7 +114,7 @@ class PerfectInfoBrowserTest(unittest.TestCase):
             self.page.evaluate('i=>selectTurn(i)', index)
             self.wait_complete()
             expect(self.page.locator('.moves-table tbody tr').nth(1).locator('td').nth(4)).to_have_text('87.5%')
-            expect(self.page.locator('.moves-table tbody tr').first.locator('td').nth(3)).to_have_text('40.0%')
+            expect(self.page.locator('.moves-table tbody tr').first.locator('td').nth(3)).to_have_text('80.0%')
             expect(self.page.locator('.moves-table tbody tr').first.locator('td').nth(5)).to_have_text('22.0')
             expect(self.page.locator('.moves-table tbody tr').first).to_have_class(__import__('re').compile('played-move'))
         self.assertEqual(self.page.evaluate('piCalls.map(c=>c.state.toMove)'), [0,1])

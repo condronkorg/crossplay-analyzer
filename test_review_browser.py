@@ -578,7 +578,8 @@ class ReviewBrowserTest(unittest.TestCase):
                 rows = self.page.locator('.position-output .moves-table tbody tr')
                 played = self.page.locator('.position-output .played-move')
                 expect(played).to_have_count(1)
-                expect(played.locator('.played-move-label')).to_have_text('Played')
+                expect(played.locator('.played-move-label').first).to_have_text('Played')
+                expect(rows.first.locator('.best-label')).to_have_text('Best')
                 expect(played.locator('td').first).to_have_css('font-weight', '700')
                 expect(played.locator('td').first).to_have_css('background-color', 'rgb(255, 244, 212)')
                 # The best alternative must not look like the played move.

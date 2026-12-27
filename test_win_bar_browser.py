@@ -669,7 +669,7 @@ class WinBarBrowserTest(unittest.TestCase):
             {action: 'place', position: '8G', tiles: 'CAT', score: 5, win: .6}
           ], {simulated: false}, output, currentReview.turns[0]);
         }''')
-        expect(self.page.locator('.moves-table tbody tr td:first-child')).to_have_text(['Pass', 'Swap AE?', '8G CATPlayed'])
+        expect(self.page.locator('.moves-table tbody tr td:first-child')).to_have_text(['Pass', 'Swap AE?', '8G CATPlayedBest'])
 
     def test_position_details_use_early_results_then_prefer_full_results(self):
         self.open_game()
