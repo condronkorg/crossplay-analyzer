@@ -808,9 +808,12 @@
   // The loading screen is up from the first paint. A shared game opens for anyone, so it goes straight there.
   if (!new URLSearchParams(location.search).has('game')) document.documentElement.dataset.entry = 'loading';
   // The Android app adds #launch when its launch screen covers the page: the tile then starts where that shows it,
-  // and glides up to its place when the launch screen is gone (entryLaunchDone).
-  if (location.hash === '#launch') {
+  // and glides up to its place when the launch screen is gone (entryLaunchDone). The number is --entry-shift, so
+  // that the tile is in the right place from the first paint, however early the launch screen goes.
+  const launch = location.hash.match(/^#launch(?:=(-?[\d.]+))?$/);
+  if (launch) {
     document.documentElement.dataset.launch = '';
+    if (launch[1]) document.documentElement.style.setProperty('--entry-shift', launch[1] + 'px');
     history.replaceState(history.state, '', location.pathname + location.search);
   }
   // When the logo came into view.

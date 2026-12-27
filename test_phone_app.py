@@ -459,6 +459,15 @@ class PhoneAppBrowserTest(unittest.TestCase):
         expect(self.page.locator('html:not([data-launch])')).to_have_count(1, timeout=3000)
         expect(self.page.locator('html:not([data-entry])')).to_have_count(1)
 
+    def test_launch_tile_is_in_place_from_the_first_paint(self):
+        self.page.add_init_script("""addEventListener('DOMContentLoaded', () => {
+          const box = document.querySelector('.entry-tile').getBoundingClientRect();
+          window.firstMiddle = (box.top + box.bottom) / 2;
+        })""")
+        self.page.goto(f'http://127.0.0.1:{self.server.server_port}/#launch=-14.50')
+        self.assertAlmostEqual(self.page.evaluate('firstMiddle'), 430 - 14.5, delta=1)
+        self.assertEqual(self.page.evaluate('location.hash'), '')
+
     def test_about_page_shows_the_app_build(self):
         self.sign_in()
         self.page.locator('#accountSettingsButton').click()

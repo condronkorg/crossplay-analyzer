@@ -43,7 +43,8 @@ def record_launch():
     for number, frame in enumerate(numpy.frombuffer(raw, numpy.uint8).reshape(-1, height, width, 3)):
         cream = numpy.abs(frame.astype(numpy.int16) - (243, 236, 216)).max(axis=2) < 7
         rows, columns = (numpy.flatnonzero(cream.sum(axis=axis) > 60) for axis in (1, 0))
-        if len(rows) and len(columns):
+        # The home screen behind the app has small cream spots of its own.
+        if len(rows) and len(columns) and columns[-1] - columns[0] > width * .2:
             places.append((number, int(columns[0]), int(rows[0]), int(columns[-1]), int(rows[-1])))
     changes = [place for index, place in enumerate(places) if not index or place[1:] != places[index - 1][1:]]
     print('LAUNCH tile (frame, left, top, right, bottom)', changes, 'last seen', places[-1:], 'of', number + 1, 'frames')
