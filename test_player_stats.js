@@ -190,6 +190,28 @@ test('games that tie for a record are all kept, newest first', () => {
   assert.deepEqual([best.score.value, ids(best.score)], [300, ['new', 'old']]);
 });
 
+test('combined scores and game times have a highest and a lowest, without games that were left early', () => {
+  const played = (id, timestamp, mine, theirs, hours, left = 'none') => {
+    const item = entry(id, timestamp, mine, theirs);
+    Object.assign(item.game, { left }, hours && { my_turn_time: hours * 1800, opponent_turn_time: hours * 1800 });
+    return item;
+  };
+  const ids = pick => pick && [pick.value, ...pick.ties.map(item => item.game.id)];
+  const games = [played('a', 1, 400, 380, 5), played('b', 2, 300, 310, 2), played('c', 3, 310, 300, 9), played('untimed', 4, 390, 350, 0),
+    played('quit', 5, 40, 20, .1, 'opponent'), played('ghosted', 6, 60, 50, 300, 'me')];
+  const { best } = summarize(games);
+  assert.deepEqual(ids(best.highest), [780, 'a']);
+  assert.deepEqual(ids(best.lowest), [610, 'c', 'b']);
+  assert.deepEqual(ids(best.fastest), [7200, 'b']);
+  assert.deepEqual(ids(best.slowest), [32400, 'c']);
+  // Against one opponent, only those games count.
+  assert.deepEqual(ids(summarize(games, null, 0, game => game.id !== 'a').best.highest), [740, 'untimed']);
+  // One game, or every game equal, has no separate lowest.
+  const alone = summarize(games.slice(0, 1)).best;
+  assert.deepEqual([ids(alone.highest), alone.lowest, alone.fastest, ids(alone.slowest)], [[780, 'a'], null, null, [18000, 'a']]);
+  assert.equal(summarize([entry('x', 1, 300, 200)]).best.slowest, null);
+});
+
 test('the last 7 days have their own average ratings', () => {
   const day = 86400, today = 100 * day;
   const entries = [[80, 1200, 1500], [94, 1300, 1400], [99, 1340, 1300]].map(([on, my_elo, opponent_elo]) => {

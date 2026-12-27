@@ -40,10 +40,13 @@ class GamesScreenBrowserTest(unittest.TestCase):
     def test_the_list_fades_only_where_it_goes_on_past_an_edge(self):
         self.open_list()
         self.page.evaluate(MANY_GAMES)
-        edges = "() => ['more-above', 'more-below'].filter(name => document.querySelector('.games-viewport').classList.contains(name)).join()"
-        for top, expected in ((0, 'more-below'), (400, 'more-above,more-below'), (99999, 'more-above')):
+        edges = "() => ['--fade-above', '--fade-below'].map(name => getComputedStyle(gamesPage).getPropertyValue(name)).join()"
+        for top, expected in ((0, '0px,28px'), (400, '28px,28px'), (99999, '28px,0px')):
             self.page.evaluate('top => { gamesPage.scrollTop = top; }', top)
             self.page.wait_for_function('expected => (%s)() === expected' % edges, arg=expected)
+        # Changing what is shown fades the cards in, and must not end the edge fade with it.
+        self.page.evaluate("setGamesView({ sort: 'oldest' })")
+        self.page.wait_for_function('expected => (%s)() === expected' % edges, arg='0px,28px')
 
     def sort_games(self):
         """Four games with known results: Ash twice, Birch, Cedar."""
