@@ -136,8 +136,6 @@ def finish_a_game(name):
     look = ("for p in $(pgrep -f 'crosscheck|webview:sandboxed'); do echo $(tr '\\0' ' ' < /proc/$p/cmdline) "
             "$(cat /proc/$p/cpuset /proc/$p/oom_score_adj); done 2>/dev/null; true")
     print('  processes', shell(look).splitlines())
-    print('  jobs', [line.strip() for line in shell('dumpsys', 'jobscheduler').splitlines()
-                     if APP in line and ('Running' in line or 'EXPEDITED' in line or 'EXPED' in line)][:8])
     titles, texts = wait(f'the notification of {name}', lambda: notices()[0] and notices(), 300)
     print(name, 'announced after', round(time.time() - began), 's:', titles, texts)
     if len(titles) != 1:
