@@ -99,6 +99,33 @@ class AnalysisTuningTest(unittest.TestCase):
         details.locator('[data-explain="grade-share"]').click()
         expect(self.page.locator('.explain-sheet')).to_contain_text('half of your chance to win')
 
+    def test_move_details_mark_a_loss_with_the_grade_it_would_earn(self):
+        self.open_decided()
+        def boxes():
+            return self.page.evaluate("""() => [...document.querySelectorAll('.md-compare tbody .md-diff > *')].map(box =>
+              box.textContent + ' ' + [...box.classList].filter(name => /^(grade|change)-(?!value)/.test(name)).join(' '))""")
+        def lose(win):  # the move played wins this often instead of 99%
+            self.page.evaluate(DECIDED.replace('playedMove(turn), .99,', 'playedMove(turn), %s,' % win).replace('best: moves[1]', 'best: moves[2]'), TURN)
+        # The move played was Best: the same columns, both cards, and every difference in Best's purple.
+        self.page.evaluate(DECIDED.replace('bestStaticEquity: 40', 'bestStaticEquity: 30'), TURN)
+        self.assertEqual(boxes(), ['0.0 pp grade-best grade-top'] + ['0.0 grade-best grade-top'] * 2)
+        expect(self.page.locator('.md-move-best')).to_contain_text('Same move')
+        # The points gap is 10, less 2 for noise, at 2.5 points per pp: an Inaccuracy. Equity has no noise.
+        self.page.evaluate(DECIDED.replace('best: moves[1]', 'best: moves[2]'), TURN)
+        self.assertEqual(boxes(), ['0.0 pp grade-best grade-top', '−10.0 grade-inaccuracy', '−10.0 grade-inaccuracy'])
+        for win, expected in (('.98', '−1.0 pp grade-best'), ('.96', '−3.0 pp grade-inaccuracy'), ('.93', '−6.0 pp grade-mistake'), ('.8', '−19.0 pp grade-blunder')):
+            lose(win)
+            self.assertEqual(boxes()[0], expected)
+        # A saved tuning's own limits move the grades, in the table and in the sum.
+        lose('.96')
+        self.page.evaluate("useTuning({...CrosscheckGrading.REVIEW, inaccuracy: 1, mistake: 2.5, blunder: 20})")
+        self.assertEqual(boxes()[0], '−3.0 pp grade-mistake')
+        expect(self.page.locator('.md-sum .chart-pick-grade')).to_have_text('Mistake')
+        expect(self.page.locator('.md-sum .md-box')).to_have_class(re.compile('grade-mistake'))
+        # A lead in points is a swing, not a loss, and a gap either way inside the noise is no grade.
+        self.assertEqual(self.page.evaluate('[pointsGrade(5, 2), pointsGrade(1, 2), pointsGrade(-1.1, 2), pointsGrade(-200)]'),
+                         ['change-up', 'change-flat', 'change-flat', 'grade-mistake'])
+
     def test_ahead_and_behind_are_judged_by_their_own_settings(self):
         self.open_decided()
         details = self.page.locator('.move-stats')

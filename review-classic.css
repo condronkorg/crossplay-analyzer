@@ -114,11 +114,6 @@ body:not([data-review-layout="classic"]) .board-rack.rack-theirs .rack-crown { -
 html[data-skin="classic"] body:not([data-review-layout="classic"]) .board-rack.rack-mine .rack-crown,
 html[data-skin="deluxe"] body:not([data-review-layout="classic"]) .board-rack.rack-mine .rack-crown { --crown-fill: linear-gradient(170deg, color-mix(in srgb, var(--crown) 80%, var(--you-ink)), color-mix(in srgb, var(--crown) 45%, var(--you-ink)) 75%); }
 html[data-skin="classic"] body:not([data-review-layout="classic"]) .score-crown, html[data-skin="deluxe"] body:not([data-review-layout="classic"]) .score-crown { --crown-fill: linear-gradient(170deg, color-mix(in srgb, var(--crown) 55%, #fff3c4), var(--crown) 55%, color-mix(in srgb, var(--crown) 70%, #000)); }
-/* Grade symbols keep each skin's face; these nudges center the serif and geometric glyphs optically. */
-html[data-skin="classic"] body:not([data-review-layout="classic"]) .grade-count-mark { padding-top: 1.2px; }
-html[data-skin="classic"] body:not([data-review-layout="classic"]) .grade-top .grade-count-mark { padding-top: 0; }
-html[data-skin="deluxe"] body:not([data-review-layout="classic"]) .grade-count-mark { padding-top: .6px; }
-html[data-skin="deluxe"] body:not([data-review-layout="classic"]) :is(.grade-best:not(.grade-excellent)) .grade-count-mark { padding-top: 0; }
 /* Classic and Deluxe tile faces are already centered. */
 html:is([data-skin="classic"], [data-skin="deluxe"]) body:not([data-review-layout="classic"]) .cp-board .tile { padding-top: 0; }
 /* Classic and Deluxe sweep badge: a squared gold plaque with a fine inner keyline, the word in the skin's
@@ -596,7 +591,7 @@ html[data-skin="times"] body:not([data-review-layout="classic"]) {
   }
 
   /* Square corners all over. Player marks and round chart points keep their shapes: they mean something. */
-  :is(.panel, .reel-card, .games-page, .game-card, .reel-tabs, .games-tabs, .reel-tab-indicator, .games-tab-indicator, .score-head, .score-verdict, .move-cell, .move-cell-lost, .move-pick, .board-winbar, .player-theirs .player-avatar, .rack-theirs .rack-avatar, .define-card, .refresh-bubble, .shared-banner, .fun-feature, .takeaway-move,
+  :is(.panel, .reel-card, .games-page, .game-card, .reel-tabs, .games-tabs, .reel-tab-indicator, .games-tab-indicator, .score-head, .score-verdict, .move-cell, .move-cell-lost, .md-box, .md-src, .move-pick, .board-winbar, .player-theirs .player-avatar, .rack-theirs .rack-avatar, .define-card, .refresh-bubble, .shared-banner, .fun-feature, .takeaway-move,
     .takeaway-move:hover:not(:disabled), .alt-option, .alt-option:hover:not(:disabled), .grade-pill, .chart-pick, .chart-pick-grade, .chart-pick-change, .move-stat, .score-race, .option-pick, .option-pick-hint,
     .md-score, .md-points, .md-move, .md-section, .board-event, .game-result, .skin-modes, .board-rack, .board-scroll, .cp-board, .rack-tile2, .rack-tile, .bag-chip, .ps-tile, .ps-record, .ps-grades, .ps-decided-bar, .ps-bar, .ps-swatch, .skin-panel, .skin-choice,
     #refreshButton, .entry-tile, .brand-mark, .game-card-avatar, .move-table-panel, .played-tag, .sweep-badge, .line-crumb, .line-done, .line-start, .line-sort, .line-heat-button, .grade-count-mark.mark-theirs),
@@ -695,7 +690,7 @@ html[data-skin="times"] body:not([data-review-layout="classic"]) {
   /* ---------- Items that were tinted boxes become ruled items ---------- */
   .fun-features { gap: 0 !important; }
   .fun-feature { padding: 7px 0 !important; border: 0; border-bottom: 1px solid var(--line-strong); background: none; }
-  .fun-inline.define-word, .fun-tied-word, .chart-pick-word strong, .chart-pick-word .define-word, .move-cell-word, .alt-word { font-family: var(--head); font-weight: 700; letter-spacing: .02em; }
+  .fun-inline.define-word, .fun-tied-word, .chart-pick-word strong, .chart-pick-word .define-word, .move-cell-word, .alt-word, .md-move strong, .md-move .define-word { font-family: var(--head); font-weight: 700; letter-spacing: .02em; }
   .fun-feature .fun-word { font: 700 20px/1.3 var(--head); letter-spacing: .03em; }
   :is(.chart-pick, .move-pick, .score-race, .option-pick, .move-stat, .md-score, .md-move, .md-section) { border: 0; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); background: none; }
   :is(.md-score, .md-move) { margin-bottom: 0; border-bottom: 0; }
