@@ -5,6 +5,7 @@ Usage: python3 apps/check_android.py SCREENSHOT_FOLDER
 """
 
 import json
+import re
 import subprocess
 import sys
 import time
@@ -30,6 +31,12 @@ def screenshot(name):
 def record_launch():
     """Open the app from scratch and return where the tile is in each frame that shows it, and the screen's height."""
     adb('shell', 'am', 'force-stop', APP)
+    # A busy emulator can say that its home screen stopped responding, on top of the app. Closing that app closes the message.
+    stuck = re.search(r'mCurrentFocus=.*Application Not Responding: ([\w.]+)', adb('shell', 'dumpsys', 'window', text=True))
+    if stuck:
+        print('CLOSED', stuck[1])
+        adb('shell', 'am', 'force-stop', stuck[1])
+        time.sleep(5)
     recording = subprocess.Popen(['adb', 'shell', 'screenrecord', '--time-limit', '25', '/sdcard/launch.mp4'])
     time.sleep(1.5)
     print('START', adb('shell', 'am', 'start', '-W', '-n', f'{APP}/org.crosscheck.app.MainActivity', text=True).split())
