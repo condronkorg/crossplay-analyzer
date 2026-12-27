@@ -304,6 +304,46 @@ class ReviewLayoutsTest(unittest.TestCase):
         self.assert_tab_lit('Board')
         expect(self.page.get_by_role('combobox', name='Select game turn')).to_have_value('3')
 
+    def test_win_chance_explanations_are_never_cut_off(self):
+        cut = '''() => {
+          const card = document.querySelector('.game-chart .chart-pick'), page = card.closest('.reel-card');
+          const right = card.getBoundingClientRect().right;
+          return {
+            clipped: [...card.querySelectorAll('.chart-pick-best, .chart-pick-define, .chart-pick-grade, .inspector-draw, .inspector-draw *')]
+              .filter(node => node.scrollWidth - node.clientWidth > 1 && getComputedStyle(node).overflow !== 'visible'
+                || node.scrollHeight - node.clientHeight > 1 && getComputedStyle(node).overflow !== 'visible'
+                || node.getBoundingClientRect().right > right + 1).map(node => node.className),
+            over: page.scrollHeight - page.clientHeight, height: card.offsetHeight};
+        }'''
+        self.page.set_viewport_size({'width': 427, 'height': 870})
+        self.open_game()
+        self.page.evaluate('''() => {
+          currentReview.opponent = 'wordsmith_magnolia';
+          Object.assign(currentReview.turns[2], {action: 'QUIZZERS 10B 131', score: 131});
+        }''')
+        long = self.point(2, 11.6, 'inaccuracy')
+        long.update(bestMove={'word': 'CHARACTERISTICS', 'position': '10B', 'tiles': 'CHARACTERISTICS', 'score': 132},
+                    playedMove={'word': 'QUIZZERS', 'position': '10B', 'tiles': 'QUIZZERS', 'score': 131})
+        self.set_points([self.point(0, 0.4, 'best'), self.point(1, 12.4, 'blunder'), long])
+        self.page.evaluate('CrossplayLayouts.showPage(1, "game")')
+        self.wait_for({'tab': 'game', 'panes': {'game': 1, 'move': 0}})
+        for width, height in ((427, 870), (360, 740)):
+            with self.subTest(width=width):
+                self.page.set_viewport_size({'width': width, 'height': height})
+                self.page.wait_for_timeout(600)
+                heights = set()
+                for turn in range(self.page.evaluate('currentReview.turns.length')):
+                    self.page.evaluate('turn => pickChartTurn(turn)', turn)
+                    state = self.page.evaluate(cut)
+                    self.assertEqual(state['clipped'], [], turn)
+                    self.assertLessEqual(state['over'], 1, turn)
+                    heights.add(state['height'])
+                self.assertLessEqual(max(heights) - min(heights), 2 if width > 400 else 14, 'the card keeps its height')
+                # The info note opens tall enough to show all of its text.
+                self.page.evaluate('openExplain("win-chance")')
+                self.assertLessEqual(self.page.evaluate('(() => { const card = document.querySelector(".explain-sheet .define-card"); return card.scrollHeight - card.clientHeight; })()'), 1)
+                self.page.evaluate('closeExplain()')
+
     def test_circles_are_you_and_squares_your_opponent_everywhere(self):
         self.use_saved_analysis()
         self.open_game()

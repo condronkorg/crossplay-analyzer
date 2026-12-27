@@ -5466,6 +5466,7 @@ function makeChartPick(review, index, phase = 'before-draw') {
     define.type = 'button';
     define.dataset.define = word;
     define.title = 'Definition of ' + word;
+    define.style.setProperty('--letters', name.length);
     line.append(define);
   } else line.append(makeElement('strong', '', drawing ? (opening ? 'Initial rack draw' : 'Rack draw') : name));
   if (!drawing && word && token[1]) line.append(makeElement('span', 'chart-pick-pos', token[1]));
