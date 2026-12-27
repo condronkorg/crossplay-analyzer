@@ -155,7 +155,7 @@ window.GradingLab = { ...(() => {
     <h2>4. The new grade</h2>
     <p>Win chance always comes first. Points decide only what it can’t. The numbers are the current settings.</p>
     <ol>
-      <li><b>Which moves are as likely to win?</b> Those with W within <i data-set="tie"></i> of the top one. A gap that small is mostly luck of the draw, so they count as tied. A risky high scorer outside it can never be Best.</li>
+      <li><b>Which moves are as likely to win?</b> Those with W within <i data-set="tie"></i> of the top one when ahead, <i data-set="tieBehind"></i> when behind. A gap that small is mostly luck of the draw, so they count as tied. A risky high scorer outside it can never be Best.</li>
       <li><b>What is each move worth in points?</b> P depends on the tiles left in the bag:
         <div class="scroll"><table>
           <thead><tr><th>Tiles in bag</th><th>P</th><th>Changes by*</th><th>A tie up to</th></tr></thead>
@@ -169,8 +169,9 @@ window.GradingLab = { ...(() => {
         <small>* How much the gap between two moves typically changed when 15 positions were each run 6 times. The starting limits are twice that.</small></li>
       <li><b>Which move is Best?</b> Of the moves tied on win chance, the one worth the most points, and every one within that limit of it: they share Best, because the difference between them could be chance.</li>
       <li><b>How decided is the game?</b> With S the larger of W<sub>top</sub> and 1 − W<sub>top</sub>, in %:
-        <span class="eq">x = (S − <i data-set="pointsStart"></i>) ÷ (<i data-set="pointsFull"></i> − <i data-set="pointsStart"></i>), kept between 0 and 1<br>u = <i data-set="pointsWeight"></i>% × x²(3 − 2x)</span>
+        <span class="eq">x = (S − <i data-set="pointsStart"></i>) ÷ (<i data-set="pointsFull"></i> − <i data-set="pointsStart"></i>), kept between 0 and 1<br>u = <i data-set="pointsWeight"></i>% ahead, <i data-set="weightBehind"></i>% behind, × x²(3 − 2x)</span>
         The curve has no jumps, so a grade never flips at a cutoff.</li>
+      <li><b>Ahead or behind?</b> W<sub>top</sub> over 50% is ahead. Below that, the settings for behind take over smoothly and apply in full from 25% down. A leader can still throw the win away, so win chance says most there. Someone far behind has almost none left to lose, so points say more.</li>
       <li><b>What did the move give up?</b> With g the limit from step 2:
         <span class="eq">L<sub>win</sub> = 100 × (W<sub>best</sub> − W<sub>played</sub>), at least 0<br>L<sub>pts</sub> = u × (P<sub>best</sub> − P<sub>played</sub> − g) ÷ <i data-set="pointsPerPp"></i>, at least 0</span></li>
       <li><b>Add them up.</b>
@@ -183,8 +184,8 @@ window.GradingLab = { ...(() => {
     <h2>5. The other idea: share of chances</h2>
     <p>Going from 4% to 2% loses half your chances, though only 2 points of W. This measures the change in odds, scaled so it matches plain win chance at 50%:</p>
     <p class="eq">L<sub>share</sub> = 25 × (ln(W<sub>best</sub> ÷ (1 − W<sub>best</sub>)) − ln(W<sub>played</sub> ÷ (1 − W<sub>played</sub>)))</p>
-    <p class="eq">L<sub>win</sub> = plain + <i data-set="share"></i>% × (L<sub>share</sub> − plain)</p>
-    <p>It is off by default. At 3%, one lucky sample in 192 moves W by half a point, so these grades can be partly noise. W is held at least <i data-set="shareFloor"></i>% from 0 and 100 to limit that. It also does nothing when every move wins, or every move loses.</p>
+    <p class="eq">L<sub>win</sub> = plain + s × (L<sub>share</sub> − plain), with s = <i data-set="share"></i>% ahead and <i data-set="shareBehind"></i>% behind</p>
+    <p>The part of a drop inside the tie of step 1 adds nothing extra, because it could be chance. At 3%, one lucky sample in 192 moves W by half a point, so these grades can be partly noise. W is held at least <i data-set="shareFloor"></i>% from 0 and 100 to limit that. It also does nothing when every move wins, or every move loses.</p>
 
     <h2>6. Other scores built on these</h2>
     <dl>
@@ -219,19 +220,24 @@ window.GradingLab = { ...(() => {
   const SECTIONS = [
     ['Which move is Best', [
       ['order', 'Pick Best by', null, 'Win chance always comes first. When it ties, the new way lets points decide, and moves too close to call share Best. The current rules look for the single highest win chance.'],
-      ['tie', 'Win chance ties within', pct, 'Moves this close to the best win chance count as equally likely to win. Smaller gaps are mostly luck of the draw.'],
       ['gapEarly', 'Points tie, over 21 tiles left', pts, 'Moves this close in points share Best, and the gap costs nothing. With this many tiles in the bag, points look two turns ahead and are good to about 1.'],
       ['gapMiddle', 'Points tie, 8 to 21 left', pts, 'Points are the average final margin here. This is where they swing the most, by about 3, so a gap has to be bigger to be real.'],
       ['gapLate', 'Points tie, 1 to 7 left', pts, 'With this few tiles left the final margin is good to about 1. Once the bag is empty it is exact, so every point counts.']]],
+    ['When ahead', [
+      ['tie', 'Win chance ties within', pct, 'Moves this close to the best win chance count as equally likely to win, and points choose between them. A drop this small is mostly luck of the draw, so it gets nothing extra from the share of chances.', 'when ahead'],
+      ['share', 'Judge by share of chances', pct, 'Dropping from 98% to 96% doubles the chance to lose. Higher values grade by that instead of the plain 2%.', 'when ahead'],
+      ['pointsWeight', 'Points count', pct, 'How much points add to the loss once the game is nearly won. At 0%, only win chance does.', 'when ahead']]],
+    ['When behind', [
+      ['tieBehind', 'Win chance ties within', pct, 'As above, for the player who is behind. Keep it small: 4% against 3% is a quarter of the chances left, so a gamble with better odds should stay Best even if it scores less.', 'when behind'],
+      ['shareBehind', 'Judge by share of chances', pct, 'Dropping from 4% to 2% loses half the chances left. Higher values grade by that instead of the plain 2%.', 'when behind'],
+      ['weightBehind', 'Points count', pct, 'How much points add to the loss once the game is nearly lost. There is little win chance left to lose, so points say more here.', 'when behind']]],
     ['What giving up points costs', [
-      ['pointsWeight', 'Points count', pct, 'How much points add to the loss once the game is decided. At 0%, only win chance does.'],
       ['pointsStart', 'Start counting at', v => v + '% / ' + (100 - v) + '%', 'Points begin to matter when the best move’s win chance is above the first number or below the second.'],
       ['pointsFull', 'Count in full at', v => v + '% / ' + (100 - v) + '%', 'From here on points count fully. In between, they phase in smoothly.'],
       ['pointsPerPp', 'Points per 1% win chance', plain, 'How many points weigh the same as 1% of win chance. Higher is kinder. With the usual limits, 2.5 makes 5 points past the tie an Inaccuracy and 12.5 a Mistake.'],
       ['pointsCap', 'Worst grade from points', null, 'Points alone can’t grade a move lower than this. Losing win chance still can.']]],
     ['', [
-      ['share', 'Judge by share of chances', pct, 'Dropping from 4% to 2% loses half your chances. Higher values grade by that share instead of the plain 2%.'],
-      ['shareFloor', 'Smallest chance to trust', pct, 'Win chances closer than this to 0% or 100% are treated as this much, because they are mostly noise. Only used by the setting above.'],
+      ['shareFloor', 'Smallest chance to trust', pct, 'Win chances closer than this to 0% or 100% are treated as this much, because they are mostly noise. Only used by the share of chances.'],
       ['inaccuracy', 'Inaccuracy from', pct, 'Loss where a move stops being Excellent.'],
       ['mistake', 'Mistake from', pct, 'Loss where a move becomes a Mistake.'],
       ['blunder', 'Blunder from', pct, 'Loss where a move becomes a Blunder.']]]
@@ -248,12 +254,13 @@ window.GradingLab = { ...(() => {
 
   // ---- Settings ----
   const inputs = {};
-  function fieldRow(key, text, format, help) {
+  function fieldRow(key, text, format, help, side = '') {
     const rule = G.FIELDS[key], row = el('div', 'field'), head = el('div', 'field-head'), label = el('label', '', text);
     const info = el('button', 'info'), note = el('p', 'info-text', help), input = el(rule.options ? 'select' : 'input');
     input.id = 'set-' + key; label.htmlFor = input.id;
     note.id = input.id + '-help'; note.hidden = true;
-    info.type = 'button'; info.setAttribute('aria-label', 'About ' + text); info.setAttribute('aria-expanded', 'false'); info.setAttribute('aria-controls', note.id);
+    info.type = 'button'; info.setAttribute('aria-label', 'About ' + text + (side && ' ' + side));
+    if (side) input.setAttribute('aria-label', text + ' ' + side); info.setAttribute('aria-expanded', 'false'); info.setAttribute('aria-controls', note.id);
     info.addEventListener('click', () => { note.hidden = !note.hidden; info.setAttribute('aria-expanded', String(!note.hidden)); });
     head.append(label, info);
     if (rule.options) for (const option of rule.options) input.append(new Option(CHOICES[option], option));
@@ -396,8 +403,8 @@ window.GradingLab = { ...(() => {
     });
     const cost = (win, settings) => G.grade([{ win, points: LINE, score: LINE, equity: LINE }, { win, points: 0, score: 0, equity: 0 }], 1, settings, 30).loss;
     const line = settings => Array.from({ length: 101 }, (_, i) => x(i / 100).toFixed(1) + ',' + y(cost(i / 100, settings)).toFixed(1)).join(' ');
-    for (const [win, anchor] of [[0, 'start'], [.25, 'middle'], [.5, 'middle'], [.75, 'middle'], [1, 'end']])
-      parts.push(ns('text', { x: x(win), y: height - 4, 'text-anchor': anchor }, win * 100 + '%'));
+    for (const [win, anchor, name] of [[0, 'start'], [.25, 'middle', 'Behind'], [.5, 'middle'], [.75, 'middle', 'Ahead'], [1, 'end']])
+      parts.push(ns('text', { x: x(win), y: height - 4, 'text-anchor': anchor }, name || win * 100 + '%'));
     const moved = new Set();
     if (comparing || fading) {
       const was = ns('g', { class: 'was' }), lossOf = result => result.isBest ? 0 : result.loss;
@@ -442,7 +449,7 @@ window.GradingLab = { ...(() => {
     };
     if (result.isBest) line('Best move', result.best.length > 1 ? 'Shared by ' + result.best.length + ' moves too close to call' : '', '0');
     else {
-      line('Win chance given up', winText(moves[best].win) + ' − ' + winText(moves[played].win) + (settings.share ? ', ' + settings.share + '% by share' : ''), one(result.win));
+      line('Win chance given up', winText(moves[best].win) + ' − ' + winText(moves[played].win) + (result.side.share ? ', ' + Math.round(result.side.share) + '% by share' : ''), one(result.win));
       line('Points given up', (result.gap ? '(' : '') + (exact ? '' : '≈ ') + one(result.given) + ' points' + (result.gap ? ' − ' + result.gap + ' for a tie)' : '') +
         ' × ' + Math.round(result.weight * 100) + '% ÷ ' + settings.pointsPerPp, one(result.points));
       line('Loss', result.loss < result.win + result.points - 1e-6 ? 'Held to the worst grade points can give' : '', one(result.loss));
@@ -506,8 +513,8 @@ window.GradingLab = { ...(() => {
   // ---- Games ----
   // Turns on estimates where points could matter: to the loss, or to which of the likeliest moves is Best.
   const waiting = () => games().flatMap(game => game.turns.map((turn, at) => ({ game, turn, at }))
-    .filter(({ turn, at }) => turn && game.source?.[at] && turn.moves.some(move => !move.exact) && (G.decided(top(turn), settings) * settings.pointsWeight > 0 ||
-      settings.order === 'points' && turn.moves.filter(move => (top(turn) - move.win) * 100 <= settings.tie).length > 1)));
+    .filter(({ turn, at }) => turn && game.source?.[at] && turn.moves.some(move => !move.exact) && (G.decided(top(turn), settings) * G.sideOf(top(turn), settings).weight > 0 ||
+      settings.order === 'points' && turn.moves.filter(move => (top(turn) - move.win) * 100 <= G.sideOf(top(turn), settings).tie).length > 1)));
   let notice = '';
   function showSource() {
     root.querySelectorAll('[data-source]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.source === source)));

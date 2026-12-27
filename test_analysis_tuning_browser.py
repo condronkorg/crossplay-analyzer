@@ -87,11 +87,32 @@ class AnalysisTuningTest(unittest.TestCase):
         expect(details.locator('.md-compare')).to_contain_text('Points')
         expect(details).not_to_contain_text('How it was graded')
         self.page.evaluate("useTuning({...CrosscheckGrading.REVIEW, share: 50})")
-        expect(details).to_contain_text('Extra near 0% or 100%')
+        expect(details).to_contain_text('How it was graded')
+        expect(details).not_to_contain_text('Extra near 0% or 100%')  # no win chance lost
         expect(details).not_to_contain_text('Points lost')
         expect(details).not_to_contain_text('Grade changed')  # the same grade as the defaults
+        # The same turn with the move played at 95.5%.
+        self.page.evaluate(DECIDED.replace('playedMove(turn), .99,', 'playedMove(turn), .955,').replace('best: moves[1]', 'best: moves[2]'), TURN)
+        expect(details).to_contain_text('Extra near 0% or 100%')
+        expect(details).to_contain_text('4.5× the losses')
+        expect(self.page.locator('.md-regrade')).to_contain_text('Inaccuracy→Blunder')  # 3.5, and 9.2 more for the share
         details.locator('[data-explain="grade-share"]').click()
         expect(self.page.locator('.explain-sheet')).to_contain_text('half of your chance to win')
+
+    def test_ahead_and_behind_are_judged_by_their_own_settings(self):
+        self.open_decided()
+        details = self.page.locator('.move-stats')
+        self.page.evaluate("useTuning(CrosscheckGrading.preset('points'))")
+        expect(details).to_contain_text('Custom tuning')
+        expect(details).not_to_contain_text('· ahead')  # the same on both sides
+        self.page.evaluate("useTuning(CrosscheckGrading.preset('sides'))")
+        expect(details).to_contain_text('Custom tuning · ahead')
+        expect(details).to_contain_text('(10.0 − 2) pts × 50% ÷ 2.5')
+        self.assertEqual(self.grade(), ['Excellent', 1.6])
+        self.page.locator('.tuning-open').click()
+        behind = self.page.get_by_role('slider', name='Points count when behind')
+        expect(behind).to_have_value('100')
+        expect(self.page.get_by_role('slider', name='Points count when ahead')).to_have_value('50')
 
     def test_moves_too_close_to_call_share_best(self):
         self.open_decided()

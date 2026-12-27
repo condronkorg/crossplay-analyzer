@@ -76,10 +76,48 @@ test('points phase in without a jump', () => {
 });
 
 test('share of chances matches plain loss near 50% and grows at the ends', () => {
-  const share = { ...G.preset('share'), share: 100 };
+  const share = { ...G.preset('share'), share: 100, shareBehind: 100, tie: 0, tieBehind: 0 };
   assert.ok(Math.abs(G.winLoss(.505, .495, share) - 1) < .01);
   assert.ok(G.winLoss(.06, .03, share) > 15);
   assert.equal(G.winLoss(.01, .005, share) < 1, true);
+});
+
+test('a drop inside the tie adds nothing extra, and the extra starts from its edge', () => {
+  const share = { ...G.preset('share'), share: 100, shareBehind: 100 };
+  assert.ok(Math.abs(G.winLoss(.97, .96, share) - 1) < 1e-9);
+  const past = G.winLoss(.97, .959, share);
+  assert.ok(past > 1.1 && past < 2, String(past));
+  assert.ok(Math.abs(G.winLoss(.05, .04, share) - 1) < 1e-9);
+});
+
+test('ahead and behind have their own settings', () => {
+  const sides = G.preset('sides');
+  const loss = (best, played, settings = sides) => G.grade([option(...best), option(...played)], 1, settings, 40).loss;
+  // The same points given up cost the player behind more.
+  assert.equal(loss([.99, 40], [.99, 20]), 3.6);
+  assert.equal(loss([.01, 40], [.01, 20]), 7.2);
+  // The same win chance thrown away costs the leader more.
+  assert.ok(loss([.97, 10], [.94, 10]) > 5);
+  assert.ok(Math.abs(loss([.06, 10], [.03, 10]) - 3) < 1e-9);
+  // A gamble with better odds stays Best when behind, though the safe play scores far more. Ahead, that is a tie.
+  assert.deepEqual(G.grade([option(.04, 5), option(.032, 30)], 0, sides, 40).best, [0]);
+  assert.deepEqual(G.grade([option(.968, 5), option(.96, 30)], 0, sides, 40).best, [1]);
+});
+
+test('crossing from ahead to behind never jumps', () => {
+  const sides = { ...G.preset('sides'), pointsStart: 50, pointsFull: 60, tieBehind: 0 };
+  let last = null;
+  for (let win = .2; win <= .8; win += .0005) {
+    const loss = G.grade([option(win, 30), option(win - .06, 10)], 1, sides, 40).loss;
+    if (last !== null) assert.ok(Math.abs(loss - last) < .15, win + ': ' + last + ' to ' + loss);
+    last = loss;
+  }
+});
+
+test('settings from before the split use the same values on both sides', () => {
+  const old = G.normalize({ tie: 2, pointsWeight: 40, share: 30 });
+  assert.deepEqual([old.tieBehind, old.weightBehind, old.shareBehind], [2, 40, 30]);
+  assert.deepEqual(G.sideOf(.1, old), G.sideOf(.9, old));
 });
 
 test('the matching preset gives the current grade and Best on every option', () => {

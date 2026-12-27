@@ -58,6 +58,8 @@ class GradingLabTest(unittest.TestCase):
         expect(line).to_contain_text('1 now, 5 new')
         now = self.page.locator('#counts tbody tr').first.inner_text()
         self.slide('pointsWeight', '0')
+        expect(line).to_contain_text('1 now, 4 new')  # points still count for the player behind
+        self.slide('weightBehind', '0')
         expect(line).to_contain_text('1 now, 1 new')
         self.assertEqual(self.page.locator('#counts tbody tr').first.inner_text(), now)
         self.page.reload()

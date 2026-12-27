@@ -7607,11 +7607,12 @@ const EXPLAIN = {
     'Win chance comes first, and what a move lost of it always counts in full.',
     'When moves tie on win chance, points pick Best. Points are never perfectly exact before the bag is empty, so moves within the tuning’s tie of each other share Best, and that much of a gap costs nothing.',
     'Points lost beyond that phase in as the best move’s win chance passes the tuning’s start (85% or 15% unless you changed it), and count in full at the second limit. The percentage is how much they counted here.',
+    'A tuning can treat the player ahead and the one behind differently. The one behind has little win chance left to lose, so points can say more there. The heading shows which side this move was on.',
     'A filled diamond marks a move whose grade points changed. An outlined one marks a move where points counted but the grade is the same as from win chance alone.',
     'When your tuning gives a different grade than the defaults, the last line shows both: the default grade, then yours.']],
   'grade-share': ['Extra near 0% or 100%', [
     'When a game is almost won or lost, a big error moves the win chance only a little. Going from 4% to 2% looks like a loss of 2, but it throws away half of your chance to win. Going from 98% to 96% doubles your chance to lose.',
-    'This line adds to the loss for that. How much it adds is “Judge by share of chances” in Analysis tuning, and at 0 the line is gone.']],
+    'This line adds to the loss for that. How much it adds is “Judge by share of chances” in Analysis tuning, which has one setting for ahead and one for behind. A drop small enough to be chance adds nothing, and the line is gone when there is nothing to add.']],
   'win-chance': ['Win chance', [
     'Each point is the chance you go on to win from that position. Quackle plays the rest of the game out many times with both players’ actual racks known and the bag order random.',
     'The move played shows this chart’s value everywhere (its option card, the win bar and the Best gap), so it has one number. Other options show their own full-information value.',
@@ -8624,7 +8625,9 @@ try {
 } catch (_) { /* storage can be off */ }
 function customTuning() { return !CrosscheckGrading.isReview(tuning); }
 // Whether points can change a grade: through Best, or through the loss.
-function pointsCount() { return customTuning() && (tuning.order === 'points' || tuning.pointsWeight > 0); }
+function pointsCount() { return customTuning() && (tuning.order === 'points' || tuning.pointsWeight > 0 || tuning.weightBehind > 0); }
+// Whether the tuning judges the player ahead and the one behind differently.
+function tuningSplit() { return tuning.tie !== tuning.tieBehind || tuning.share !== tuning.shareBehind || tuning.pointsWeight !== tuning.weightBehind; }
 
 const judgedOptions = new WeakMap(), rankedOptions = new WeakMap(), gradedPoints = new WeakMap(), gradedViews = new WeakMap();
 // A turn's options under the custom tuning, or null for the default rules (and for options with no win chance yet).
@@ -8673,7 +8676,7 @@ function gradedPoint(point, turn, cache) {
   if (played < 0) return point;  // not remembered: its result may still arrive
   const grade = CrosscheckGrading.grade(judged.options, played, tuning, judged.bag), best = bestOption(turn, result);
   const graded = { ...point, tuned: true, category: grade.category, loss: grade.loss, winLoss: point.loss, bestWin: best.win, bestMove: reviewMove(turn, best),
-    winPart: grade.win, winPlain: grade.isBest ? 0 : Math.max(0, best.win - point.playedWin) * 100, pointsPart: grade.points, given: grade.given, weight: grade.weight, gap: grade.gap, tiedWin: grade.tied,
+    winPart: grade.win, winPlain: grade.isBest ? 0 : Math.max(0, best.win - point.playedWin) * 100, pointsPart: grade.points, given: grade.given, weight: grade.weight, gap: grade.gap, side: grade.side, tiedWin: grade.tied,
     sharedBest: grade.isBest ? grade.best.filter(at => at !== played && !result.moves[at].easter).map(at => result.moves[at]) : [],
     topWin: Math.max(...judged.options.map(option => option.win)), exactPoints: judged.options.every(option => option.exact),
     pointsRole: CrosscheckGrading.pointsRole(judged.options, played, tuning, judged.bag, grade),
@@ -8749,12 +8752,11 @@ function makeGradeSum(point, section) {
     return row;
   };
   line('Win chance lost', one(point.bestWin * 100) + '% → ' + one(point.playedWin * 100) + '%', point.winPlain);
-  if (tuning.share) {
-    // What small win chances hide: 4% to 2% is half the chance to win, and 98% to 96% is twice the chance to lose.
-    const added = point.winPart - point.winPlain, unlikely = point.bestWin + point.playedWin < 1;
-    line('Extra near 0% or 100%', added < .05 ? 'none here' : unlikely ? Math.round((1 - point.playedWin / point.bestWin) * 100) + '% fewer wins'
-      : (point.bestWin < 1 ? ((1 - point.playedWin) / (1 - point.bestWin)).toFixed(1) + '× the losses' : 'from no losses'), Math.max(0, added), 'grade-share');
-  }
+  // What small win chances hide: 4% to 2% is half the chance to win, and 98% to 96% is twice the chance to lose.
+  const added = Math.max(0, point.winPart - point.winPlain), small = point.winPlain >= .05 && point.winPlain <= point.side.tie;
+  if (point.side.share && (added >= .05 || small)) line('Extra near 0% or 100%', small ? 'drop too small to count'
+    : point.bestWin + point.playedWin < 1 ? Math.round((1 - point.playedWin / point.bestWin) * 100) + '% fewer wins'
+    : point.bestWin < 1 ? ((1 - point.playedWin) / (1 - point.bestWin)).toFixed(1) + '× the losses' : 'from no losses', added, 'grade-share');
   const shared = point.sharedBest.length;
   if (pointsCount() && !shared && !(gradeLabel(point) === 'Best')) {
     const about = point.exactPoints ? '' : '≈', given = about + one(point.given), close = point.given <= point.gap;
@@ -8777,13 +8779,13 @@ function makeGradeSum(point, section) {
     row.append(makeElement('span', 'md-label', 'Grade changed'), change);
     rows.push(row);
   }
-  return section('How it was graded', '', 'grade-sum', 'Custom tuning', ...rows);
+  return section('How it was graded', '', 'grade-sum', 'Custom tuning' + (tuningSplit() ? point.topWin < .5 ? ' · behind' : ' · ahead' : ''), ...rows);
 }
 function tuningNote() {
   const s = tuning;
   return 'Your custom tuning is in use: Inaccuracy from ' + s.inaccuracy + ', Mistake from ' + s.mistake + ', Blunder from ' + s.blunder +
-    (s.order === 'points' ? '. Moves within ' + s.tie + '% of the top win chance tie, then points pick Best, and moves too close to call share it' : '') +
-    (s.pointsWeight ? '. Points given up count from ' + s.pointsStart + '% or ' + (100 - s.pointsStart) + '%, ' + s.pointsPerPp + ' points to 1 pp.' : '. Points don’t add to the loss.') + ' The rest of this note describes the defaults.';
+    (s.order === 'points' ? '. Moves within ' + s.tie + '% of the top win chance' + (s.tieBehind === s.tie ? '' : ' (' + s.tieBehind + '% when behind)') + ' tie, then points pick Best, and moves too close to call share it' : '') +
+    (s.pointsWeight || s.weightBehind ? '. Points given up count from ' + s.pointsStart + '% or ' + (100 - s.pointsStart) + '%, ' + s.pointsPerPp + ' points to 1 pp' + (s.pointsWeight === s.weightBehind ? '.' : ', at ' + s.pointsWeight + '% when ahead and ' + s.weightBehind + '% when behind.') : '. Points don’t add to the loss.') + ' The rest of this note describes the defaults.';
 }
 
 // The tuning screen. Moving a slider changes only the numbers on it; Save puts the settings to use everywhere.
