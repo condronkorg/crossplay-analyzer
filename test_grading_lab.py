@@ -78,6 +78,7 @@ class GradingLabTest(unittest.TestCase):
         self.page.goto(self.url)
         was, button = self.page.locator('#curve .was'), self.page.locator('#compare')
         self.slide('blunder', '12')
+        expect(self.page.locator('#json')).to_contain_text('"blunder": 12')  # drawn
         settings = self.page.locator('#json').inner_text()
         new_line = self.page.locator('#curve > polyline').get_attribute('points')
         expect(was).to_have_count(0)
