@@ -49,7 +49,7 @@ class AnalysisTuningTest(unittest.TestCase):
         self.assertEqual(start, ['Excellent', 0])
         tune = self.page.locator('.tuning-open')
         expect(tune).to_have_text('Tune')
-        expect(self.page.locator('.points-key')).to_have_count(0)
+        expect(self.page.locator('.tuning-key')).to_have_count(0)
         tune.click()
         expect(self.page.locator('#tuningSave')).to_be_disabled()
         self.page.locator('[data-preset="points"]').click()
@@ -62,8 +62,8 @@ class AnalysisTuningTest(unittest.TestCase):
         expect(self.page.locator('#tuningScreen')).to_be_hidden()
         expect(tune).to_have_text('Custom tuning')
         # The diamond is beside the grade, never on the chart's or the turn slider's marks.
-        expect(self.page.locator('.move-cell[data-turn-index="%d"] .pts-pip' % TURN)).to_have_class(re.compile(r'\bpts-changed\b'))
-        expect(self.page.locator(':is(.mt-point, .player-mark, .mt-legend):is(.pts-changed, .pts-counted, :has(.pts-changed))')).to_have_count(0)
+        expect(self.page.locator('.move-cell[data-turn-index="%d"] .tuning-pip' % TURN)).to_have_class(re.compile(r'\btuning-changed\b'))
+        expect(self.page.locator(':is(.mt-point, .player-mark, .mt-legend):is(.tuning-changed, .tuning-counted, :has(.tuning-changed))')).to_have_count(0)
         # The options are listed in the tuned order, and Move details shows the sum.
         rows = self.page.locator('.moves-table tbody tr')
         self.assertEqual([rows.nth(at).locator('td').last.inner_text() for at in range(3)], ['0.0', '3.2', '9.9'])
@@ -110,7 +110,7 @@ class AnalysisTuningTest(unittest.TestCase):
         self.page.evaluate(DECIDED.replace('bestStaticEquity: 40', 'bestStaticEquity: 30'), TURN)
         self.assertEqual(boxes(), ['0.0 pp grade-best grade-top'] + ['0.0 grade-best grade-top'] * 2)
         expect(self.page.locator('.md-move-best')).to_contain_text('Same move')
-        # The points gap is 10, less 2 for noise, at 2.5 points per pp: an Inaccuracy. Equity has no noise.
+        # The points gap is 10, less 2 for noise, at 2.5 points per pp: an Inaccuracy. Equity is read the same way.
         self.page.evaluate(DECIDED.replace('best: moves[1]', 'best: moves[2]'), TURN)
         self.assertEqual(boxes(), ['0.0 pp grade-best grade-top', '−10.0 grade-inaccuracy', '−10.0 grade-inaccuracy'])
         for win, expected in (('.98', '−1.0 pp grade-best'), ('.96', '−3.0 pp grade-inaccuracy'), ('.93', '−6.0 pp grade-mistake'), ('.8', '−19.0 pp grade-blunder')):
@@ -166,7 +166,43 @@ class AnalysisTuningTest(unittest.TestCase):
         self.assertEqual(self.grade(), ['Best', 0])
         expect(self.page.locator('.move-stats')).to_contain_text('shared with TEA, too close to call')
         expect(self.page.locator('.md-regrade')).to_contain_text('Excellent→Best')
-        expect(self.page.locator('.move-cell[data-turn-index="%d"] .pts-pip' % TURN)).to_have_count(0)
+        expect(self.page.locator('.move-cell[data-turn-index="%d"] .tuning-pip' % TURN)).to_have_class(re.compile(r'\btuning-changed\b'))
+
+    def test_a_grade_changed_without_points_is_marked_too(self):
+        self.open_decided()
+        self.page.evaluate(DECIDED.replace('playedMove(turn), .99,', 'playedMove(turn), .955,'), TURN)
+        cell = self.page.locator('.move-cell[data-turn-index="%d"] .tuning-pip' % TURN)
+        expect(cell).to_have_count(0)
+        for share, role in ((60, 'changed'), (5, 'counted')):
+            self.page.evaluate('share => useTuning({...CrosscheckGrading.REVIEW, share, shareBehind: share})', share)
+            for pip in (cell, self.page.locator('.md-sum .tuning-pip'), self.page.locator('.md-pair .tuning-pip')):
+                expect(pip).to_have_class(re.compile(r'\btuning-%s\b' % role))
+            expect(self.page.locator('.md-regrade')).to_have_count(1 if role == 'changed' else 0)
+        expect(self.page.locator('.move-list-panel .tuning-key')).to_contain_text('Counted, same grade · 1')
+
+    def test_every_turn_shows_a_best_option(self):
+        # A won game: ten options within half a point of each other, so the score picks Best. It is seventh by win
+        # chance, the move played is ninth, and the last one does best with both racks known.
+        self.open_decided()
+        self.page.evaluate("""index => {
+          const context = contextFor(currentReview), turn = currentReview.turns[index], key = context.cache.key(turn, 'review');
+          const option = (move, at) => ({...move, score: at === 6 ? 40 : 10, win: .998 - at * .0004, equity: 20, staticEquity: 20, margin: 20, leave: ''});
+          const moves = Array.from({length: 10}, (_, at) => option(at === 8 ? CrossplayReview.playedMove(turn)
+            : {action: 'place', position: 'ABCDEFGHIJ'[at] + '1', tiles: 'TEA'}, at));
+          const result = {...context.cache.results[key], moves, selected: moves[8], best: moves[6]};
+          context.cache.results[key] = result;
+          window.perfectWinOf = (_, move) => !move ? null : .5 + (moves.findIndex(item => candidateKey(item) === candidateKey(move)) === 9 ? .1 : 0);
+          renderReview();
+        }""", TURN)
+        shown = """() => ({
+          cards: [...document.querySelectorAll('.alt-option .alt-rank')].map(label => label.textContent),
+          rows: [...document.querySelectorAll('.moves-table tbody tr')].map(row => Boolean(row.querySelector('.best-label')) && Boolean(row.querySelector('.grade-top')))})"""
+        for settings in ('CrosscheckGrading.REVIEW', "{...CrosscheckGrading.preset('points'), gapEarly: 0}", '{...CrosscheckGrading.REVIEW, share: 50, shareBehind: 50}'):
+            self.page.evaluate('useTuning(%s)' % settings)
+            now = self.page.evaluate(shown)
+            self.assertIn('Best', now['cards'][1:3], settings)
+            self.assertTrue(any('Full-info best' in label for label in now['cards']), settings)
+            self.assertTrue(now['rows'][0], settings)
 
     def test_an_analysis_saved_before_final_margins_can_get_exact_points(self):
         self.open_decided()

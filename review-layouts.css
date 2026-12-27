@@ -2111,19 +2111,19 @@ html[data-skin="pastel"] .ps-box-best { --mark: #17151d; }  /* white is too fain
 }
 
 /* ---------- Analysis tuning ---------- */
-/* The diamond beside a grade that points counted toward: filled when they changed it, an outline when the grade is the
-   same without them. A grade with no diamond comes from win chance alone. Beside text it sits at the middle of the
+/* The diamond beside a grade the custom tuning counted in: filled when it changed the grade, an outline when only the
+   loss is different. A grade with no diamond is the same with the defaults. Beside text it sits at the middle of the
    capitals, whatever the font (cap = their height). */
-.pts-pip {
+.tuning-pip {
   box-sizing: border-box; display: inline-block; flex: none; width: 8px; height: 8px; border: 1.5px solid var(--points); border-radius: 1px;
   background: var(--surface); box-shadow: 0 0 0 1px var(--surface); transform: rotate(45deg); vertical-align: calc(.35em - 4px); vertical-align: calc(.5cap - 4px);
 }
-.pts-pip.pts-changed { background: var(--points); }
-:is(.chart-pick-grade, .md-label) .pts-pip { margin: 0 1px 0 7px; }
+.tuning-pip.tuning-changed { background: var(--points); }
+:is(.chart-pick-grade, .md-label) .tuning-pip { margin: 0 1px 0 7px; }
 .move-cell-pip { display: grid; flex: none; place-items: center; width: 8px; margin: 0 -1px; }
-.points-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 6px 4px 0; color: var(--muted); font-size: 11.5px; }
-.points-key span { display: inline-flex; align-items: center; gap: 7px; }
-.move-list-panel .points-key { margin: 6px 4px; }
+.tuning-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 6px 4px 0; color: var(--muted); font-size: 11.5px; }
+.tuning-key span { display: inline-flex; align-items: center; gap: 7px; }
+.move-list-panel .tuning-key { margin: 6px 4px; }
 
 .grade-strip caption .tuning-open { float: right; margin: -5px 0 0; padding: 3px 10px; border-radius: 999px; color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: 0; text-transform: none; }
 .grade-strip caption .tuning-open::before { content: ''; display: inline-block; width: 12px; height: 9px; margin-right: 6px; background: currentColor;

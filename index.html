@@ -504,6 +504,7 @@
   .continuation-controls { display: flex; flex-wrap: wrap; gap: 8px; }
   .continuation-racks { overflow-wrap: anywhere; font-family: 'SFMono-Regular', Consolas, monospace; font-size: 11px; }
   .played-move-label.fullinfo-label { background: transparent; border: 1px dashed currentColor; color: var(--cp-top, #7d58d2); }
+  .played-move-label.best-label { background: var(--cp-top, #7d58d2); color: var(--on-grade, #fff); text-shadow: var(--on-grade-edge, none); }
   .played-move-label { display: inline-block; margin-left: 6px; padding: 1px 5px; border-radius: 4px; background: var(--highlight-strong); color: var(--g-inaccuracy-ink); font-size: 9px; }
   .commonness-panel { margin-top: 12px; padding: 12px; border-radius: 8px; background: var(--surface-2); }
   .commonness-panel h4 { margin-bottom: 6px; font-size: 12px; }
@@ -5725,7 +5726,7 @@ function makeChartPick(review, index, phase = 'before-draw') {
   const grade = makeElement('span', 'chart-pick-grade ' + (graded ? 'grade-' + point.category + (isTopMove(point) ? ' grade-top' : '') + (early ? ' grade-early' : ' grade-final') : 'grade-none'),
     graded ? gradeLabel(point) : point?.category === 'unrated' ? 'Unrated' : 'Not graded');
   if (graded && early) grade.title = 'Early estimate';
-  addPointsPip(grade, point);
+  addTuningPip(grade, point);
   play.append(makePlayerMark(turn.mine, drawing ? 'plain' : turnGradeClass(index)), text);
   if (!drawing) play.append(grade);
 
@@ -6084,7 +6085,7 @@ function makeMoveDetails(review) {
   const early = turnIsEarly(currentTurnIndex, d.point);
   const grade = d.graded ? makeElement('span', 'md-grade chart-pick-grade ' + pointGrade(d.point) + (early ? ' grade-early' : ' grade-final'), gradeLabel(d.point)) : makeElement('span', 'md-grade md-pending', d.point?.category === 'unrated' ? 'Unrated' : 'Grading…');
   if (d.graded && early) grade.title = 'Early estimate';
-  if (d.graded) addPointsPip(grade, d.point);
+  if (d.graded) addTuningPip(grade, d.point);
   let preview = d.same ? makeElement('span', 'md-same', 'Same move') : null;
   if (d.best && !d.same && candidatePreview(d.turn, d.best)) {
     preview = makeElement('button', 'preview-best-move md-preview', previewBestMove ? 'Undo preview' : 'Preview');
@@ -6138,13 +6139,15 @@ function makeMoveDetails(review) {
     return r;
   };
   const worth = movePoints(d.turn, d.point);
+  // Points and Equity share one allowance for noise, so the same gap has the same color in both rows.
+  const noise = CrosscheckGrading.pointsGap(tuning, Number(d.turn.bag_count), Boolean(worth?.exact));
   const thead = makeElement('thead'); thead.append(head);
   const tbody = makeElement('tbody');
   const winGap = d.graded ? d.point.tuned ? d.own.played - d.own.best : -d.own.loss : null;
   const equityGap = Number.isFinite(d.equity.played) && Number.isFinite(d.equity.best) ? d.equity.played - d.equity.best : null;
   tbody.append(line('Win chance', pc(d.own.played), pc(d.own.best), winGap, winGap === null ? '' : d.point.tuned ? lossGrade(Math.max(0, -winGap)) : lossGrade(d.own.loss, d.point.category)),
-    ...(worth ? [line('Points', (worth.exact ? '' : '≈') + signedPoints(worth.played), (worth.exact ? '' : '≈') + signedPoints(worth.best), worth.played - worth.best, pointsGrade(worth.played - worth.best, CrosscheckGrading.pointsGap(tuning, Number(d.turn.bag_count), worth.exact)))] : []),
-    line('Equity', num(d.equity.played), num(d.equity.best), equityGap, pointsGrade(equityGap)));
+    ...(worth ? [line('Points', (worth.exact ? '' : '≈') + signedPoints(worth.played), (worth.exact ? '' : '≈') + signedPoints(worth.best), worth.played - worth.best, pointsGrade(worth.played - worth.best, noise))] : []),
+    line('Equity', num(d.equity.played), num(d.equity.best), equityGap, pointsGrade(equityGap, noise)));
   // With one column there is nothing to tell apart, so no column heads.
   table.append(...(showBest ? [thead] : []), tbody);
   parts.push(section('The decision', 'own', 'decision',
@@ -6513,7 +6516,7 @@ function makeTakeaway(review, players) {
     const note = makeElement('span', 'takeaway-note', 'Turn ' + (index + 1) + (best ? ' · ' + (point.pointsRole === 'changed' && point.given >= .5 ? aboutPoints(point) + ' better' + (Number(turn.bag_count) <= 21 ? ' by the end' : '')
       : takeawayReason({ ...turn, sweep: sweepForTurn(review, index) === 'played' }, best)) : ''));
     const grade = makeElement('span', 'chart-pick-grade takeaway-grade grade-final grade-' + point.category, gradeLabel(point) + ' −' + point.loss.toFixed(1));
-    addPointsPip(grade, point);
+    addTuningPip(grade, point);
     row.append(line, grade, note);
     row.setAttribute('aria-label', 'Turn ' + (index + 1) + ': instead of ' + played + (name ? ', play ' + name : '') + '. ' +
       gradeLabel(point) + ', ' + lossWords(point) + '. Show on the board');
@@ -6699,7 +6702,7 @@ function makeSummary(review) {
     return span;
   };
   panel.append(makeGradeStrip(players, you, opponent));
-  const key = makePointsKey(players.flatMap(player => player.rated));
+  const key = makeTuningKey(players.flatMap(player => player.rated));
   if (key) panel.append(key);
   group('Win chance · pp per move (total)', 'pp');
   line('Decision quality', players.map(player => wpa(player.decision === null ? null : { average: player.decision, total: -player.lost })), '', 'decision');
@@ -6771,9 +6774,9 @@ function makeMoveList(review) {
       const lost = makeElement('span', 'move-cell-lost ' + turnGradeClass(index));
       lost.append(makeElement('span', 'cap-center', graded ? (point.loss < .05 ? '0' : point.loss.toFixed(point.loss >= 10 ? 0 : 1)) : '·'));
       // The diamond has its own narrow column, so the numbers stay lined up.
-      if (pointsCount()) {
+      if (customTuning()) {
         const slot = makeElement('span', 'move-cell-pip');
-        addPointsPip(slot, point);
+        addTuningPip(slot, point);
         cell.append(slot);
       }
       cell.append(lost);
@@ -6785,7 +6788,7 @@ function makeMoveList(review) {
     }
     list.append(item);
   });
-  const key = makePointsKey(review.turns.map((_, index) => qualityPointForTurn(index)));
+  const key = makeTuningKey(review.turns.map((_, index) => qualityPointForTurn(index)));
   panel.append(head, list, ...(key ? [key] : []), makeMoveListPick(review, moveListPickIndex(review)));
   return panel;
 }
@@ -6913,7 +6916,7 @@ function makeMoveListPick(review, index) {
   const early = turnIsEarly(index, point);
   const grade = makeElement('span', 'chart-pick-grade ' + (graded ? 'grade-' + point.category + (isTopMove(point) ? ' grade-top' : '') + (early ? ' grade-early' : ' grade-final') : 'grade-none'),
     graded ? gradeLabel(point) + (point.loss >= .05 ? ' −' + point.loss.toFixed(1) : '') : point?.category === 'unrated' ? 'Unrated' : 'Grading…');
-  addPointsPip(grade, point);
+  addTuningPip(grade, point);
   top.append(makePlayerMark(turn.mine, turnGradeClass(index)), text, grade);
   const position = trendResults?.turns?.[index];
   const before = position?.before?.mine, after = position?.move?.mine;
@@ -7285,7 +7288,7 @@ function makeAltCard(review) {
   const early = turnIsEarly(currentTurnIndex, point);
   const grade = makeElement('span', 'chart-pick-grade alt-grade ' + (graded ? 'grade-' + point.category + (isTopMove(point) ? ' grade-top' : '') + (early ? ' grade-early' : ' grade-final') : 'grade-none'),
     graded ? gradeLabel(point) + (point.loss >= .05 ? ' −' + point.loss.toFixed(1) : '') : point?.category === 'unrated' ? 'Unrated' : 'Grading…');
-  addPointsPip(grade, point);
+  addTuningPip(grade, point);
   head.append(title, grade);
   // An alternative on the board can be played out: what could come back, and what might follow.
   if (previewCandidate && !previewCandidate.easter) {
@@ -7329,7 +7332,7 @@ function makeAltCard(review) {
       if (at > 0) options.splice(at, 1);
       else if (options.length > 5) options.pop();
       const after = Math.max(0, options.findIndex(option => option.top || (option.played && playedTop)));
-      options.splice(after + 1, 0, { move: fullMove, played: false, rank: optionRank(turn, moves, fullTop), fullTop: true });
+      options.splice(after + 1, 0, { move: fullMove, played: false, rank: optionRank(turn, moves, fullTop), top: topIndices.includes(fullTop), fullTop: true });
     }
   }
   const simulated = result.simulated === true;
@@ -7346,7 +7349,7 @@ function makeAltCard(review) {
     button.type = 'button';
     button.setAttribute('aria-pressed', String(active));
     const label = played ? 'Played' + (playedTop ? ' · Best' : option.fullTop ? ' · Full-info best' : option.rank ? ' · #' + option.rank : '')
-      : option.top ? 'Best' : option.fullTop ? 'Full-info best · #' + option.rank : '#' + option.rank;
+      : option.top ? 'Best' + (option.fullTop ? ' · Full-info best' : '') : option.fullTop ? 'Full-info best · #' + option.rank : '#' + option.rank;
     if (option.fullTop) button.title = 'The best play once both racks are known: it beats Best with the opponent’s actual tiles. Best is judged on what the mover could know.';
     button.append(makeElement('small', 'alt-rank', label));
     let name = word, where = token[1] || '', score = turn.score;
@@ -7948,8 +7951,8 @@ const EXPLAIN = {
     'When moves tie on win chance, points pick Best. Points are never perfectly exact before the bag is empty, so moves within the tuning’s tie of each other share Best, and that much of a gap costs nothing.',
     'Points lost beyond that phase in as the best move’s win chance passes the tuning’s start (85% or 15% unless you changed it), and count in full at the second limit. The percentage is how much they counted here.',
     'A tuning can treat the player ahead and the one behind differently. The one behind has little win chance left to lose, so points can say more there. The heading shows which side this move was on.',
-    'A filled diamond marks a move whose grade points changed. An outlined one marks a move where points counted but the grade is the same as from win chance alone.',
-    'When your tuning gives a different grade than the defaults, the last line shows both: the default grade, then yours.']],
+    'A filled diamond marks a grade your tuning changed, for any reason. An outlined one means your tuning changed the loss but not the grade. No diamond means it made no difference to that move.',
+    'When the grade changed, the last line shows both: the default grade, then yours.']],
   'grade-share': ['Extra near 0% or 100%', [
     'When a game is almost won or lost, a big error moves the win chance only a little. Going from 4% to 2% looks like a loss of 2, but it throws away half of your chance to win. Going from 98% to 96% doubles your chance to lose.',
     'This line adds to the loss for that. How much it adds is “Judge by share of chances” in Analysis tuning, which has one setting for ahead and one for behind. A drop small enough to be chance adds nothing, and the line is gone when there is nothing to add.']],
@@ -8999,13 +9002,15 @@ function pointsOf(moves, turn) {
   const margins = moves.every(move => Number.isFinite(move.margin)) ? null : GradingLab.margins(turn, moves);
   return moves.map((move, at) => CrosscheckGrading.optionPoints(margins ? { ...move, margin: margins[at] } : move, Number(turn.bag_count)));
 }
-// The options in the tuned order, Best first. The same list comes back each time, so its judgment is worked out once.
+// The options, Best first: in the tuned order, or else in the analysis's own order by win chance. That order alone can
+// leave Best far down the list in a decided game, where the score picks it. The same list comes back each time, so its
+// judgment is worked out once.
 function rankOptions(moves, turn) {
-  const judged = judgeOptions(moves, turn);
-  if (!judged) return moves;
   const known = rankedOptions.get(moves);
   if (known?.version === tuningVersion) return known.list;
-  const list = judged.order.map(at => moves[at]);
+  const judged = judgeOptions(moves, turn), best = judged ? null : topOptionIndices(moves, turn);
+  const list = judged ? judged.order.map(at => moves[at])
+    : best.every((at, place) => at === place) ? moves : [...best.map(at => moves[at]), ...moves.filter((_, at) => !best.includes(at))];
   rankedOptions.set(moves, { version: tuningVersion, list });
   return list;
 }
@@ -9024,12 +9029,13 @@ function gradedPoint(point, turn, cache) {
   const judged = result && judgeOptions(result.moves, turn), played = judged ? CrossplayReview.playedCandidateIndex(turn, result.moves) : -1;
   if (played < 0) return point;  // not remembered: its result may still arrive
   const grade = CrosscheckGrading.grade(judged.options, played, tuning, judged.bag), best = bestOption(turn, result);
+  const today = CrosscheckGrading.gradeToday(judged.options, played, judged.bag);
   const graded = { ...point, tuned: true, category: grade.category, loss: grade.loss, winLoss: point.loss, bestWin: best.win, bestMove: reviewMove(turn, best),
     winPart: grade.win, winPlain: grade.isBest ? 0 : Math.max(0, best.win - point.playedWin) * 100, pointsPart: grade.points, given: grade.given, weight: grade.weight, gap: grade.gap, side: grade.side, tiedWin: grade.tied,
     sharedBest: grade.isBest ? grade.best.filter(at => at !== played && !result.moves[at].easter).map(at => result.moves[at]) : [],
     topWin: Math.max(...judged.options.map(option => option.win)), exactPoints: judged.options.every(option => option.exact),
     pointsRole: CrosscheckGrading.pointsRole(judged.options, played, tuning, judged.bag, grade),
-    standardGrade: CrosscheckGrading.label(CrosscheckGrading.gradeToday(judged.options, played, judged.bag)) };
+    tuningRole: CrosscheckGrading.tuningRole(grade, today), standardGrade: CrosscheckGrading.label(today) };
   gradedPoints.set(point, { version: tuningVersion, point: graded });
   return graded;
 }
@@ -9054,28 +9060,27 @@ function gradedQuality(context) {
 
 const signedPoints = value => Math.abs(value) < .05 ? '0.0' : (value > 0 ? '+' : '−') + Math.abs(value).toFixed(1);
 const aboutPoints = point => { const value = Math.round(point.given); return (point.exactPoints ? '' : '≈') + value + (value === 1 ? ' point' : ' points'); };
-function pointsClass(point) { return point?.pointsRole && point.pointsRole !== 'none' ? ' pts-' + point.pointsRole : ''; }
-function addPointsPip(chip, point) {
-  const cls = pointsClass(point);
-  if (!cls) return;
-  const pip = makeElement('i', 'pts-pip' + cls);
-  pip.title = point.pointsRole === 'changed' ? 'Points changed this grade' : 'Points counted, same grade';
+// The diamond beside a grade the custom tuning had a hand in, whichever of its rules it was.
+function addTuningPip(chip, point) {
+  if (!point?.tuningRole || point.tuningRole === 'none') return;
+  const pip = makeElement('i', 'tuning-pip tuning-' + point.tuningRole);
+  pip.title = point.tuningRole === 'changed' ? 'Your tuning changed this grade from ' + point.standardGrade : 'Your tuning counted, same grade';
   chip.append(pip);
 }
 function lossWords(point) {
-  return point.loss.toFixed(1) + (point.pointsRole && point.pointsRole !== 'none' ? ' lost, counting win chance and points' : ' points of win chance lost');
+  return point.loss.toFixed(1) + (point.pointsRole && point.pointsRole !== 'none' ? ' lost, counting win chance and points' : point.tuningRole && point.tuningRole !== 'none' ? ' lost by your tuning' : ' points of win chance lost');
 }
 function optionPointsText(judged, index) {
   const option = judged.options[index], best = judged.options[judged.best[0]];
   return (option.exact && best.exact ? '' : '≈') + signedPoints(option.points - best.points);
 }
 // The key under a list of grades: what the two diamonds mean, and how many of each there are.
-function makePointsKey(points) {
-  if (!pointsCount()) return null;
-  const node = makeElement('p', 'points-key');
-  for (const [role, text] of [['changed', 'Points changed the grade'], ['counted', 'Points counted']]) {
+function makeTuningKey(points) {
+  if (!customTuning()) return null;
+  const node = makeElement('p', 'tuning-key');
+  for (const [role, text] of [['changed', 'Tuning changed the grade'], ['counted', 'Counted, same grade']]) {
     const item = makeElement('span', '');
-    item.append(makeElement('i', 'pts-pip pts-' + role), text + ' · ' + points.filter(point => point?.pointsRole === role).length);
+    item.append(makeElement('i', 'tuning-pip tuning-' + role), text + ' · ' + points.filter(point => point?.tuningRole === role).length);
     node.append(item);
   }
   return node;
@@ -9122,10 +9127,10 @@ function makeGradeSum(point, section) {
     : point.tiedWin && point.pointsRole === 'changed' && point.category === 'best' ? 'ties on win chance, not on points' : '', point.loss, '', pointGrade(point));
   total.classList.add('md-sum');
   const chip = makeElement('span', 'chart-pick-grade ' + pointGrade(point), gradeLabel(point));
-  addPointsPip(chip, point);
+  addTuningPip(chip, point);
   total.querySelector('.md-label').firstChild.replaceWith(chip);
   // Last, what the tuning did: the grade the defaults give, then this one.
-  if (point.standardGrade !== gradeLabel(point)) {
+  if (point.tuningRole === 'changed') {
     const row = makeElement('div', 'md-row md-part md-regrade'), change = makeElement('span', 'md-regrade-change');
     const gradeOf = { Best: 'best grade-top', Excellent: 'best' };
     change.append(makeElement('span', 'chart-pick-grade grade-' + (gradeOf[point.standardGrade] || point.standardGrade.toLowerCase()), point.standardGrade),
@@ -11312,6 +11317,7 @@ function renderMoves(rawMoves, result, output, turn, perfectResult = null, perfe
       row.firstElementChild.prepend(dot);
     }
     if (index === playedIndex) row.firstElementChild.append(makeElement('span', 'played-move-label', 'Played'));
+    if (topIndices.includes(index)) row.firstElementChild.append(makeElement('span', 'played-move-label best-label', 'Best'));
     if (index === fullTop) row.firstElementChild.append(makeElement('span', 'played-move-label fullinfo-label', 'Full-info best'));
     body.append(row);
   }

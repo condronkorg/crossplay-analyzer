@@ -188,6 +188,33 @@ test('the review starts from today’s grades, and any change is a custom tuning
   assert.equal(G.isReview(defaults), false);
 });
 
+test('the tuning is marked whichever rule changed the grade', () => {
+  const role = (moves, settings, bag = 18) => G.tuningRole(G.grade(moves, 1, settings, bag), G.gradeToday(moves, 1, bag));
+  const share = { ...G.REVIEW, share: 80, shareBehind: 80 };
+  // 8.9% to 4.7% loses 4.2, but nearly half of the wins. Points have no part in it.
+  const behind = [option(.089, 59.5), option(.047, 32.2)];
+  assert.equal(G.pointsRole(behind, 1, share, 18), 'none');
+  assert.equal(role(behind, share), 'changed');
+  assert.equal(role([option(.30, 40), option(.27, 40)], share), 'counted');
+  assert.equal(role([option(.60, 40), option(.54, 10)], { ...G.REVIEW, mistake: 7 }), 'changed');  // limits alone
+  assert.equal(role(behind, G.REVIEW), 'none');
+});
+
+test('every turn has a Best, whatever the settings', () => {
+  let seed = 7;
+  const random = () => (seed = seed * 48271 % 2147483647) / 2147483647, pick = list => list[Math.floor(random() * list.length)];
+  for (let round = 0; round < 4000; round++) {
+    const settings = G.normalize(Object.fromEntries(Object.entries(G.FIELDS).map(([key, field]) =>
+      [key, field.options ? pick(field.options) : field.min + random() * (field.max - field.min)])));
+    const bag = pick([0, 1, 7, 8, 21, 22, 80]), base = random(), spread = pick([0, .001, .02, .5]);
+    const moves = Array.from({ length: 1 + Math.floor(random() * 15) }, () => ({ ...option(Math.max(0, Math.min(1, base - random() * spread)), Math.round(random() * 60 - 30)), exact: random() < .8 }));
+    const result = G.grade(moves, 0, settings, bag);
+    assert.ok(result.best.length && result.best.every(at => moves[at]), JSON.stringify({ settings, bag, moves }));
+    assert.deepEqual(result.order.slice(0, result.best.length).sort(), [...result.best].sort());
+    assert.ok(result.best.every(at => result.losses[at].loss === 0));
+  }
+});
+
 test('points are told apart: they changed the grade, only counted, or did not count', () => {
   const role = (moves, settings = defaults) => G.pointsRole(moves, 1, settings, 30);
   assert.equal(role([option(.99, 40), option(.99, 30)]), 'changed');

@@ -168,6 +168,13 @@
     return result.loss - result.win >= .05 ? 'counted' : 'none';
   }
 
+  // What the whole tuning did to a grade, whichever rule did it: 'changed' it from the defaults' one (today, from
+  // gradeToday), 'counted' without changing it, or 'none' (the same grade and the same loss).
+  function tuningRole(result, today) {
+    if (label(result) !== label(today)) return 'changed';
+    return Math.abs(result.loss - today.loss) >= .05 ? 'counted' : 'none';
+  }
+
   // What the review shows now.
   function gradeToday(moves, played, bag) {
     const best = Stats.topOptionIndices(moves, { bag_count: bag });
@@ -218,7 +225,7 @@
   const label = result => result.category === 'best' ? (result.isBest ? 'Best' : 'Excellent')
     : { inaccuracy: 'Inaccuracy', mistake: 'Mistake', blunder: 'Blunder' }[result.category];
 
-  const api = { FORMAT, VERSION, FIELDS, DEFAULTS, PRESETS, REVIEW, band, isReview, pointsRole, preset, normalize, exportSettings, importSettings,
+  const api = { FORMAT, VERSION, FIELDS, DEFAULTS, PRESETS, REVIEW, band, isReview, pointsRole, tuningRole, preset, normalize, exportSettings, importSettings,
     optionPoints, pointsGap, wordOf, fromReview, decided, sideOf, winLoss, grade, gradeToday, label };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CrosscheckGrading = api;
