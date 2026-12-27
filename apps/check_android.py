@@ -37,15 +37,20 @@ def record_launch():
     video = Path(sys.argv[1]) / 'android-launch.mp4'
     adb('pull', '/sdcard/launch.mp4', str(video))
     width, height = (int(side) for side in adb('shell', 'wm', 'size', text=True).split()[-1].split('x'))
-    raw = subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), '-v', 'error', '-i', str(video), '-r', '30', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
-                         check=True, capture_output=True).stdout
-    places = []
-    for number, frame in enumerate(numpy.frombuffer(raw, numpy.uint8).reshape(-1, height, width, 3)):
+    # One frame at a time: a whole recording takes more memory than the computer has beside the emulator.
+    frames = subprocess.Popen([imageio_ffmpeg.get_ffmpeg_exe(), '-v', 'error', '-i', str(video), '-r', '30', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
+                              stdout=subprocess.PIPE)
+    places, number = [], -1
+    while len(raw := frames.stdout.read(height * width * 3)) == height * width * 3:
+        number += 1
+        frame = numpy.frombuffer(raw, numpy.uint8).reshape(height, width, 3)
         cream = numpy.abs(frame.astype(numpy.int16) - (243, 236, 216)).max(axis=2) < 7
         rows, columns = (numpy.flatnonzero(cream.sum(axis=axis) > 60) for axis in (1, 0))
         # The home screen behind the app has small cream spots of its own.
         if len(rows) and len(columns) and columns[-1] - columns[0] > width * .2:
             places.append((number, int(columns[0]), int(rows[0]), int(columns[-1]), int(rows[-1])))
+    if frames.wait():
+        raise SystemExit('The recording of the launch could not be read')
     changes = [place for index, place in enumerate(places) if not index or place[1:] != places[index - 1][1:]]
     print('LAUNCH tile (frame, left, top, right, bottom)', changes, 'last seen', places[-1:], 'of', number + 1, 'frames')
     if not places:

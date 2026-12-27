@@ -468,6 +468,24 @@ class PhoneAppBrowserTest(unittest.TestCase):
         self.assertAlmostEqual(self.page.evaluate('firstMiddle'), 430 - 14.5, delta=1)
         self.assertEqual(self.page.evaluate('location.hash'), '')
 
+    def test_sign_in_glide_goes_on_from_where_the_launch_glide_is(self):
+        self.page.goto(f'http://127.0.0.1:{self.server.server_port}/#launch')
+        self.page.wait_for_function('!entryStarting')
+        before, after = self.page.evaluate("""async () => {
+          const frame = () => new Promise(requestAnimationFrame);
+          const middle = () => { const box = document.querySelector('.entry-tile').getBoundingClientRect(); return (box.top + box.bottom) / 2; };
+          entryStarting = true;
+          entryLaunchDone();
+          await frame(); await frame();
+          const before = middle(), began = performance.now();
+          while (performance.now() - began < 200);
+          entryStarting = false;
+          syncEntry();
+          while (document.documentElement.dataset.entry !== 'sign-in') await frame();
+          return [before, middle()];
+        }""")
+        self.assertLess(after, before - 30)
+
     def test_about_page_shows_the_app_build(self):
         self.sign_in()
         self.page.locator('#accountSettingsButton').click()

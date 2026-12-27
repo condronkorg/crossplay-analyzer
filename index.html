@@ -1146,6 +1146,13 @@ function syncEntry() {
 function showEntry(kind) {
   const root = document.documentElement, entry = byId('entry'), before = root.dataset.entry || null;
   if ('launch' in root.dataset) return;  // entryLaunchDone asks again
+  // After a busy moment the glide on screen is ahead of what the page can measure, and the next glide would start
+  // with a jump back. The next frame has the real place.
+  if (kind && kind !== before && performance.now() - document.timeline.currentTime > 34
+      && entry.querySelector('.entry-logo').getAnimations().length) {
+    requestAnimationFrame(syncEntry);
+    return;
+  }
   document.querySelector('main').inert = Boolean(kind);
   if (kind) stopLeavingEntry();
   if (kind === 'sign-in') {
