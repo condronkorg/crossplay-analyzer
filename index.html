@@ -1618,6 +1618,7 @@ async function loadGames({ refresh = false, background = false, recheck = false,
     if (!Array.isArray(data.games)) throw new Error('The server did not return a game list. Press Refresh to try again.');
     games = data.games;
     noteFinishedGames();
+    matchFavorites();
     if (data.stats) nytStats = data.stats;
     gameRefreshError = "";
     if (refresh) {
@@ -1712,6 +1713,97 @@ function paintGameTag(card, progress) {
   node.classList.toggle('ready', ready);
   node.textContent = !fresh ? '' : ready ? 'Ready' : 'New';
 }
+
+// ---------- Favorite games ----------
+// Kept on this device for each account, and with the account's games on the website, so they follow the sign-in.
+// Each mark has the time it was made: where the two differ the newer one counts, and the website is told if it is behind.
+const FAVORITES_KEY = 'crossplay.favorites';
+const HEART = 'M12 20.4C6.6 16.6 2.8 13.1 2.8 8.9 2.8 6 5 3.9 7.6 3.9c1.8 0 3.4 1 4.4 2.6 1-1.6 2.6-2.6 4.4-2.6 2.6 0 4.8 2.1 4.8 5 0 4.2-3.8 7.7-9.2 11.5z';
+let favorites = null;
+const newerMark = (one, other) => (other?.at || 0) > (one?.at || 0) ? other : one;
+function favoriteMarks() {
+  const owner = usernameOwner();
+  if (favorites?.owner === owner) return favorites.marks;
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(FAVORITES_KEY)) || {}; } catch (_) { /* none saved */ }
+  const marks = { ...saved[owner] };
+  // Marks made on this device before it was signed in join the account.
+  for (const [id, mark] of Object.entries(saved.local || {})) marks[id] = newerMark(marks[id], mark);
+  favorites = { owner, marks };
+  return marks;
+}
+function saveFavorites() {
+  const { owner, marks } = favorites;
+  try {
+    const saved = JSON.parse(localStorage.getItem(FAVORITES_KEY)) || {};
+    // Another tab may have marked games since this one read them.
+    for (const [id, mark] of Object.entries(saved[owner] || {})) marks[id] = newerMark(marks[id], mark);
+    localStorage.setItem(FAVORITES_KEY, JSON.stringify({ ...saved, [owner]: marks }));
+  } catch (_) { /* for this visit only */ }
+}
+const isFavorite = id => Boolean(favoriteMarks()[id]?.on);
+let favoriteSaves = Promise.resolve();
+// One at a time, each with the latest mark. One that fails goes again when the games next load.
+function sendFavorite(id) {
+  const owner = usernameOwner(), expectedOwner = analysisOwner();
+  if (owner === 'local') return;
+  favoriteSaves = favoriteSaves.then(async () => {
+    if (usernameOwner() !== owner) return;
+    const mark = favoriteMarks()[id];
+    const { favorite } = await api('games/' + id + '/favorite', { expectedOwner, method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(mark) });
+    // The website answers with the mark it kept: another device's newer one, or this one.
+    if (!favorite || usernameOwner() !== owner || favoriteMarks()[id] !== mark) return;
+    favoriteMarks()[id] = favorite;
+    saveFavorites();
+    paintFavorite(id);
+  }).catch(() => {});
+}
+// After the games load: take newer marks from the website and send it the ones it doesn't have.
+function matchFavorites() {
+  if (viewingSharedGame || usernameOwner() === 'local') return;
+  const marks = favoriteMarks();
+  let changed = false;
+  for (const { id, favorite } of games) {
+    const kept = marks[id], newest = newerMark(kept, favorite);
+    if (newest !== kept) { marks[id] = newest; changed = true; paintFavorite(id); }
+    else if (kept && kept.at > (favorite?.at || 0)) sendFavorite(id);
+  }
+  if (changed) saveFavorites();
+}
+function makeFavoriteButton(game) {
+  const button = makeElement('button', 'favorite-button'), icon = svgElement('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' });
+  icon.append(svgElement('path', { d: HEART }));
+  button.type = 'button';
+  button.dataset.favorite = game.id;
+  button.setAttribute('aria-label', 'Favorite game against ' + (game.opponent || 'opponent'));
+  button.setAttribute('aria-pressed', String(isFavorite(game.id)));
+  button.append(icon);
+  button.addEventListener('click', () => toggleFavorite(game.id));
+  return button;
+}
+function paintFavorite(id) {
+  for (const button of document.querySelectorAll('.favorite-button')) if (button.dataset.favorite === id) button.setAttribute('aria-pressed', String(isFavorite(id)));
+}
+let favoriteMove = 0;
+function toggleFavorite(id) {
+  const marks = favoriteMarks(), on = !isFavorite(id);
+  marks[id] = { on, at: Math.max(Date.now(), (marks[id]?.at || 0) + 1) };
+  saveFavorites();
+  paintFavorite(id);
+  for (const button of document.querySelectorAll('.favorite-button')) if (button.dataset.favorite === id) {
+    button.classList.remove('beat');
+    if (on) { void button.offsetWidth; button.classList.add('beat'); }
+  }
+  sendFavorite(id);
+  // The list waits a moment before it follows, so a slip can be tapped back and several can be picked in a row.
+  clearTimeout(favoriteMove);
+  if (gamesView.sort === 'favorite' || gamesView.result === 'favorite') favoriteMove = setTimeout(() => {
+    if (document.body.classList.contains('game-open')) return;  // drawn anew on the way back
+    const held = document.activeElement?.closest?.('#gameList .favorite-button')?.dataset.favorite;
+    void setGamesView({}, true);
+    if (held) [...byId('gameList').querySelectorAll('.favorite-button')].find(button => button.dataset.favorite === held)?.focus({ preventScroll: true });
+  }, 900);
+}
 function renderGames() {
   showRefreshReport(gameRefreshResult);
   const completed = games.filter(game => game.status === 'completed')
@@ -1758,7 +1850,9 @@ function renderGames() {
     button.append(avatar, top, score, bottom, progress);
     paintGameProgress(button);
     button.addEventListener('click', () => openGame(game.id, { from: button }));
-    cards.append(button);
+    const item = makeElement('div', 'game-item');
+    item.append(button, makeFavoriteButton(game));
+    cards.append(item);
   }
   if (!cards.childElementCount) cards.append(makeNoGames());
   list.replaceChildren(cards);
@@ -1785,6 +1879,7 @@ const plural = (count, word) => count + ' ' + word + (count === 1 ? '' : 's');
 const GAME_SORTS = {
   newest: ['Newest', 'Newest first', (a, b) => b.timestamp - a.timestamp],
   oldest: ['Oldest', 'Oldest first', (a, b) => a.timestamp - b.timestamp],
+  favorite: ['Favorites', 'Favorites first', (a, b) => isFavorite(b.id) - isFavorite(a.id)],
   opponent: ['Opponent', 'By opponent', null],
   margin: ['Biggest win', 'Biggest win first', (a, b) => marginOf(b) - marginOf(a)],
   close: ['Closest', 'Closest first', (a, b) => Math.abs(marginOf(a)) - Math.abs(marginOf(b))],
@@ -1809,7 +1904,7 @@ function opponentList() {
 }
 function shownGames(completed) {
   const { opponent, result, sort } = gamesView;
-  const list = completed.filter(game => (!opponent || opponentOf(game) === opponent) && (result === 'all' || gameResult(game).kind === result));
+  const list = completed.filter(game => (!opponent || opponentOf(game) === opponent) && (result === 'all' || (result === 'favorite' ? isFavorite(game.id) : gameResult(game).kind === result)));
   if (sort !== 'opponent') return list.sort((a, b) => GAME_SORTS[sort][2](a, b) || b.timestamp - a.timestamp);
   const order = new Map(opponentList().map((item, index) => [item.name, index]));
   return list.sort((a, b) => order.get(opponentOf(a)) - order.get(opponentOf(b)) || b.timestamp - a.timestamp);
@@ -1833,17 +1928,18 @@ function paintGamesFilter() {
   chip.classList.toggle('on', Boolean(chosen));
   chip.setAttribute('aria-label', chosen ? 'Opponent: ' + chosen.name + ', ' + recordText(chosen) + '. Change' : 'Choose an opponent');
   byId('opponentClear').hidden = !chosen;
-  const kind = { win: 'Won', loss: 'Lost' }[result];
-  sorter.replaceChildren(filterIcon(SORT), makeElement('span', 'filter-name', GAME_SORTS[sort][0]), ...(kind ? [makeElement('b', result === 'loss' ? 'filter-lost' : '', kind)] : []));
+  const kind = { win: 'Won', loss: 'Lost', favorite: 'Favorites' }[result];
+  sorter.replaceChildren(filterIcon(SORT), makeElement('span', 'filter-name', GAME_SORTS[sort][0]), ...(result === 'favorite' ? [filterIcon([HEART], 'filter-heart')] : kind ? [makeElement('b', result === 'loss' ? 'filter-lost' : '', kind)] : []));
   sorter.classList.toggle('on', result !== 'all' || sort !== 'newest');
   sorter.setAttribute('aria-label', 'Sort and filter games: ' + GAME_SORTS[sort][1] + (kind ? ', ' + kind.toLowerCase() + ' only' : ''));
   for (const node of [byId('statsTab'), document.querySelector('.games-tab-lit span:last-child')]) node.textContent = chosen ? 'Head to head' : 'Stats';
 }
 const stillMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 // Change what is shown. The cards that stay glide to their new places and the others fade in; Stats fades across.
-async function setGamesView(change) {
+// again: the choice is the same but the favorites aren't, so the list keeps its place.
+async function setGamesView(change, again = false) {
   const next = { ...gamesView, ...change };
-  if (Object.keys(next).every(key => next[key] === gamesView[key])) return;
+  if (!again && Object.keys(next).every(key => next[key] === gamesView[key])) return;
   const page = byId(gamesPager.page === 'stats' ? 'statsPage' : 'gamesPage'), list = byId('gameList'), rival = next.opponent !== gamesView.opponent;
   const places = new Map([...list.querySelectorAll('[data-game-id]')].map(card => [card.dataset.gameId, card.getBoundingClientRect().top]));
   if (gamesPager.page === 'stats' && !stillMotion()) await page.animate({ opacity: 0 }, { duration: 130, easing: 'ease-out', fill: 'forwards' }).finished;
@@ -1851,14 +1947,14 @@ async function setGamesView(change) {
   if (rival) { endStatsJump(); playerStatsShown = ''; }  // drawn anew at once, even under a finger
   renderGames();
   if (rival) { byId('statsPage').scrollTo({ top: 0, behavior: 'instant' }); recordsList()?.scrollTo({ top: 0, behavior: 'instant' }); byId('statsDots').replaceChildren(); }
-  byId('gamesPage').scrollTop = 0;
+  if (!again) byId('gamesPage').scrollTop = 0;
   paintStatsDots();
   page.getAnimations().forEach(animation => { if (!(animation instanceof CSSAnimation)) animation.cancel(); });  // the edge fade is a CSS one
   if (stillMotion()) return;
   if (gamesPager.page === 'stats') { page.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' }); return; }
   const height = innerHeight;
   for (const card of list.children) {
-    const top = card.getBoundingClientRect().top, from = places.get(card.dataset.gameId);
+    const top = card.getBoundingClientRect().top, from = places.get(card.querySelector('.game-card')?.dataset.gameId);
     if (top > height) break;
     const known = from !== undefined && from > -200 && from < height + 200;
     if (known && Math.abs(from - top) < 1) continue;
@@ -1877,8 +1973,9 @@ function makeOpponentHeading(name) {
 function makeNoGames() {
   const { opponent, result } = gamesView, node = makeElement('div', 'empty-state'), all = makeElement('button', '', 'Show all results');
   all.type = 'button';
+  if (result === 'favorite') all.textContent = 'Show all games';
   all.addEventListener('click', () => void setGamesView({ result: 'all' }));
-  node.append(makeElement('p', '', 'No ' + (result === 'win' ? 'wins' : 'losses') + (opponent ? ' against ' + opponent : '') + '.'), all);
+  node.append(makeElement('p', '', 'No ' + { win: 'wins', loss: 'losses', favorite: 'favorites' }[result] + (opponent ? ' against ' + opponent : result === 'favorite' ? ' yet. Tap the heart on a game to add it' : '') + '.'), all);
   return node;
 }
 
@@ -1973,7 +2070,7 @@ function openSort() {
     row.addEventListener('click', () => { closeSheet(); void setGamesView({ sort: key }); });
     rows.append(row);
   }
-  openSheet('Sort and filter', makeElement('small', 'fun-label', 'Show'), makeChoice('Results', [['all', 'All'], ['win', 'Won'], ['loss', 'Lost']], gamesView.result, value => { closeSheet(); void setGamesView({ result: value }); }),
+  openSheet('Sort and filter', makeElement('small', 'fun-label', 'Show'), makeChoice('Results', [['all', 'All'], ['win', 'Won'], ['loss', 'Lost'], ['favorite', 'Favorites']], gamesView.result, value => { closeSheet(); void setGamesView({ result: value }); }),
     makeElement('small', 'fun-label', 'Order'), rows);
 }
 byId('opponentFilter').addEventListener('click', openOpponents);
@@ -4874,6 +4971,7 @@ function makeReviewTopbar(review) {
   shareTools.append(shareNote, shareUrl, copyButton);
   const shareDetails = makeReviewDetails('share', 'share-details', 'Share ↗');
   shareDetails.append(shareTools);
+  if (!viewingSharedGame) bar.append(makeFavoriteButton(review));
   if (window.CrossplaySkins) bar.append(CrossplaySkins.fillPicker(makeReviewDetails('skin', 'skin-menu', '')));
   bar.append(shareDetails);
   return bar;

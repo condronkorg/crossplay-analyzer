@@ -374,6 +374,19 @@ def record_ratings(summaries, saved, stats):
     return rated
 
 
+def favorite_mark(value):
+    """A favorite mark, {'on': bool, 'at': milliseconds}, or None if it isn't one."""
+    if not isinstance(value, dict) or type(value.get('on')) is not bool or type(value.get('at')) is not int or value['at'] <= 0:
+        return None
+    return {'on': value['on'], 'at': value['at']}
+
+
+def keep_favorites(summaries, saved):
+    """NYT knows nothing of favorites, so the marks stay with their games when the list is imported again."""
+    marks = {str(game.get('id')): game['favorite'] for game in saved if favorite_mark(game.get('favorite'))}
+    return [{**game, 'favorite': marks[str(game['id'])]} if str(game['id']) in marks else game for game in summaries]
+
+
 # ── NYT client ────────────────────────────────────────────────────────────
 
 
@@ -747,6 +760,28 @@ class Handler(SimpleHTTPRequestHandler):
             'user_id': 'eq.' + user_id,
             'nyt_game_id': 'eq.' + str(review['id']),
         }, {'review': review, 'updated_at': datetime.now(timezone.utc).isoformat()}, 'return=minimal')
+
+    def save_favorite(self, user_id, game_id, body):
+        """Keep the newer of the saved and the sent mark, and return it. Devices send theirs again if the website is behind."""
+        mark = favorite_mark(body)
+        if mark is None:
+            raise CrossplayError('Send a favorite as on and at.', 400)
+        mark['at'] = min(mark['at'], int(time.time() * 1000))  # a clock that runs ahead must not outlast later marks
+        params = {'user_id': 'eq.' + user_id, 'nyt_game_id': 'eq.' + game_id}
+        for _ in range(3):
+            rows = self.supabase_data_request('GET', 'crossplay_games', {**params, 'select': 'summary,updated_at', 'limit': '1'})
+            if not rows or not isinstance(rows[0].get('summary'), dict):
+                raise CrossplayError('Import this game before marking it.', 404)
+            summary = rows[0]['summary']
+            saved = favorite_mark(summary.get('favorite'))
+            if saved and saved['at'] >= mark['at']:
+                return saved
+            # Written only over what was read, so an import at the same moment isn't undone.
+            if self.supabase_data_request('PATCH', 'crossplay_games', {
+                **params, 'updated_at': 'eq.' + rows[0]['updated_at'], 'select': 'nyt_game_id',
+            }, {'summary': {**summary, 'favorite': mark}, 'updated_at': datetime.now(timezone.utc).isoformat()}, 'return=representation'):
+                return mark
+        raise CrossplayError('The game list is being updated. Try again.', 503)
 
     def saved_game_review(self, user_id, game_id):
         rows = self.supabase_data_request('GET', 'crossplay_games', {
@@ -1543,6 +1578,7 @@ class Handler(SimpleHTTPRequestHandler):
         summaries = [list_game(game, me['user_id']) for game in client.recent_games()]
         previous = {str(game['id']): game for game in self.persistent_games(user_id)}
         summaries = record_ratings(summaries, previous.values(), me.get('stats'))
+        summaries = keep_favorites(summaries, previous.values())
         current = {str(game['id']): game for game in summaries}
         self.upsert_game_summaries(user_id, summaries)
         checked_at = datetime.now(timezone.utc).isoformat()
@@ -1805,6 +1841,12 @@ class Handler(SimpleHTTPRequestHandler):
             body = self.read_json_body(max_bytes=2097152)
             self.save_game_analysis(user_id, game_id, body)
             return self.send_json(200, {'saved': True, 'analysis_version': ANALYSIS_VERSION})
+        match = re.match(r'^games/([^/]+)/favorite$', route)
+        if match and method == 'PUT':
+            game_id = match.group(1).lower()
+            if not GAME_ID_RE.match(game_id):
+                return self.send_json(400, {'error': 'Invalid game ID'})
+            return self.send_json(200, {'favorite': self.save_favorite(user_id, game_id, self.read_json_body())})
         return self.send_json(404 if method in ('GET', 'POST', 'PUT', 'DELETE') else 405,
                               {'error': 'Unknown persistence endpoint'})
 

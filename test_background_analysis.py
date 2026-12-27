@@ -961,6 +961,47 @@ class BackgroundAnalysisTest(unittest.TestCase):
         datetime.fromisoformat(report['checked_at'])
         self.assertEqual(report['checked_at'], self.handler.supabase_data_request.call_args.args[3]['refreshed_at'])
 
+    def test_an_import_keeps_the_favorites(self):
+        self.client.recent_games.return_value = [{'id': name, 'game': 'crossplay', 'game_status': 'completed', 'timestamp': 100,
+            'players': [{'id': 'synthetic-nyt-user', 'score': 1}, {'id': 'opponent', 'score': 2}]} for name in ('game0001', 'game0002')]
+        mark = {'on': True, 'at': 5}
+        self.handler.persistent_games.return_value = [{'id': 'game0001', 'favorite': mark}, {'id': 'game0002', 'favorite': 'yes'}]
+        self.handler.refresh_persistent_games('account-a')
+        first, second = self.handler.upsert_game_summaries.call_args.args[1]
+        self.assertEqual(first['favorite'], mark)
+        self.assertNotIn('favorite', second)
+
+    def test_the_newer_favorite_mark_is_kept(self):
+        saved = {'id': 'game0001', 'my_elo': 1200, 'favorite': {'on': True, 'at': 50}}
+        data = self.handler.supabase_data_request = Mock(side_effect=lambda method, *_: [{'summary': saved, 'updated_at': 'then'}])
+        self.assertEqual(self.handler.save_favorite('account-a', 'game0001', {'on': False, 'at': 40}), {'on': True, 'at': 50})
+        self.assertEqual([call.args[0] for call in data.call_args_list], ['GET'])
+        self.assertEqual(self.handler.save_favorite('account-a', 'game0001', {'on': False, 'at': 60}), {'on': False, 'at': 60})
+        method, table, query, row, _ = data.call_args.args
+        self.assertEqual((method, table, query['user_id'], query['nyt_game_id'], query['updated_at']), ('PATCH', 'crossplay_games', 'eq.account-a', 'eq.game0001', 'eq.then'))
+        self.assertEqual(row['summary'], {**saved, 'favorite': {'on': False, 'at': 60}})
+        # A clock that runs ahead counts as now.
+        self.assertLessEqual(self.handler.save_favorite('account-a', 'game0001', {'on': False, 'at': 10 ** 15})['at'], time.time() * 1000)
+
+    def test_a_favorite_is_written_again_when_an_import_came_between(self):
+        rows = [[{'summary': {'id': 'game0001'}, 'updated_at': 'one'}], [], [{'summary': {'id': 'game0001', 'my_score': 9}, 'updated_at': 'two'}], [{}]]
+        self.handler.supabase_data_request = Mock(side_effect=rows)
+        self.handler.save_favorite('account-a', 'game0001', {'on': True, 'at': 60})
+        self.assertEqual(self.handler.supabase_data_request.call_args.args[3]['summary'], {'id': 'game0001', 'my_score': 9, 'favorite': {'on': True, 'at': 60}})
+
+    def test_the_favorite_route_checks_the_mark_and_the_game(self):
+        self.handler.current_supabase_user = Mock(return_value={'id': 'account-a'})
+        self.handler.send_json = Mock(side_effect=lambda status, body: (status, body))
+        self.handler.supabase_data_request = Mock(return_value=[])
+        for body, status in (({'on': 1, 'at': 5}, 400), ({'on': True, 'at': 5.5}, 400), ({'on': True}, 400), ({'on': True, 'at': 5}, 404)):
+            self.handler.read_json_body = Mock(return_value=body)
+            with self.subTest(body=body), self.assertRaises(CrossplayError) as caught:
+                self.handler.handle_persistent_api('PUT', 'games/game0001/favorite')
+            self.assertEqual(caught.exception.status, status)
+        self.handler.save_favorite = Mock(return_value={'on': True, 'at': 5})
+        self.assertEqual(self.handler.handle_persistent_api('PUT', 'games/GAME0001/favorite'), (200, {'favorite': {'on': True, 'at': 5}}))
+        self.assertEqual(self.handler.save_favorite.call_args.args[:2], ('account-a', 'game0001'))
+
     def test_empty_refresh_report_has_no_newest_timestamp(self):
         report = {}
         self.handler.refresh_persistent_games('account-a', report=report)
