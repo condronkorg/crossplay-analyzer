@@ -300,3 +300,11 @@ test('points per move compare you, opponents, the Best option, results and stage
   assert.deepEqual([points.you.big, points.you.small, points.you.sweeps], [.2, .4, 0]);
   assert.deepEqual([points.opponents.big, points.opponents.small], [1, 0]);
 });
+
+test('a sweep counts for the move played and for the Best option on their own', () => {
+  const sweep = { action: 'place', position: '8A', tiles: 'ABCDEFG', score: 80 }, short = { action: 'place', position: '8H', tiles: 'CAB', score: 20 };
+  const scoresOf = (action, score, bestMove) => gameStats({ turns: [turn(true, action, score)] }, { quality: { points: [{ turnIndex: 0, category: 'best', loss: 0, bestMove }] },
+    trend: { turns: [] }, movesFor: () => [], isTop: () => true }).scores[0];
+  assert.deepEqual([scoresOf('CAB 8H 20', 20, sweep)].map(move => [move.sweep, move.best]), [[false, { score: 80, sweep: true }]]);
+  assert.deepEqual([scoresOf('ABCDEFG 8A 80', 80, short)].map(move => [move.sweep, move.best]), [[true, { score: 20, sweep: false }]]);
+});

@@ -2847,38 +2847,18 @@ function makePointsPerMove({ points }, rival) {
   }
   key.setAttribute('aria-hidden', 'true');
   chart.append(head, panes, axis);
-  section.append(explainable(heading, 'points-move'), makeChoice('Compare points per move by', shown.map(([id, [name]]) => [id, name]), pointsView, show), chart, key, pointsShares === 'bars' ? makeShareBars(shown) : makeShareBoxes(shown));
+  section.append(explainable(heading, 'points-move'), makeChoice('Compare points per move by', shown.map(([id, [name]]) => [id, name]), pointsView, show), chart, key, makeShareBars(shown));
   show(pointsView);
   return section;
 }
 const percentOf = part => part > 0 && part < .005 ? '<1%' : Math.round(part * 100) + '%';
 const shortRow = label => label.replace(/^When you (.)/, (_, first) => first.toUpperCase());
 // How often a move is big, small or a sweep, for the same rows as the chart above.
-let pointsShares = 'bars';
-function makeShareBoxes(views) {
-  const node = makeElement('div', 'ps-shares ps-share-boxes'), { BIG_MOVE, SMALL_MOVE } = CrossplayPlayerStats;
-  for (const [name, value] of [[BIG_MOVE + '+ pts', box => box.big + box.sweeps], ['Under ' + SMALL_MOVE + ' pts', box => box.small], ['Sweeps', box => box.sweeps]]) {
-    const tile = makeElement('div', 'fun-feature ps-share-box'), panes = makeElement('div', 'ps-box-panes');
-    for (const [id, [, rows]] of views) {
-      const pane = makeElement('dl', 'ps-box-pane');
-      pane.dataset.view = id;
-      for (const [label, box] of rows) {
-        const row = makeElement('div', '');
-        row.append(makeElement('dt', '', shortRow(label).replace(/ game$/, '')), makeElement('dd', '', percentOf(value(box))));
-        pane.append(row);
-      }
-      panes.append(pane);
-    }
-    tile.append(makeElement('b', '', name), panes);
-    node.append(tile);
-  }
-  return node;
-}
 function makeShareBars(views) {
   const { BIG_MOVE, SMALL_MOVE } = CrossplayPlayerStats;
   const parts = [['small', 'Under ' + SMALL_MOVE, box => box.small], ['middle', SMALL_MOVE + '–' + (BIG_MOVE - 1), box => Math.max(0, 1 - box.small - box.big - box.sweeps)],
     ['big', BIG_MOVE + '+', box => box.big], ['sweep', 'Sweep', box => box.sweeps]];
-  const node = makeElement('div', 'ps-shares ps-share-bars'), panes = makeElement('div', 'ps-box-panes'), key = makeElement('div', 'ps-share-key');
+  const node = makeElement('div', 'ps-shares'), panes = makeElement('div', 'ps-box-panes'), key = makeElement('div', 'ps-share-key');
   key.append(makeElement('b', '', 'Share of moves'));
   for (const [part, name] of parts) {
     const item = makeElement('span', '');

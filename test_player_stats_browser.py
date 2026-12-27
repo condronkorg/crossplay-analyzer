@@ -283,7 +283,7 @@ class PlayerStatsBrowserTest(unittest.TestCase):
           const stage = () => Object.fromEntries(['opening', 'middle', 'late', 'empty'].map(name => [name, { moves: 6, lost: 9, left: 4, leftMoves: 2 }]));
           const cause = value => ({ moves: 3, lost: value, worst: { value, index: 0, played: 'CAT', best: 'CATER' } });
           const stages = ['opening', 'middle', 'late', 'empty'], scores = [12, 0, 25, 31, 18, 95, 22, 40, 16, 27].flatMap((score, i) => [
-            { mine: true, score, best: score + 5, stage: stages[i % 4] }, { mine: false, score: score + 2, best: null, stage: stages[i % 4] }]);
+            { mine: true, score, sweep: score === 95, best: { score: score + 5, sweep: score === 95 }, stage: stages[i % 4] }, { mine: false, score: score + 2, sweep: false, best: null, stage: stages[i % 4] }]);
           gameStatsFor = game => ({ analyzed: true, scores, word: { word: 'QUARTZ', score: 90, index: 1 }, low: { value: 20, index: 1 }, sides: [side(30), side(25)], stages: [stage(), stage()],
             causes: { sweep: cause(9), score: cause(12), position: cause(3), similar: cause(6) } });
           loadGamesForStats = () => {};
@@ -341,14 +341,17 @@ class PlayerStatsBrowserTest(unittest.TestCase):
         you = self.page.locator('.ps-box-pane.shown .ps-box-row').first
         expect(you.locator('.ps-box-numbers > b')).to_have_text(['28.6', '23.5', '24.6'])
         expect(you).to_have_attribute('aria-label', re.compile('middle half 16–31, from 0 to 95, 60 moves'))
-        shares = self.page.locator('.ps-points .ps-pattern')
-        expect(shares.locator('b')).to_have_text(['Moves of 40+ pts', 'Moves under 15 pts'])
-        expect(shares.locator('.ps-pattern-value')).to_have_text(['20%', '20%'])
+        # The bars under the chart split the same rows; a sweep counts only as a sweep.
+        bars = self.page.locator('.ps-shares .ps-box-pane.shown .ps-share-row')
+        expect(bars.first).to_have_attribute('aria-label', 'You: Under 15 20%, 15–39 60%, 40+ 10%, Sweep 10%')
+        expect(bars.first.locator('.ps-share-bar i')).to_have_text(['20%', '60%', '10%', ''])
+        expect(bars.first.locator('b')).to_have_text('10%')
         size = chart.bounding_box()
         choice = self.page.get_by_role('group', name='Compare points per move by')
         for name, rows in (('Won / lost', ['When you won', 'When you lost']), ('Stage', ['Opening', 'Middle game', 'Late game', 'Endgame'])):
             choice.get_by_role('button', name=name).click()
             expect(names).to_have_text(rows)
+            expect(bars).to_have_count(len(rows))
             self.assertEqual(chart.bounding_box(), size, name)
         # A redraw keeps the view; against one opponent their name is on the chart.
         self.page.evaluate("playerStatsShown = ''; renderPlayerStats()")
