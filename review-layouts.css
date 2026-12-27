@@ -1974,21 +1974,16 @@ body.review-unified .game-card-avatar.all-tile { border-color: var(--line); back
 }
 
 /* ---------- Analysis tuning ---------- */
-/* The diamond on a grade that points counted toward: filled when they changed it, an outline when the grade is the
-   same without them. A grade with no diamond comes from win chance alone. */
-.pts-pip, :is(.player-mark, .mt-point, .move-cell-lost):is(.pts-changed, .pts-counted)::after, .mt-key.pts-key > i {
-  display: inline-block; flex: none; width: 8px; height: 8px; border: 1.5px solid var(--points); border-radius: 1px;
-  background: var(--surface); box-shadow: 0 0 0 1px var(--surface); transform: rotate(45deg);
+/* The diamond beside a grade that points counted toward: filled when they changed it, an outline when the grade is the
+   same without them. A grade with no diamond comes from win chance alone. Beside text it sits at the middle of the
+   capitals, whatever the font (cap = their height). */
+.pts-pip {
+  box-sizing: border-box; display: inline-block; flex: none; width: 8px; height: 8px; border: 1.5px solid var(--points); border-radius: 1px;
+  background: var(--surface); box-shadow: 0 0 0 1px var(--surface); transform: rotate(45deg); vertical-align: calc(.35em - 4px); vertical-align: calc(.5cap - 4px);
 }
-.pts-pip.pts-changed, :is(.player-mark, .mt-point, .move-cell-lost).pts-changed::after, .mt-key.pts-changed > i { background: var(--points); }
-.chart-pick-grade .pts-pip, .md-label .pts-pip { margin: 0 1px 0 7px; vertical-align: .5px; }
-:is(.player-mark, .mt-point, .move-cell-lost):is(.pts-changed, .pts-counted) { position: relative; }
-.mt-point:is(.pts-changed, .pts-counted) { position: absolute; }
-:is(.player-mark, .mt-point):is(.pts-changed, .pts-counted)::after { content: ''; position: absolute; right: -5px; bottom: -5px; width: 6px; height: 6px; border-width: 1.25px; }
-.move-cell-lost:is(.pts-changed, .pts-counted)::after { content: ''; position: absolute; top: -2px; right: -2px; width: 7px; height: 7px; }
-/* One diamond is enough where the number beside the mark has its own. */
-:is(.move-cell, .move-pick-top, .chart-pick-play, .takeaway-line, .move-table-turn) .player-mark::after { content: none; }
-.move-timeline .pts-key { display: none; }
+.pts-pip.pts-changed { background: var(--points); }
+:is(.chart-pick-grade, .md-label) .pts-pip { margin: 0 1px 0 7px; }
+.move-cell-pip { display: grid; flex: none; place-items: center; width: 8px; margin: 0 -1px; }
 .points-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 6px 4px 0; color: var(--muted); font-size: 11.5px; }
 .points-key span { display: inline-flex; align-items: center; gap: 7px; }
 .move-list-panel .points-key { margin: 6px 4px; }

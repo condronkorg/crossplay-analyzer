@@ -191,3 +191,9 @@ test('takeaway: at most two mistakes, else one inaccuracy, else nothing', () => 
   assert.deepEqual([small.moves.map(item => item.index), small.costly], [[1], 0]);
   assert.deepEqual(gameTakeaway([entry(0, true, 1.9, 60, 60), entry(1, true, null, 60, 60)], 'loss').moves, []);
 });
+
+test('the takeaway follows a tuning’s own limits', () => {
+  const entries = [{ index: 0, mine: true, loss: 4, before: 80, after: 80 }, { index: 1, mine: true, loss: 3, before: 80, after: 80 }];
+  assert.equal(gameTakeaway(entries, 'win').costly, 0);
+  assert.equal(gameTakeaway(entries, 'win', { inaccuracy: 1, mistake: 3 }).costly, 2);
+});

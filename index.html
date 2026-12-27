@@ -5029,7 +5029,7 @@ function sweepForTurn(review, index) {
 
 function turnGradeClass(index) {
   const info = boardTurnInfo(index);
-  if (info.category) return 'grade-' + info.category + (info.top ? ' grade-top' : '') + (info.provisional ? ' grade-early' : ' grade-final') + pointsClass(qualityPointForTurn(index));
+  if (info.category) return 'grade-' + info.category + (info.top ? ' grade-top' : '') + (info.provisional ? ' grade-early' : ' grade-final');
   return qualityPointForTurn(index)?.category === 'unrated' ? 'grade-unrated' : 'grade-none';
 }
 
@@ -5515,7 +5515,6 @@ function makeGradeLegend(review) {
   grades.append(key('grade-best grade-top', 'Best'), key('grade-best', 'Excellent'), key('grade-inaccuracy', 'Inaccuracy'), key('grade-mistake', 'Mistake'), key('grade-blunder', 'Blunder'),
     key('grade-early-key', 'Early estimate'));
   const marks = makeElement('div', 'mt-legend-row mt-legend-marks');
-  if (customTuning() && tuning.pointsWeight) grades.append(key('pts-key pts-changed', 'Points changed it'), key('pts-key pts-counted', 'Points counted'));
   marks.append(group(key('mt-key-mine', you), key('mt-key-theirs', review.opponent || 'Opponent')),
     group(key('grade-sweep', 'Sweep'), key('grade-missed', 'Missed sweep')), key('mt-key-draw', 'Draw'));
   legend.append(grades, marks);
@@ -6431,6 +6430,12 @@ function makeMoveList(review) {
       }
       cell.append(makeElement('span', 'move-cell-pts', String(turn.score ?? 0)));
       const lost = makeElement('span', 'move-cell-lost ' + turnGradeClass(index), graded ? (point.loss < .05 ? '0' : point.loss.toFixed(point.loss >= 10 ? 0 : 1)) : '·');
+      // The diamond has its own narrow column, so the numbers stay lined up.
+      if (customTuning() && tuning.pointsWeight) {
+        const slot = makeElement('span', 'move-cell-pip');
+        addPointsPip(slot, point);
+        cell.append(slot);
+      }
       cell.append(lost);
       cell.setAttribute('aria-label', 'Turn ' + (index + 1) + ', ' + (turn.mine ? you : opponent) + ', ' + word + ' for ' + (turn.score ?? 0)
         + (graded ? ', ' + gradeLabel(point) + ', ' + lossWords(point) : ''));
@@ -7599,9 +7604,11 @@ const EXPLAIN = {
   'tuned-loss': ['Loss', ['What your tuning grades: the win chance given up in percentage points, plus the points given up once the game is decided. The options are listed by it, Best first.']],
   'grade-sum': ['How it was graded', [
     'Win chance lost always counts in full.',
-    'Near 0% or 100% there is little win chance left to lose, so your tuning can recalculate it: as a share of the chances (4% to 2% is half of them), by counting points given up, or both. Rows appear for what your tuning uses.',
-    'Points phase in as the best move’s win chance passes the tuning’s start (85% or 15% unless you changed it), and count in full at the second limit. The percentage is how much they counted here.',
+    'Points lost phase in as the best move’s win chance passes the tuning’s start (85% or 15% unless you changed it), and count in full at the second limit. The percentage is how much they counted here.',
     'A filled diamond marks a move whose grade points changed. An outlined one marks a move where points counted but the grade is the same as from win chance alone.']],
+  'grade-share': ['Extra near 0% or 100%', [
+    'When a game is almost won or lost, a big error moves the win chance only a little. Going from 4% to 2% looks like a loss of 2, but it throws away half of your chance to win. Going from 98% to 96% doubles your chance to lose.',
+    'This line adds to the loss for that. How much it adds is “Judge by share of chances” in Analysis tuning, and at 0 the line is gone.']],
   'win-chance': ['Win chance', [
     'Each point is the chance you go on to win from that position. Quackle plays the rest of the game out many times with both players’ actual racks known and the bag order random.',
     'The move played shows this chart’s value everywhere (its option card, the win bar and the Best gap), so it has one number. Other options show their own full-information value.',
@@ -8719,15 +8726,21 @@ function movePoints(turn, point) {
 // Move details: how the tuning turned this move into its grade. Each part has its sum in small print.
 function makeGradeSum(point, section) {
   const one = value => value.toFixed(1), rows = [];
-  const line = (label, detail, value) => {
-    const row = makeElement('div', 'md-row md-part'), name = makeElement('span', 'md-label', label);
+  const line = (label, detail, value, explain = '') => {
+    const row = makeElement('div', 'md-row md-part'), name = makeElement('span', 'md-label');
+    name.append(explain ? explainable(makeElement('span', '', label), explain) : label);
     if (detail) name.append(makeElement('small', '', detail));
     row.append(name, makeElement('em', 'md-change md-tone-' + (value >= .05 ? 'down' : 'flat'), value === null ? '—' : (value >= .05 ? '−' : '') + one(value)));
     rows.push(row);
     return row;
   };
   line('Win chance lost', one(point.bestWin * 100) + '% → ' + one(point.playedWin * 100) + '%', point.winPlain);
-  if (tuning.share) line('Low % recalculation', point.winPart - point.winPlain < .05 ? 'no change here' : one(point.winPlain) + ' → ' + one(point.winPart) + ', by share', Math.max(0, point.winPart - point.winPlain));
+  if (tuning.share) {
+    // What small win chances hide: 4% to 2% is half the chance to win, and 98% to 96% is twice the chance to lose.
+    const added = point.winPart - point.winPlain, unlikely = point.bestWin + point.playedWin < 1;
+    line('Extra near 0% or 100%', added < .05 ? 'none here' : unlikely ? Math.round((1 - point.playedWin / point.bestWin) * 100) + '% fewer wins'
+      : (point.bestWin < 1 ? ((1 - point.playedWin) / (1 - point.bestWin)).toFixed(1) + '× the losses' : 'from no losses'), Math.max(0, added), 'grade-share');
+  }
   if (tuning.pointsWeight) {
     const given = (point.exactPoints ? '' : '≈') + one(point.given) + ' pts' + (tuning.pointsFree ? ' − ' + tuning.pointsFree + ' free' : '');
     line('Points lost', point.weight ? given + ' × ' + Math.round(point.weight * 100) + '% ÷ ' + tuning.pointsPerPp : given + ', not counted at ' + Math.round(point.topWin * 100) + '%', point.weight ? point.pointsPart : null);

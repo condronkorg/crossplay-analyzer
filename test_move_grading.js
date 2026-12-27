@@ -115,3 +115,17 @@ test('the final margin divides every turn by every sampled game', () => {
   assert.equal(move.margin, 5);
   assert.equal(move.equity, 20);
 });
+
+test('the review starts from today’s grades, and any change is a custom tuning', () => {
+  assert.ok(G.isReview(G.REVIEW) && G.isReview({ ...G.REVIEW }));
+  assert.equal(G.isReview({ ...G.REVIEW, inaccuracy: 3 }), false);
+  assert.equal(G.isReview(defaults), false);
+});
+
+test('points are told apart: they changed the grade, only counted, or did not count', () => {
+  const role = (moves, settings = defaults) => G.pointsRole(moves, 1, settings, 30);
+  assert.equal(role([option(.99, 40), option(.99, 30)]), 'changed');
+  assert.equal(role([option(.99, 40), option(.985, 38)]), 'counted');
+  assert.equal(role([option(.60, 40), option(.54, 10)]), 'none');
+  assert.equal(role([option(.99, 40), option(.99, 30)], G.REVIEW), 'none');
+});

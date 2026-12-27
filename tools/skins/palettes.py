@@ -525,12 +525,21 @@ SWING = {'sage': (('#7d58d2', '#b98200'), ('#9a7be6', '#bd8d24')),
 for (_s, _m), _p in SKINS.items():
     _p['swing-skill'], _p['swing-luck'] = SWING[_s][_m == 'dark']
 
-# The diamond on a grade that points counted toward (Analysis tuning): a blue for each skin, apart from every grade.
-POINTS = {'sage': ('#1f6fb2', '#6db7ee'), 'pastel': ('#2f7cc0', '#9ccdf2'), 'wood': ('#2b6d8f', '#7fc0dc'),
-          'mono': ('#0a58ca', '#7ab0ff'), 'classic': ('#2c5f8a', '#86b8dc'), 'deluxe': ('#1c7488', '#6fd0dc'),
-          'times': ('#23618f', '#85b7da'), 'holiday': ('#1779a8', '#8fd8f7'), 'fourth': ('#2458b8', '#8fb4ff'),
-          'valentine': ('#2f78a8', '#8ccbef'), 'stpatrick': ('#1b6fa0', '#7cc6ee'), 'halloween': ('#1a7590', '#62d2ea'),
-          'newyear': ('#2a6c9c', '#86c0ea')}
+# The diamond beside a grade that points counted toward (Analysis tuning), and the Custom tuning button: a color each
+# skin already wears, apart from every grade.
+POINTS = {'sage': ('#0b7773', '#3cc9bd'),        # the heat map's teal
+          'pastel': ('#b8307a', '#ff8fca'),      # rose
+          'wood': ('#4f3421', '#ecd3ae'),        # walnut and maple
+          'mono': ('#141414', '#f2f2f2'),        # ink
+          'classic': ('#7a1730', '#e8cb94'),     # maroon and brass
+          'deluxe': ('#14233f', '#ecd6a2'),      # navy and gold
+          'times': ('#191612', '#ece4d2'),       # ink on newsprint
+          'holiday': ('#2b6f91', '#cdeeff'),     # frost
+          'fourth': ('#28508f', '#8db8f5'),      # denim
+          'valentine': ('#93355c', '#f2a0ba'),   # rose
+          'stpatrick': ('#0c4a31', '#f8dd94'),   # deep clover and pot of gold
+          'halloween': ('#4a2d6e', '#c7b3dc'),   # midnight plum
+          'newyear': ('#5e4a1a', '#f8dd94')}     # bronze and champagne
 for (_s, _m), _p in SKINS.items():
     _p['points'] = POINTS[_s][_m == 'dark']
 

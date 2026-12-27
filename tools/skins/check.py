@@ -62,7 +62,7 @@ for (s, m), p in SKINS.items():
     if d < 20: issues.append(f'swing-skill~swing-luck dE {d:.0f}')
     # The points diamond shows on the page and never looks like a grade.
     c = cr(p['points'], p['surface'])
-    if c < 3: issues.append(f'points/surface {c:.2f}<3')
+    if c < 4.5: issues.append(f'points/surface {c:.2f}<4.5')
     for g in GR[:5]:
         d = min(de(lab(p['points']), lab(p[g])), *(de(sim(p['points'], k), sim(p[g], k)) for k in MAT))
         if d < 12: issues.append(f'points~{g} dE {d:.0f}')
