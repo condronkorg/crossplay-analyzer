@@ -542,6 +542,24 @@ PARTY = {'sage': (('#2f8a60', '#e9b93c', '#e2704a', '#7d58d2'), ('#4fb583', '#f2
 for (_s, _m), _p in SKINS.items():
     _p.update({f'party-{_n}': _c for _n, _c in enumerate(PARTY[_s][_m == 'dark'], 1)})
 
+# The diamond beside a grade that points counted toward (Analysis tuning), and the Custom tuning button: a color each
+# skin already wears, apart from every grade.
+POINTS = {'sage': ('#0b7773', '#3cc9bd'),        # the heat map's teal
+          'pastel': ('#b8307a', '#ff8fca'),      # rose
+          'wood': ('#4f3421', '#ecd3ae'),        # walnut and maple
+          'mono': ('#141414', '#f2f2f2'),        # ink
+          'classic': ('#7a1730', '#e8cb94'),     # maroon and brass
+          'deluxe': ('#14233f', '#ecd6a2'),      # navy and gold
+          'times': ('#191612', '#ece4d2'),       # ink on newsprint
+          'holiday': ('#2b6f91', '#cdeeff'),     # frost
+          'fourth': ('#28508f', '#8db8f5'),      # denim
+          'valentine': ('#93355c', '#f2a0ba'),   # rose
+          'stpatrick': ('#0c4a31', '#f8dd94'),   # deep clover and pot of gold
+          'halloween': ('#4a2d6e', '#c7b3dc'),   # midnight plum
+          'newyear': ('#5e4a1a', '#f8dd94')}     # bronze and champagne
+for (_s, _m), _p in SKINS.items():
+    _p['points'] = POINTS[_s][_m == 'dark']
+
 # The Recalculate button and its note when analysis fails: the skin's own Blunder red, deeper on light pages and
 # brighter on dark ones so that its words read.
 for (_s, _m), _p in SKINS.items():

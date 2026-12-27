@@ -33,12 +33,13 @@
   // Most strategic play: the turn whose Best option gained the most win chance over that turn's
   // highest-scoring option while scoring at least 5 points less (gains under 1 pp are left out as noise).
   // entries: [{ turn, index, moves }] with each turn's analyzed options.
-  function mostStrategic(entries) {
+  // topOf picks a turn's best options, for a review with its own tuning.
+  function mostStrategic(entries, topOf = topOptionIndices) {
     let strategic = null;
     for (const { turn, index, moves: options } of entries) {
       const moves = (options || []).filter(move => Number.isFinite(move.win) && Number.isFinite(move.score));
       if (moves.length < 2) continue;
-      const best = moves[topOptionIndices(moves, turn)[0] ?? 0];
+      const best = moves[topOf(moves, turn)[0] ?? 0];
       const scorer = moves.reduce((top, move) => move.score > top.score || (move.score === top.score && move.win > top.win) ? move : top, moves[0]);
       const points = scorer.score - best.score, gain = (best.win - scorer.win) * 100;
       if (points < 5 || gain < 1) continue;
@@ -59,7 +60,7 @@
   // The win chances of entries marked `refining` can still move by up to TAKEAWAY_SHIFT points. While that
   // could change the turning play, none is named and `unsure` is set.
   const TAKEAWAY_SHIFT = 15;
-  function turningPlays(entries, result) {
+  function turningPlays(entries, result, limit) {
     if (result !== 'win' && result !== 'loss') return [null];
     const swings = entries.filter(entry => Number.isFinite(entry.before) && Number.isFinite(entry.after));
     const shift = entry => entry.refining ? TAKEAWAY_SHIFT : 0;
@@ -75,7 +76,7 @@
       const change = Math.abs(entry.after - entry.before);
       const mayTrail = !leads(could(before, -by)) || !leads(could(after, -by));
       if (mayTrail) {
-        const error = leads(could(after, by)) && entry.mine === (result === 'loss') && entry.loss >= TAKEAWAY_ERROR;
+        const error = leads(could(after, by)) && entry.mine === (result === 'loss') && entry.loss >= limit;
         if (error && change + by >= TAKEAWAY_SWING) found.add(entry);
         if (!error || change - by < TAKEAWAY_SWING) found.add(null);
       }
@@ -83,11 +84,12 @@
     }
     return [...found.add(null)];
   }
-  function gameTakeaway(entries, result) {
-    const possible = turningPlays(entries, result), unsure = possible.length > 1, turning = unsure ? null : possible[0];
-    const errors = entries.filter(entry => entry.mine && Number.isFinite(entry.loss) && entry.loss >= TAKEAWAY_ERROR)
+  // limits: where an Inaccuracy and a Mistake begin, when the review has its own tuning.
+  function gameTakeaway(entries, result, { inaccuracy = TAKEAWAY_ERROR, mistake = TAKEAWAY_COSTLY } = {}) {
+    const possible = turningPlays(entries, result, inaccuracy), unsure = possible.length > 1, turning = unsure ? null : possible[0];
+    const errors = entries.filter(entry => entry.mine && Number.isFinite(entry.loss) && entry.loss >= inaccuracy)
       .sort((a, b) => (b === turning) - (a === turning) || b.loss - a.loss || a.index - b.index);
-    const costly = errors.filter(entry => entry === turning || entry.loss >= TAKEAWAY_COSTLY).slice(0, 2);
+    const costly = errors.filter(entry => entry === turning || entry.loss >= mistake).slice(0, 2);
     return { turning, moves: costly.length ? costly : errors.slice(0, 1), costly: costly.length, unsure };
   }
 

@@ -1998,3 +1998,58 @@ body.review-unified .game-card-avatar.all-tile { border-color: var(--line); back
   .ps-records .ps-status { margin-top: 6px; }
   .opponent-row, .opponent-row:hover:not(:disabled) { min-height: 44px; padding-block: 3px; }
 }
+
+/* ---------- Analysis tuning ---------- */
+/* The diamond beside a grade that points counted toward: filled when they changed it, an outline when the grade is the
+   same without them. A grade with no diamond comes from win chance alone. Beside text it sits at the middle of the
+   capitals, whatever the font (cap = their height). */
+.pts-pip {
+  box-sizing: border-box; display: inline-block; flex: none; width: 8px; height: 8px; border: 1.5px solid var(--points); border-radius: 1px;
+  background: var(--surface); box-shadow: 0 0 0 1px var(--surface); transform: rotate(45deg); vertical-align: calc(.35em - 4px); vertical-align: calc(.5cap - 4px);
+}
+.pts-pip.pts-changed { background: var(--points); }
+:is(.chart-pick-grade, .md-label) .pts-pip { margin: 0 1px 0 7px; }
+.move-cell-pip { display: grid; flex: none; place-items: center; width: 8px; margin: 0 -1px; }
+.points-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 6px 4px 0; color: var(--muted); font-size: 11.5px; }
+.points-key span { display: inline-flex; align-items: center; gap: 7px; }
+.move-list-panel .points-key { margin: 6px 4px; }
+
+.grade-strip caption .tuning-open { float: right; margin: -5px 0 0; padding: 3px 10px; border-radius: 999px; color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: 0; text-transform: none; }
+.grade-strip caption .tuning-open::before { content: ''; display: inline-block; width: 12px; height: 9px; margin-right: 6px; background: currentColor;
+  -webkit-mask: var(--sliders) center / contain no-repeat; mask: var(--sliders) center / contain no-repeat;
+  --sliders: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 9' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round'%3E%3Cpath d='M1 2.2h3.4M8 2.2h3M1 6.8h1.6M6.2 6.8H11'/%3E%3Ccircle cx='6.1' cy='2.2' r='1.4'/%3E%3Ccircle cx='4.4' cy='6.8' r='1.4'/%3E%3C/svg%3E"); }
+.grade-strip caption .tuning-custom { border-color: var(--points); color: var(--points); }
+.account-tuning { margin-right: 14px; padding: 0; border: 0; background: none !important; color: var(--green); font-size: 12px; font-weight: 400; text-decoration: underline; }
+
+.md-row.md-part { grid-template-columns: 1fr auto; }
+.md-part small { margin-left: 8px; color: var(--muted); font-size: 11.5px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.md-part .md-change { font-size: 13px; }
+body[data-review-layout="phone"] .moves-judged th:nth-child(3) { width: 14%; }
+body[data-review-layout="phone"] .moves-judged th:nth-child(4) { width: 16%; }
+body[data-review-layout="phone"] .moves-judged th:nth-child(5) { width: 15%; }
+body[data-review-layout="phone"] .moves-judged th:nth-child(6) { width: 12%; }
+.tuning-scroll .source { padding: 4px 0 0; border: 0; background: none; box-shadow: none; }
+.md-row.md-sum { margin-top: 3px; padding-top: 6px; border-top: 1px solid var(--line); font-weight: 700; }
+
+.md-regrade-change { color: var(--muted); font-size: 13px; text-align: right; }
+.md-regrade-change b { color: var(--ink); }
+.md-regrade-arrow { margin: 0 6px; }
+
+.tuning-screen { position: fixed; inset: 0; z-index: 55; display: flex; flex-direction: column; background: var(--paper); color: var(--ink); animation: tuning-in .3s cubic-bezier(.2, .8, .3, 1); }
+.tuning-screen[hidden] { display: none; }
+.tuning-screen.closing { transform: translateY(100%); transition: transform .26s cubic-bezier(.5, 0, .8, .4); animation: none; pointer-events: none; }
+@keyframes tuning-in { from { transform: translateY(100%); } }
+.tuning-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; width: 100%; max-width: 1152px; margin: 0 auto; padding: calc(10px + env(safe-area-inset-top)) 16px 12px; }
+.tuning-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.tuning-title h2 { font-size: 19px; line-height: 1.2; }
+.tuning-title p { margin-top: 1px; color: var(--muted); font-size: 12.5px; }
+#tuningClose { position: relative; width: 44px; height: 44px; padding: 0; }
+#tuningClose::before { content: ''; position: absolute; inset: 0; margin: auto; width: 10px; height: 10px; border: solid currentColor; border-width: 0 2.5px 2.5px 0; transform: translateY(-3px) rotate(45deg); }
+.tuning-undo { padding: 0; border: 0; background: none !important; color: var(--green); font-size: inherit; text-decoration: underline; }
+.tuning-actions { display: flex; flex: 1 1 300px; gap: 8px; max-width: 420px; }
+.tuning-actions button { flex: 1; min-height: 44px; font-size: 14px; }
+#tuningSave:not(:disabled) { border-color: var(--green); background: var(--green); color: var(--on-accent); }
+.tuning-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--line); }
+.tuning-scroll > .grading-lab { max-width: 1152px; margin: 0 auto; padding: 8px 16px calc(24px + env(safe-area-inset-bottom)); }
+@media (max-width: 699px) { .tuning-actions { flex-basis: 100%; max-width: none; } .tuning-scroll > .grading-lab { padding-inline: 12px; } }
+@media (prefers-reduced-motion: reduce) { .tuning-screen { animation: none; } .tuning-screen.closing { transition: none; } }

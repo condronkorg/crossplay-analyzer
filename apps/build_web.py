@@ -18,7 +18,7 @@ APPS = Path(__file__).resolve().parent
 ROOT = APPS.parent
 PAGES = ('index.html', 'screenshot.html', 'manual.html')
 KEEP = ('*.html', '*.js', '*.css', '*.json', '*.txt', 'quackle.wasm', 'quackle.data', 'favicon.ico')
-SKIP = re.compile(r'^(test_.*|package.*|requirements.*|vercel.*|app-sign-in\.html|grading.*|move-grading\.js)$')
+SKIP = re.compile(r'^(test_.*|package.*|requirements.*|vercel.*|app-sign-in\.html|grading\.html|grading-samples\.json)$')
 
 
 def build(target):

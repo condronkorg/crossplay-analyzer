@@ -71,6 +71,12 @@ for (s, m), p in SKINS.items():
     for one, color, name, other in (on_tile, ('party-1', party[0], 'party-2', party[1]), ('party-1', party[0], 'party-3', party[2])):
         d = de(lab(color), lab(other))
         if d < 22: issues.append(f'{one}~{name} dE {d:.0f}')
+    # The points diamond shows on the page and never looks like a grade.
+    c = cr(p['points'], p['surface'])
+    if c < 4.5: issues.append(f'points/surface {c:.2f}<4.5')
+    for g in GR[:5]:
+        d = min(de(lab(p['points']), lab(p[g])), *(de(sim(p['points'], k), sim(p[g], k)) for k in MAT))
+        if d < 12: issues.append(f'points~{g} dE {d:.0f}')
     if m == 'dark':
         for g in GR:
             c = cr(p['on-grade'], p[g])
