@@ -34,6 +34,7 @@ for player in first['game_data']['players']:
     player['plays'] = player['plays'][:1]
 listed = [first['id']]
 requests = []
+failing = []  # answers to the next requests for the list: True fails
 
 
 def with_id(game, name):
@@ -46,6 +47,8 @@ class Nyt(BaseHTTPRequestHandler):
         requests.append((round(time.time()), path))
         if path == '/login':
             body, kind = b'<h1>Signed in</h1>', 'text/html'
+        elif path.endswith('/fallback') and failing and failing.pop(0):
+            return self.send_error(503)
         elif path.endswith('/fallback'):
             games = [with_id(first, name) for name in listed]
             body, kind = json.dumps({'msgs': [{'recent-games': {'games': games}}]}).encode(), 'application/json'
@@ -128,6 +131,10 @@ def finish_a_game(name):
     listed.append(name)
     began = time.time()
     print(name, 'check:', shell('cmd', 'jobscheduler', 'run', '-f', APP, REGULAR_CHECK).strip())
+    time.sleep(12)
+    # How much of the processor Android gives the work.
+    for number in subprocess.run(['adb', 'shell', "pgrep -f 'crosscheck|webview:sandboxed'"], capture_output=True, text=True).stdout.split():
+        print('  process', shell(f'cat /proc/{number}/cmdline | tr "\\0" " "; cat /proc/{number}/cpuset /proc/{number}/oom_score_adj 2>&1').split())
     titles, texts = wait(f'the notification of {name}', lambda: notices()[0] and notices(), 300)
     print(name, 'announced after', round(time.time() - began), 's:', titles, texts)
     if len(titles) != 1:
@@ -184,7 +191,12 @@ finish_a_game('late2game')
 tap_the_notice('late2game')
 evaluate('CrosscheckBridge.back()')
 leave(close=True)
+# Android's own request gets the list, and then the connection drops for the page: it must come back by itself.
+failing[:] = [False, True, True]
 finish_a_game('late3game')
+if failing:
+    raise SystemExit('The page did not ask for the list, so the dropped connection was not checked')
+print('LAST CHECK', shell('run-as', APP, 'cat', f'/data/data/{APP}/shared_prefs/background.xml'))
 shell('am', 'start', '-W', '-n', f'{APP}/org.crosscheck.app.MainActivity')
 wait('the ready tag', lambda: evaluate("[...document.querySelectorAll('.game-tag:not([hidden])')].map(tag => tag.textContent + ' ' + tag.closest('.game-card').dataset.gameId).join()") == 'Ready late3game')
 screenshot('android-ready-tag.png')

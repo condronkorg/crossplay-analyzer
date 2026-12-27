@@ -1,6 +1,7 @@
 """The phone apps' web layer: replays match the server, and the page works with no server at all."""
 
 import json
+import re
 import subprocess
 import tempfile
 import threading
@@ -97,6 +98,7 @@ class PhoneAppBrowserTest(unittest.TestCase):
     def setUp(self):
         self.connected = self.offline = self.expired = False
         self.notices = True
+        self.last_check = {}
         self.calls = []
         self.web = {'configured': False, 'analysis': {}, 'stored': {}, 'saves': []}
         self.nyt = MockCrossplayClient(MOCK_COOKIE)
@@ -137,7 +139,7 @@ class PhoneAppBrowserTest(unittest.TestCase):
             return ok({'status': status, 'body': json.dumps(body)})
         if name == 'app.notices':
             self.notices = args.get('on', self.notices)
-            return ok({'on': self.notices})
+            return ok({'on': self.notices, **self.last_check})
         return ok()
 
     def website(self, args):
@@ -263,6 +265,61 @@ class PhoneAppBrowserTest(unittest.TestCase):
             self.page.clock.run_for(3000)
             self.page.wait_for_timeout(50)
         self.assertTrue(self.named('app.checked')[-1]['refined'])
+
+    def reports(self, count=1):
+        for _ in range(100):
+            ended = [report for report in self.named('app.checked') if report['refined']]
+            if len(ended) >= count:
+                return ended
+            self.page.wait_for_timeout(100)
+        self.fail('The check did not end')
+
+    def test_background_check_asks_to_be_repeated_when_the_list_does_not_load(self):
+        self.hold_back_a_game()
+        self.sign_in(1)
+        self.page.evaluate('ready = true; Object.assign(reviewQueue, {concurrency: 0, running: 0})')
+        self.finished = self.offline = True
+        self.page.evaluate('CrosscheckBridge.check()')
+        self.assertEqual(self.reports()[0]['failed'], 'list')
+        self.assertEqual(self.named('app.notify'), [])
+        self.offline = False
+        self.page.evaluate('CrosscheckBridge.check()')
+        self.assertIsNone(self.reports(2)[1]['failed'])
+        self.assertEqual(len(self.named('app.notify')), 1)
+
+    def test_background_check_retries_a_failed_analysis_before_it_gives_up(self):
+        late = self.hold_back_a_game()
+        self.sign_in(1)
+        self.page.evaluate('''id => {
+          Object.assign(reviewQueue, {concurrency: 0, running: 0});
+          window.retries = 0;
+          recalculateFailedGames = async () => { retries++; };
+          gameAnalysisProgress = game => ({kind: game === id && retries < need ? 'error' : 'done', label: '', fraction: 1});
+          window.need = 9;
+        }''', late)
+        self.finished = True
+        self.page.evaluate('CrosscheckBridge.check()')
+        self.assertEqual(self.reports()[0]['failed'], 'analysis')
+        self.assertEqual(self.page.evaluate('retries'), 2)
+        self.assertEqual(self.named('app.notify'), [])
+        self.page.evaluate('need = 3; CrosscheckBridge.check()')
+        self.assertIsNone(self.reports(2)[1]['failed'])
+        self.assertEqual([notice['id'] for notice in self.named('app.notify')], [late])
+
+    def test_menu_shows_the_last_background_check(self):
+        self.sign_in()
+        self.page.wait_for_timeout(1500)
+        self.page.locator('#accountSettingsButton').click()
+        detail = self.page.locator('#appNoticesDetail')
+        expect(detail).to_have_text('No background check yet')
+        self.last_check = {'checked': int(time.time() * 1000), 'note': 'offline'}
+        self.page.locator('#accountSettingsButton').click()
+        self.page.locator('#accountSettingsButton').click()
+        expect(detail).to_have_text(re.compile(r'^Last check \d+:\d\d.[AP]M · no connection$'))
+        self.last_check = {'checked': int(time.time() * 1000) - 3 * 86400000, 'note': ''}
+        self.page.locator('#accountSettingsButton').click()
+        self.page.locator('#accountSettingsButton').click()
+        expect(detail).to_have_text(re.compile(r'^Last check \w+ \d+, \d+:\d\d.[AP]M$'))
 
     def test_website_account_asks_nyt_again_in_a_background_check(self):
         self.connected = True

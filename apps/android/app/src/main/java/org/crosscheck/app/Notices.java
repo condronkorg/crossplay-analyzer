@@ -47,7 +47,7 @@ final class Notices {
 
     static JSONObject status(Context context) {
         try {
-            return new JSONObject().put("on", on(context));
+            return Background.describe(context, new JSONObject().put("on", on(context)));
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }

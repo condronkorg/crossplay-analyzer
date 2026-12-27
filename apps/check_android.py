@@ -53,8 +53,8 @@ def record_launch():
         frame = numpy.frombuffer(raw, numpy.uint8).reshape(height, width, 3)
         cream = numpy.abs(frame.astype(numpy.int16) - (243, 236, 216)).max(axis=2) < 7
         rows, columns = (numpy.flatnonzero(cream.sum(axis=axis) > 60) for axis in (1, 0))
-        # The home screen behind the app has small cream spots of its own.
-        if len(rows) and len(columns) and columns[-1] - columns[0] > width * .2:
+        # The home screen's own small icon of the app can be in the first frames.
+        if len(rows) and len(columns) and columns[-1] - columns[0] > width * .15:
             places.append((number, int(columns[0]), int(rows[0]), int(columns[-1]), int(rows[-1])))
     if frames.wait():
         raise SystemExit('The recording of the launch could not be read')
