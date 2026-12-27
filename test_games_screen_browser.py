@@ -99,6 +99,73 @@ class GamesScreenBrowserTest(unittest.TestCase):
         self.pick('Newest first')
         expect(elo).to_have_count(0)
 
+    def heart(self, number):
+        return self.page.locator(f'.favorite-button[data-favorite="made{number}"]')
+
+    def test_favorites_sort_and_filter(self):
+        self.sort_games()
+        self.pick('Favorites')
+        expect(self.page.locator('#gameList')).to_have_text('No favorites yet. Tap the heart on a game to add it.Show all games')
+        self.page.get_by_role('button', name='Show all games').click()
+        for number in (3, 1):
+            self.heart(number).click()
+            expect(self.heart(number)).to_have_attribute('aria-pressed', 'true')
+        self.expect_games(0, 1, 2, 3)
+        expect(self.page.locator('body')).not_to_have_class('game-open')
+        self.pick('Favorites first')
+        self.expect_games(1, 3, 0, 2)
+        # The list follows a moment after the heart.
+        self.heart(2).click()
+        self.assertEqual(self.page.evaluate("document.querySelector('.game-card').dataset.gameId"), 'made1')
+        self.expect_games(1, 2, 3, 0)
+        self.pick('Favorites')
+        self.expect_games(1, 2, 3)
+        expect(self.page.locator('#gamesSort')).to_have_attribute('aria-label', 'Sort and filter games: Favorites first, favorites only')
+        self.heart(2).click()
+        self.expect_games(1, 3)
+        self.page.evaluate("favorites = null; setGamesView({ result: 'all' })")  # as after a reload
+        self.expect_games(1, 3, 0, 2)
+
+    def test_a_game_can_be_a_favorite_from_its_review(self):
+        self.open_list()
+        self.page.locator('.game-card').first.click()
+        heart = self.page.locator('.reel-page-head .favorite-button')
+        expect(heart).to_have_attribute('aria-pressed', 'false')
+        heart.click()
+        expect(heart).to_have_attribute('aria-pressed', 'true')
+        expect(self.page.locator('.review-topbar .favorite-button')).to_be_hidden()
+        self.page.set_viewport_size({'width': 1200, 'height': 800})
+        expect(self.page.locator('.review-topbar .favorite-button')).to_have_attribute('aria-pressed', 'true')
+        self.page.evaluate('closeGame()')
+        expect(self.page.locator('.favorite-button').first).to_have_attribute('aria-pressed', 'true')
+
+    def test_favorites_follow_the_account(self):
+        self.sort_games()
+        self.heart(0).click()  # before signing in
+        sent = self.page.evaluate("""async () => {
+          persistenceEnabled = true;
+          signedInUser = {id: 'synthetic-owner'};
+          CrossplayAuth.getSession = () => ({user: signedInUser});
+          CrossplayAuth.accessToken = async () => null;
+          const sent = [], real = window.fetch;
+          window.fetch = (input, options) => {
+            const id = String(input).match(/games.(\\w+).favorite$/)?.[1];
+            if (!id) return real(input, options);
+            const mark = JSON.parse(options.body);
+            sent.push([id, mark.on]);
+            return Promise.resolve(new Response(JSON.stringify({favorite: mark}), {status: 200}));
+          };
+          games[1].favorite = {on: true, at: 5};
+          games[2].favorite = {on: true, at: 5};
+          favoriteMarks().made2 = {on: false, at: 9};
+          matchFavorites();
+          renderGames();
+          await favoriteSaves;
+          return sent;
+        }""")
+        self.assertEqual(sent, [['made0', True], ['made2', False]])
+        self.assertEqual([self.heart(number).get_attribute('aria-pressed') for number in range(4)], ['true', 'true', 'false', 'false'])
+
     def test_games_by_opponent_are_grouped_and_lead_to_the_head_to_head(self):
         self.sort_games()
         self.pick('By opponent')

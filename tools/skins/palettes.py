@@ -560,6 +560,23 @@ POINTS = {'sage': ('#0b7773', '#3cc9bd'),        # the heat map's teal
 for (_s, _m), _p in SKINS.items():
     _p['points'] = POINTS[_s][_m == 'dark']
 
+# The heart on a favorite game, light then dark: a shade of its own in every skin.
+HEART = {'sage': ('#d6456b', '#f0839c'),         # raspberry
+         'pastel': ('#d94f8c', '#ff9cc8'),       # bubblegum
+         'wood': ('#a83a3a', '#e8907c'),         # red felt
+         'mono': ('#141414', '#ffffff'),         # ink, or white
+         'classic': ('#7a1730', '#e88a9c'),      # maroon
+         'deluxe': ('#9c2f45', '#f0949c'),       # garnet
+         'times': ('#b03420', '#ff8a70'),        # the proofreader's red pencil
+         'holiday': ('#c62f3a', '#ff9098'),      # cranberry
+         'fourth': ('#c4283a', '#ff8f9b'),       # firecracker
+         'valentine': ('#d6246e', '#ff7fb4'),    # rose
+         'stpatrick': ('#2f8a3f', '#7ad672'),    # a clover's leaf
+         'halloween': ('#c2560c', '#ff9a3c'),    # pumpkin
+         'newyear': ('#94793a', '#ffd27a')}      # champagne
+for (_s, _m), _p in SKINS.items():
+    _p['heart'] = HEART[_s][_m == 'dark']
+
 # The Recalculate button and its note when analysis fails: the skin's own Blunder red, deeper on light pages and
 # brighter on dark ones so that its words read.
 for (_s, _m), _p in SKINS.items():
