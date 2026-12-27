@@ -2513,6 +2513,8 @@ function makePlayerStats(stats) {
   row('close', 'Closest', best.close, { value: item => item.value ? 'By ' + item.value : 'Tied', detail: score });
   row('fastest', 'Fastest game', best.fastest, { value: item => formatPace(item.value), detail: score, explain: 'game-speed' });
   row('slowest', 'Slowest game', best.slowest, { value: item => formatPace(item.value), detail: score, explain: 'game-speed' });
+  row('longest', 'Most moves', best.longest, { value: item => String(item.value), detail: item => 'moves · ' + score(item), explain: 'game-moves' });
+  row('shortest', 'Fewest moves', best.shortest, { value: item => String(item.value), detail: item => 'moves · ' + score(item), explain: 'game-moves' });
   row('bests', 'Most Best moves', best.bests, { value: item => String(item.value), unit: item => 'of ' + item.moves, detail: item => 'of ' + item.moves + ' moves · ' + score(item), explain: 'most-best' });
   row('clean', 'Blunder-free games', best.clean, { value: () => '', detail: score, tied: pick => String(pick.ties.length), explain: 'blunder-free' });
   row('lucky', 'Luckiest', best.lucky, { value: pp, unit: 'pp', detail: item => 'from your draws · ' + score(item), explain: 'game-luck' });
@@ -7768,6 +7770,7 @@ const EXPLAIN = {
   'game-speed': ['Fastest and slowest games', [
     'Both players\u2019 time added together, as NYT counts it: the same time shown beside the date on the game\u2019s Summary. It includes time away from the game.',
     'Games someone ghosted or quit are left out, and so are games NYT sent no times for.']],
+  'game-moves': ['Most and fewest moves', ['Every turn both players took in one game, swaps and passes included. Games someone ghosted or quit are left out.']],
   'best-played': ['Best-played game', ['The analyzed game where your moves gave up the least win chance on average, compared with the Best option each turn.']],
   'most-best': ['Most Best moves', ['The most moves you made in one game that were graded Best, the top option of the analysis. Only fully analyzed games count.']],
   'blunder-free': ['Blunder-free games', ['Games where none of your moves was graded Blunder. Only fully analyzed games count.']],

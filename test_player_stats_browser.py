@@ -253,6 +253,17 @@ class PlayerStatsBrowserTest(unittest.TestCase):
         for key, text in (('highest', '854ptsAsh'), ('lowest', '781ptsBirch'), ('fastest', '3.0 hBirch'), ('slowest', '7.0 hBirch')):
             expect(self.page.locator(f'[data-record="{key}"]')).to_contain_text(text)
 
+    def test_most_and_fewest_moves_are_records(self):
+        self.open_full_stats()
+        self.page.evaluate("""() => {
+          games.forEach((game, i) => { game.turn_count = [5, 31, 24, 27, 22, 22][i]; });
+          playerStatsShown = '';
+          renderPlayerStats();
+        }""")
+        # The first game was left early, so it can't have the fewest; two others tie for it.
+        for key, text in (('longest', 'Most moves31Birch'), ('shortest', 'Fewest moves22in 2 games')):
+            expect(self.page.locator('.ps-record', has=self.page.locator(f'[data-record="{key}"]'))).to_contain_text(text)
+
     def test_blunder_free_games_are_counted_and_listed(self):
         self.open_full_stats()
         record = self.page.locator('[data-record="clean"]')
