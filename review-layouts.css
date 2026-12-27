@@ -735,10 +735,24 @@ body[data-review-layout="phone"] .game-chart .mt-legend { margin-top: 6px; gap: 
 .game-chart .mt-point.mt-passive { pointer-events: none; }
 .game-chart .mt-point.mt-passive::before { content: none; }
 .chart-pick, body[data-review-layout="phone"] .chart-pick { min-height: 0; gap: 6px; margin-top: 8px; padding: 9px 11px; }
-.chart-pick-draw { display: grid; gap: 4px; padding-top: 6px; border-top: 1px dashed var(--line); }
+.chart-pick-draw { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding-top: 6px; border-top: 1px dashed var(--line); }
 .chart-pick-draw-head { display: flex; align-items: baseline; gap: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
-.chart-pick-draw .inspector-draw { min-height: 24px; }
-.chart-pick .chart-pick-best { min-height: 0; -webkit-line-clamp: 1; }
+/* As tall without a draw as with one, so the card keeps its height. */
+.chart-pick-draw .inspector-draw { min-height: 34px; }
+:is(.chart-pick-win, .chart-pick-draw-head) { min-height: 23px; }
+/* Seven new tiles stay on one row on a narrow phone: the tiles narrow, so the card doesn't grow past its page. */
+body[data-review-layout="phone"] .chart-pick-draw .inspector-draw { flex-wrap: nowrap; }
+.chart-pick-draw .inspector-draw > span:not(:has(.muted)) { min-width: 0; }
+.chart-pick-draw .inspector-draw > span:has(.muted) { flex: none; }
+.chart-pick-draw .inspector-draw :is(.draw-letters-label, .muted) { flex: none; }
+.chart-pick-draw .inspector-draw .rack-tile { flex: 0 1 auto; min-width: 20px; }
+/* The explanation is never cut off. On phones two lines are kept for it, so the page stays still from move to move. */
+.chart-pick .chart-pick-best { display: block; overflow: visible; min-height: 0; overflow-wrap: anywhere; }
+body[data-review-layout="phone"] .chart-pick .chart-pick-best { min-height: 2.7em; }
+/* Words of eight letters or more get smaller, to share the line with the square, the points and the grade.
+   One that is still too long gets the line to itself. */
+.chart-pick .chart-pick-word { flex-wrap: wrap; row-gap: 0; min-height: 29px; }
+.chart-pick-word .chart-pick-define[style] { font-size: clamp(13.5px, calc(132px / var(--letters, 1)), 19px); }
 .chart-pick-open, .chart-pick-open:hover:not(:disabled) { height: 34px; }
 .chart-phase-controls :is(button, select) { min-height: 36px; }
 
@@ -961,7 +975,7 @@ body[data-review-layout="phone"] .reel-dots { display: none; }
 body[data-review-layout="phone"] .reel-page[data-page="board"] .reel-card { container-type: size; }
 body[data-review-layout="phone"] .reel-page[data-page="board"] .board-stage { max-width: max(220px, calc(100cqh - var(--board-chrome, 320px))); margin-left: auto; margin-right: auto; }
 body[data-review-layout="phone"] .reel-page[data-page="board"] .board-rack { max-width: max(260px, calc(100cqh - var(--board-chrome, 320px) + 40px)); margin-left: auto; margin-right: auto; }
-body[data-review-layout="phone"] .game-chart .mt-plot { height: clamp(100px, calc(100dvh - 540px), 260px); }
+body[data-review-layout="phone"] .game-chart .mt-plot { height: clamp(100px, calc(100dvh - 557px), 260px); }
 /* A double tap on the board looks up a word; it must not zoom the page. */
 .cp-board, .cp-board [role="gridcell"] { touch-action: manipulation; }
 .define-section + .define-section { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
@@ -1000,6 +1014,7 @@ body[data-review-layout="phone"] .game-chart .mt-plot { height: clamp(100px, cal
 .explain-mark { display: inline-grid; place-items: center; width: 13px; height: 13px; margin-left: 4px; border-radius: 50%; border: 1px solid currentColor; color: var(--muted); font: italic 700 9px/1 Georgia, serif; vertical-align: 1px; opacity: .8; text-transform: none; letter-spacing: 0; }
 .explain:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
 .explain-title { font-size: 18px; letter-spacing: .01em; }
+.explain-sheet .define-card { max-height: 85vh; max-height: 85dvh; }
 .explain-text { margin: 0 0 9px; }
 /* Scores & luck page. */
 .luck-page { display: none; }
