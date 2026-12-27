@@ -7,7 +7,6 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
 import android.graphics.Color;
-import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -16,7 +15,6 @@ import android.os.Looper;
 import android.provider.Settings;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -34,7 +32,7 @@ public final class MainActivity extends Activity implements AppPage.Owner {
     private static final int NYT_SIGN_IN = 1;
     private static final int CHOOSE_FILE = 2;
     private static final int NOTICES = 3;
-    private static final int LONGEST_LAUNCH_MS = 6000;
+    private static final int LONGEST_LAUNCH_MS = 300;
     private static final int NO_LAUNCH_SCREEN_MS = 600;
     private static MainActivity current;  // main thread only
 
@@ -133,16 +131,6 @@ public final class MainActivity extends Activity implements AppPage.Owner {
     }
 
     // The launch screen centers its tile on the whole screen, the page on the part between the system bars.
-    // The page gets the difference with its address, because a slow page can still be loading when the launch
-    // screen goes. lineUpLoadingScreen then measures the real one.
-    private String launchHash() {
-        if (Build.VERSION.SDK_INT < 31) return "#launch";
-        Insets space = getWindowManager().getCurrentWindowMetrics().getWindowInsets()
-            .getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-        return String.format(Locale.ROOT, "#launch=%.2f",
-            (space.bottom - space.top) / 2f / getResources().getDisplayMetrics().density);
-    }
-
     private void lineUpLoadingScreen(WebView view) {
         int[] place = new int[2];
         view.getLocationInWindow(place);
@@ -157,7 +145,7 @@ public final class MainActivity extends Activity implements AppPage.Owner {
     }
 
     private void showWeb(String address) {
-        page = new AppPage(this, this, address + (launching ? launchHash() : ""));
+        page = new AppPage(this, this, address + (launching ? "#launch" : ""));
         web = page.web;
         web.setWebChromeClient(new Files());
         root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -165,7 +153,7 @@ public final class MainActivity extends Activity implements AppPage.Owner {
 
     @Override
     public void shown(WebView view) {
-        if (launching) lineUpLoadingScreen(view);
+        handler.postDelayed(() -> lineUpLoadingScreen(view), 1500);
     }
 
     // Start the page again instead of closing the app.
