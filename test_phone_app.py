@@ -277,7 +277,9 @@ class PhoneAppBrowserTest(unittest.TestCase):
     def test_background_check_asks_to_be_repeated_when_the_list_does_not_load(self):
         self.hold_back_a_game()
         self.sign_in(1)
-        self.page.evaluate('ready = true; Object.assign(reviewQueue, {concurrency: 0, running: 0})')
+        # Let started work end by itself: it counts itself off, so a count set to 0 too early would go below it.
+        self.page.evaluate('ready = true; reviewQueue.concurrency = 0')
+        self.page.wait_for_function('reviewQueue.running === 0')
         self.finished = self.offline = True
         self.page.evaluate('CrosscheckBridge.check()')
         self.assertEqual(self.reports()[0]['failed'], 'list')
