@@ -1,6 +1,6 @@
-/* Move grades with tunable settings, for grading.html. No DOM, so test_move_grading.js can check it directly.
-   The review itself still grades by win chance alone (CrossplayReview.qualityBand and topOptionIndices);
-   gradeToday reproduces that so the two can be compared.
+/* Move grades with tunable settings, for Analysis tuning in the review and for grading.html. No DOM, so
+   test_move_grading.js can check it directly. Until someone saves their own tuning the review grades by win
+   chance alone (CrossplayReview.qualityBand and topOptionIndices); gradeToday reproduces that.
 
    An option is { win, points, score, equity }: win is 0-1, and points is the margin it is expected to add
    by the end of the game (see optionPoints). Losses are in percentage points of win chance (pp). */
@@ -32,6 +32,9 @@
     share: { name: 'Share of chances', settings: { pointsWeight: 0, share: 50, shareFloor: 3 } }
   };
   const preset = id => ({ ...DEFAULTS, ...PRESETS[id].settings });
+  // What the review uses until a tuning is saved: today's grades.
+  const REVIEW = Object.freeze(preset('today'));
+  const isReview = settings => JSON.stringify(normalize(settings)) === JSON.stringify(REVIEW);
 
   const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
   const finite = value => typeof value === 'number' && Number.isFinite(value);
@@ -114,8 +117,15 @@
     };
     const losses = moves.map((_, at) => lossOf(at));
     const order = moves.map((_, at) => at).sort((a, b) => best.includes(b) - best.includes(a) || losses[a].loss - losses[b].loss || compare(b, a) || a - b);
-    const own = losses[played];
+    const own = losses[played] || { win: 0, points: 0, given: 0, loss: 0 };
     return { ...own, weight, best, order, losses, category: band(own.loss, s), isBest: best.includes(played) };
+  }
+
+  // What points did to a grade: 'changed' it, 'counted' without changing it, or 'none' (win chance alone).
+  function pointsRole(moves, played, settings, bag, result = grade(moves, played, settings, bag)) {
+    if (!result.weight) return 'none';
+    if (label(grade(moves, played, { ...settings, pointsWeight: 0 }, bag)) !== label(result)) return 'changed';
+    return result.loss - result.win >= .05 ? 'counted' : 'none';
   }
 
   // What the review shows now.
@@ -168,7 +178,7 @@
   const label = result => result.category === 'best' ? (result.isBest ? 'Best' : 'Excellent')
     : { inaccuracy: 'Inaccuracy', mistake: 'Mistake', blunder: 'Blunder' }[result.category];
 
-  const api = { FORMAT, VERSION, FIELDS, DEFAULTS, PRESETS, preset, normalize, exportSettings, importSettings,
+  const api = { FORMAT, VERSION, FIELDS, DEFAULTS, PRESETS, REVIEW, band, isReview, pointsRole, preset, normalize, exportSettings, importSettings,
     optionPoints, wordOf, fromReview, decided, winLoss, grade, gradeToday, label };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CrosscheckGrading = api;

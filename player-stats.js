@@ -64,10 +64,10 @@
       side.points += Number(turn.score) || 0;
       if (point && Number.isFinite(point.loss) && GRADES.includes(point.category)) {
         side.rated++;
-        side.lost += Math.max(0, point.loss);
+        side.lost += Math.max(0, point.winLoss ?? point.loss);
         const stage = stages[turn.mine ? 0 : 1][stageOf(turn)];
         stage.moves++;
-        stage.lost += Math.max(0, point.loss);
+        stage.lost += Math.max(0, point.winLoss ?? point.loss);
         const left = pointsLeft(turn, point, moves);
         if (left !== null) {
           stage.leftMoves++;

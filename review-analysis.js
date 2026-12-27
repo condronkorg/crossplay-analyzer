@@ -92,7 +92,8 @@
   function turnWpa(turn, point, position) {
     const sign = turn.mine ? 1 : -1;
     const rated = point && Number.isFinite(point.loss) && ['best','inaccuracy','mistake','blunder'].includes(point.category);
-    const decision = rated ? wpaEvent(-point.loss, [point]) : null;
+    // winLoss: the win chance alone, where the grade's own loss also counts points (Analysis tuning).
+    const decision = rated ? wpaEvent(-(point.winLoss ?? point.loss), [point]) : null;
     const hidden = decision && knownWpa(position?.before) && knownWpa(position?.move)
       ? wpaEvent(sign * (position.move.mine - position.before.mine) - decision.wpa, [point, position.before, position.move]) : null;
     let hasDraw = false, drawUnavailable = false;
