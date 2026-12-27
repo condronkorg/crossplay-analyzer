@@ -222,8 +222,8 @@
     }).filter(item => item.moves).sort((a, b) => b.lost - a.lost);
 
     // Points per move, over the same analyzed games as the rest of the skill numbers.
-    const moves = analyzed.flatMap(({ result, stats }) => (stats.scores || []).map(move => ({ ...move, result })));
-    const mine = moves.filter(move => move.mine), theirs = moves.filter(move => !move.mine);
+    const everyMove = analyzed.flatMap(({ result, stats }) => (stats.scores || []).map(move => ({ ...move, result })));
+    const mine = everyMove.filter(move => move.mine), theirs = everyMove.filter(move => !move.mine);
     // The box of a list of moves, with the shares of them that were sweeps, others of 40 or more, and under 15.
     const spread = list => {
       const box = boxOf(list.map(move => move.score)), share = fits => list.filter(fits).length / list.length;
