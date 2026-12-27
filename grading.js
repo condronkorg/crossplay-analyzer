@@ -28,7 +28,10 @@ window.GradingLab = { mount(root, app) {
         <table id="counts"></table>
         <p id="decidedLine" class="note"></p>
         <svg id="curve" role="img" aria-label="Loss for giving up 15 points at each win chance, and the loss of each move"></svg>
-        <p class="note">Line: giving up 15 points · Dots: moves</p>
+        <div class="curve-foot">
+          <p id="curveNote" class="note"></p>
+          <button type="button" id="compare" class="button" aria-pressed="false">Show current</button>
+        </div>
       </section>
       <section class="panel">
           <h2>Settings</h2>
@@ -254,7 +257,7 @@ window.GradingLab = { mount(root, app) {
     for (const game of games()) game.turns.forEach((turn, at) => {
       if (!turn || (who === 'you' && !turn.mine)) return;
       const now = turn.now ||= G.gradeToday(turn.moves, turn.played, turn.bag), fresh = G.grade(turn.moves, turn.played, settings, turn.bag);
-      rows.push({ game, turn, at, id: game.id + ':' + at, result: fresh, now: G.label(now), fresh: G.label(fresh) });
+      rows.push({ game, turn, at, id: game.id + ':' + at, result: fresh, before: now, now: G.label(now), fresh: G.label(fresh) });
     });
     return rows;
   }
@@ -276,8 +279,10 @@ window.GradingLab = { mount(root, app) {
       : 'Decided positions marked down: ' + marked('now') + (app ? ' by default, ' : ' now, ') + marked('fresh') + (app ? ' tuned, of ' : ' new, of ') + decided.length;
   }
   // The graph answers to every setting: the bands are the grade limits, the line is what giving up LINE points
-  // costs with no win chance lost, and each dot is a move at its new loss.
+  // costs with no win chance lost, and each dot is a move at its new loss. "Show current" lays the default grading
+  // over it, whatever the sliders say: its line and limits dashed, and a ring where each moved dot was.
   const LINE = 15;
+  let comparing = false, fading = 0;
   function showCurve(rows) {
     const svg = $('curve'), width = svg.clientWidth, height = svg.clientHeight;
     if (!width) return;
@@ -292,14 +297,42 @@ window.GradingLab = { mount(root, app) {
       parts.push(ns('rect', { x: left, y: to, width: right - left, height: from - to, class: CLASSES[name], fill: 'var(--grade)', 'fill-opacity': .16 }));
       if (below - middle >= 11) { parts.push(ns('text', { x: left - 6, y: middle, 'text-anchor': 'end' }, name)); below = middle; }
     });
-    const cost = win => G.grade([{ win, points: LINE, score: LINE, equity: LINE }, { win, points: 0, score: 0, equity: 0 }], 1, settings, 30).loss;
-    const points = Array.from({ length: 101 }, (_, i) => x(i / 100).toFixed(1) + ',' + y(cost(i / 100)).toFixed(1)).join(' ');
+    const cost = (win, settings) => G.grade([{ win, points: LINE, score: LINE, equity: LINE }, { win, points: 0, score: 0, equity: 0 }], 1, settings, 30).loss;
+    const line = settings => Array.from({ length: 101 }, (_, i) => x(i / 100).toFixed(1) + ',' + y(cost(i / 100, settings)).toFixed(1)).join(' ');
     for (const [win, anchor] of [[0, 'start'], [.25, 'middle'], [.5, 'middle'], [.75, 'middle'], [1, 'end']])
       parts.push(ns('text', { x: x(win), y: height - 4, 'text-anchor': anchor }, win * 100 + '%'));
-    for (const row of rows) if (!row.result.isBest)
-      parts.push(ns('circle', { cx: x(top(row.turn)).toFixed(1), cy: y(row.result.loss).toFixed(1), r: 4, class: CLASSES[row.fresh], fill: 'var(--grade)', stroke: 'var(--surface)', 'stroke-width': 1.2 }));
-    parts.push(ns('polyline', { points, fill: 'none', stroke: 'var(--ink)', 'stroke-width': 2.5, 'stroke-linejoin': 'round' }));
+    const moved = new Set();
+    if (comparing || fading) {
+      const was = ns('g', { class: 'was' }), lossOf = result => result.isBest ? 0 : result.loss;
+      for (const key of ['inaccuracy', 'mistake', 'blunder']) if (settings[key] !== G.REVIEW[key])
+        was.append(ns('line', { x1: left, x2: right, y1: y(G.REVIEW[key]), y2: y(G.REVIEW[key]), stroke: 'var(--muted)', 'stroke-dasharray': '2 4' }));
+      const rings = [];
+      for (const row of rows) {
+        const from = y(lossOf(row.before)), to = y(lossOf(row.result)), at = x(top(row.turn)).toFixed(1);
+        if (Math.abs(from - to) < 1.5 && row.now === row.fresh) continue;
+        moved.add(row);
+        was.append(ns('line', { x1: at, x2: at, y1: from, y2: to, stroke: 'var(--muted)', 'stroke-opacity': .7 }));
+        rings.push(ns('circle', { cx: at, cy: from.toFixed(1), r: 3.5, class: 'ring ' + CLASSES[row.now], fill: 'var(--surface)', stroke: 'var(--grade)', 'stroke-width': 1.8 }));
+      }
+      was.append(ns('polyline', { points: line(G.REVIEW), fill: 'none', stroke: 'var(--ink)', 'stroke-width': 2, 'stroke-dasharray': '5 4' }), ...rings);
+      parts.push(was);
+    }
+    for (const row of rows) if (!row.result.isBest || moved.has(row))
+      parts.push(ns('circle', { cx: x(top(row.turn)).toFixed(1), cy: y(row.result.isBest ? 0 : row.result.loss).toFixed(1), r: 4, class: CLASSES[row.fresh], fill: 'var(--grade)', stroke: 'var(--surface)', 'stroke-width': 1.2 }));
+    parts.push(ns('polyline', { points: line(settings), fill: 'none', stroke: 'var(--ink)', 'stroke-width': 2.5, 'stroke-linejoin': 'round' }));
     svg.replaceChildren(...parts);
+    $('curveNote').textContent = comparing ? 'Dashed line and rings: current (default) grades' : 'Line: giving up ' + LINE + ' points · Dots: moves';
+  }
+  function compare() {
+    comparing = !comparing;
+    $('compare').setAttribute('aria-pressed', String(comparing));
+    $('compare').textContent = comparing ? 'Hide current' : 'Show current';
+    // The old grades fade in and out. Only a tap does that, not the redraws while a slider moves.
+    clearTimeout(fading);
+    const svg = $('curve');
+    svg.classList.toggle('fade-in', comparing); svg.classList.toggle('fade-out', !comparing);
+    fading = setTimeout(() => { fading = 0; svg.classList.remove('fade-in', 'fade-out'); queue(); }, 220);
+    queue();
   }
 
   // The sum behind one grade, a line per step.
@@ -513,6 +546,7 @@ window.GradingLab = { mount(root, app) {
   }));
   root.querySelectorAll('[data-show]').forEach(button => button.addEventListener('click', () => { show = button.dataset.show; pressed('show', show); queue(); }));
   root.querySelectorAll('[data-who]').forEach(button => button.addEventListener('click', () => { who = button.dataset.who; pressed('who', who); queue(); }));
+  $('compare').addEventListener('click', compare);
   $('moreGames').addEventListener('click', () => void loadMine());
   $('exactPoints').addEventListener('click', () => void workOutPoints());
   TRY.forEach((id, at) => {

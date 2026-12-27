@@ -72,6 +72,13 @@ body.site-page main.container { max-width: 1120px; }
   #json { margin: 12px 0 0; padding: 12px; overflow-x: auto; border-radius: 9px; background: var(--surface-2); color: var(--ink); font: 12.5px/1.5 ui-monospace, Menlo, Consolas, monospace; -webkit-user-select: text; user-select: text; }
 
   #curve { display: block; width: 100%; height: 132px; margin-top: 4px; }
+  .curve-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; }
+  .summary .curve-foot .note { margin: 0; text-align: left; line-height: 1.3; }
+  #compare { flex: none; min-width: 112px; min-height: 36px; padding: 0 10px; font-size: 13px; }
+  #compare[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--on-ink); }
+  .fade-in .was { animation: was-in .2s ease-out both; }
+  .fade-out .was { animation: was-in .2s ease-in reverse both; }
+  @media (prefers-reduced-motion: reduce) { .was { animation: none !important; } .fade-out .was { opacity: 0; } }
   #curve text { fill: var(--muted); font-size: 11px; }
   .trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
   .trio label { display: flex; flex-direction: column; justify-content: space-between; gap: 5px; color: var(--muted); font-size: 13px; }
@@ -113,3 +120,4 @@ body.site-page main.container { max-width: 1120px; }
   .method dd { margin: 2px 0 0; }
   @media (max-width: 480px) { .summary thead th { font-size: 10.5px; letter-spacing: -.2px; } .method { padding: 16px; } }
 }
+@keyframes was-in { from { opacity: 0; } }

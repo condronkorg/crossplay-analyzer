@@ -74,6 +74,31 @@ class GradingLabTest(unittest.TestCase):
             expect(line).not_to_have_attribute('points', before)
             expect(self.page.locator('#curve')).to_be_in_viewport(ratio=1)
 
+    def test_show_current_lays_the_default_grading_over_the_graph(self):
+        self.page.goto(self.url)
+        was, button = self.page.locator('#curve .was'), self.page.locator('#compare')
+        self.slide('blunder', '12')
+        settings = self.page.locator('#json').inner_text()
+        new_line = self.page.locator('#curve > polyline').get_attribute('points')
+        expect(was).to_have_count(0)
+        button.click()
+        expect(button).to_have_text('Hide current')
+        expect(self.page.locator('#curveNote')).to_contain_text('current (default) grades')
+        # Every move whose loss changed has a ring where it was, and the sliders keep their settings.
+        self.assertGreater(was.locator('.ring').count(), 0)
+        expect(was.locator('polyline')).to_have_count(1)
+        expect(was.locator('line[stroke-dasharray]')).to_have_count(1)  # only the Blunder limit differs
+        self.assertEqual(self.page.locator('#curve > polyline').get_attribute('points'), new_line)
+        self.assertEqual(self.page.locator('#json').inner_text(), settings)
+        # It stays on while the sliders move, and has nothing to add once they match.
+        self.slide('blunder', '10')
+        expect(was.locator('line[stroke-dasharray]')).to_have_count(0)
+        self.page.get_by_role('button', name='Match current grades').click()
+        expect(was.locator('.ring')).to_have_count(0)
+        button.click()
+        expect(was).to_have_count(0)
+        expect(button).to_have_text('Show current')
+
     def test_the_matching_button_changes_no_grades(self):
         self.page.goto(self.url)
         self.page.get_by_role('button', name='Match current grades').click()
