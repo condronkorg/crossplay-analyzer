@@ -5687,6 +5687,17 @@ followDrags('.move-timeline .mt-body, .game-chart .mt-body', body => {
 // Move details (every layout but classic). Every win chance is in the mover's view and says where it comes from:
 // "Own rack" = the grading sim (opponent's rack unknown, how moves are graded), "Both racks" = the win chance
 // chart and Perfect Info. The classic layout keeps the older move card (makeTurnCoach + makeTurnWinMetrics).
+// Move details colors a loss as the grade it would earn, by the limits in use (the saved tuning's, or the defaults).
+// Nothing lost has no color.
+const lossTone = (loss, category = CrosscheckGrading.band(loss, tuning)) => !Number.isFinite(loss) || loss < .05 ? 'flat' : category;
+// The same scale for points, at the tuning's points per pp and no worse than points can grade. A gap inside the noise has no color.
+function pointsTone(gap, noise = 0) {
+  if (!Number.isFinite(gap) || Math.abs(gap) < .05 || Math.abs(gap) <= noise) return 'flat';
+  if (gap > 0) return 'up';
+  const grades = ['best', 'inaccuracy', 'mistake', 'blunder'], band = CrosscheckGrading.band((-gap - noise) / tuning.pointsPerPp, tuning);
+  return grades[Math.min(grades.indexOf(band), grades.indexOf(tuning.pointsCap))];
+}
+const HIDDEN_NOISE = 2;  // pp: a smaller hidden-rack impact is mostly sampling noise
 const modernMoveDetails = () => Boolean(window.CrossplayLayouts && CrossplayLayouts.current !== 'classic');
 function moveDetailsData(review, index) {
   const turn = review.turns[index], point = qualityPointForTurn(index), position = trendResults?.turns?.[index];
@@ -5721,6 +5732,7 @@ function makeMoveDetails(review) {
   const pp = v => !Number.isFinite(v) ? '—' : Math.abs(v) < .05 ? '0.0 pp' : (v > 0 ? '+' : '−') + Math.abs(v).toFixed(1) + ' pp';
   const pc = v => Number.isFinite(v) ? v.toFixed(1) + '%' : '—';
   const num = v => Number.isFinite(v) ? Number(v).toFixed(1) : '—';
+  // A swing can go either way: green helped the mover, red hurt. Losses are colored by lossTone instead.
   const tone = v => !Number.isFinite(v) || Math.abs(v) < .05 ? 'flat' : v > 0 ? 'up' : 'down';
   const tag = kind => makeElement('span', 'md-src md-src-' + kind, kind === 'own' ? 'Own rack' : 'Both racks');
   const panel = makeElement('section', 'move-stats move-details-v' + (d.turn.mine ? ' mine' : ' theirs'));
@@ -5734,7 +5746,7 @@ function makeMoveDetails(review) {
     x.append(makeElement('small', '', name), makeElement('b', '', Number.isFinite(after) ? before + ' → ' + after : String(Number.isFinite(before) ? before : '—')));
     return x;
   };
-  const points = makeElement('span', 'md-points', (d.scores.points >= 0 ? '+' : '−') + Math.abs(d.scores.points) + ' pts');
+  const points = makeElement('span', 'md-points' + (d.scores.points ? '' : ' md-points-none'), (d.scores.points >= 0 ? '+' : '−') + Math.abs(d.scores.points) + ' pts');
   score.append(side(d.actor, d.scores.mover, d.scores.mover + d.scores.points), points, side(d.opponentName, d.scores.other));
 
   // Played and Best: the words, their points and the tiles kept. The grade sits on the played move,
@@ -5785,12 +5797,12 @@ function makeMoveDetails(review) {
     sec.append(h, ...rows.filter(Boolean));
     return sec;
   };
-  const row = (label, value, change, { explain = '', early = false } = {}) => {
+  const row = (label, value, change, { explain = '', early = false, color = tone(change) } = {}) => {
     const r = makeElement('div', 'md-row' + (early ? ' early-value' : ''));
     const name = makeElement('span', 'md-label');
     name.append(explain ? explainable(makeElement('span', '', label), explain) : label);
     r.append(name, makeElement('b', 'md-value', value),
-      makeElement('em', 'md-change md-tone-' + tone(change), Number.isFinite(change) ? pp(change) : ''));
+      makeElement('em', 'md-change md-tone-' + color, Number.isFinite(change) ? pp(change) : ''));
     return r;
   };
 
@@ -5798,18 +5810,20 @@ function makeMoveDetails(review) {
   const table = makeElement('table', 'md-compare' + (d.own.early ? ' early-value' : ''));
   const head = makeElement('tr');
   head.append(makeElement('th', ''), makeElement('th', '', 'Played'), ...(showBest ? [makeElement('th', '', 'Best'), makeElement('th', '', 'Difference')] : []));
-  const line = (label, played, best, diff) => {
+  const line = (label, played, best, diff, color) => {
     const r = makeElement('tr'); r.append(makeElement('th', '', label), makeElement('td', '', played));
-    if (showBest) r.append(makeElement('td', '', best), makeElement('td', 'md-tone-' + tone(diff),
+    if (showBest) r.append(makeElement('td', '', best), makeElement('td', 'md-tone-' + color,
       label === 'Equity' ? (Number.isFinite(diff) ? (diff > 0 ? '+' : diff < 0 ? '−' : '') + Math.abs(diff).toFixed(1) : '—') : label === 'Points' ? (Number.isFinite(diff) ? signedPoints(diff) : '—') : pp(diff)));
     return r;
   };
   const worth = movePoints(d.turn, d.point);
   const thead = makeElement('thead'); thead.append(head);
   const tbody = makeElement('tbody');
-  tbody.append(line('Win chance', pc(d.own.played), pc(d.own.best), d.graded ? d.point.tuned ? d.own.played - d.own.best : -d.own.loss : null),
-    ...(worth ? [line('Points', (worth.exact ? '' : '≈') + signedPoints(worth.played), (worth.exact ? '' : '≈') + signedPoints(worth.best), worth.played - worth.best)] : []),
-    line('Equity', num(d.equity.played), num(d.equity.best), Number.isFinite(d.equity.played) && Number.isFinite(d.equity.best) ? d.equity.played - d.equity.best : null));
+  const winGap = d.graded ? d.point.tuned ? d.own.played - d.own.best : -d.own.loss : null;
+  const equityGap = Number.isFinite(d.equity.played) && Number.isFinite(d.equity.best) ? d.equity.played - d.equity.best : null;
+  tbody.append(line('Win chance', pc(d.own.played), pc(d.own.best), winGap, d.graded && !d.point.tuned ? lossTone(d.own.loss, d.point.category) : lossTone(-winGap)),
+    ...(worth ? [line('Points', (worth.exact ? '' : '≈') + signedPoints(worth.played), (worth.exact ? '' : '≈') + signedPoints(worth.best), worth.played - worth.best, pointsTone(worth.played - worth.best, CrosscheckGrading.pointsGap(tuning, Number(d.turn.bag_count), worth.exact)))] : []),
+    line('Equity', num(d.equity.played), num(d.equity.best), equityGap, pointsTone(equityGap)));
   // With one column there is nothing to tell apart, so no column heads.
   table.append(...(showBest ? [thead] : []), tbody);
   parts.push(section('The decision', 'own', 'decision',
@@ -5819,13 +5833,15 @@ function makeMoveDetails(review) {
   if (d.graded && d.point.tuned && !d.own.early) parts.push(makeGradeSum(d.point, section));
 
   // 2. What happened, with both racks known: the chart's values around this move and its draw.
+  // With an empty bag there is nothing left to be lucky about, so the move's change is only what it gave up.
+  const moved = Number.isFinite(d.both.after) && Number.isFinite(d.both.before) ? d.both.after - d.both.before : null;
   parts.push(section('What actually happened', 'both', 'win-chance', '',
     row('Before the move', pc(d.both.before)),
-    row('After the move', pc(d.both.after), Number.isFinite(d.both.after) && Number.isFinite(d.both.before) ? d.both.after - d.both.before : null, { early: d.both.early }),
+    row('After the move', pc(d.both.after), moved, { early: d.both.early, color: Number(d.turn.bag_count) === 0 ? lossTone(-moved) : tone(moved) }),
     d.wpa.hasDraw ? row('After the draw', pc(d.both.drawn), d.wpa.draw, { explain: 'draw-luck' }) : null,
     makeInspectorDraw(d.turn),
     showBest ? row('If Best had been played', pc(d.both.bestFull), Number.isFinite(d.both.gap) ? d.both.gap : null) : null,
-    row('Hidden-rack impact', '', d.wpa.hidden, { explain: 'hidden-rack' })));
+    row('Hidden-rack impact', '', d.wpa.hidden, { explain: 'hidden-rack', color: Math.abs(d.wpa.hidden) < HIDDEN_NOISE ? 'flat' : tone(d.wpa.hidden) })));
 
   // 3. Board facts not shown above.
   const facts = makeElement('div', 'md-section md-facts');
@@ -7633,13 +7649,14 @@ const EXPLAIN = {
   'best-rate': ['Best-move rate', ['The share of a player’s graded moves that were Best or Excellent: within 2 percentage points of the top analyzed option.']],
   'decision': ['Decision quality', [
     'How much win chance a move gave up against the best analyzed option, judged only on what the mover could know (their own rack). This is the same gap that sets the grade.',
-    '0 is perfect. On the Summary, −3.0 means the average move cost 3 percentage points; the number in brackets is the total for the game.']],
+    '0 is perfect. On the Summary, −3.0 means the average move cost 3 percentage points; the number in brackets is the total for the game.',
+    'In Move details, a loss has the color of the grade it would earn, by the limits in use: green for Excellent, then the Inaccuracy, Mistake and Blunder colors. Points and equity use the same scale, turned into win chance at the tuning’s rate. A loss of 0.0, or a points gap too close to call, has no color.']],
   'draw-luck': ['Draw luck', [
     'The change in win chance caused only by the tiles drawn: the position right after a move, before refilling, against the position after the refill. Both racks are known in these estimates, so it measures how much the actual draw helped or hurt.',
-    'The Summary adds the opening rack, then shows the average per draw with the total in brackets. Positive means the tiles helped.']],
+    'The Summary adds the opening rack, then shows the average per draw with the total in brackets. Positive means the tiles helped: green in Move details, with red for a draw that hurt.']],
   'hidden-rack': ['Hidden-rack impact', [
     'Grades assume the opponent holds a random rack. The win chance chart uses the rack they really held. Hidden-rack impact is the move’s change on the chart minus its decision value, so it shows how much the opponent’s actual tiles made the move better or worse than expected.',
-    'It also picks up sampling noise between the two estimates, so treat values within a point or two as noise.']],
+    'It also picks up sampling noise between the two estimates, so values under 2 are mostly noise and have no color in Move details.']],
   'pp': ['Percentage points', [
     'Win chance changes are in percentage points (pp): going from 60% to 45% is −15 pp. Summary rows show the average per move or draw, with the game total in brackets.']],
   'typical-score': ['Typical game', ['The average final score, yours first, over every finished game in your list.']],
@@ -8743,11 +8760,11 @@ function movePoints(turn, point) {
 // Move details: how the tuning turned this move into its grade. Each part has its sum in small print.
 function makeGradeSum(point, section) {
   const one = value => value.toFixed(1), rows = [];
-  const line = (label, detail, value, explain = '') => {
+  const line = (label, detail, value, explain = '', tone = lossTone(value)) => {
     const row = makeElement('div', 'md-row md-part'), name = makeElement('span', 'md-label');
     name.append(explain ? explainable(makeElement('span', '', label), explain) : label);
     if (detail) name.append(makeElement('small', '', detail));
-    row.append(name, makeElement('em', 'md-change md-tone-' + (value >= .05 ? 'down' : 'flat'), value === null ? '—' : (value >= .05 ? '−' : '') + one(value)));
+    row.append(name, makeElement('em', 'md-change md-tone-' + tone, value === null ? '—' : (value >= .05 ? '−' : '') + one(value)));
     rows.push(row);
     return row;
   };
@@ -8768,7 +8785,7 @@ function makeGradeSum(point, section) {
   const held = point.winPart + point.pointsPart - point.loss >= .05, wordOf = move => move.action === 'exchange' ? 'a swap' : move.action === 'pass' ? 'a pass' : candidateWord(currentReview.turns[point.turnIndex], move) || move.tiles;
   const total = line(gradeLabel(point), shared ? 'shared with ' + (shared > 1 ? shared + ' others' : (wordOf(point.sharedBest[0]).toUpperCase() === point.playedMove?.word?.toUpperCase() ? 'another ' : '') + wordOf(point.sharedBest[0])) + ', too close to call'
     : held ? point.loss - point.winPart < .05 ? 'on win chance alone' : 'points alone go no lower'
-    : point.tiedWin && point.pointsRole === 'changed' && point.category === 'best' ? 'ties on win chance, not on points' : '', point.loss);
+    : point.tiedWin && point.pointsRole === 'changed' && point.category === 'best' ? 'ties on win chance, not on points' : '', point.loss, '', lossTone(point.loss, point.category));
   total.classList.add('md-sum');
   total.querySelector('small')?.before(' ');
   addPointsPip(total.querySelector('.md-label'), point);

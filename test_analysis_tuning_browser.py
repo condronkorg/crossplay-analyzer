@@ -99,6 +99,27 @@ class AnalysisTuningTest(unittest.TestCase):
         details.locator('[data-explain="grade-share"]').click()
         expect(self.page.locator('.explain-sheet')).to_contain_text('half of your chance to win')
 
+    def test_move_details_color_a_loss_as_the_grade_it_would_earn(self):
+        self.open_decided()
+        def tones():
+            return self.page.evaluate("""() => [...document.querySelectorAll('.md-compare tbody tr')].map(row =>
+              row.lastElementChild.textContent + ' ' + row.lastElementChild.className.replace('md-tone-', ''))""")
+        def lose(win):  # the move played wins this often instead of 99%
+            self.page.evaluate(DECIDED.replace('playedMove(turn), .99,', 'playedMove(turn), %s,' % win).replace('best: moves[1]', 'best: moves[2]'), TURN)
+        # Nothing lost has no color. The points gap is 10, less 2 for noise, at 2.5 points per pp: an Inaccuracy. Equity has no noise.
+        self.page.evaluate(DECIDED.replace('best: moves[1]', 'best: moves[2]'), TURN)
+        self.assertEqual(tones(), ['0.0 pp flat', '−10.0 inaccuracy', '−10.0 inaccuracy'])
+        for win, expected in (('.98', '−1.0 pp best'), ('.96', '−3.0 pp inaccuracy'), ('.93', '−6.0 pp mistake'), ('.8', '−19.0 pp blunder')):
+            lose(win)
+            self.assertEqual(tones()[0], expected)
+        # A saved tuning's own limits move the colors, in the table and in the sum.
+        lose('.96')
+        self.page.evaluate("useTuning({...CrosscheckGrading.REVIEW, inaccuracy: 1, mistake: 2.5, blunder: 20})")
+        self.assertEqual(tones()[0], '−3.0 pp mistake')
+        expect(self.page.locator('.md-sum .md-change')).to_have_class(re.compile('md-tone-mistake'))
+        # What can go either way keeps green and red, and a points lead or gap inside the noise has no color.
+        self.assertEqual(self.page.evaluate('[pointsTone(5, 2), pointsTone(1, 2), pointsTone(-1.1, 2), pointsTone(-200)]'), ['up', 'flat', 'flat', 'mistake'])
+
     def test_ahead_and_behind_are_judged_by_their_own_settings(self):
         self.open_decided()
         details = self.page.locator('.move-stats')

@@ -1434,6 +1434,7 @@ body.review-unified .game-card-avatar.opponent-tile[data-tone="5"] { --pc: var(-
 .md-score-side small { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .md-score-side b { font-size: 17px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .md-points { padding: 3px 9px; border-radius: 999px; font-weight: 800; font-size: 14px; color: var(--up-ink); background: color-mix(in srgb, var(--up-ink) 14%, var(--surface)); white-space: nowrap; }
+.md-points-none { color: var(--ink); background: var(--surface-3); }
 .md-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .md-move { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding: 8px 11px; border-radius: 12px; background: var(--surface-2); }
 .md-pair-one { grid-template-columns: 1fr; }
@@ -1454,6 +1455,11 @@ body.review-unified .game-card-avatar.opponent-tile[data-tone="5"] { --pc: var(-
 .md-change { font-style: normal; font-size: 12px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
 .md-tone-up, .md-compare td.md-tone-up { color: var(--up-ink); }
 .md-tone-down, .md-compare td.md-tone-down { color: var(--down-ink); }
+/* What a move lost, in the color of the grade that loss would earn. */
+.md-tone-best, .md-compare td.md-tone-best { color: var(--g-best-ink); }
+.md-tone-inaccuracy, .md-compare td.md-tone-inaccuracy { color: var(--g-inaccuracy-ink); }
+.md-tone-mistake, .md-compare td.md-tone-mistake { color: var(--g-mistake-ink); }
+.md-tone-blunder, .md-compare td.md-tone-blunder { color: var(--g-blunder-ink); }
 .md-compare { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .md-compare th, .md-compare td { padding: 6px 0 6px 8px; border-top: 1px solid var(--line); text-align: right; font-size: 14px; }
 .md-compare thead th { border-top: 0; padding-top: 2px; color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
