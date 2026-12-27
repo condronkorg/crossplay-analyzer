@@ -212,10 +212,11 @@
     };
     const margin = entry => Number(entry.game.my_score) - Number(entry.game.opponent_score);
     // The highest and the lowest of a measure; there is no lowest until two games differ. A game someone left
-    // before its end has a cut-short score and time, so `whole` games alone count wherever that could win.
+    // before its end has a cut-short score, time and number of moves, so `whole` games alone count wherever that could win.
     const whole = scored.filter(({ game }) => game.left !== 'me' && game.left !== 'opponent');
     const combined = ({ game }) => ({ value: Number(game.my_score) + Number(game.opponent_score) });
     const seconds = ({ game }) => { const { total } = gameTimes(game, []) || {}; return total ? { value: total } : null; };
+    const moves = ({ game }) => game.turn_count > 0 ? { value: game.turn_count } : null;  // both players' turns
     const lowest = (list, measure) => {
       const low = top(list, measure, -1);
       return low && low.value !== top(list, measure).value ? low : null;
@@ -252,6 +253,8 @@
       lowest: lowest(whole, combined),
       fastest: lowest(whole, seconds),
       slowest: top(whole, seconds),
+      longest: top(whole, moves),
+      shortest: lowest(whole, moves),
       lucky,
       // With one game, or every game equal, there is no separate unluckiest one.
       unlucky: unlucky && unlucky.game !== lucky.game ? unlucky : null,

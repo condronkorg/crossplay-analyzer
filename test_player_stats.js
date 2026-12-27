@@ -212,6 +212,23 @@ test('combined scores and game times have a highest and a lowest, without games 
   assert.equal(summarize([entry('x', 1, 300, 200)]).best.slowest, null);
 });
 
+test('the most and fewest moves count both players, without games that were left early', () => {
+  const played = (id, timestamp, turn_count, left = 'none') => {
+    const item = entry(id, timestamp, 300, 200);
+    Object.assign(item.game, { turn_count, left });
+    return item;
+  };
+  const ids = pick => pick && [pick.value, ...pick.ties.map(item => item.game.id)];
+  const games = [played('a', 1, 23), played('b', 2, 31), played('c', 3, 23), played('unknown', 4, null), played('quit', 5, 4, 'opponent'), played('ghosted', 6, 40, 'me')];
+  const { best } = summarize(games);
+  assert.deepEqual(ids(best.longest), [31, 'b']);
+  assert.deepEqual(ids(best.shortest), [23, 'c', 'a']);
+  // One game, or every game equal, has no separate fewest.
+  const alone = summarize(games.slice(0, 1)).best;
+  assert.deepEqual([ids(alone.longest), alone.shortest], [[23, 'a'], null]);
+  assert.equal(summarize([entry('x', 1, 300, 200)]).best.longest, null);
+});
+
 test('the last 7 days have their own average ratings', () => {
   const day = 86400, today = 100 * day;
   const entries = [[80, 1200, 1500], [94, 1300, 1400], [99, 1340, 1300]].map(([on, my_elo, opponent_elo]) => {
