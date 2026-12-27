@@ -115,18 +115,9 @@
     apply();
   }
 
-  // The menu's contents: the skins on offer today, each with a strip of its grade colors, then Light / Dark / Auto.
-  function fillPicker(details) {
-    details.classList.add('skin-menu');
-    const summary = details.querySelector('summary') || details.appendChild(document.createElement('summary'));
-    summary.textContent = '';
-    const panel = document.createElement('div');
-    panel.className = 'skin-panel';
-    const heading = document.createElement('p');
-    heading.className = 'skin-heading';
-    heading.textContent = 'Look';
-    const grid = document.createElement('div');
-    grid.className = 'skin-grid';
+  // The skins on offer today, each with a strip of its grade colors.
+  function fillGrid(grid) {
+    grid.textContent = '';
     for (const item of SKINS) {
       if (!available(item.id) && item.id !== skin) continue;
       const button = document.createElement('button');
@@ -158,6 +149,21 @@
       button.addEventListener('click', () => set(item.id));
       grid.append(button);
     }
+  }
+
+  // The menu's contents: the skins, then Light / Dark / Auto and the board's tiles.
+  function fillPicker(details) {
+    details.classList.add('skin-menu');
+    const summary = details.querySelector('summary') || details.appendChild(document.createElement('summary'));
+    summary.textContent = '';
+    const panel = document.createElement('div');
+    panel.className = 'skin-panel';
+    const heading = document.createElement('p');
+    heading.className = 'skin-heading';
+    heading.textContent = 'Look';
+    const grid = document.createElement('div');
+    grid.className = 'skin-grid';
+    fillGrid(grid);
     const modes = document.createElement('div');
     modes.className = 'skin-modes';
     modes.setAttribute('role', 'group');
@@ -201,6 +207,14 @@
     document.querySelectorAll('.skin-menu[open]').forEach(menu => { if (!menu.contains(event.target)) menu.open = false; });
   });
   if (media.addEventListener) media.addEventListener('change', () => { if (mode === 'auto') apply(); });
+  // An app left open overnight can come back on the first day of a season.
+  let today = new Date().toDateString();
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden || new Date().toDateString() === today) return;
+    today = new Date().toDateString();
+    document.querySelectorAll('.skin-grid').forEach(fillGrid);
+    apply();
+  });
   document.addEventListener('DOMContentLoaded', () => {
     document.querySelector('.masthead')?.append(makePicker());
     document.getElementById('entry')?.append(makePicker());  // the sign-in screen covers the header

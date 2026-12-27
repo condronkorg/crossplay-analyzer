@@ -146,6 +146,19 @@ class V3FeaturesBrowserTest(unittest.TestCase):
                 with self.subTest(skin=skin, month=month, day=day):
                     expect(self.reload_on(2027, month, day).locator(f'[data-skin-choice="{skin}"]')).to_have_count(count)
 
+    def test_a_page_left_open_overnight_offers_the_new_season(self):
+        menu, newyear = self.reload_on(2026, 12, 30), '[data-skin-choice="newyear"]'
+        menu.locator('summary').click()
+        menu.locator('summary').click()
+        expect(menu).not_to_have_class(re.compile(r'\bhas-new-skin\b'))
+        self.page.clock.set_fixed_time(datetime.datetime(2026, 12, 31, 9))
+        self.page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        expect(menu).to_have_class(re.compile(r'\bhas-new-skin\b'))
+        menu.locator('summary').click()
+        expect(menu.locator(newyear)).to_contain_text('New')
+        menu.locator(newyear).click()
+        expect(self.page.locator('html')).to_have_attribute('data-skin', 'newyear')
+
     def test_new_years_runs_over_midnight_as_one_season(self):
         html, dotted = self.page.locator('html'), re.compile(r'\bhas-new-skin\b')
         holiday, newyear = '[data-skin-choice="holiday"]', '[data-skin-choice="newyear"]'
