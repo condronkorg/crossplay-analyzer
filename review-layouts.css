@@ -1970,9 +1970,9 @@ body.review-unified .game-card-avatar.all-tile { border-color: var(--line); back
 .ps-box-pane.shown { opacity: 1; visibility: visible; transition: opacity .2s ease; }
 .ps-box-row { display: grid; align-content: center; gap: 5px; padding: 6px 0 8px; }
 .ps-box-row + .ps-box-row { border-top: 1px solid var(--line); }
-.ps-box-axis { position: absolute; inset: auto 8px 0; height: 11px; color: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.ps-box-axis { position: absolute; inset: auto 10px 0; height: 11px; color: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; }
 .ps-box-axis i { position: absolute; font-style: normal; line-height: 1; transform: translateX(-50%); }
-.ps-box { --fill: var(--you-fill); --edge: var(--you-outline); --mark: var(--you-ink); position: relative; height: 24px; margin: 0 8px;
+.ps-box { --fill: var(--you-fill); --edge: var(--you-outline); --mark: var(--you-ink); position: relative; height: 24px; margin: 0 10px;
   background: repeating-linear-gradient(to right, var(--line-strong) 0 1px, transparent 1px var(--step)); }
 .ps-box-opp { --fill: var(--opp-fill); --edge: var(--opp-border); --mark: var(--opp-ink); }
 .ps-box-best { --fill: var(--cp-top, #7d58d2); --edge: color-mix(in srgb, var(--cp-top, #7d58d2) 45%, var(--ink)); --mark: #fff; }
@@ -1989,6 +1989,28 @@ html[data-skin="pastel"] .ps-box-best { --mark: #17151d; }  /* white is too fain
 .ps-box-key span { display: inline-flex; align-items: center; gap: 5px; }
 .ps-box-key i { box-sizing: border-box; flex: none; }
 .ps-box-key .ps-box-median { height: 12px; }
+.ps-share-boxes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.ps-share-box { align-content: start; gap: 3px; padding: 7px 8px; }
+.ps-share-box > b { font-size: 12.5px; white-space: nowrap; }
+.ps-share-box dl { align-content: start; grid-auto-rows: auto; margin: 0; }
+.ps-share-box dl > div { display: flex; justify-content: space-between; gap: 4px; font-size: 11.5px; line-height: 1.45; }
+.ps-share-box dt { overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+.ps-share-box dd { margin: 0; font-weight: 750; font-variant-numeric: tabular-nums; }
+.ps-share-bars { display: grid; gap: 5px; }
+.ps-share-key { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; color: var(--muted); font-size: 11.5px; }
+.ps-share-key b { margin-right: auto; color: var(--ink); font-size: 13px; }
+.ps-share-key span { display: inline-flex; align-items: center; gap: 4px; }
+.ps-share-key i { width: 9px; height: 9px; border-radius: 2px; }
+.ps-share-bars .ps-box-pane { align-content: start; grid-auto-rows: auto; gap: 4px; }
+.ps-share-row { display: grid; grid-template-columns: 82px minmax(0, 1fr) 28px; align-items: center; gap: 6px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.ps-share-row > span { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.ps-share-row > b { color: var(--sweep); text-align: right; }
+.ps-share-bar { display: flex; gap: 2px; height: 18px; overflow: hidden; border-radius: 5px; }
+.ps-share-bar i { display: grid; flex: 0 0 0; place-items: center; min-width: 2px; overflow: hidden; font-size: 11px; font-style: normal; font-weight: 700; }
+.ps-share-small { background: color-mix(in srgb, var(--ink) 13%, var(--surface)); color: var(--ink); }
+.ps-share-middle { background: color-mix(in srgb, var(--ink) 32%, var(--surface)); color: var(--ink); }
+.ps-share-big { background: color-mix(in srgb, var(--ink) 82%, var(--surface)); color: var(--on-ink); }
+.ps-share-sweep { background: var(--sweep); }
 .ps-record-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 .ps-record { padding: 8px 10px; }
 .ps-record .fun-main { flex-wrap: nowrap; column-gap: 5px; }
@@ -2054,6 +2076,8 @@ html[data-skin="pastel"] .ps-box-best { --mark: #17151d; }  /* white is too fain
   .ps-pattern, .ps-pattern-open:hover:not(:disabled) { padding-block: 4px; }
   .ps-record { padding-block: 5px; }
   .ps-records .ps-status { margin-top: 6px; }
+  .ps-points { gap: 7px; }
+  .ps-box-row { padding: 3px 0 5px; }
   .opponent-row, .opponent-row:hover:not(:disabled) { min-height: 44px; padding-block: 3px; }
 }
 

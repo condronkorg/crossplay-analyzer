@@ -340,7 +340,10 @@ class PlayerStatsBrowserTest(unittest.TestCase):
         expect(names).to_have_text(['You', 'Opponents', 'Best option'])
         you = self.page.locator('.ps-box-pane.shown .ps-box-row').first
         expect(you.locator('.ps-box-numbers > b')).to_have_text(['28.6', '23.5', '24.6'])
-        expect(you).to_have_attribute('aria-label', re.compile('middle half 17–30, from 0 to 95, 60 moves'))
+        expect(you).to_have_attribute('aria-label', re.compile('middle half 16–31, from 0 to 95, 60 moves'))
+        shares = self.page.locator('.ps-points .ps-pattern')
+        expect(shares.locator('b')).to_have_text(['Moves of 40+ pts', 'Moves under 15 pts'])
+        expect(shares.locator('.ps-pattern-value')).to_have_text(['20%', '20%'])
         size = chart.bounding_box()
         choice = self.page.get_by_role('group', name='Compare points per move by')
         for name, rows in (('Won / lost', ['When you won', 'When you lost']), ('Stage', ['Opening', 'Middle game', 'Late game', 'Endgame'])):

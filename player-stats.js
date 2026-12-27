@@ -82,8 +82,6 @@
       const side = sides[turn.mine ? 0 : 1], point = points.get(index), moves = movesFor(turn);
       side.turns++;
       side.points += Number(turn.score) || 0;
-      const best = turn.mine && point?.bestMove ? Number(point.bestMove.score) || 0 : null;
-      scores.push({ mine: Boolean(turn.mine), score: Number(turn.score) || 0, best, stage: stageOf(turn) });
       if (point && Number.isFinite(point.loss) && GRADES.includes(point.category)) {
         side.rated++;
         side.lost += Math.max(0, point.winLoss ?? point.loss);
@@ -108,6 +106,10 @@
       const sweep = Review.sweepEvent(turn, point?.bestMove ? [...moves, point.bestMove] : moves);
       if (sweep === 'played') side.sweeps++;
       if (sweep === 'missed') side.missed++;
+      // On its own, without the move played, the Best option counts as missed when it is a sweep.
+      const best = turn.mine && point?.bestMove ? { score: Number(point.bestMove.score) || 0,
+        sweep: point.bestMove === point.playedMove ? sweep === 'played' : Review.sweepEvent({ ...turn, action: 'SWAP 0' }, [point.bestMove]) === 'missed' } : null;
+      scores.push({ mine: Boolean(turn.mine), score: Number(turn.score) || 0, sweep: sweep === 'played', best, stage: stageOf(turn) });
       const position = trend?.turns?.[index];
       for (const value of [position?.before?.mine, position?.move?.mine, position?.draw?.mine]) {
         if (Number.isFinite(value) && (!low || value < low.value)) low = { value, index };
@@ -221,13 +223,16 @@
 
     // Points per move, over the same analyzed games as the rest of the skill numbers.
     const moves = analyzed.flatMap(({ result, stats }) => (stats.scores || []).map(move => ({ ...move, result })));
-    const mine = moves.filter(move => move.mine), theirs = moves.filter(move => !move.mine), scoresOf = list => list.map(move => move.score);
-    const share = (list, fits) => list.length ? list.filter(move => fits(move.score)).length / list.length : null;
+    const mine = moves.filter(move => move.mine), theirs = moves.filter(move => !move.mine);
+    // The box of a list of moves, with the shares of them that were sweeps, others of 40 or more, and under 15.
+    const spread = list => {
+      const box = boxOf(list.map(move => move.score)), share = fits => list.filter(fits).length / list.length;
+      return box && { ...box, sweeps: share(move => move.sweep), big: share(move => !move.sweep && move.score >= BIG_MOVE), small: share(move => !move.sweep && move.score < SMALL_MOVE) };
+    };
     const points = {
-      you: boxOf(scoresOf(mine)), opponents: boxOf(scoresOf(theirs)), best: boxOf(mine.map(move => move.best).filter(Number.isFinite)),
-      win: boxOf(scoresOf(mine.filter(move => move.result === 'win'))), loss: boxOf(scoresOf(mine.filter(move => move.result === 'loss'))),
-      stages: STAGES.map(stage => ({ stage, box: boxOf(scoresOf(mine.filter(move => move.stage === stage))) })),
-      big: [mine, theirs].map(list => share(list, score => score >= BIG_MOVE)), small: [mine, theirs].map(list => share(list, score => score < SMALL_MOVE))
+      you: spread(mine), opponents: spread(theirs), best: spread(mine.map(move => move.best).filter(Boolean)),
+      win: spread(mine.filter(move => move.result === 'win')), loss: spread(mine.filter(move => move.result === 'loss')),
+      stages: STAGES.map(stage => ({ stage, box: spread(mine.filter(move => move.stage === stage)) }))
     };
 
     // The entry with the highest measure, and in `ties` every entry that shares it, newest first; measure returns

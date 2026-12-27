@@ -297,5 +297,6 @@ test('points per move compare you, opponents, the Best option, results and stage
   assert.deepEqual([points.you.average, points.opponents.average, points.best.average], [22, 42, 60]);
   assert.deepEqual([points.win.count, points.loss], [5, null]);
   assert.deepEqual(points.stages.map(({ box }) => box?.count ?? 0), [5, 0, 0, 0]);
-  assert.deepEqual([points.big, points.small], [[.2, 1], [.4, 0]]);
+  assert.deepEqual([points.you.big, points.you.small, points.you.sweeps], [.2, .4, 0]);
+  assert.deepEqual([points.opponents.big, points.opponents.small], [1, 0]);
 });
