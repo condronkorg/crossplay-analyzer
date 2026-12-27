@@ -20,8 +20,9 @@ test('a decided game grades the points given up, the same when winning or losing
   for (const win of [.99, .01]) {
     const result = G.grade([option(win, 40), option(win, 30)], 1, defaults);
     assert.equal(result.weight, 1);
-    assert.equal(result.loss, 4);
+    assert.equal(result.loss, 3.2);  // 10 points, less the 2 that count as a tie
     assert.equal(G.label(result), 'Inaccuracy');
+    assert.equal(G.grade([option(win, 40), option(win, 30)], 1, defaults, 0).loss, 4);  // exact with an empty bag
   }
 });
 
@@ -36,6 +37,29 @@ test('a riskier high scorer is never Best, and the safe play is not marked down'
   const result = G.grade([option(.98, 10), option(.95, 60)], 0, defaults);
   assert.deepEqual(result.best, [0]);
   assert.equal(G.label(result), 'Best');
+});
+
+test('points decide only among moves tied on win chance, by a gap too big to be chance', () => {
+  const best = (moves, bag, settings = defaults) => G.grade(moves, 0, settings, bag).best;
+  // In a close game too: half a point of win chance is a tie, two points is not.
+  assert.deepEqual(best([option(.55, 10), option(.545, 20), option(.53, 60)], 40), [1]);
+  // BOINK and KNOB: 1.1 points apart is too close to call, so they share Best, the likeliest to win first.
+  assert.deepEqual(best([option(.0468, 20.3), option(.0471, 19.1), option(.04, 12)], 32), [1, 0]);
+  // The same 4 points settle it with few tiles left, or many, but not in between.
+  assert.deepEqual([40, 22, 21, 8, 7, 1].map(bag => best([option(.5, 14), option(.5, 10)], bag).length), [1, 1, 2, 2, 1, 1]);
+  // An empty bag is exact, so any difference counts.
+  assert.deepEqual(best([option(1, 14), option(1, 13.9), option(1, 14, 3)], 0), [0, 2]);
+  // Estimates are rough, so they need a wide gap.
+  const rough = [{ ...option(.5, 24), exact: false }, { ...option(.5, 10), exact: false }];
+  assert.deepEqual(best(rough, 5), [0, 1]);
+  assert.deepEqual(best([{ ...rough[0], points: 31 }, rough[1]], 5), [0]);
+  assert.deepEqual(best([option(.55, 10), option(.545, 20)], 40, { ...defaults, order: 'current' }), [0]);
+});
+
+test('a tie in points costs nothing, and the loss starts from its edge', () => {
+  const loss = points => G.grade([option(.99, 40), option(.97, points)], 1, { ...defaults, pointsFull: 95 }, 40).loss;
+  assert.ok(Math.abs(loss(38) - 2) < 1e-9);
+  assert.ok(Math.abs(loss(37.9) - 2.04) < 1e-9);
 });
 
 test('exact ties are all Best', () => {
@@ -87,6 +111,10 @@ test('settings survive export and import, and bad files are refused', () => {
   assert.equal(odd.pointsFull, 99);
   assert.ok(odd.inaccuracy < odd.mistake && odd.mistake < odd.blunder);
   assert.equal('extra' in odd, false);
+  // Files from before the tie rules still load, and one that matched the review still does.
+  const old = settings => G.importSettings(JSON.stringify({ format: G.FORMAT, version: 1, settings })).settings;
+  assert.deepEqual([old({ pointsPerPp: 3, pointsFree: 2 }).order, old({ pointsPerPp: 3 }).pointsPerPp], ['points', 3]);
+  assert.ok(G.isReview(old({ pointsWeight: 0, tie: 1 })));
 });
 
 test('points come from the final margin when it is known', () => {
@@ -125,7 +153,9 @@ test('the review starts from today’s grades, and any change is a custom tuning
 test('points are told apart: they changed the grade, only counted, or did not count', () => {
   const role = (moves, settings = defaults) => G.pointsRole(moves, 1, settings, 30);
   assert.equal(role([option(.99, 40), option(.99, 30)]), 'changed');
-  assert.equal(role([option(.99, 40), option(.985, 38)]), 'counted');
+  assert.equal(role([option(.99, 40), option(.975, 37)]), 'counted');
+  assert.equal(role([option(.99, 40), option(.99, 39)]), 'none');       // shares Best
+  assert.equal(role([option(.55, 40), option(.55, 30)]), 'changed');    // not Best, even in a close game
   assert.equal(role([option(.60, 40), option(.54, 10)]), 'none');
   assert.equal(role([option(.99, 40), option(.99, 30)], G.REVIEW), 'none');
 });

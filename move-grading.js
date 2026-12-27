@@ -2,22 +2,31 @@
    test_move_grading.js can check it directly. Until someone saves their own tuning the review grades by win
    chance alone (CrossplayReview.qualityBand and topOptionIndices); gradeToday reproduces that.
 
-   An option is { win, points, score, equity }: win is 0-1, and points is the margin it is expected to add
-   by the end of the game (see optionPoints). Losses are in percentage points of win chance (pp). */
+   A tuning works in this order:
+   1. Win chance. Moves within `tie` of the top one are as likely to win.
+   2. Points pick Best among those, but only by a gap too big to be chance (pointsGap, by tiles in the bag).
+      Moves closer than that share Best. With an empty bag points are exact, so every one counts.
+   3. The loss is the win chance given up, plus the points given up beyond that gap once the game is decided.
+
+   An option is { win, points, score, equity, exact }: win is 0-1, and points is what it is worth against the
+   other options (see optionPoints). Losses are in percentage points of win chance (pp). */
 (function(root) {
   'use strict';
   const Stats = typeof module !== 'undefined' && module.exports ? require('./review-stats.js') : root.CrossplayStats;
-  const FORMAT = 'crosscheck-grading', VERSION = 1, SAME = 1e-9;
+  const FORMAT = 'crosscheck-grading', VERSION = 2, SAME = 1e-9;
 
   // Every setting, its range, and its starting value. Order and wording belong to the page.
   const FIELDS = {
+    order: { options: ['points', 'current'], value: 'points' },  // Best by the steps above, or by the review's own rules
+    tie: { min: 0, max: 5, step: .25, value: 1 },              // win chances this close (pp) count as a tie
+    gapEarly: { min: 0, max: 20, step: .5, value: 2 },         // points this close are a tie: over 21 tiles in the bag,
+    gapMiddle: { min: 0, max: 20, step: .5, value: 6 },        // 8 to 21,
+    gapLate: { min: 0, max: 20, step: .5, value: 2 },          // and 1 to 7
     pointsWeight: { min: 0, max: 100, step: 5, value: 100 },   // how much points count once a game is decided, %
     pointsStart: { min: 50, max: 98, step: 1, value: 85 },     // win chance where points begin to count (and 100 minus it)
     pointsFull: { min: 51, max: 99, step: 1, value: 97 },      // win chance where they count in full
     pointsPerPp: { min: 1, max: 8, step: .25, value: 2.5 },    // points that weigh the same as 1 pp
-    pointsFree: { min: 0, max: 15, step: 1, value: 0 },        // points that can be given up at no cost
     pointsCap: { options: ['inaccuracy', 'mistake', 'blunder'], value: 'mistake' },  // worst grade points can cause
-    tie: { min: 0, max: 5, step: .25, value: 1 },              // options this close in win chance (pp) count as equally safe
     share: { min: 0, max: 100, step: 5, value: 0 },            // how much of the win chance loss is judged as a share of the chances
     shareFloor: { min: .5, max: 10, step: .5, value: 2 },      // chances below this % are too noisy to compare as a share
     inaccuracy: { min: .5, max: 10, step: .5, value: 2 },
@@ -26,9 +35,9 @@
   };
   const DEFAULTS = Object.freeze(Object.fromEntries(Object.entries(FIELDS).map(([key, field]) => [key, field.value])));
   const PRESETS = {
-    today: { name: 'Match current grades', settings: { pointsWeight: 0 } },
+    today: { name: 'Match current grades', settings: { order: 'current', pointsWeight: 0 } },
     points: { name: 'Points when decided', settings: {} },
-    gentle: { name: 'Gentle points', settings: { pointsStart: 90, pointsFull: 99, pointsPerPp: 4, pointsFree: 3 } },
+    gentle: { name: 'Gentle points', settings: { pointsStart: 90, pointsFull: 99, pointsPerPp: 4 } },
     share: { name: 'Share of chances', settings: { pointsWeight: 0, share: 50, shareFloor: 3 } }
   };
   const preset = id => ({ ...DEFAULTS, ...PRESETS[id].settings });
@@ -47,6 +56,8 @@
       out[key] = field.options ? (field.options.includes(value) ? value : field.value)
         : finite(value) ? clamp(value, field.min, field.max) : field.value;
     }
+    // Before version 2, points at 0% meant the review's own Best.
+    if (input && input.order === undefined && input.pointsWeight === 0) out.order = 'current';
     out.pointsFull = Math.max(out.pointsFull, out.pointsStart + 1);
     out.mistake = Math.max(out.mistake, out.inaccuracy + .5);
     out.blunder = Math.max(out.blunder, out.mistake + .5);
@@ -60,13 +71,13 @@
     let data;
     try { data = JSON.parse(text); } catch (_) { throw new Error('That is not valid JSON.'); }
     if (data?.format !== FORMAT || typeof data.settings !== 'object' || !data.settings) throw new Error('That is not a Crosscheck grading file.');
-    if (data.version !== VERSION) throw new Error('That file is from a different version of this page.');
+    if (![1, VERSION].includes(data.version)) throw new Error('That file is from a different version of this page.');
     return { name: typeof data.name === 'string' ? data.name.slice(0, 60) : '', settings: normalize(data.settings) };
   }
 
-  // The margin an option is expected to add. Empty bag: exact (the play minus the best reply). Over 21 tiles
-  // in the bag: Quackle's simulated equity. From 1 to 21 the simulation plays to the end, and `margin` is its
-  // average final margin. Results saved before `margin` existed fall back to static equity (score plus tiles
+  // What an option is worth in points. Empty bag: its exact final margin (the play minus the best reply). Over 21
+  // tiles in the bag: Quackle's simulated equity, which looks two turns ahead. From 1 to 21 the simulation plays to
+  // the end, and `margin` is its average final margin. Results saved before `margin` existed fall back to static equity (score plus tiles
   // kept), because their simulated equity averages turns that only some of the sampled games reached.
   function optionPoints(move, bag) {
     if (bag === 0 || bag > 21) return { points: move.equity, exact: true };
@@ -93,38 +104,49 @@
     return plain + s.share / 100 * (Math.max(share, plain) - plain);
   }
 
-  // Grade one option of a turn against the rest. With pointsWeight at 0, Best is the review's own pick and the
+  // How far apart two options must be in points before the difference is real. The gap between two moves came out about
+  // 1 point different from run to run with over 21 tiles in the bag, 3 with 8 to 21 and 1 with 1 to 7; the defaults are
+  // twice that. Estimates (see optionPoints) are about 10 off, so they need twice that too.
+  const ESTIMATE_GAP = 20;
+  function pointsGap(s, bag, exact = true) {
+    if (bag === 0) return 0;
+    const gap = bag <= 7 ? s.gapLate : bag <= 21 ? s.gapMiddle : s.gapEarly;
+    return exact ? gap : Math.max(gap, ESTIMATE_GAP);
+  }
+
+  // Grade one option of a turn against the rest. With the 'today' preset, Best is the review's own pick and the
   // loss is from the top win chance, so the usual limits give exactly the review's grades.
   function grade(moves, played, settings, bag) {
     const s = settings, top = Math.max(...moves.map(move => move.win));
     const weight = s.pointsWeight / 100 * decided(top, s);
-    // Best: among the options as safe as the safest one, the highest win chance plus weighted points.
-    const value = move => move.win * 100 + weight * move.points / s.pointsPerPp;
-    const safe = moves.map((_, at) => at).filter(at => (top - moves[at].win) * 100 <= s.tie + SAME);
-    const keys = at => [value(moves[at]), moves[at].points, moves[at].score];
-    const compare = (a, b) => { const x = keys(a), y = keys(b); for (let i = 0; i < 3; i++) if (Math.abs(x[i] - y[i]) > SAME) return x[i] - y[i]; return 0; };
-    const lead = safe.reduce((best, at) => compare(at, best) > 0 ? at : best, safe[0]);
-    const best = s.pointsWeight ? safe.filter(at => compare(at, lead) === 0) : Stats.topOptionIndices(moves, { bag_count: bag });
-    const first = best[0], bar = s.pointsWeight ? moves[first].win : top;
+    const gap = s.ignorePoints ? Infinity : pointsGap(s, bag, moves.every(move => move.exact !== false));
+    const tied = at => (top - moves[at].win) * 100 <= s.tie + SAME;
+    const compare = (a, b) => { for (const key of ['win', 'points', 'score']) if (Math.abs(moves[a][key] - moves[b][key]) > SAME) return moves[b][key] - moves[a][key]; return a - b; };
+    let best;
+    if (s.order === 'current') best = Stats.topOptionIndices(moves, { bag_count: bag });
+    else {
+      const even = moves.map((_, at) => at).filter(tied), most = Math.max(...even.map(at => moves[at].points));
+      best = even.filter(at => s.ignorePoints || most - moves[at].points <= gap + SAME).sort(compare);
+    }
+    // Losses are against the first Best, the likeliest of them to win.
+    const first = moves[best[0]], bar = s.order === 'current' && !s.pointsWeight ? top : first.win;
     const lossOf = at => {
       if (best.includes(at)) return { win: 0, points: 0, given: 0, loss: 0 };
-      const win = winLoss(bar, moves[at].win, s);
-      const given = Math.max(0, moves[first].points - moves[at].points);
-      const points = weight * Math.max(0, given - s.pointsFree) / s.pointsPerPp;
+      const win = winLoss(bar, moves[at].win, s), given = Math.max(0, first.points - moves[at].points);
+      const points = weight ? weight * Math.max(0, given - gap) / s.pointsPerPp : 0;
       // Points can lower a grade only as far as pointsCap. Win chance alone can go all the way.
       const cap = s.pointsCap === 'blunder' ? Infinity : (s.pointsCap === 'mistake' ? s.blunder : s.mistake) - .1;
       return { win, points, given, loss: Math.max(win, Math.min(cap, win + points)) };
     };
     const losses = moves.map((_, at) => lossOf(at));
-    const order = moves.map((_, at) => at).sort((a, b) => best.includes(b) - best.includes(a) || losses[a].loss - losses[b].loss || compare(b, a) || a - b);
+    const order = moves.map((_, at) => at).sort((a, b) => best.includes(b) - best.includes(a) || losses[a].loss - losses[b].loss || compare(a, b));
     const own = losses[played] || { win: 0, points: 0, given: 0, loss: 0 };
-    return { ...own, weight, best, order, losses, category: band(own.loss, s), isBest: best.includes(played) };
+    return { ...own, weight, gap, best, order, losses, category: band(own.loss, s), isBest: best.includes(played), tied: played in moves && tied(played) };
   }
 
   // What points did to a grade: 'changed' it, 'counted' without changing it, or 'none' (win chance alone).
   function pointsRole(moves, played, settings, bag, result = grade(moves, played, settings, bag)) {
-    if (!result.weight) return 'none';
-    if (label(grade(moves, played, { ...settings, pointsWeight: 0 }, bag)) !== label(result)) return 'changed';
+    if (label(grade(moves, played, { ...settings, pointsWeight: 0, ignorePoints: true }, bag)) !== label(result)) return 'changed';
     return result.loss - result.win >= .05 ? 'counted' : 'none';
   }
 
@@ -179,7 +201,7 @@
     : { inaccuracy: 'Inaccuracy', mistake: 'Mistake', blunder: 'Blunder' }[result.category];
 
   const api = { FORMAT, VERSION, FIELDS, DEFAULTS, PRESETS, REVIEW, band, isReview, pointsRole, preset, normalize, exportSettings, importSettings,
-    optionPoints, wordOf, fromReview, decided, winLoss, grade, gradeToday, label };
+    optionPoints, pointsGap, wordOf, fromReview, decided, winLoss, grade, gradeToday, label };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CrosscheckGrading = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -53,14 +53,18 @@ body.site-page main.container { max-width: 1120px; }
   }
 
   .field { padding: 12px 0; border-top: 1px solid var(--line-soft); }
-  .chips + div .field:first-child { margin-top: 14px; }
+  #fieldsMain h3 { margin: 18px 0 8px; color: var(--muted); font-size: 13px; font-weight: 700; }
+  .method small { color: var(--muted); }
   .field-head { display: flex; align-items: center; gap: 6px; }
   .field-head label { font-size: 14px; font-weight: 600; }
   .field-head output { margin-left: auto; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
   .info { display: inline-grid; place-items: center; width: 28px; height: 28px; margin: -4px 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
   .info::before { content: 'i'; display: grid; place-items: center; width: 17px; height: 17px; border: 1.5px solid currentColor; border-radius: 50%; font: italic 700 11px/1 Georgia, serif; }
   .info-text { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
-  .field input[type="range"] { width: 100%; height: 32px; margin: 2px 0 0; accent-color: var(--green); }
+  .field input[type="range"] { display: block; width: 100%; height: 32px; margin: 2px 0 0; accent-color: var(--green); }
+  /* The browser keeps up-and-down swipes that start on a slider for scrolling. */
+  .slide { position: relative; }
+  .slide-cover { position: absolute; inset: -4px 0; cursor: pointer; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
   .field select, .panel input[type="text"], .panel input[type="number"], .panel textarea { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--surface); color: var(--ink); font-size: 16px; }
   .field select { margin-top: 6px; }
   .more > summary { min-height: 44px; padding: 12px 0 0; border-top: 1px solid var(--line-soft); font-size: 14px; font-weight: 650; cursor: pointer; }
@@ -80,7 +84,7 @@ body.site-page main.container { max-width: 1120px; }
   .fade-out .was { animation: was-in .2s ease-in reverse both; }
   @media (prefers-reduced-motion: reduce) { .was { animation: none !important; } .fade-out .was { opacity: 0; } }
   #curve text { fill: var(--muted); font-size: 11px; }
-  .trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .trio { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .trio label { display: flex; flex-direction: column; justify-content: space-between; gap: 5px; color: var(--muted); font-size: 13px; }
   .now-new { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
   #tryResult { margin-top: 14px; }

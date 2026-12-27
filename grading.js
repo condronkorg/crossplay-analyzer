@@ -2,8 +2,37 @@
    in move-grading.js.
    mount(root) is the page: sample games or yours, nothing changes in the review.
    mount(root, app) is the review's screen: app.games() gives the analyzed games, app.current() the open one's id,
-   and app.changed(settings) hears every change. Returns { set(settings), refresh() }. */
-window.GradingLab = { mount(root, app) {
+   app.changed(settings) hears every change, app.simulate(payload) runs the engine and app.worked() hears that new
+   exact points are in. Returns { set(settings), refresh() }.
+
+   margins(turn, moves) gives the average final margins worked out here for a turn whose saved analysis has none,
+   in the order of moves, or null. They are kept in this browser; the draws are the review's own. */
+window.GradingLab = { ...(() => {
+  'use strict';
+  const KEY = 'crosscheck.margins', seeds = new WeakMap();
+  let known = null;
+  const all = () => { try { return known ||= JSON.parse(localStorage.getItem(KEY)) || {}; } catch (_) { return known = {}; } };
+  const id = turn => { if (!seeds.has(turn)) seeds.set(turn, new AnalysisCache().seed(turn).toString(36)); return seeds.get(turn); };
+  const name = move => (move.position || move.action) + (move.real || move).tiles;
+  return {
+    margins(turn, moves) {
+      const bag = Number(turn.bag_count);
+      if (!(bag >= 1 && bag <= 21)) return null;
+      let own;
+      try { own = all()[id(turn)]; } catch (_) { return null; /* unreadable turn */ }
+      const values = own && moves.map(move => own[name(move)]);
+      return values?.every(Number.isFinite) ? values : null;
+    },
+    // False when the engine lists other options now than the saved analysis has.
+    keepMargins(turn, moves, fresh) {
+      const values = Object.fromEntries(fresh.filter(move => Number.isFinite(move.margin)).map(move => [name(move), Math.round(move.margin * 100) / 100]));
+      if (!moves.every(move => name(move) in values)) return false;
+      all()[id(turn)] = values;
+      try { localStorage.setItem(KEY, JSON.stringify(known)); } catch (_) { /* this visit only */ }
+      return true;
+    }
+  };
+})(), mount(root, app) {
   'use strict';
   const G = window.CrosscheckGrading, $ = id => root.querySelector('#' + id);
   const sources = app ? [['game', 'This game'], ['every', 'All games']] : [['samples', 'Sample games'], ['mine', 'My games']];
@@ -65,7 +94,8 @@ window.GradingLab = { mount(root, app) {
           <div class="trio">
             <label for="tryBest">Best win %<input id="tryBest" type="number" inputmode="decimal" min="0" max="100" step="0.1" value="97"></label>
             <label for="tryPlayed">Played win %<input id="tryPlayed" type="number" inputmode="decimal" min="0" max="100" step="0.1" value="96.5"></label>
-            <label for="tryPoints">Points given up<input id="tryPoints" type="number" inputmode="decimal" min="0" max="150" step="1" value="18"></label>
+            <label for="tryPoints">Points behind Best<input id="tryPoints" type="number" inputmode="decimal" min="0" max="150" step="1" value="18"></label>
+            <label for="tryBag">Tiles in bag<select id="tryBag"><option value="40">Over 21</option><option value="14">8 to 21</option><option value="4">1 to 7</option><option value="0">Empty</option></select></label>
           </div>
           <div id="tryResult"></div>
         </section>
@@ -123,21 +153,31 @@ window.GradingLab = { mount(root, app) {
     <p><b>Grade.</b> Under 2 is Excellent, or Best if it is the top option. 2 to 5 is an Inaccuracy, 5 to 10 a Mistake, 10 and up a Blunder.</p>
 
     <h2>4. The new grade</h2>
-    <p>L is worked out in five steps. The numbers are the current settings.</p>
+    <p>Win chance always comes first. Points decide only what it can’t. The numbers are the current settings.</p>
     <ol>
-      <li><b>How decided is it?</b> With S the larger of W<sub>top</sub> and 1 − W<sub>top</sub>, in %:
+      <li><b>Which moves are as likely to win?</b> Those with W within <i data-set="tie"></i> of the top one. A gap that small is mostly luck of the draw, so they count as tied. A risky high scorer outside it can never be Best.</li>
+      <li><b>What is each move worth in points?</b> P depends on the tiles left in the bag:
+        <div class="scroll"><table>
+          <thead><tr><th>Tiles in bag</th><th>P</th><th>Changes by*</th><th>A tie up to</th></tr></thead>
+          <tbody>
+            <tr><td>Over 21</td><td>Simulated equity, two turns ahead</td><td>1</td><td><i data-set="gapEarly"></i></td></tr>
+            <tr><td>8 to 21</td><td>Average final margin</td><td>3</td><td><i data-set="gapMiddle"></i></td></tr>
+            <tr><td>1 to 7</td><td>Average final margin</td><td>1</td><td><i data-set="gapLate"></i></td></tr>
+            <tr><td>0</td><td>Exact final margin</td><td>0</td><td>0</td></tr>
+          </tbody>
+        </table></div>
+        <small>* How much the gap between two moves typically changed when 15 positions were each run 6 times. The starting limits are twice that.</small></li>
+      <li><b>Which move is Best?</b> Of the moves tied on win chance, the one worth the most points, and every one within that limit of it: they share Best, because the difference between them could be chance.</li>
+      <li><b>How decided is the game?</b> With S the larger of W<sub>top</sub> and 1 − W<sub>top</sub>, in %:
         <span class="eq">x = (S − <i data-set="pointsStart"></i>) ÷ (<i data-set="pointsFull"></i> − <i data-set="pointsStart"></i>), kept between 0 and 1<br>u = <i data-set="pointsWeight"></i>% × x²(3 − 2x)</span>
         The curve has no jumps, so a grade never flips at a cutoff.</li>
-      <li><b>What is each move worth in points?</b> P is the margin it should add by the end of the game: exact with an empty bag, the average final margin from 1 to 21 tiles, and Quackle’s simulated equity above that. It includes the tiles kept and the replies, not just the score.</li>
-      <li><b>Which move is Best?</b> Only moves within <i data-set="tie"></i> of the top win chance can be Best, so a risky high scorer never beats a safe play. With points at 0%, Best is picked as it is today. Otherwise the highest value among those wins:
-        <span class="eq">V = 100W + u × P ÷ <i data-set="pointsPerPp"></i></span></li>
-      <li><b>What did the move give up?</b>
-        <span class="eq">L<sub>win</sub> = 100 × (W<sub>best</sub> − W<sub>played</sub>), at least 0<br>L<sub>pts</sub> = u × (P<sub>best</sub> − P<sub>played</sub> − <i data-set="pointsFree"></i>) ÷ <i data-set="pointsPerPp"></i>, at least 0</span></li>
+      <li><b>What did the move give up?</b> With g the limit from step 2:
+        <span class="eq">L<sub>win</sub> = 100 × (W<sub>best</sub> − W<sub>played</sub>), at least 0<br>L<sub>pts</sub> = u × (P<sub>best</sub> − P<sub>played</sub> − g) ÷ <i data-set="pointsPerPp"></i>, at least 0</span></li>
       <li><b>Add them up.</b>
         <span class="eq">L = max(L<sub>win</sub>, min(cap, L<sub>win</sub> + L<sub>pts</sub>))</span>
         The cap sits just under the next grade, so points alone can’t go past <i data-set="pointsCap"></i>. Win chance still can.</li>
     </ol>
-    <p>L then uses the grade limits: <i data-set="inaccuracy"></i>, <i data-set="mistake"></i> and <i data-set="blunder"></i>.</p>
+    <p>L then uses the grade limits: <i data-set="inaccuracy"></i>, <i data-set="mistake"></i> and <i data-set="blunder"></i>. With “Pick Best by” on the current rules, Best is picked as in part 3 instead of steps 1 to 3.</p>
     <p><b>Why 2.5 points to 1%?</b> In the close positions of the sample games, 1% of win chance was worth about 2 points. 2.5 is a little kinder, since the game is not at stake.</p>
 
     <h2>5. The other idea: share of chances</h2>
@@ -158,8 +198,9 @@ window.GradingLab = { mount(root, app) {
 
     <h2>7. Limits</h2>
     <ul>
-      <li>Reviews saved before this page existed have no average final margin for 1 to 21 tiles. Static equity stands in, marked ≈, until you tap “Work out exact points”.</li>
+      <li>Reviews saved before this page existed have no average final margin for 1 to 21 tiles. Static equity stands in, marked ≈, until you tap “Work out exact points”. It is off by about 10 points, so it only counts past <b>20</b>.</li>
       <li>Simulated equity isn’t used there. It averages later turns over only the games that reached them, so it can be off by a whole turn’s score.</li>
+      <li>The limits for ties come from a small test, so treat them as a starting point.</li>
       <li>Only the listed options are compared, so a better play outside the top 15 would be missed.</li>
     </ul>
   </article>
@@ -167,24 +208,33 @@ window.GradingLab = { mount(root, app) {
   const el = (tag, cls, text) => { const node = document.createElement(tag); if (cls) node.className = cls; if (text !== undefined) node.textContent = text; return node; };
   const load = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch (_) { return fallback; } };
   const store = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch (_) { /* this visit only */ } };
-  const STATE = 'crosscheck.gradingLab', MARGINS = 'crosscheck.gradingMargins', PAGE = 5;
+  const STATE = 'crosscheck.gradingLab', PAGE = 5;
   const GRADES = ['Best', 'Excellent', 'Inaccuracy', 'Mistake', 'Blunder'];
   const CLASSES = { Best: 'g-top', Excellent: 'g-best', Inaccuracy: 'g-inaccuracy', Mistake: 'g-mistake', Blunder: 'g-blunder' };
   const DECIDED = .95;  // the summary line and the Decided filter
   const pct = value => value + '%', plain = String;
-  const FIELDS = [
-    ['pointsWeight', 'Points count', pct, 'How much points matter once the game is decided. At 0%, Best and the grades follow the review’s current rules.'],
-    ['pointsStart', 'Start counting at', v => v + '% / ' + (100 - v) + '%', 'Points begin to matter when the best move’s win chance is above the first number or below the second.'],
-    ['pointsFull', 'Count in full at', v => v + '% / ' + (100 - v) + '%', 'From here on points count fully. In between, they phase in smoothly.'],
-    ['pointsPerPp', 'Points per 1% win chance', plain, 'How many points weigh the same as 1% of win chance. Higher is kinder. With the usual limits, 2.5 makes 5 points an Inaccuracy and 12.5 a Mistake.'],
-    ['pointsFree', 'Free points', plain, 'Points you can give up before it counts at all.'],
-    ['pointsCap', 'Worst grade from points', null, 'Points alone can’t grade a move lower than this. Losing win chance still can.'],
-    ['tie', 'Equally safe within', pct, 'Moves this close to the best win chance count as just as safe, and the one worth the most points is Best. Smaller gaps are often sampling noise. Not used when points count 0%.', true],
-    ['share', 'Judge by share of chances', pct, 'Dropping from 4% to 2% loses half your chances. Higher values grade by that share instead of the plain 2%.', true],
-    ['shareFloor', 'Smallest chance to trust', pct, 'Win chances closer than this to 0% or 100% are treated as this much, because they are mostly noise. Only used by the setting above.', true],
-    ['inaccuracy', 'Inaccuracy from', pct, 'Loss where a move stops being Excellent.', true],
-    ['mistake', 'Mistake from', pct, 'Loss where a move becomes a Mistake.', true],
-    ['blunder', 'Blunder from', pct, 'Loss where a move becomes a Blunder.', true]
+  const pts = value => value + (value === 1 ? ' point' : ' points');
+  const CHOICES = { points: 'Win chance, then points', current: 'Current rules', inaccuracy: 'Inaccuracy', mistake: 'Mistake', blunder: 'Blunder' };
+  // In the order the rules work.
+  const SECTIONS = [
+    ['Which move is Best', [
+      ['order', 'Pick Best by', null, 'Win chance always comes first. When it ties, the new way lets points decide, and moves too close to call share Best. The current rules look for the single highest win chance.'],
+      ['tie', 'Win chance ties within', pct, 'Moves this close to the best win chance count as equally likely to win. Smaller gaps are mostly luck of the draw.'],
+      ['gapEarly', 'Points tie, over 21 tiles left', pts, 'Moves this close in points share Best, and the gap costs nothing. With this many tiles in the bag, points look two turns ahead and are good to about 1.'],
+      ['gapMiddle', 'Points tie, 8 to 21 left', pts, 'Points are the average final margin here. This is where they swing the most, by about 3, so a gap has to be bigger to be real.'],
+      ['gapLate', 'Points tie, 1 to 7 left', pts, 'With this few tiles left the final margin is good to about 1. Once the bag is empty it is exact, so every point counts.']]],
+    ['What giving up points costs', [
+      ['pointsWeight', 'Points count', pct, 'How much points add to the loss once the game is decided. At 0%, only win chance does.'],
+      ['pointsStart', 'Start counting at', v => v + '% / ' + (100 - v) + '%', 'Points begin to matter when the best move’s win chance is above the first number or below the second.'],
+      ['pointsFull', 'Count in full at', v => v + '% / ' + (100 - v) + '%', 'From here on points count fully. In between, they phase in smoothly.'],
+      ['pointsPerPp', 'Points per 1% win chance', plain, 'How many points weigh the same as 1% of win chance. Higher is kinder. With the usual limits, 2.5 makes 5 points past the tie an Inaccuracy and 12.5 a Mistake.'],
+      ['pointsCap', 'Worst grade from points', null, 'Points alone can’t grade a move lower than this. Losing win chance still can.']]],
+    ['', [
+      ['share', 'Judge by share of chances', pct, 'Dropping from 4% to 2% loses half your chances. Higher values grade by that share instead of the plain 2%.'],
+      ['shareFloor', 'Smallest chance to trust', pct, 'Win chances closer than this to 0% or 100% are treated as this much, because they are mostly noise. Only used by the setting above.'],
+      ['inaccuracy', 'Inaccuracy from', pct, 'Loss where a move stops being Excellent.'],
+      ['mistake', 'Mistake from', pct, 'Loss where a move becomes a Mistake.'],
+      ['blunder', 'Blunder from', pct, 'Loss where a move becomes a Blunder.']]]
   ];
 
   const saved = app ? { settings: app.settings, name: app.name } : load(STATE, {});
@@ -193,29 +243,76 @@ window.GradingLab = { mount(root, app) {
   const openMoves = new Set();
   const games = () => !app ? source === 'mine' ? mine : samples
     : app.games().filter(game => source === 'every' || game.id === app.current());
-  const TRY = ['tryBest', 'tryPlayed', 'tryPoints'];
+  const TRY = ['tryBest', 'tryPlayed', 'tryPoints', 'tryBag'];
   const save = () => app ? app.changed(settings, $('settingsName').value) : store(STATE, { settings, name: $('settingsName').value, position: TRY.map(id => $(id).value) });
 
   // ---- Settings ----
   const inputs = {};
-  function buildFields() {
-    for (const [key, text, format, help, more] of FIELDS) {
-      const rule = G.FIELDS[key], row = el('div', 'field'), head = el('div', 'field-head'), label = el('label', '', text);
-      const info = el('button', 'info'), note = el('p', 'info-text', help), input = el(rule.options ? 'select' : 'input');
-      input.id = 'set-' + key; label.htmlFor = input.id;
-      note.id = input.id + '-help'; note.hidden = true;
-      info.type = 'button'; info.setAttribute('aria-label', 'About ' + text); info.setAttribute('aria-expanded', 'false'); info.setAttribute('aria-controls', note.id);
-      info.addEventListener('click', () => { note.hidden = !note.hidden; info.setAttribute('aria-expanded', String(!note.hidden)); });
-      head.append(label, info);
-      if (rule.options) for (const option of rule.options) input.append(new Option(option[0].toUpperCase() + option.slice(1), option));
-      else {
-        Object.assign(input, { type: 'range', min: rule.min, max: rule.max, step: rule.step });
-        head.append(el('output'));
+  function fieldRow(key, text, format, help) {
+    const rule = G.FIELDS[key], row = el('div', 'field'), head = el('div', 'field-head'), label = el('label', '', text);
+    const info = el('button', 'info'), note = el('p', 'info-text', help), input = el(rule.options ? 'select' : 'input');
+    input.id = 'set-' + key; label.htmlFor = input.id;
+    note.id = input.id + '-help'; note.hidden = true;
+    info.type = 'button'; info.setAttribute('aria-label', 'About ' + text); info.setAttribute('aria-expanded', 'false'); info.setAttribute('aria-controls', note.id);
+    info.addEventListener('click', () => { note.hidden = !note.hidden; info.setAttribute('aria-expanded', String(!note.hidden)); });
+    head.append(label, info);
+    if (rule.options) for (const option of rule.options) input.append(new Option(CHOICES[option], option));
+    else {
+      Object.assign(input, { type: 'range', min: rule.min, max: rule.max, step: rule.step });
+      head.append(el('output'));
+    }
+    input.addEventListener('input', () => change({ ...settings, [key]: rule.options ? input.value : Number(input.value) }));
+    row.append(head, note, rule.options ? input : slideTrack(input));
+    inputs[key] = { input, output: head.querySelector('output'), format };
+    return row;
+  }
+  // A slider that a swipe up or down the page can't move. A finger has to go sideways first, and then the knob goes
+  // as far as the finger does, from wherever it was touched; a tap changes nothing. A mouse works as usual, and so
+  // do the keys. The cover takes the presses, so the browser's own slider never sees them.
+  function slideTrack(input) {
+    const box = el('div', 'slide'), cover = el('span', 'slide-cover'), KNOB = 16, SIDEWAYS = 8;
+    let press = null;
+    const put = value => {
+      const step = Number(input.step), min = Number(input.min), max = Number(input.max);
+      const next = String(Number((min + Math.round((Math.min(max, Math.max(min, value)) - min) / step) * step).toFixed(4)));
+      if (next === input.value) return;
+      input.value = next;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    const perPixel = () => (input.max - input.min) / Math.max(1, input.clientWidth - KNOB);
+    const under = x => Number(input.min) + (x - input.getBoundingClientRect().left - KNOB / 2) * perPixel();
+    cover.addEventListener('pointerdown', event => {
+      if (press || event.button) return;
+      press = { id: event.pointerId, x: event.clientX, y: event.clientY, from: Number(input.value), sliding: event.pointerType !== 'touch', mouse: event.pointerType !== 'touch' };
+      cover.setPointerCapture(event.pointerId);
+      if (press.mouse) { event.preventDefault(); input.focus({ preventScroll: true }); put(under(event.clientX)); }
+    });
+    cover.addEventListener('pointermove', event => {
+      if (event.pointerId !== press?.id) return;
+      const across = event.clientX - press.x, down = event.clientY - press.y;
+      if (!press.sliding) {
+        if (Math.abs(across) < SIDEWAYS || Math.abs(across) < Math.abs(down) * 1.5) return;
+        press.sliding = true; press.x = event.clientX;  // from here, so that the knob doesn't jump
+        box.classList.add('sliding');
+        return;
       }
-      input.addEventListener('input', () => change({ ...settings, [key]: rule.options ? input.value : Number(input.value) }));
-      row.append(head, note, input);
-      inputs[key] = { input, output: head.querySelector('output'), format };
-      $(more ? 'fieldsMore' : 'fieldsMain').append(row);
+      put(press.mouse ? under(event.clientX) : press.from + across * perPixel());
+    });
+    for (const type of ['pointerup', 'pointercancel']) cover.addEventListener(type, event => {
+      if (event.pointerId !== press?.id) return;
+      // The browser took the finger to scroll the page after all.
+      if (type === 'pointercancel' && press.sliding && !press.mouse) put(press.from);
+      press = null;
+      box.classList.remove('sliding');
+    });
+    box.append(input, cover);
+    return box;
+  }
+  function buildFields() {
+    for (const [title, fields] of SECTIONS) {
+      const home = $(title ? 'fieldsMain' : 'fieldsMore');
+      if (title) home.append(el('h3', '', title));
+      for (const field of fields) home.append(fieldRow(...field));
     }
     for (const [id, item] of Object.entries(G.PRESETS)) {
       if (app && id === 'today') continue;  // Reset to defaults does this there
@@ -343,10 +440,10 @@ window.GradingLab = { mount(root, app) {
       if (detail) name.append(el('small', '', detail));
       row.append(name, el('td', '', value)); body.append(row);
     };
-    if (result.isBest) line('Best move', result.best.length > 1 ? 'Tied for Best' : '', '0');
+    if (result.isBest) line('Best move', result.best.length > 1 ? 'Shared by ' + result.best.length + ' moves too close to call' : '', '0');
     else {
       line('Win chance given up', winText(moves[best].win) + ' − ' + winText(moves[played].win) + (settings.share ? ', ' + settings.share + '% by share' : ''), one(result.win));
-      line('Points given up', (exact ? '' : '≈ ') + one(result.given) + ' points' + (settings.pointsFree ? ' − ' + settings.pointsFree + ' free' : '') +
+      line('Points given up', (result.gap ? '(' : '') + (exact ? '' : '≈ ') + one(result.given) + ' points' + (result.gap ? ' − ' + result.gap + ' for a tie)' : '') +
         ' × ' + Math.round(result.weight * 100) + '% ÷ ' + settings.pointsPerPp, one(result.points));
       line('Loss', result.loss < result.win + result.points - 1e-6 ? 'Held to the worst grade points can give' : '', one(result.loss));
     }
@@ -363,7 +460,7 @@ window.GradingLab = { mount(root, app) {
     thead.append(head);
     for (const at of list) {
       const move = turn.moves[at], row = el('tr', at === turn.played ? 'played' : '');
-      const cells = [move.name + (move.position ? ' ' + move.position : '') + (at === turn.played ? ' (played)' : ''), move.score, winText(move.win), one(move.points), one(result.losses[at].loss)];
+      const cells = [move.name + (move.position ? ' ' + move.position : '') + (at === turn.played ? ' (played)' : '') + (result.best.length > 1 && result.best.includes(at) ? ' · Best' : ''), move.score, winText(move.win), one(move.points), one(result.losses[at].loss)];
       cells.forEach(text => row.append(el('td', '', text)));
       body.append(row);
     }
@@ -391,8 +488,8 @@ window.GradingLab = { mount(root, app) {
   function showTry() {
     const number = (id, high) => Math.min(high, Math.max(0, Number($(id).value) || 0));
     const best = number('tryBest', 100) / 100, played = Math.min(best, number('tryPlayed', 100) / 100), points = number('tryPoints', 150);
-    const moves = [{ win: best, points, score: points, equity: points }, { win: played, points: 0, score: 0, equity: 0 }];
-    const result = G.grade(moves, 1, settings, 30), now = G.gradeToday(moves, 1, 30);
+    const bag = Number($('tryBag').value), moves = [{ win: best, points, score: points, equity: points }, { win: played, points: 0, score: 0, equity: 0 }];
+    const result = G.grade(moves, 1, settings, bag), now = G.gradeToday(moves, 1, bag);
     $('tryResult').replaceChildren(steps(result, moves, 1), nowNew(G.label(now), G.label(result)));
   }
   let queued = 0, listing = 0;
@@ -407,23 +504,26 @@ window.GradingLab = { mount(root, app) {
   }
 
   // ---- Games ----
+  // Turns on estimates where points could matter: to the loss, or to which of the likeliest moves is Best.
   const waiting = () => games().flatMap(game => game.turns.map((turn, at) => ({ game, turn, at }))
-    .filter(({ turn, at }) => turn && game.source?.[at] && turn.moves.some(move => !move.exact) && G.decided(top(turn), settings) * settings.pointsWeight > 0));
+    .filter(({ turn, at }) => turn && game.source?.[at] && turn.moves.some(move => !move.exact) && (G.decided(top(turn), settings) * settings.pointsWeight > 0 ||
+      settings.order === 'points' && turn.moves.filter(move => (top(turn) - move.win) * 100 <= settings.tie).length > 1)));
   let notice = '';
   function showSource() {
     root.querySelectorAll('[data-source]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.source === source)));
-    const loaded = mine.length, left = listed.length - next, todo = source === 'mine' ? waiting().length : 0;
+    const loaded = mine.length, left = listed.length - next, todo = app || source === 'mine' ? waiting().length : 0;
+    $('exactPoints').hidden = busy || !todo;
+    $('exactPoints').textContent = 'Work out exact points · ' + todo + (todo === 1 ? ' move' : ' moves');
     if (app) {
-      root.querySelector('.source').hidden = !app.current();
-      $('sourceNote').textContent = '';
+      root.querySelector('.source').hidden = !app.current() && !todo && !notice;
+      root.querySelector('.source .seg').hidden = !app.current();
+      $('sourceNote').textContent = notice || (todo ? 'Late turns analyzed before exact points were saved use estimates (≈).' : '');
       return;
     }
     $('sourceNote').textContent = source === 'samples' ? (samples.length ? samples.length + ' games the engine played against itself.' : notice || 'Loading…')
       : notice || loaded + ' of your finished games' + (left ? ', ' + left + ' more to load' : '') + '. Only you see them.';
     $('moreGames').hidden = source !== 'mine' || busy || !left;
     $('moreGames').textContent = 'Load ' + Math.min(PAGE, left) + ' more';
-    $('exactPoints').hidden = source !== 'mine' || busy || !todo;
-    $('exactPoints').textContent = 'Work out exact points · ' + todo + (todo === 1 ? ' move' : ' moves');
   }
   async function api(path) {
     const token = await window.CrossplayAuth.accessToken();
@@ -433,17 +533,15 @@ window.GradingLab = { mount(root, app) {
     return data;
   }
   const cache = app ? null : new AnalysisCache();
-  const marginsKey = (game, at) => game.id + ':' + at;
   function fromReview(summary, review) {
-    const results = review.stored_analysis?.turn_analyses || {}, known = load(MARGINS, {});
+    const results = review.stored_analysis?.turn_analyses || {};
     const game = { id: review.id || summary.id, opponent: summary.opponent, mine: summary.my_score, theirs: summary.opponent_score, source: [] };
     game.turns = (review.turns || []).map((turn, at) => {
       let result = null;
       try { result = results[cache.key(turn, 'review')]; } catch (_) { /* unreadable turn */ }
       if (!result) return null;
       game.source[at] = { turn, result };
-      const margins = known[marginsKey(game, at)];
-      return G.fromReview(turn, result, margins?.length === result.moves.length ? margins : undefined);
+      return G.fromReview(turn, result, GradingLab.margins(turn, result.moves));
     });
     return game;
   }
@@ -477,26 +575,26 @@ window.GradingLab = { mount(root, app) {
   async function workOutPoints() {
     const todo = waiting(), mark = ++run;
     busy = true;
+    let worked = 0;
     try {
-      pool ||= QuackleWorkerPool.forBrowser();
+      if (!app) pool ||= QuackleWorkerPool.forBrowser();
+      const simulate = app ? app.simulate : payload => pool.run('simulateReview', payload, {});
       for (const [done, { game, at }] of todo.entries()) {
         notice = 'Working out points: ' + (done + 1) + ' of ' + todo.length + '…'; showSource();
         const { turn, result } = game.source[at];
-        const fresh = await pool.run('simulateReview', {
+        const fresh = await simulate({
           gridJson: JSON.stringify(turn.grid), rack: String(turn.rack), playerScore: Number(turn.mover_score) || 0, opponentScore: Number(turn.other_score) || 0,
           numMoves: 15, iterations: CrossplayBagEmptying.fullIterations(Number(turn.bag_count)), bagCount: Number(turn.bag_count), finalTurnsRemaining: 0,
-          played: CrossplayReview.playedMove(turn), seed: cache.seed(turn)
-        }, {});
+          played: CrossplayReview.playedMove(turn), seed: new AnalysisCache().seed(turn)
+        });
         if (mark !== run) return;
-        const margins = result.moves.map(move => fresh.moves.find(item => ['action', 'position', 'tiles'].every(key => item[key] === move[key]))?.margin);
-        if (margins.every(Number.isFinite)) {
-          game.turns[at] = G.fromReview(turn, result, margins);
-          store(MARGINS, { ...load(MARGINS, {}), [marginsKey(game, at)]: margins.map(value => Math.round(value * 1000) / 1000) });
-        } else game.source[at] = null;  // the engine lists different options now: keep the stand-in
+        if (GradingLab.keepMargins(turn, result.moves, fresh.moves)) { game.turns[at] = G.fromReview(turn, result, GradingLab.margins(turn, result.moves)); worked++; }
+        else game.source[at] = null;  // the engine lists different options now: keep the estimates
         queue();
       }
       notice = '';
     } catch (error) { notice = 'Couldn’t work out the points. ' + error.message; }
+    if (worked) app?.worked();
     busy = false; queue();
   }
 

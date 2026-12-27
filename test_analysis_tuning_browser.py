@@ -57,7 +57,7 @@ class AnalysisTuningTest(unittest.TestCase):
         self.assertEqual(self.grade(), start)  # nothing changes until it is saved
         self.page.locator('#tuningSave').click()
         expect(self.page.locator('#tuningState')).to_have_text('Your tuning is in use')
-        self.assertEqual(self.grade(), ['Inaccuracy', 4])
+        self.assertEqual(self.grade(), ['Inaccuracy', 3.2])
         self.page.locator('#tuningClose').click()
         expect(self.page.locator('#tuningScreen')).to_be_hidden()
         expect(tune).to_have_text('Custom tuning')
@@ -66,10 +66,10 @@ class AnalysisTuningTest(unittest.TestCase):
         expect(self.page.locator(':is(.mt-point, .player-mark, .mt-legend):is(.pts-changed, .pts-counted, :has(.pts-changed))')).to_have_count(0)
         # The options are listed in the tuned order, and Move details shows the sum.
         rows = self.page.locator('.moves-table tbody tr')
-        self.assertEqual([rows.nth(at).locator('td').last.inner_text() for at in range(3)], ['0.0', '4.0', '9.9'])
+        self.assertEqual([rows.nth(at).locator('td').last.inner_text() for at in range(3)], ['0.0', '3.2', '9.9'])
         expect(rows.first).to_contain_text('TEA')
         expect(rows.nth(1)).to_contain_text('Played')
-        expect(self.page.locator('.move-stats')).to_contain_text('10.0 pts × 100% ÷ 2.5')
+        expect(self.page.locator('.move-stats')).to_contain_text('(10.0 − 2) pts × 100% ÷ 2.5')
         expect(self.page.locator('.md-section:has([data-explain="grade-sum"]) .md-row').last).to_have_text('Grade changedExcellent→Inaccuracy')
         # What is saved with the game keeps the default grade.
         self.assertTrue(self.page.evaluate('index => JSON.stringify(contextFor(currentReview).quality.points.find(p => p.turnIndex === index)) === savedPoint', TURN))
@@ -79,7 +79,7 @@ class AnalysisTuningTest(unittest.TestCase):
         self.assertEqual(self.grade(), start)
         self.assertIsNone(self.page.evaluate("localStorage.getItem('crosscheck.grading')"))
         self.page.locator('.tuning-undo').click()
-        self.assertEqual(self.grade(), ['Inaccuracy', 4])
+        self.assertEqual(self.grade(), ['Inaccuracy', 3.2])
 
     def test_move_details_show_points_by_default_and_the_low_chance_sum_when_tuned(self):
         self.open_decided()
@@ -93,18 +93,40 @@ class AnalysisTuningTest(unittest.TestCase):
         details.locator('[data-explain="grade-share"]').click()
         expect(self.page.locator('.explain-sheet')).to_contain_text('half of your chance to win')
 
-    def test_an_analysis_saved_before_final_margins_is_graded_on_estimated_points(self):
+    def test_moves_too_close_to_call_share_best(self):
         self.open_decided()
-        self.page.evaluate('''index => {
+        self.page.evaluate("""() => {
+          const result = contextFor(currentReview).cache.results;
+          for (const { moves } of Object.values(result)) for (const move of moves || []) if (move.equity === 40) move.equity = 31.1;
+          useTuning(CrosscheckGrading.preset('points'));
+        }""")
+        self.assertEqual(self.grade(), ['Best', 0])
+        expect(self.page.locator('.move-stats')).to_contain_text('shared with TEA, too close to call')
+        expect(self.page.locator('.md-regrade')).to_contain_text('Excellent→Best')
+        expect(self.page.locator('.move-cell[data-turn-index="%d"] .pts-pip' % TURN)).to_have_count(0)
+
+    def test_an_analysis_saved_before_final_margins_can_get_exact_points(self):
+        self.open_decided()
+        self.page.evaluate("""index => {
           const context = contextFor(currentReview), turn = currentReview.turns[index];
           turn.bag_count = 12;
-          const result = context.cache.get(turn, 'review') || context.cache.results[Object.keys(context.cache.results).at(-1)];
+          const result = Object.values(context.cache.results).find(item => item.bestStaticEquity === 40);
           for (const move of result.moves) delete move.margin;
           context.cache.results[context.cache.key(turn, 'review')] = result;
+          const progress = analysisProgress;
+          window.analysisProgress = item => ({ ...progress(item), graded: true });  // the other turns don't matter here
+          window.workerRequest = async (type, payload) => ({ moves: result.moves.map(move => ({ ...move, margin: move.equity === 40 ? 44 : move.equity })) });
           useTuning(CrosscheckGrading.preset('points'));
-        }''', TURN)
-        self.assertEqual(self.grade(), ['Inaccuracy', 4])
-        expect(self.page.locator('.move-stats')).to_contain_text('≈10.0 pts × 100% ÷ 2.5')
+        }""", TURN)
+        # Estimates 10 apart are too rough to tell the two moves apart.
+        self.assertEqual(self.grade(), ['Best', 0])
+        saved = self.page.evaluate("JSON.stringify(contextFor(currentReview).cache.results)")
+        self.page.locator('.tuning-open').click()
+        self.page.locator('#exactPoints').click()
+        expect(self.page.locator('#exactPoints')).to_be_hidden()
+        self.assertEqual([self.grade()[0], round(self.grade()[1], 6)], ['Inaccuracy', 3.2])  # 14 apart, less 6
+        expect(self.page.locator('.move-stats')).to_contain_text('(14.0 − 6) pts × 100% ÷ 2.5')
+        self.assertEqual(self.page.evaluate("JSON.stringify(contextFor(currentReview).cache.results)"), saved)
 
 
 if __name__ == '__main__':
