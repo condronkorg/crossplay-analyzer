@@ -11,13 +11,13 @@
   const DECIDED = .95;  // the summary line and the Decided filter
   const pct = value => value + '%', plain = String;
   const FIELDS = [
-    ['pointsWeight', 'Points count', pct, 'How much points matter once the game is decided. 0% grades by win chance alone.'],
+    ['pointsWeight', 'Points count', pct, 'How much points matter once the game is decided. At 0%, Best and the grades follow the review’s current rules.'],
     ['pointsStart', 'Start counting at', v => v + '% / ' + (100 - v) + '%', 'Points begin to matter when the best move’s win chance is above the first number or below the second.'],
     ['pointsFull', 'Count in full at', v => v + '% / ' + (100 - v) + '%', 'From here on points count fully. In between, they phase in smoothly.'],
     ['pointsPerPp', 'Points per 1% win chance', plain, 'How many points weigh the same as 1% of win chance. Higher is kinder. With the usual limits, 2.5 makes 5 points an Inaccuracy and 12.5 a Mistake.'],
     ['pointsFree', 'Free points', plain, 'Points you can give up before it counts at all.'],
     ['pointsCap', 'Worst grade from points', null, 'Points alone can’t grade a move lower than this. Losing win chance still can.'],
-    ['tie', 'Equally safe within', pct, 'Moves this close to the best win chance count as just as safe, and the one worth the most points is Best. Smaller gaps are often sampling noise.', true],
+    ['tie', 'Equally safe within', pct, 'Moves this close to the best win chance count as just as safe, and the one worth the most points is Best. Smaller gaps are often sampling noise. Not used when points count 0%.', true],
     ['share', 'Judge by share of chances', pct, 'Dropping from 4% to 2% loses half your chances. Higher values grade by that share instead of the plain 2%.', true],
     ['shareFloor', 'Smallest chance to trust', pct, 'Win chances closer than this to 0% or 100% are treated as this much, because they are mostly noise. Only used by the setting above.', true],
     ['inaccuracy', 'Inaccuracy from', pct, 'Loss where a move stops being Excellent.', true],
@@ -92,7 +92,7 @@
     const rows = [];
     for (const game of games()) game.turns.forEach((turn, at) => {
       if (!turn || (who === 'you' && !turn.mine)) return;
-      const now = turn.now ||= G.gradeToday(turn.moves, turn.played, turn.bag), fresh = G.grade(turn.moves, turn.played, settings);
+      const now = turn.now ||= G.gradeToday(turn.moves, turn.played, turn.bag), fresh = G.grade(turn.moves, turn.played, settings, turn.bag);
       rows.push({ game, turn, at, id: game.id + ':' + at, result: fresh, now: G.label(now), fresh: G.label(fresh) });
     });
     return rows;
@@ -131,7 +131,7 @@
       parts.push(ns('rect', { x: left, y: to, width: right - left, height: from - to, class: CLASSES[name], fill: 'var(--grade)', 'fill-opacity': .16 }));
       if (below - middle >= 11) { parts.push(ns('text', { x: left - 6, y: middle, 'text-anchor': 'end' }, name)); below = middle; }
     });
-    const cost = win => G.grade([{ win, points: LINE, score: LINE }, { win, points: 0, score: 0 }], 1, settings).loss;
+    const cost = win => G.grade([{ win, points: LINE, score: LINE, equity: LINE }, { win, points: 0, score: 0, equity: 0 }], 1, settings, 30).loss;
     const points = Array.from({ length: 101 }, (_, i) => x(i / 100).toFixed(1) + ',' + y(cost(i / 100)).toFixed(1)).join(' ');
     for (const [win, anchor] of [[0, 'start'], [.25, 'middle'], [.5, 'middle'], [.75, 'middle'], [1, 'end']])
       parts.push(ns('text', { x: x(win), y: height - 4, 'text-anchor': anchor }, win * 100 + '%'));
@@ -198,7 +198,7 @@
     const number = (id, high) => Math.min(high, Math.max(0, Number($(id).value) || 0));
     const best = number('tryBest', 100) / 100, played = Math.min(best, number('tryPlayed', 100) / 100), points = number('tryPoints', 150);
     const moves = [{ win: best, points, score: points, equity: points }, { win: played, points: 0, score: 0, equity: 0 }];
-    const result = G.grade(moves, 1, settings), now = G.gradeToday(moves, 1, 30);
+    const result = G.grade(moves, 1, settings, 30), now = G.gradeToday(moves, 1, 30);
     $('tryResult').replaceChildren(steps(result, moves, 1), nowNew(G.label(now), G.label(result)));
   }
   let queued = 0, listing = 0;

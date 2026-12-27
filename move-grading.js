@@ -26,10 +26,10 @@
   };
   const DEFAULTS = Object.freeze(Object.fromEntries(Object.entries(FIELDS).map(([key, field]) => [key, field.value])));
   const PRESETS = {
+    today: { name: 'Match current grades', settings: { pointsWeight: 0 } },
     points: { name: 'Points when decided', settings: {} },
     gentle: { name: 'Gentle points', settings: { pointsStart: 90, pointsFull: 99, pointsPerPp: 4, pointsFree: 3 } },
-    share: { name: 'Share of chances', settings: { pointsWeight: 0, share: 50, shareFloor: 3 } },
-    today: { name: 'Win chance only', settings: { pointsWeight: 0, tie: 0 } }
+    share: { name: 'Share of chances', settings: { pointsWeight: 0, share: 50, shareFloor: 3 } }
   };
   const preset = id => ({ ...DEFAULTS, ...PRESETS[id].settings });
 
@@ -90,8 +90,9 @@
     return plain + s.share / 100 * (Math.max(share, plain) - plain);
   }
 
-  // Grade one option of a turn against the rest.
-  function grade(moves, played, settings) {
+  // Grade one option of a turn against the rest. With pointsWeight at 0, Best is the review's own pick and the
+  // loss is from the top win chance, so the usual limits give exactly the review's grades.
+  function grade(moves, played, settings, bag) {
     const s = settings, top = Math.max(...moves.map(move => move.win));
     const weight = s.pointsWeight / 100 * decided(top, s);
     // Best: among the options as safe as the safest one, the highest win chance plus weighted points.
@@ -99,11 +100,12 @@
     const safe = moves.map((_, at) => at).filter(at => (top - moves[at].win) * 100 <= s.tie + SAME);
     const keys = at => [value(moves[at]), moves[at].points, moves[at].score];
     const compare = (a, b) => { const x = keys(a), y = keys(b); for (let i = 0; i < 3; i++) if (Math.abs(x[i] - y[i]) > SAME) return x[i] - y[i]; return 0; };
-    const first = safe.reduce((best, at) => compare(at, best) > 0 ? at : best, safe[0]);
-    const best = safe.filter(at => compare(at, first) === 0);
+    const lead = safe.reduce((best, at) => compare(at, best) > 0 ? at : best, safe[0]);
+    const best = s.pointsWeight ? safe.filter(at => compare(at, lead) === 0) : Stats.topOptionIndices(moves, { bag_count: bag });
+    const first = best[0], bar = s.pointsWeight ? moves[first].win : top;
     const lossOf = at => {
       if (best.includes(at)) return { win: 0, points: 0, given: 0, loss: 0 };
-      const win = winLoss(moves[first].win, moves[at].win, s);
+      const win = winLoss(bar, moves[at].win, s);
       const given = Math.max(0, moves[first].points - moves[at].points);
       const points = weight * Math.max(0, given - s.pointsFree) / s.pointsPerPp;
       // Points can lower a grade only as far as pointsCap. Win chance alone can go all the way.
@@ -111,7 +113,7 @@
       return { win, points, given, loss: Math.max(win, Math.min(cap, win + points)) };
     };
     const losses = moves.map((_, at) => lossOf(at));
-    const order = moves.map((_, at) => at).sort((a, b) => losses[a].loss - losses[b].loss || compare(b, a) || a - b);
+    const order = moves.map((_, at) => at).sort((a, b) => best.includes(b) - best.includes(a) || losses[a].loss - losses[b].loss || compare(b, a) || a - b);
     const own = losses[played];
     return { ...own, weight, best, order, losses, category: band(own.loss, s), isBest: best.includes(played) };
   }

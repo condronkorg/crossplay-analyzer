@@ -141,7 +141,7 @@
         <span class="eq">x = (S − <i data-set="pointsStart"></i>) ÷ (<i data-set="pointsFull"></i> − <i data-set="pointsStart"></i>), kept between 0 and 1<br>u = <i data-set="pointsWeight"></i>% × x²(3 − 2x)</span>
         The curve has no jumps, so a grade never flips at a cutoff.</li>
       <li><b>What is each move worth in points?</b> P is the margin it should add by the end of the game: exact with an empty bag, the average final margin from 1 to 21 tiles, and Quackle’s simulated equity above that. It includes the tiles kept and the replies, not just the score.</li>
-      <li><b>Which move is Best?</b> Only moves within <i data-set="tie"></i> of the top win chance can be Best, so a risky high scorer never beats a safe play. Among those, the highest value wins:
+      <li><b>Which move is Best?</b> Only moves within <i data-set="tie"></i> of the top win chance can be Best, so a risky high scorer never beats a safe play. With points at 0%, Best is picked as it is today. Otherwise the highest value among those wins:
         <span class="eq">V = 100W + u × P ÷ <i data-set="pointsPerPp"></i></span></li>
       <li><b>What did the move give up?</b>
         <span class="eq">L<sub>win</sub> = 100 × (W<sub>best</sub> − W<sub>played</sub>), at least 0<br>L<sub>pts</sub> = u × (P<sub>best</sub> − P<sub>played</sub> − <i data-set="pointsFree"></i>) ÷ <i data-set="pointsPerPp"></i>, at least 0</span></li>

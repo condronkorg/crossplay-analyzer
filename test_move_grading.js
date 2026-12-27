@@ -58,6 +58,25 @@ test('share of chances matches plain loss near 50% and grows at the ends', () =>
   assert.equal(G.winLoss(.01, .005, share) < 1, true);
 });
 
+test('the matching preset gives the current grade and Best on every option', () => {
+  const settings = G.importSettings(G.exportSettings(G.preset('today'))).settings;
+  const check = (moves, bag) => moves.forEach((_, at) => {
+    const now = G.gradeToday(moves, at, bag), fresh = G.grade(moves, at, settings, bag);
+    assert.equal(G.label(fresh), G.label(now));
+    assert.deepEqual(fresh.best, now.best);
+  });
+  for (const game of samples) for (const turn of game.turns)
+    check(turn.moves.map(([name, score, win, equity, points]) => ({ name, score, win, equity, points })), turn.bag);
+  // Near ties at every win chance, where the review picks Best by score or by margin.
+  let seed = 7;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  for (let round = 0; round < 4000; round++) {
+    const top = [0, .004, .01, .03, .5, .97, .99, .996, 1][round % 9], spread = [.004, .02, .12][round % 3];
+    check(Array.from({ length: 6 }, () => ({ win: Math.min(1, Math.max(0, top - spread * Math.round(random() * 8) / 8)),
+      score: Math.round(random() * 5), equity: Math.round(random() * 5), points: random() * 40 })), [0, 10, 40][round % 4 % 3]);
+  }
+});
+
 test('settings survive export and import, and bad files are refused', () => {
   const picked = { ...defaults, pointsStart: 90, pointsCap: 'blunder' };
   const file = G.importSettings(G.exportSettings(picked, ' Ed '));

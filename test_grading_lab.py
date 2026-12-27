@@ -74,6 +74,13 @@ class GradingLabTest(unittest.TestCase):
             expect(line).not_to_have_attribute('points', before)
             expect(self.page.locator('#curve')).to_be_in_viewport(ratio=1)
 
+    def test_the_matching_button_changes_no_grades(self):
+        self.page.goto(self.url)
+        self.page.get_by_role('button', name='Match current grades').click()
+        expect(self.page.locator('#moves')).to_have_text('No grades change with these settings.')
+        now, fresh = (self.page.locator('#counts tbody tr').nth(at).locator('td').all_inner_texts() for at in (0, 1))
+        self.assertEqual(now, fresh)
+
     def test_settings_copy_and_load_as_json(self):
         self.page.goto(self.url)
         self.slide('pointsPerPp', '4')
