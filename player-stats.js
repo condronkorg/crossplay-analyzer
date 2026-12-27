@@ -32,6 +32,25 @@
     return more >= POINTS_APART ? 'score' : more <= -POINTS_APART ? 'position' : 'similar';
   }
 
+  // The spread of a list of scores, as a box and whiskers: the box holds the middle half, each whisker runs to the
+  // last score within one and a half boxes of it, and the scores beyond are `far`. null under BOX_MOVES scores.
+  const BOX_MOVES = 5;
+  function boxOf(scores) {
+    if (scores.length < BOX_MOVES) return null;
+    const list = [...scores].sort((a, b) => a - b), count = list.length;
+    const at = part => {
+      const place = (count - 1) * part, below = Math.floor(place);
+      return list[below] + (list[Math.min(count - 1, below + 1)] - list[below]) * (place - below);
+    };
+    const low = at(.25), high = at(.75), reach = 1.5 * (high - low);
+    const near = list.filter(score => score >= low - reach && score <= high + reach);
+    const average = list.reduce((sum, score) => sum + score, 0) / count;
+    return { count, average, median: at(.5), low, high, from: near[0], to: near.at(-1),
+      deviation: Math.sqrt(list.reduce((sum, score) => sum + (score - average) ** 2, 0) / (count - 1)),
+      far: [...new Set(list.filter(score => score < low - reach || score > high + reach))] };
+  }
+  const BIG_MOVE = 40, SMALL_MOVE = 15;
+
   const emptySide = () => ({ turns: 0, points: 0, rated: 0, lost: 0, drawTotal: 0, draws: 0, sweeps: 0, missed: 0,
     grades: { best: 0, excellent: 0, inaccuracy: 0, mistake: 0, blunder: 0 } });
   const playedWord = action => {
@@ -57,11 +76,14 @@
     const sides = [emptySide(), emptySide()];
     const stages = sides.map(() => Object.fromEntries(STAGES.map(stage => [stage, { moves: 0, lost: 0, left: 0, leftMoves: 0 }])));
     const causes = {};  // yours only
+    const scores = [];  // every move's points, a swap or a pass being 0; for yours also what the Best option scored
     let low = null;
     turns.forEach((turn, index) => {
       const side = sides[turn.mine ? 0 : 1], point = points.get(index), moves = movesFor(turn);
       side.turns++;
       side.points += Number(turn.score) || 0;
+      const best = turn.mine && point?.bestMove ? Number(point.bestMove.score) || 0 : null;
+      scores.push({ mine: Boolean(turn.mine), score: Number(turn.score) || 0, best, stage: stageOf(turn) });
       if (point && Number.isFinite(point.loss) && GRADES.includes(point.category)) {
         side.rated++;
         side.lost += Math.max(0, point.winLoss ?? point.loss);
@@ -95,7 +117,7 @@
       sides[at].draws = player.draws.length;
       sides[at].drawTotal = player.drawWpa?.total || 0;
     });
-    return { ...stats, analyzed: true, sides, low, stages, causes };
+    return { ...stats, analyzed: true, sides, low, stages, causes, scores };
   }
 
   // NYT rates games in the order they finish: rating + K * (result - expected), against the opponent's rating when
@@ -197,6 +219,17 @@
       return total;
     }).filter(item => item.moves).sort((a, b) => b.lost - a.lost);
 
+    // Points per move, over the same analyzed games as the rest of the skill numbers.
+    const moves = analyzed.flatMap(({ result, stats }) => (stats.scores || []).map(move => ({ ...move, result })));
+    const mine = moves.filter(move => move.mine), theirs = moves.filter(move => !move.mine), scoresOf = list => list.map(move => move.score);
+    const share = (list, fits) => list.length ? list.filter(move => fits(move.score)).length / list.length : null;
+    const points = {
+      you: boxOf(scoresOf(mine)), opponents: boxOf(scoresOf(theirs)), best: boxOf(mine.map(move => move.best).filter(Number.isFinite)),
+      win: boxOf(scoresOf(mine.filter(move => move.result === 'win'))), loss: boxOf(scoresOf(mine.filter(move => move.result === 'loss'))),
+      stages: STAGES.map(stage => ({ stage, box: boxOf(scoresOf(mine.filter(move => move.stage === stage))) })),
+      big: [mine, theirs].map(list => share(list, score => score >= BIG_MOVE)), small: [mine, theirs].map(list => share(list, score => score < SMALL_MOVE))
+    };
+
     // The entry with the highest measure, and in `ties` every entry that shares it, newest first; measure returns
     // null to leave a game out.
     const top = (list, measure, sign = 1) => {
@@ -291,7 +324,7 @@
         streak: scored.length ? { kind: scored[0].result, count: run } : null,
         myAverage: mean('my_score'), opponentAverage: mean('opponent_score') },
       left: known.length ? { games: known.length, you: leftBy('me'), opponents: leftBy('opponent') } : null,
-      sides, stages, causes, strength, pace, best
+      sides, stages, causes, points, strength, pace, best
     };
   }
 
@@ -307,7 +340,7 @@
     return { mine, theirs, total: mine.total !== null && theirs.total !== null ? mine.total + theirs.total : null };
   }
 
-  const api = { gameTimes, gameStats, summarize, ratingHistory, rate, chance, ratingStep };
+  const api = { BIG_MOVE, SMALL_MOVE, boxOf, gameTimes, gameStats, summarize, ratingHistory, rate, chance, ratingStep };
   if (node) module.exports = api;
   else root.CrossplayPlayerStats = api;
 })(typeof window !== 'undefined' ? window : globalThis);

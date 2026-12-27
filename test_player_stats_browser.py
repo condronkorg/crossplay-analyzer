@@ -1,4 +1,5 @@
 """Stats, the page beside the games list. The sums have node tests in test_player_stats.js."""
+import re
 import unittest
 
 from playwright.sync_api import expect
@@ -268,7 +269,7 @@ class PlayerStatsBrowserTest(unittest.TestCase):
         expect(self.page.locator('.pick-sheet')).to_contain_text('Blunder-free games · 4')
         expect(self.page.locator('.pick-sheet .ps-tie')).to_have_count(4)
 
-    CARDS = ['Summary', 'Rating', 'Skill', 'Where you lose', 'Opponents', 'Records']
+    CARDS = ['Summary', 'Rating', 'Skill', 'Points per move', 'Where you lose', 'Opponents', 'Records']
 
     def open_full_stats(self, size=layouts.PHONE):
         """Stats with every card, from three opponents and made-up grades."""
@@ -281,7 +282,9 @@ class PlayerStatsBrowserTest(unittest.TestCase):
           const side = lost => ({ turns: 10, points: 350, rated: 10, lost, drawTotal: 1, draws: 9, sweeps: 1, missed: 0, grades: { best: 5, excellent: 2, inaccuracy: 1, mistake: 1, blunder: 1 } });
           const stage = () => Object.fromEntries(['opening', 'middle', 'late', 'empty'].map(name => [name, { moves: 6, lost: 9, left: 4, leftMoves: 2 }]));
           const cause = value => ({ moves: 3, lost: value, worst: { value, index: 0, played: 'CAT', best: 'CATER' } });
-          gameStatsFor = game => ({ analyzed: true, word: { word: 'QUARTZ', score: 90, index: 1 }, low: { value: 20, index: 1 }, sides: [side(30), side(25)], stages: [stage(), stage()],
+          const stages = ['opening', 'middle', 'late', 'empty'], scores = [12, 0, 25, 31, 18, 95, 22, 40, 16, 27].flatMap((score, i) => [
+            { mine: true, score, best: score + 5, stage: stages[i % 4] }, { mine: false, score: score + 2, best: null, stage: stages[i % 4] }]);
+          gameStatsFor = game => ({ analyzed: true, scores, word: { word: 'QUARTZ', score: 90, index: 1 }, low: { value: 20, index: 1 }, sides: [side(30), side(25)], stages: [stage(), stage()],
             causes: { sweep: cause(9), score: cause(12), position: cause(3), similar: cause(6) } });
           loadGamesForStats = () => {};
           renderGames();
@@ -311,7 +314,7 @@ class PlayerStatsBrowserTest(unittest.TestCase):
     def test_a_dot_goes_straight_to_its_card_and_the_gaps_stay_even(self):
         self.page.emulate_media(reduced_motion='no-preference')
         self.open_full_stats()
-        for index, name in ((4, 'Opponents'), (1, 'Rating'), (5, 'Records'), (0, 'Summary')):
+        for index, name in ((5, 'Opponents'), (1, 'Rating'), (6, 'Records'), (0, 'Summary')):
             self.page.locator('#statsDots').get_by_role('button', name=name, exact=True).click()
             self.expect_card(index)
             gaps = self.page.evaluate("""() => { const dots = [...document.querySelectorAll('#statsDots rect')].map(dot => [+dot.getAttribute('x'), +dot.getAttribute('width')]);
@@ -328,13 +331,36 @@ class PlayerStatsBrowserTest(unittest.TestCase):
                 over = self.page.evaluate("statsCards().filter(card => card.offsetHeight > statsPage.clientHeight + 1).map(card => card.dataset.title + ' ' + card.offsetHeight + '/' + statsPage.clientHeight)")
                 self.assertEqual(over, [], (size, opponent))
 
+    def test_points_per_move_compares_players_results_and_stages(self):
+        self.open_full_stats()
+        self.page.locator('#statsDots').get_by_role('button', name='Points per move', exact=True).click()
+        self.expect_card(3)
+        chart = self.page.locator('.ps-box-chart')
+        names = self.page.locator('.ps-box-pane.shown .ps-box-label b')
+        expect(names).to_have_text(['You', 'Opponents', 'Best option'])
+        you = self.page.locator('.ps-box-pane.shown .ps-box-row').first
+        expect(you.locator('.ps-box-numbers > b')).to_have_text(['28.6', '23.5', '24.6'])
+        expect(you).to_have_attribute('aria-label', re.compile('middle half 17–30, from 0 to 95, 60 moves'))
+        size = chart.bounding_box()
+        choice = self.page.get_by_role('group', name='Compare points per move by')
+        for name, rows in (('Won / lost', ['When you won', 'When you lost']), ('Stage', ['Opening', 'Middle game', 'Late game', 'Endgame'])):
+            choice.get_by_role('button', name=name).click()
+            expect(names).to_have_text(rows)
+            self.assertEqual(chart.bounding_box(), size, name)
+        # A redraw keeps the view; against one opponent their name is on the chart.
+        self.page.evaluate("playerStatsShown = ''; renderPlayerStats()")
+        expect(names).to_have_count(4)
+        choice.get_by_role('button', name='Players').click()
+        self.page.evaluate("setGamesView({ opponent: 'Ash' })")
+        expect(names).to_have_text(['You', 'Ash', 'Best option'])
+
     def test_records_scroll_inside_their_card_and_then_swipe_to_the_card_before(self):
         self.page.emulate_media(reduced_motion='no-preference')
         self.open_full_stats({'width': 390, 'height': 700})
         state = lambda: self.page.evaluate("[Math.round(recordsList().scrollTop), recordsList().scrollHeight - recordsList().clientHeight]")
         fades = lambda: self.page.evaluate("['--fade-above', '--fade-below'].map(name => getComputedStyle(recordsList()).getPropertyValue(name))")
         self.page.locator('#statsDots').get_by_role('button', name='Records', exact=True).click()
-        self.expect_card(5)
+        self.expect_card(6)
         self.assertGreater(state()[1], 60)
         self.assertEqual(fades(), ['0px', '28px'])
         heading = self.page.locator('.ps-records .ps-heading').bounding_box()
@@ -344,7 +370,7 @@ class PlayerStatsBrowserTest(unittest.TestCase):
         top, most = state()
         self.assertAlmostEqual(top, most, delta=1)
         self.assertEqual(fades(), ['28px', '0px'])
-        self.expect_card(5)
+        self.expect_card(6)
         self.assertEqual(self.page.locator('.ps-records .ps-heading').bounding_box(), heading)
         # New results keep the place.
         self.page.evaluate("playerStatsShown = ''; renderPlayerStats()")
@@ -353,9 +379,9 @@ class PlayerStatsBrowserTest(unittest.TestCase):
         self.swipe((200, 360), (200, 660))
         self.page.wait_for_timeout(600)
         self.assertEqual(state()[0], 0)
-        self.expect_card(5)
+        self.expect_card(6)
         self.swipe((200, 320), (200, 660))
-        self.expect_card(4)
+        self.expect_card(5)
 
     def test_picking_an_opponent_turns_stats_into_a_head_to_head(self):
         self.open_full_stats()
@@ -373,7 +399,7 @@ class PlayerStatsBrowserTest(unittest.TestCase):
         expect(self.page.locator('.ps-rival .score-verdict')).to_have_text('Ash won last 3')
         expect(self.page.locator('.ps-margin')).to_have_count(3)
         expect(self.page.locator('.ps-skill .ps-table thead th').last).to_have_text('Ash')
-        self.assertEqual(self.page.evaluate('statsCards().map(card => card.dataset.title)'), ['Head to head', 'Skill', 'Where you lose', 'Records'])
+        self.assertEqual(self.page.evaluate('statsCards().map(card => card.dataset.title)'), ['Head to head', 'Skill', 'Points per move', 'Where you lose', 'Records'])
         self.page.locator('#gamesTab').click()
         self.expect_page('games')
         expect(self.page.locator('.game-card')).to_have_count(3)

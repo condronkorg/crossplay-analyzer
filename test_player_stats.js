@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { gameTimes, gameStats, summarize, ratingHistory, rate, chance, ratingStep } = require('./player-stats.js');
+const { boxOf, gameTimes, gameStats, summarize, ratingHistory, rate, chance, ratingStep } = require('./player-stats.js');
 
 const grid = Array(15).fill('.'.repeat(15));
 const turn = (mine, action, score, extra = {}) => ({ mine, action, score, grid, rack: 'ABCDEFG', bag_count: 50, ...extra });
@@ -279,4 +279,23 @@ test('one opponent\'s games are summed up on their own, with the ratings still w
   assert.equal(ash.rating.now, every.rating.now);
   assert.deepEqual(ash.rating.history, every.rating.history.filter(item => item.game.opponent === 'Ash'));
   assert.equal(ash.rating.history.length, 2);
+});
+
+test('points per move are boxed up with quartiles, whiskers and the far scores', () => {
+  const box = boxOf([30, 10, 20, 40, 100, 20]);
+  assert.deepEqual([box.count, box.median, box.low, box.high, box.from, box.to, box.far], [6, 25, 20, 37.5, 10, 40, [100]]);
+  assert.equal(box.average.toFixed(2), '36.67');
+  assert.equal(box.deviation.toFixed(2), '32.66');
+  assert.equal(boxOf([1, 2, 3, 4]), null);
+});
+
+test('points per move compare you, opponents, the Best option, results and stages', () => {
+  const turns = [20, 0, 30, 50, 10].flatMap((score, i) => [turn(true, 'CAB 8H', score, { bag_count: 80 }), turn(false, 'FED 9H', 40 + i)]);
+  const stats = gameStats({ turns }, { quality: { points: turns.map((_, turnIndex) => ({ turnIndex, category: 'best', loss: 0, bestMove: { score: 60 } })) },
+    trend: { turns: [] }, movesFor: () => [], isTop: () => true });
+  const { points } = summarize([{ ...entry('a', 1, 400, 300), stats }]);
+  assert.deepEqual([points.you.average, points.opponents.average, points.best.average], [22, 42, 60]);
+  assert.deepEqual([points.win.count, points.loss], [5, null]);
+  assert.deepEqual(points.stages.map(({ box }) => box?.count ?? 0), [5, 0, 0, 0]);
+  assert.deepEqual([points.big, points.small], [[.2, 1], [.4, 0]]);
 });
