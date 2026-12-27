@@ -593,7 +593,7 @@ html[data-skin="times"] body:not([data-review-layout="classic"]) {
   /* Square corners all over. Player marks and round chart points keep their shapes: they mean something. */
   :is(.panel, .reel-card, .games-page, .game-card, .reel-tabs, .games-tabs, .reel-tab-indicator, .games-tab-indicator, .score-head, .score-verdict, .move-cell, .move-cell-lost, .md-box, .md-src, .move-pick, .board-winbar, .player-theirs .player-avatar, .rack-theirs .rack-avatar, .define-card, .refresh-bubble, .shared-banner, .fun-feature, .takeaway-move,
     .takeaway-move:hover:not(:disabled), .alt-option, .alt-option:hover:not(:disabled), .grade-pill, .chart-pick, .chart-pick-grade, .chart-pick-change, .move-stat, .score-race, .option-pick, .option-pick-hint,
-    .md-score, .md-points, .md-move, .md-section, .board-event, .game-result, .skin-modes, .board-rack, .board-scroll, .cp-board, .rack-tile2, .rack-tile, .bag-chip, .ps-tile, .ps-record, .ps-grades, .ps-decided-bar, .ps-bar, .ps-swatch, .skin-panel, .skin-choice,
+    .md-score, .md-points, .md-move, .md-section, .board-event, .game-result, .skin-modes, .board-rack, .board-scroll, .cp-board, .rack-tile2, .rack-tile, .bag-chip, .ps-tile, .ps-record, .ps-grades, .ps-box-half, .ps-points .pick-choice, .ps-decided-bar, .ps-bar, .ps-swatch, .skin-panel, .skin-choice,
     #refreshButton, .entry-tile, .brand-mark, .game-card-avatar, .move-table-panel, .played-tag, .sweep-badge, .line-crumb, .line-done, .line-start, .line-sort, .line-heat-button, .grade-count-mark.mark-theirs),
   :is(.reel-shell, .games-panel, .account, .entry, .skin-menu, .masthead) :is(button:not(.scrub-notch):not(.mt-point):not(.explain-mark):not(.alt-more), select, input, summary),
   .games-track::before,

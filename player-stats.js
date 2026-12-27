@@ -32,6 +32,25 @@
     return more >= POINTS_APART ? 'score' : more <= -POINTS_APART ? 'position' : 'similar';
   }
 
+  // The spread of a list of scores, as a box and whiskers: the box holds the middle half, each whisker runs to the
+  // last score within one and a half boxes of it, and the scores beyond are `far`. null under BOX_MOVES scores.
+  const BOX_MOVES = 5;
+  function boxOf(scores) {
+    if (scores.length < BOX_MOVES) return null;
+    const list = [...scores].sort((a, b) => a - b), count = list.length;
+    const at = part => {
+      const place = (count - 1) * part, below = Math.floor(place);
+      return list[below] + (list[Math.min(count - 1, below + 1)] - list[below]) * (place - below);
+    };
+    const low = at(.25), high = at(.75), reach = 1.5 * (high - low);
+    const near = list.filter(score => score >= low - reach && score <= high + reach);
+    const average = list.reduce((sum, score) => sum + score, 0) / count;
+    return { count, average, median: at(.5), low, high, from: near[0], to: near.at(-1),
+      deviation: Math.sqrt(list.reduce((sum, score) => sum + (score - average) ** 2, 0) / (count - 1)),
+      far: [...new Set(list.filter(score => score < low - reach || score > high + reach))] };
+  }
+  const BIG_MOVE = 40, SMALL_MOVE = 15;
+
   const emptySide = () => ({ turns: 0, points: 0, rated: 0, lost: 0, drawTotal: 0, draws: 0, sweeps: 0, missed: 0,
     grades: { best: 0, excellent: 0, inaccuracy: 0, mistake: 0, blunder: 0 } });
   const playedWord = action => {
@@ -57,6 +76,7 @@
     const sides = [emptySide(), emptySide()];
     const stages = sides.map(() => Object.fromEntries(STAGES.map(stage => [stage, { moves: 0, lost: 0, left: 0, leftMoves: 0 }])));
     const causes = {};  // yours only
+    const scores = [];  // every move's points, a swap or a pass being 0; for yours also what the Best option scored
     let low = null;
     turns.forEach((turn, index) => {
       const side = sides[turn.mine ? 0 : 1], point = points.get(index), moves = movesFor(turn);
@@ -86,6 +106,10 @@
       const sweep = Review.sweepEvent(turn, point?.bestMove ? [...moves, point.bestMove] : moves);
       if (sweep === 'played') side.sweeps++;
       if (sweep === 'missed') side.missed++;
+      // On its own, without the move played, the Best option counts as missed when it is a sweep.
+      const best = turn.mine && point?.bestMove ? { score: Number(point.bestMove.score) || 0,
+        sweep: point.bestMove === point.playedMove ? sweep === 'played' : Review.sweepEvent({ ...turn, action: 'SWAP 0' }, [point.bestMove]) === 'missed' } : null;
+      scores.push({ mine: Boolean(turn.mine), score: Number(turn.score) || 0, sweep: sweep === 'played', best, stage: stageOf(turn) });
       const position = trend?.turns?.[index];
       for (const value of [position?.before?.mine, position?.move?.mine, position?.draw?.mine]) {
         if (Number.isFinite(value) && (!low || value < low.value)) low = { value, index };
@@ -95,7 +119,7 @@
       sides[at].draws = player.draws.length;
       sides[at].drawTotal = player.drawWpa?.total || 0;
     });
-    return { ...stats, analyzed: true, sides, low, stages, causes };
+    return { ...stats, analyzed: true, sides, low, stages, causes, scores };
   }
 
   // NYT rates games in the order they finish: rating + K * (result - expected), against the opponent's rating when
@@ -197,6 +221,20 @@
       return total;
     }).filter(item => item.moves).sort((a, b) => b.lost - a.lost);
 
+    // Points per move, over the same analyzed games as the rest of the skill numbers.
+    const moves = analyzed.flatMap(({ result, stats }) => (stats.scores || []).map(move => ({ ...move, result })));
+    const mine = moves.filter(move => move.mine), theirs = moves.filter(move => !move.mine);
+    // The box of a list of moves, with the shares of them that were sweeps, others of 40 or more, and under 15.
+    const spread = list => {
+      const box = boxOf(list.map(move => move.score)), share = fits => list.filter(fits).length / list.length;
+      return box && { ...box, sweeps: share(move => move.sweep), big: share(move => !move.sweep && move.score >= BIG_MOVE), small: share(move => !move.sweep && move.score < SMALL_MOVE) };
+    };
+    const points = {
+      you: spread(mine), opponents: spread(theirs), best: spread(mine.map(move => move.best).filter(Boolean)),
+      win: spread(mine.filter(move => move.result === 'win')), loss: spread(mine.filter(move => move.result === 'loss')),
+      stages: STAGES.map(stage => ({ stage, box: spread(mine.filter(move => move.stage === stage)) }))
+    };
+
     // The entry with the highest measure, and in `ties` every entry that shares it, newest first; measure returns
     // null to leave a game out.
     const top = (list, measure, sign = 1) => {
@@ -294,7 +332,7 @@
         streak: scored.length ? { kind: scored[0].result, count: run } : null,
         myAverage: mean('my_score'), opponentAverage: mean('opponent_score') },
       left: known.length ? { games: known.length, you: leftBy('me'), opponents: leftBy('opponent') } : null,
-      sides, stages, causes, strength, pace, best
+      sides, stages, causes, points, strength, pace, best
     };
   }
 
@@ -310,7 +348,7 @@
     return { mine, theirs, total: mine.total !== null && theirs.total !== null ? mine.total + theirs.total : null };
   }
 
-  const api = { gameTimes, gameStats, summarize, ratingHistory, rate, chance, ratingStep };
+  const api = { BIG_MOVE, SMALL_MOVE, boxOf, gameTimes, gameStats, summarize, ratingHistory, rate, chance, ratingStep };
   if (node) module.exports = api;
   else root.CrossplayPlayerStats = api;
 })(typeof window !== 'undefined' ? window : globalThis);

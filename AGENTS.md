@@ -5,7 +5,7 @@ Contributor guide for Crossplay Board Analyzer. It can review finished NYT Cross
 ## Project Structure & Module Organization
 
 - `index.html` — game review UI, same-origin API connection, turn replay, and on-demand Quackle analysis.
-- `player-stats.js` — averages, records and loss patterns across games for the Stats page beside the games list (no DOM).
+- `player-stats.js` — averages, points per move, records and loss patterns across games for the Stats page beside the games list (no DOM).
 - `grading.html`, `grading.js`, `grading.css` and `move-grading.js` — the grading calculator: tunable move grades compared with the default ones, with settings exported as JSON. `grading.html` is the Grading lab page, which changes nothing in the review. Analysis tuning in `index.html` shows the same calculator, and settings saved there regrade the review in that browser; the saved analysis never changes. `grading-samples.json` holds engine self-play games.
 - `screenshot.html` — offline screenshot parsing: grid detection, tile detection, OCR, word finding, and Quackle analysis.
 - `manual.html` — manual board-input page.

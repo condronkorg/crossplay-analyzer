@@ -2638,12 +2638,13 @@ function makePlayerStats(stats) {
     node.append(body);
     return node;
   };
+  const perMovePoints = makePointsPerMove(stats, rival);
   const pace = rival ? null : makeMatchups({ strength: [], pace: stats.pace }, signed);
   if (rival) return [card('rival', 'Head to head', makeHeadToHead(stats, rival)), card('skill', 'Skill', skill),
-    card('losses', 'Where you lose', patterns), card('records', 'Records', records)].filter(Boolean);
+    card('points', 'Points per move', perMovePoints), card('losses', 'Where you lose', patterns), card('records', 'Records', records)].filter(Boolean);
   hero.prepend(makeElement('h3', 'ps-heading', 'Summary'));
   hero.append(makeForm());
-  return [card('summary', 'Summary', hero), card('rating', 'Rating', makeRatingGraph(history)), card('skill', 'Skill', skill, pace), card('losses', 'Where you lose', patterns),
+  return [card('summary', 'Summary', hero), card('rating', 'Rating', makeRatingGraph(history)), card('skill', 'Skill', skill, pace), card('points', 'Points per move', perMovePoints), card('losses', 'Where you lose', patterns),
     card('opponents', 'Opponents', makeOpponents(), makeMatchups({ strength: stats.strength }, signed)), card('records', 'Records', records)].filter(Boolean);
 }
 function formatPace(seconds) {
@@ -2875,13 +2876,119 @@ function makeMatchups({ strength, pace }, signed) {
   }
   return section;
 }
+const stageNames = { opening: ['Opening', 'more than 60 tiles in the bag'], middle: ['Middle game', '22 to 60 in the bag'],
+  late: ['Late game', '1 to 21 in the bag'], empty: ['Endgame', 'bag empty'] };
+// How many points a move brings, as boxes and whiskers on one scale. The three comparisons lie on top of each
+// other over one axis, so switching only fades and nothing moves.
+let pointsView = 'players';
+function makePointsPerMove({ points }, rival) {
+  if (!points.you) return null;
+  const { BIG_MOVE, SMALL_MOVE } = CrossplayPlayerStats;
+  const views = {
+    players: ['Players', [['You', points.you, 'you'], [rival || 'Opponents', points.opponents, 'opp'], ['Best option', points.best, 'best']]],
+    results: ['Won / lost', [['When you won', points.win, 'won'], ['When you lost', points.loss, 'lost']]],
+    stages: ['Stage', points.stages.map(({ stage, box }) => [stageNames[stage][0], box, 'you'])]
+  };
+  for (const view of Object.values(views)) view[1] = view[1].filter(([, box]) => box);
+  const shown = Object.entries(views).filter(([, [, rows]]) => rows.length);
+  if (!views[pointsView][1].length) pointsView = 'players';
+  const top = Math.max(...shown.flatMap(([, [, rows]]) => rows.map(([, box]) => Math.max(box.to, ...box.far))));
+  const step = top > 120 ? 40 : 20, end = Math.max(step, Math.ceil((top + 1) / 10) * 10), place = score => (score / end * 100).toFixed(2) + '%';
+  const section = makeElement('section', 'ps-points'), heading = makeElement('h3', 'ps-heading', 'Points per move');
+  const chart = makeElement('div', 'ps-box-chart'), head = makeElement('div', 'ps-box-numbers ps-box-head'), axis = makeElement('div', 'ps-box-axis'), panes = makeElement('div', 'ps-box-panes');
+  head.setAttribute('aria-hidden', 'true');  // each row's label says its numbers
+  axis.setAttribute('aria-hidden', 'true');
+  head.append(...['', 'Average', 'Median', 'Std dev'].map(name => makeElement('span', '', name)));
+  chart.style.setProperty('--step', place(step));
+  for (let score = 0; score <= end; score += step) {
+    const line = makeElement('i', '', String(score));
+    line.style.left = place(score);
+    axis.append(line);
+  }
+  const whole = value => String(Math.round(value));
+  const makeRow = ([name, box, kind]) => {
+    const row = makeElement('div', 'ps-box-row'), numbers = makeElement('div', 'ps-box-numbers'), label = makeElement('span', 'ps-box-label'), plot = makeElement('div', 'ps-box ps-box-' + kind);
+    const half = whole(box.low) + '–' + whole(box.high);
+    label.append(makeElement('b', '', name), makeElement('small', '', 'middle half ' + half));
+    numbers.append(label, makeElement('b', '', box.average.toFixed(1)), makeElement('b', '', String(+box.median.toFixed(1))), makeElement('b', '', box.deviation.toFixed(1)));
+    const part = (cls, from, to = null) => {
+      const node = makeElement('i', cls);
+      node.style.left = place(from);
+      if (to !== null) node.style.width = place(to - from);
+      plot.append(node);
+    };
+    part('ps-box-reach', box.from, box.to);
+    for (const score of box.far) part('ps-box-far', score);
+    part('ps-box-half', box.low, box.high);
+    part('ps-box-median', box.median);
+    part('ps-box-average', box.average);
+    row.setAttribute('role', 'img');
+    row.setAttribute('aria-label', name + ': average ' + box.average.toFixed(1) + ' points, median ' + +box.median.toFixed(1) + ', standard deviation ' + box.deviation.toFixed(1)
+      + ', middle half ' + half + ', from ' + Math.min(box.from, ...box.far) + ' to ' + Math.max(box.to, ...box.far) + ', ' + plural(box.count, 'move'));
+    row.append(numbers, plot);
+    return row;
+  };
+  const show = value => {
+    pointsView = value;
+    for (const pane of section.querySelectorAll('.ps-box-pane')) pane.classList.toggle('shown', pane.dataset.view === value);
+  };
+  for (const [id, [, rows]] of shown) {
+    const pane = makeElement('div', 'ps-box-pane');
+    pane.dataset.view = id;
+    pane.append(...rows.map(makeRow));
+    panes.append(pane);
+  }
+  const key = makeElement('div', 'ps-box-key');
+  for (const [cls, name] of [['median', 'Median'], ['average', 'Average'], ['far', 'Outliers']]) {
+    const item = makeElement('span', '');
+    item.append(makeElement('i', 'ps-box-' + cls), document.createTextNode(name));
+    key.append(item);
+  }
+  key.setAttribute('aria-hidden', 'true');
+  chart.append(head, panes, axis);
+  section.append(explainable(heading, 'points-move'), makeChoice('Compare points per move by', shown.map(([id, [name]]) => [id, name]), pointsView, show), chart, key, makeShareBars(shown));
+  show(pointsView);
+  return section;
+}
+const percentOf = part => part > 0 && part < .005 ? '<1%' : Math.round(part * 100) + '%';
+const shortRow = label => label.replace(/^When you (.)/, (_, first) => first.toUpperCase());
+// How often a move is big, small or a sweep, for the same rows as the chart above.
+function makeShareBars(views) {
+  const { BIG_MOVE, SMALL_MOVE } = CrossplayPlayerStats;
+  const parts = [['small', 'Under ' + SMALL_MOVE, box => box.small], ['middle', SMALL_MOVE + '–' + (BIG_MOVE - 1), box => Math.max(0, 1 - box.small - box.big - box.sweeps)],
+    ['big', BIG_MOVE + '+', box => box.big], ['sweep', 'Sweep', box => box.sweeps]];
+  const node = makeElement('div', 'ps-shares'), panes = makeElement('div', 'ps-box-panes'), key = makeElement('div', 'ps-share-key');
+  key.append(makeElement('b', '', 'Share of moves'));
+  for (const [part, name] of parts) {
+    const item = makeElement('span', '');
+    item.append(makeElement('i', 'ps-share-' + part), document.createTextNode(name));
+    key.append(item);
+  }
+  for (const [id, [, rows]] of views) {
+    const pane = makeElement('div', 'ps-box-pane');
+    pane.dataset.view = id;
+    for (const [label, box] of rows) {
+      const row = makeElement('div', 'ps-share-row'), bar = makeElement('div', 'ps-share-bar');
+      for (const [part, , value] of parts) if (value(box) > 0) {
+        const piece = makeElement('i', 'ps-share-' + part, part === 'sweep' || value(box) < .09 ? '' : percentOf(value(box)));
+        piece.style.flexGrow = value(box);
+        bar.append(piece);
+      }
+      row.append(makeElement('span', '', shortRow(label)), bar, makeElement('b', '', percentOf(box.sweeps)));
+      row.setAttribute('role', 'img');
+      row.setAttribute('aria-label', label + ': ' + parts.map(([, name, value]) => name + ' ' + percentOf(value(box))).join(', '));
+      pane.append(row);
+    }
+    panes.append(pane);
+  }
+  node.append(key, panes);
+  return node;
+}
 // Where you usually lose win chance: by stage of the game, and by what the Best option had that your move didn't.
 function makePlayerPatterns(stats, signed, rival = null) {
   if (!stats.analyzed || !stats.sides[0].rated) return null;
   const section = makeElement('section', 'ps-patterns');
   section.append(makeElement('h3', 'ps-heading', 'Where you lose win chance'));
-  const stageNames = { opening: ['Opening', 'more than 60 tiles in the bag'], middle: ['Middle game', '22 to 60 in the bag'],
-    late: ['Late game', '1 to 21 in the bag'], empty: ['Endgame', 'bag empty'] };
   const causeNames = { sweep: 'Missed a sweep', swap: 'Better to swap tiles',
     score: 'Missed a higher score', position: 'Took points over position',
     similar: 'Better spot or leave' };
@@ -7871,6 +7978,13 @@ const EXPLAIN = {
   'game-moves': ['Most and fewest moves', ['Every turn both players took in one game, swaps and passes included. Games someone ghosted or quit are left out.']],
   'best-played': ['Best-played game', ['The analyzed game where your moves gave up the least win chance on average, compared with the Best option each turn.']],
   'most-best': ['Most Best moves', ['The most moves you made in one game that were graded Best, the top option of the analysis. Only fully analyzed games count.']],
+  'points-move': ['Points per move', [
+    'Each box holds the middle half of the moves. The line in it is the median: half the moves scored more, half less. The ring is the average.',
+    'The whiskers reach the lowest and highest usual scores. Dots are outliers: moves far from the rest, mostly sweeps.',
+    'Std dev is how much scores vary from move to move. A low one means steady scoring, a high one means big plays and small ones.',
+    'Best option is what the top option of the analysis would have scored with your racks. It can be below your own score, since the best move isn’t always the highest scoring one.',
+    'Share of moves splits the same moves by what they scored. A sweep counts only as a sweep, not as 40+, so each bar adds up to 100%.',
+    'Swaps and passes count as 0. Only fully analyzed games count.']],
   'blunder-free': ['Blunder-free games', ['Games where none of your moves was graded Blunder. Only fully analyzed games count.']],
   'upset': ['Biggest upset', ['Your win against the opponent whose NYT rating was furthest above yours going into the game.',
     'The chance is what the standard Elo formula gives for that gap in ratings. It knows nothing about how either of you had been playing.']],
