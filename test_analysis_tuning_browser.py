@@ -70,6 +70,7 @@ class AnalysisTuningTest(unittest.TestCase):
         expect(rows.first).to_contain_text('TEA')
         expect(rows.nth(1)).to_contain_text('Played')
         expect(self.page.locator('.move-stats')).to_contain_text('10.0 pts × 100% ÷ 2.5')
+        expect(self.page.locator('.md-section:has([data-explain="grade-sum"]) .md-row').last).to_have_text('Grade changedExcellent→Inaccuracy')
         # What is saved with the game keeps the default grade.
         self.assertTrue(self.page.evaluate('index => JSON.stringify(contextFor(currentReview).quality.points.find(p => p.turnIndex === index)) === savedPoint', TURN))
         self.assertIsNotNone(self.page.evaluate("localStorage.getItem('crosscheck.grading')"))
@@ -88,6 +89,7 @@ class AnalysisTuningTest(unittest.TestCase):
         self.page.evaluate("useTuning({...CrosscheckGrading.REVIEW, share: 50})")
         expect(details).to_contain_text('Extra near 0% or 100%')
         expect(details).not_to_contain_text('Points lost')
+        expect(details).not_to_contain_text('Grade changed')  # the same grade as the defaults
         details.locator('[data-explain="grade-share"]').click()
         expect(self.page.locator('.explain-sheet')).to_contain_text('half of your chance to win')
 

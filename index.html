@@ -7605,7 +7605,8 @@ const EXPLAIN = {
   'grade-sum': ['How it was graded', [
     'Win chance lost always counts in full.',
     'Points lost phase in as the best move’s win chance passes the tuning’s start (85% or 15% unless you changed it), and count in full at the second limit. The percentage is how much they counted here.',
-    'A filled diamond marks a move whose grade points changed. An outlined one marks a move where points counted but the grade is the same as from win chance alone.']],
+    'A filled diamond marks a move whose grade points changed. An outlined one marks a move where points counted but the grade is the same as from win chance alone.',
+    'When your tuning gives a different grade than the defaults, the last line shows both: the default grade, then yours.']],
   'grade-share': ['Extra near 0% or 100%', [
     'When a game is almost won or lost, a big error moves the win chance only a little. Going from 4% to 2% looks like a loss of 2, but it throws away half of your chance to win. Going from 98% to 96% doubles your chance to lose.',
     'This line adds to the loss for that. How much it adds is “Judge by share of chances” in Analysis tuning, and at 0 the line is gone.']],
@@ -8664,7 +8665,8 @@ function gradedPoint(point, turn, cache) {
   const graded = { ...point, tuned: true, category: grade.category, loss: grade.loss, winLoss: point.loss, bestWin: best.win, bestMove: reviewMove(turn, best),
     winPart: grade.win, winPlain: grade.isBest ? 0 : Math.max(0, best.win - point.playedWin) * 100, pointsPart: grade.points, given: grade.given, weight: grade.weight,
     topWin: Math.max(...judged.options.map(option => option.win)), exactPoints: judged.options.every(option => option.exact),
-    pointsRole: CrosscheckGrading.pointsRole(judged.options, played, tuning, judged.bag, grade) };
+    pointsRole: CrosscheckGrading.pointsRole(judged.options, played, tuning, judged.bag, grade),
+    standardGrade: CrosscheckGrading.label(CrosscheckGrading.gradeToday(judged.options, played, judged.bag)) };
   gradedPoints.set(point, { version: tuningVersion, point: graded });
   return graded;
 }
@@ -8751,6 +8753,13 @@ function makeGradeSum(point, section) {
   total.classList.add('md-sum');
   total.querySelector('small')?.before(' ');
   addPointsPip(total.querySelector('.md-label'), point);
+  // Last, what the tuning did: the grade the defaults give, then this one.
+  if (point.standardGrade !== gradeLabel(point)) {
+    const row = makeElement('div', 'md-row md-part md-regrade'), change = makeElement('span', 'md-regrade-change');
+    change.append(makeElement('span', '', point.standardGrade), makeElement('span', 'md-regrade-arrow', '→'), makeElement('b', '', gradeLabel(point)));
+    row.append(makeElement('span', 'md-label', 'Grade changed'), change);
+    rows.push(row);
+  }
   return section('How it was graded', '', 'grade-sum', 'Custom tuning', ...rows);
 }
 function tuningNote() {
