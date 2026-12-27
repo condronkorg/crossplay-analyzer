@@ -126,6 +126,32 @@ class GamesScreenBrowserTest(unittest.TestCase):
         self.page.evaluate("favorites = null; setGamesView({ result: 'all' })")  # as after a reload
         self.expect_games(1, 3, 0, 2)
 
+    def test_special_themes_have_their_own_favorite_mark(self):
+        self.sort_games()
+        self.heart(0).click()
+        self.pick('Favorites')
+        self.heart(0).click()
+        self.page.wait_for_function("document.querySelector('.favorite-name')")
+        looks = self.page.evaluate("""() => {
+          const looks = {};
+          for (const skin of CrossplaySkins.list) {
+            CrossplaySkins.set(skin);
+            looks[skin] = [document.querySelector('#gamesSort .favorite-mark').innerHTML, document.querySelector('.favorite-name').textContent];
+          }
+          return looks;
+        }""")
+        plain = looks['sage']
+        self.assertEqual(plain[1], 'heart')
+        special = [look for look in looks.values() if look != plain]
+        self.assertEqual({skin for skin, look in looks.items() if look == plain}, {'sage', 'pastel', 'wood', 'mono', 'classic', 'deluxe'})
+        self.assertEqual((len(special), len({mark for mark, _ in special}), len({name for _, name in special})), (7, 7, 7))
+        # The buttons on the cards follow the theme too, and a mark shows its details only once it is on.
+        self.page.evaluate("CrossplaySkins.set('halloween'); setGamesView({ result: 'all' })")
+        face = self.page.locator('.favorite-button[data-favorite="made1"] .mark-hole')
+        expect(face).to_have_css('opacity', '0')
+        self.heart(1).click()
+        expect(face).to_have_css('opacity', '1')
+
     def test_a_game_can_be_a_favorite_from_its_review(self):
         self.open_list()
         self.page.locator('.game-card').first.click()

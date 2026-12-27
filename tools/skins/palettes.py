@@ -574,8 +574,14 @@ HEART = {'sage': ('#d6456b', '#f0839c'),         # raspberry
          'stpatrick': ('#2f8a3f', '#7ad672'),    # a clover's leaf
          'halloween': ('#c2560c', '#ff9a3c'),    # pumpkin
          'newyear': ('#94793a', '#ffd27a')}      # champagne
+# The second color of a special theme's own mark; the others have one color.
+HEART_TRIM = {'holiday': ('#b07d14', '#f6d35a'),     # the ornament's gold cap
+              'fourth': ('#28508f', '#8db8f5'),      # the rocket's blue nose
+              'valentine': ('#7a3b2e', '#ffd3df'),   # a chocolate heart before the rose one, or a pale one
+              'halloween': ('#4f7a1e', '#9dcf5a')}   # the pumpkin's stem
 for (_s, _m), _p in SKINS.items():
     _p['heart'] = HEART[_s][_m == 'dark']
+    _p['heart-trim'] = HEART_TRIM.get(_s, HEART[_s])[_m == 'dark']
 
 # The Recalculate button and its note when analysis fails: the skin's own Blunder red, deeper on light pages and
 # brighter on dark ones so that its words read.

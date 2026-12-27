@@ -1719,6 +1719,39 @@ function paintGameTag(card, progress) {
 // Each mark has the time it was made: where the two differ the newer one counts, and the website is told if it is behind.
 const FAVORITES_KEY = 'crossplay.favorites';
 const HEART = 'M12 20.4C6.6 16.6 2.8 13.1 2.8 8.9 2.8 6 5 3.9 7.6 3.9c1.8 0 3.4 1 4.4 2.6 1-1.6 2.6-2.6 4.4-2.6 2.6 0 4.8 2.1 4.8 5 0 4.2-3.8 7.7-9.2 11.5z';
+const CLOVER_LEAF = 'M12 12.6C8.3 10.2 6.7 8 6.7 5.9a2.75 2.75 0 0 1 5.3-1.2 2.75 2.75 0 0 1 5.3 1.2c0 2.1-1.6 4.3-5.3 6.7z';
+// The mark for a favorite: a heart, or the special theme's own. Parts, drawn in order: body (outlined, then filled), line (always
+// a line), trim (like body, in the second color), open (only on an unmarked game), cut and hole (on a marked one: a line
+// or a shape in the card's color), and gap and front (a second shape before the first, with room around it).
+const FAVORITE_MARKS = {
+  plain: { name: 'heart', parts: [['body', HEART]] },
+  times: { name: 'stamp', turn: -9, parts: [['body', HEART],  // stamped in ink, with a ring and worn spots
+    ['cut thin', 'M12 17.2C8 14.3 5.5 11.9 5.5 9c0-1.6 1.1-2.7 2.5-2.7 1.5 0 2.8 1 4 3 1.2-2 2.5-3 4-3 1.4 0 2.5 1.1 2.5 2.7 0 2.9-2.5 5.3-6.5 8.2z'], ['hole', 'M15.3 9.6l1.3.7-.9 1.1zM8.2 10.3l1 .2-.5 1zM11.3 12.9l1.5.3-.9 1.1z']] },
+  holiday: { name: 'ornament', parts: [['line', 'M12 4.2a1.5 1.5 0 1 1 .01 0'], ['body', 'M12 6.9a7.4 7.4 0 1 0 .01 0z'], ['trim', 'M9.7 7.3V4.8h4.6v2.5z'],
+    ['cut', 'M4.9 13.3l2.4 2.2 2.35-2.2 2.35 2.2 2.35-2.2 2.35 2.2 2.4-2.2']] },
+  fourth: { name: 'rocket', turn: 38, parts: [['line', 'M12 15v8M8.9 18.2l-1.3 2.7M15.1 18.2l1.3 2.7'], ['body', 'M8.2 7h7.6v8.2H8.2z'], ['trim', 'M12 .8L16.9 7H7.1z'], ['cut', 'M8.2 11.1h7.6']] },
+  valentine: { name: 'hearts', parts: [['body', 'M9.8 18.7C5 15.3 1.7 12.2 1.7 8.5c0-2.6 1.9-4.4 4.2-4.4 1.6 0 3 .9 3.9 2.3.9-1.4 2.3-2.3 3.9-2.3 2.3 0 4.2 1.8 4.2 4.4 0 3.7-3.3 6.8-8.1 10.2z'],
+    ['gap', 'M17.2 23.2c-4-2.7-6.5-5.2-6.5-8.2 0-2.3 1.7-3.9 3.7-3.9 1.1 0 2.1.5 2.8 1.3.7-.8 1.7-1.3 2.8-1.3 2 0 3.7 1.6 3.7 3.9 0 3-2.5 5.5-6.5 8.2z'], ['front', 'M17.2 21.5c-3.2-2.2-5.1-4.2-5.1-6.5 0-1.6 1.1-2.7 2.5-2.7 1.1 0 2 .6 2.6 1.5.6-.9 1.5-1.5 2.6-1.5 1.4 0 2.5 1.1 2.5 2.7 0 2.3-1.9 4.3-5.1 6.5z']] },
+  stpatrick: { name: 'clover', parts: [['line', 'M12 12.6c.1 3.5.9 6.4 2.9 8.9'], ['body', CLOVER_LEAF, 0], ['body', CLOVER_LEAF, 112], ['body', CLOVER_LEAF, -112]] },
+  halloween: { name: 'pumpkin', parts: [['trim', 'M10.7 7.4c0-2.2.6-3.7 2.5-4.9l1.4 1.5c-1 .9-1.3 1.9-1.3 3.4z'],
+    ['body', 'M12 7.7c1.4-.9 2.9-1.1 4.3-.7 2.9.8 4.9 3.4 4.9 6.8 0 4-2.8 7-5.9 7-1.3 0-2.3-.3-3.3-.9-1 .6-2 .9-3.3.9-3.1 0-5.9-3-5.9-7 0-3.4 2-6 4.9-6.8 1.4-.4 2.9-.2 4.3.7z'],
+    ['open', 'M8.9 8.2c-1.5 3.1-1.5 8.1 0 11.2M15.1 8.2c1.5 3.1 1.5 8.1 0 11.2'],
+    ['hole', 'M6.9 13l1.9-3 1.9 3zM13.3 13l1.9-3 1.9 3zM6.3 15l2.1.9 1.3-.9 2.3 1 2.3-1 1.3.9 2.1-.9c-.6 2.3-2.8 3.8-5.7 3.8s-5.1-1.5-5.7-3.8z']] },
+  newyear: { name: 'glass', parts: [['line', 'M12 13.2v7.7M7.6 21.2h8.8'], ['body', 'M3.9 3.8h16.2c0 5.6-3.3 9.4-8.1 9.4S3.9 9.4 3.9 3.8z'],
+    ['hole', 'M9 6.3a1.1 1.1 0 1 0 .01 0zM14.6 5.7a1 1 0 1 0 .01 0zM12.3 9a.9.9 0 1 0 .01 0z']] }
+};
+const favoriteMark = () => FAVORITE_MARKS[document.documentElement.dataset.skin] || FAVORITE_MARKS.plain;
+function drawFavoriteMark(icon) {
+  const { parts, turn } = favoriteMark(), group = svgElement('g', turn ? { transform: 'rotate(' + turn + ' 12 12)' } : {});
+  for (const [part, d, about] of parts) group.append(svgElement('path', { class: 'mark-' + part, d, ...(about ? { transform: 'rotate(' + about + ' 12 12.6)' } : {}) }));
+  icon.replaceChildren(group);
+  return icon;
+}
+const makeFavoriteMark = (cls = '') => drawFavoriteMark(svgElement('svg', { viewBox: '0 0 24 24', class: 'favorite-mark ' + cls, 'aria-hidden': 'true' }));
+document.addEventListener('crossplay:skin', () => {
+  document.querySelectorAll('.favorite-mark').forEach(drawFavoriteMark);
+  document.querySelectorAll('.favorite-name').forEach(node => { node.textContent = favoriteMark().name; });
+});
 let favorites = null;
 const newerMark = (one, other) => (other?.at || 0) > (one?.at || 0) ? other : one;
 function favoriteMarks() {
@@ -1771,13 +1804,12 @@ function matchFavorites() {
   if (changed) saveFavorites();
 }
 function makeFavoriteButton(game) {
-  const button = makeElement('button', 'favorite-button'), icon = svgElement('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' });
-  icon.append(svgElement('path', { d: HEART }));
+  const button = makeElement('button', 'favorite-button');
   button.type = 'button';
   button.dataset.favorite = game.id;
   button.setAttribute('aria-label', 'Favorite game against ' + (game.opponent || 'opponent'));
   button.setAttribute('aria-pressed', String(isFavorite(game.id)));
-  button.append(icon);
+  button.append(makeFavoriteMark());
   button.addEventListener('click', () => toggleFavorite(game.id));
   return button;
 }
@@ -1929,7 +1961,7 @@ function paintGamesFilter() {
   chip.setAttribute('aria-label', chosen ? 'Opponent: ' + chosen.name + ', ' + recordText(chosen) + '. Change' : 'Choose an opponent');
   byId('opponentClear').hidden = !chosen;
   const kind = { win: 'Won', loss: 'Lost', favorite: 'Favorites' }[result];
-  sorter.replaceChildren(filterIcon(SORT), makeElement('span', 'filter-name', GAME_SORTS[sort][0]), ...(result === 'favorite' ? [filterIcon([HEART], 'filter-heart')] : kind ? [makeElement('b', result === 'loss' ? 'filter-lost' : '', kind)] : []));
+  sorter.replaceChildren(filterIcon(SORT), makeElement('span', 'filter-name', GAME_SORTS[sort][0]), ...(result === 'favorite' ? [makeFavoriteMark('marked')] : kind ? [makeElement('b', result === 'loss' ? 'filter-lost' : '', kind)] : []));
   sorter.classList.toggle('on', result !== 'all' || sort !== 'newest');
   sorter.setAttribute('aria-label', 'Sort and filter games: ' + GAME_SORTS[sort][1] + (kind ? ', ' + kind.toLowerCase() + ' only' : ''));
   for (const node of [byId('statsTab'), document.querySelector('.games-tab-lit span:last-child')]) node.textContent = chosen ? 'Head to head' : 'Stats';
@@ -1975,7 +2007,9 @@ function makeNoGames() {
   all.type = 'button';
   if (result === 'favorite') all.textContent = 'Show all games';
   all.addEventListener('click', () => void setGamesView({ result: 'all' }));
-  node.append(makeElement('p', '', 'No ' + { win: 'wins', loss: 'losses', favorite: 'favorites' }[result] + (opponent ? ' against ' + opponent : result === 'favorite' ? ' yet. Tap the heart on a game to add it' : '') + '.'), all);
+  const text = makeElement('p', '', 'No ' + { win: 'wins', loss: 'losses', favorite: 'favorites' }[result] + (opponent ? ' against ' + opponent + '.' : result === 'favorite' ? ' yet. Tap the ' : '.'));
+  if (result === 'favorite' && !opponent) text.append(makeElement('span', 'favorite-name', favoriteMark().name), ' on a game to add it.');
+  node.append(text, all);
   return node;
 }
 

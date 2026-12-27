@@ -76,6 +76,7 @@
     // Today's date for the Times skin's dateline.
     root.style.setProperty('--dateline', `"${now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}"`);
     document.querySelectorAll('.skin-menu').forEach(sync);
+    document.dispatchEvent(new Event('crossplay:skin'));
   }
 
   function sync(menu) {

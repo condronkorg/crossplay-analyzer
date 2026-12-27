@@ -1706,15 +1706,29 @@ body.review-unified .game-card:is(.selected, .opening) { padding: 13px; border: 
 .game-card.opening { animation: game-opening 1s .15s ease-in-out infinite alternate; }
 @keyframes game-opening { to { opacity: .55; } }
 
-/* ---------- Favorites: a heart under the opponent on each card, beside the Summary's title, and in the top bar on wide screens ---------- */
+/* ---------- Favorites: a heart, or a special theme's own mark (FAVORITE_MARKS in index.html), under the opponent on each card, beside the Summary's title, and in the top bar on wide screens ---------- */
 .game-item { position: relative; display: grid; min-width: 0; }
 .favorite-button { display: none; }
 body.review-unified .favorite-button, body.review-unified .favorite-button:hover:not(:disabled) {
   display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 12px; background: none; color: var(--muted); -webkit-tap-highlight-color: transparent;
 }
-.favorite-button svg { width: 22px; height: 22px; overflow: visible; fill: transparent; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; transition: fill .2s ease, stroke .2s ease, transform .12s ease-out; }
+.favorite-mark { width: 22px; height: 22px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; transition: transform .12s ease-out; }
+.favorite-mark path { transition: fill .2s ease, stroke .2s ease, opacity .2s ease; }
+.mark-body, .mark-trim { fill: transparent; }
+.mark-gap, .mark-hole, .mark-front { fill: var(--surface); }
+.mark-gap, .mark-hole { stroke: none; }
+.mark-open { stroke-width: 1.4; }
+.mark-cut { stroke: var(--surface); stroke-width: 1.7; }
+.mark-cut.thin { stroke-width: 1; }
+.mark-cut, .mark-hole { opacity: 0; }
+:is(.favorite-button[aria-pressed="true"] .favorite-mark, .favorite-mark.marked) {
+  .mark-body { fill: var(--heart); stroke: var(--heart); }
+  .mark-line { stroke: var(--heart); }
+  .mark-trim, .mark-front { fill: var(--heart-trim); stroke: var(--heart-trim); }
+  .mark-cut, .mark-hole { opacity: 1; }
+  .mark-open { opacity: 0; }
+}
 .favorite-button:active svg { transform: scale(.86); }
-.favorite-button[aria-pressed="true"] svg { fill: var(--heart); stroke: var(--heart); }
 .favorite-button.beat svg { animation: favorite-beat .42s cubic-bezier(.3, .7, .3, 1); }
 @keyframes favorite-beat { 0% { transform: scale(.86); } 45% { transform: scale(1.28); } 75% { transform: scale(.96); } }
 body.review-unified .game-item > .favorite-button { position: absolute; top: 62px; left: 14px; }
@@ -1725,7 +1739,7 @@ body[data-review-layout="phone"] .review-topbar > .favorite-button { display: no
 .reel-shell > .review-topbar > .favorite-button svg { width: 19px; height: 19px; }
 .reel-shell > .review-topbar > .favorite-button ~ .skin-menu { margin-left: 0; }
 body[data-review-layout="phone"] .reel-shell > .review-topbar > .skin-menu { margin-left: auto; }
-.filter-icon.filter-heart { width: 15px; height: 15px; fill: var(--heart); stroke: var(--heart); }
+.favorite-mark.marked { flex: none; width: 17px; height: 17px; }
 @media (prefers-reduced-motion: reduce) { .favorite-button.beat svg { animation: none; } }
 
 /* ---------- Opening and closing a game (changeScreen in index.html) ---------- */

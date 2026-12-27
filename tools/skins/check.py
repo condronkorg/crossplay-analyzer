@@ -78,8 +78,9 @@ for (s, m), p in SKINS.items():
         d = min(de(lab(p['points']), lab(p[g])), *(de(sim(p['points'], k), sim(p[g], k)) for k in MAT))
         if d < 12: issues.append(f'points~{g} dE {d:.0f}')
     # The heart shows on a game card and on the Summary.
-    c = cr(p['heart'], p['surface'])
-    if c < 3: issues.append(f'heart/surface {c:.2f}<3')
+    for name in ('heart', 'heart-trim'):
+        c = cr(p[name], p['surface'])
+        if c < 3: issues.append(f'{name}/surface {c:.2f}<3')
     if m == 'dark':
         for g in GR:
             c = cr(p['on-grade'], p[g])
