@@ -242,6 +242,17 @@ class PlayerStatsBrowserTest(unittest.TestCase):
         self.expect_page('stats')
         expect(record).to_be_focused()
 
+    def test_combined_scores_and_game_times_are_records(self):
+        self.open_full_stats()
+        self.page.evaluate("""() => {
+          games.forEach((game, i) => { game.my_turn_time = 3600 * (i + 1); });
+          playerStatsShown = '';
+          renderPlayerStats();
+        }""")
+        # The first game was left early, so it can't be the fastest or the lowest.
+        for key, text in (('highest', '854ptsAsh'), ('lowest', '781ptsBirch'), ('fastest', '3.0 hBirch'), ('slowest', '7.0 hBirch')):
+            expect(self.page.locator(f'[data-record="{key}"]')).to_contain_text(text)
+
     def test_blunder_free_games_are_counted_and_listed(self):
         self.open_full_stats()
         record = self.page.locator('[data-record="clean"]')
@@ -305,7 +316,7 @@ class PlayerStatsBrowserTest(unittest.TestCase):
             self.expect_card(index)
             gaps = self.page.evaluate("""() => { const dots = [...document.querySelectorAll('#statsDots rect')].map(dot => [+dot.getAttribute('x'), +dot.getAttribute('width')]);
               return dots.slice(1).map(([x], i) => +(x - dots[i][0] - dots[i][1]).toFixed(1)); }""")
-            self.assertEqual(gaps, [11] * 5, name)
+            self.assertEqual(gaps, [11] * (len(self.CARDS) - 1), name)
 
     def test_every_stats_card_fits_a_phone_screen(self):
         self.open_full_stats()
@@ -316,6 +327,35 @@ class PlayerStatsBrowserTest(unittest.TestCase):
                 self.page.wait_for_timeout(200)
                 over = self.page.evaluate("statsCards().filter(card => card.offsetHeight > statsPage.clientHeight + 1).map(card => card.dataset.title + ' ' + card.offsetHeight + '/' + statsPage.clientHeight)")
                 self.assertEqual(over, [], (size, opponent))
+
+    def test_records_scroll_inside_their_card_and_then_swipe_to_the_card_before(self):
+        self.page.emulate_media(reduced_motion='no-preference')
+        self.open_full_stats({'width': 390, 'height': 700})
+        state = lambda: self.page.evaluate("[Math.round(recordsList().scrollTop), recordsList().scrollHeight - recordsList().clientHeight]")
+        fades = lambda: self.page.evaluate("['--fade-above', '--fade-below'].map(name => getComputedStyle(recordsList()).getPropertyValue(name))")
+        self.page.locator('#statsDots').get_by_role('button', name='Records', exact=True).click()
+        self.expect_card(5)
+        self.assertGreater(state()[1], 60)
+        self.assertEqual(fades(), ['0px', '28px'])
+        heading = self.page.locator('.ps-records .ps-heading').bounding_box()
+        for _ in range(3):
+            self.swipe((200, 640), (200, 360))
+            self.page.wait_for_timeout(500)
+        top, most = state()
+        self.assertAlmostEqual(top, most, delta=1)
+        self.assertEqual(fades(), ['28px', '0px'])
+        self.expect_card(5)
+        self.assertEqual(self.page.locator('.ps-records .ps-heading').bounding_box(), heading)
+        # New results keep the place.
+        self.page.evaluate("playerStatsShown = ''; renderPlayerStats()")
+        self.assertAlmostEqual(state()[0], top, delta=1)
+        # From further down a swipe only scrolls the list back; the next one, from its top, moves the cards.
+        self.swipe((200, 360), (200, 660))
+        self.page.wait_for_timeout(600)
+        self.assertEqual(state()[0], 0)
+        self.expect_card(5)
+        self.swipe((200, 320), (200, 660))
+        self.expect_card(4)
 
     def test_picking_an_opponent_turns_stats_into_a_head_to_head(self):
         self.open_full_stats()

@@ -601,6 +601,7 @@ html[data-skin="times"] body:not([data-review-layout="classic"]) {
     .md-score, .md-points, .md-move, .md-section, .board-event, .game-result, .skin-modes, .board-rack, .board-scroll, .cp-board, .rack-tile2, .rack-tile, .bag-chip, .ps-tile, .ps-record, .ps-grades, .ps-decided-bar, .ps-bar, .ps-swatch, .skin-panel, .skin-choice,
     #refreshButton, .entry-tile, .brand-mark, .game-card-avatar, .move-table-panel, .played-tag, .sweep-badge, .line-crumb, .line-done, .line-start, .line-sort, .line-heat-button, .grade-count-mark.mark-theirs),
   :is(.reel-shell, .games-panel, .account, .entry, .skin-menu, .masthead) :is(button:not(.scrub-notch):not(.mt-point):not(.explain-mark):not(.alt-more), select, input, summary),
+  .games-track::before,
   :is(.reel-tabs, .games-tabs) [role="tab"] { border-radius: 0; }
   .cp-board > [role="gridcell"] { border-radius: 0; }
 
@@ -653,7 +654,7 @@ html[data-skin="times"] body:not([data-review-layout="classic"]) {
   :is(.reel-tabs, .games-tabs) [role="tab"] { color: var(--ink) !important; }
 
   /* ---------- Pages: one sheet, ruled rather than boxed ---------- */
-  .reel-card, .games-page { border-color: transparent !important; background: none !important; box-shadow: none; }
+  .reel-card, .games-page, .games-track::before { border-color: transparent !important; background: none !important; box-shadow: none; }
   .panel.account { border-color: transparent; background: none; box-shadow: none; }
   .reel-page-head { padding-bottom: 9px; background: var(--rule) 0 100% / 100% 5px no-repeat; }
   .reel-page-head h2 { font-family: var(--head); font-weight: 700; letter-spacing: .005em; line-height: 1; }

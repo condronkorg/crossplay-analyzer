@@ -878,6 +878,11 @@ class ReviewLayoutsTest(unittest.TestCase):
 
         # In the middle of the list the same swipe scrolls the list, not the pages.
         at = open_options(400)
+        # Both ends go on, so both fade; the top fade starts under the list's own header.
+        self.assertEqual(self.page.evaluate("""() => {
+          const list = document.querySelector('.moves-scroll'), style = getComputedStyle(list);
+          return ['--fade-above', '--fade-below'].map(name => style.getPropertyValue(name)).concat(style.scrollbarWidth);
+        }"""), ['28px', '28px', 'none'])
         touch('touchStart', {'x': at['x'], 'y': at['y']})
         for step in range(1, 11):
             touch('touchMove', {'x': at['x'], 'y': at['y'] + step * 12})
@@ -912,6 +917,18 @@ class ReviewLayoutsTest(unittest.TestCase):
         expect(self.page.locator('.reel-shell .turn-controls .speed-button')).to_have_text('2×', timeout=15000)
         self.assertEqual(self.page.evaluate('AUTOPLAY_DELAY / boardSpeed'), 1200)
         self.page.evaluate("setBoardSpeed(1)")
+
+    def test_game_switcher_has_room_for_descenders(self):
+        self.open_game()
+        for width, height in ((390, 844), (1280, 800)):
+            self.page.set_viewport_size({'width': width, 'height': height})
+            size = self.page.locator('.reel-shell .game-switcher').evaluate("""select => {
+              const style = getComputedStyle(select);
+              return { room: select.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom),
+                       font: parseFloat(style.fontSize) };
+            }""")
+            # The select clips its text to this room; a line needs about 1.2 times the font size.
+            self.assertGreaterEqual(size['room'], size['font'] * 1.4, width)
 
     def test_skins_recolor_the_review_and_are_remembered(self):
         self.open_game()
