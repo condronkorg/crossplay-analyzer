@@ -838,6 +838,36 @@
     <nav class="entry-links" aria-label="More pages"><a href="screenshot.html">Screenshot analyzer</a><a href="manual.html">Manual board</a><i></i><a href="about.html">About</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></nav>
   </div>
 </section>
+<script>
+  // New Year's, from review-skins.js: the tile wears a party hat, and confetti opens the games (leaveEntry).
+  if (document.documentElement.dataset.occasion === 'newyear' && document.documentElement.dataset.entry) {
+    const entry = document.getElementById('entry'), party = document.createElement('div'), hat = document.createElement('span');
+    const between = (low, high) => low + Math.random() * (high - low);
+    const PIECES = 64, reach = Math.min(innerWidth * .62, 640);
+    for (let index = 0; index < PIECES; index++) {
+      const node = document.createElement('i'), size = between(8, 13), shape = index % 3;  // a slip, a dot or a streamer
+      const side = (index + Math.random()) / PIECES * 2 - 1;  // spread evenly from left to right
+      const style = { c: `var(--party-${index % 4 + 1})`, w: `${[size, size * .8, 5][shape]}px`, h: `${[size * .65, size * .8, 18][shape]}px`,
+        r: shape === 1 ? '50%' : '1px', x: `${side * reach}px`, up: `${-between(12, 42) * (1.1 - Math.abs(side) * .4)}vh`, down: `${between(25, 62)}vh`,
+        turn: `${between(400, 1100) * Math.sign(side)}deg`, t: `${between(1.7, 2.8)}s` };
+      for (const [name, value] of Object.entries(style)) node.style.setProperty('--' + name, value);
+      party.append(node);
+    }
+    party.className = 'entry-party';
+    party.setAttribute('aria-hidden', 'true');
+    entry.after(party);
+    hat.className = 'entry-hat';
+    hat.innerHTML = `<svg viewBox="0 0 72 82"><clipPath id="entryHatCone"><path d="M36 12 65 71Q36 84 7 71Z"/></clipPath>
+      <g clip-path="url(#entryHatCone)"><path fill="var(--party-1)" d="M0 0h72v84H0z"/>
+      <path stroke="var(--party-2)" stroke-width="8" d="M12 40 60 18M4 65 68 36M14 82 76 54"/>
+      <path fill="#000" opacity=".16" d="M36 12 65 71Q56 76 45 77Z"/></g>
+      <path fill="none" stroke="var(--party-3)" stroke-width="7" stroke-linecap="round" d="M7.5 70.5Q36 83 64.5 70.5"/>
+      <circle cx="36" cy="11" r="9.5" fill="var(--party-3)"/><circle cx="33" cy="8" r="3" fill="#fff" opacity=".35"/></svg>`;
+    entry.querySelector('.entry-tile').append(hat);
+    // Going back from a game shows this screen for a moment only: the hat is on already, and there is no confetti.
+    try { entry.classList.toggle('settled', sessionStorage.getItem('crossplay.quickEntry') === '1'); } catch (_) { /* private mode */ }
+  }
+</script>
 <main class="container">
   <header class="masthead">
     <div class="brand"><span class="brand-mark" aria-hidden="true">X<span class="brand-check">✓</span></span> <span class="brand-name">cross<b>check</b></span> <span class="brand-tag">the game review</span></div>
@@ -1124,7 +1154,8 @@ function setConnection(message, state = '') {
 // or the sign-in screen when there is no account to load. <html data-entry> is 'loading', 'sign-in' or absent.
 const ENTRY_CONTROLS = ['appNytButton', 'appSyncButton', 'nytConnectButton', 'googleSignInButton', 'cookieForm', 'signOutButton'];
 const ENTRY_SLOW_MS = 8000;
-const ENTRY_SHORTEST_MS = 1600;  // long enough to see the check draw itself once
+// Long enough to see the check draw itself once, or on New Year's the hat land and bounce.
+const ENTRY_SHORTEST_MS = document.querySelector('.entry-party') ? 2400 : 1600;
 let entryStarting = true;    // start() is still finding out who is signed in
 let entryUnavailable = false;  // the server didn't answer: the games screen says so and offers Refresh
 let entrySlowTimer = 0;
@@ -1225,8 +1256,9 @@ function leaveEntry() {
     if (entryLeaving !== leaving) return;
     entry.classList.remove('holding');
     const fade = (node, options) => leaving.animations.push(node.animate({ opacity: [1, 0] }, { fill: 'forwards', easing: 'ease-in-out', ...options }));
-    for (const part of entry.children) fade(part, { duration: 220 });
-    fade(entry, { duration: 380, delay: 140 });
+    const wait = throwConfetti(leaving);
+    for (const part of entry.children) fade(part, { duration: 220, delay: wait });
+    fade(entry, { duration: 380, delay: wait + 140 });
     leaving.animations.at(-1).finished.then(() => { if (entryLeaving === leaving) stopLeavingEntry(); }, () => {});
   };
   // Start once the games behind it have been drawn and the logo has been in view for long enough. Going back from
@@ -1238,6 +1270,23 @@ function leaveEntry() {
     else requestAnimationFrame(begin);
   };
   requestAnimationFrame(hold);
+}
+// New Year's: the tile crouches and jumps, and confetti bursts from it over the games as they come through.
+// Returns how long the screen should wait before it clears.
+function throwConfetti(leaving) {
+  const party = document.querySelector('.entry-party'), entry = byId('entry'), tile = entry.querySelector('.entry-tile');
+  if (!party || entry.classList.contains('settled') || entryUnavailable || matchMedia('(prefers-reduced-motion: reduce)').matches) return 0;
+  const place = tile.getBoundingClientRect(), rest = getComputedStyle(tile).transform, crouch = 170;
+  party.style.setProperty('--from-x', place.left + place.width / 2 + 'px');
+  party.style.setProperty('--from-y', place.top + place.height / 2 + 'px');
+  leaving.animations.push(tile.animate([
+    { transform: rest === 'none' ? 'translateY(0)' : rest, easing: 'ease-out' },
+    { transform: 'translateY(7px) scale(1.08, .86)', offset: .34, easing: 'cubic-bezier(.2, .7, .4, 1)' },
+    { transform: 'translateY(-46px) scale(1.04)' }], { duration: crouch / .34, fill: 'forwards' }));
+  party.style.setProperty('--wait', crouch + 'ms');
+  party.classList.add('go');
+  Promise.allSettled(party.getAnimations({ subtree: true }).map(animation => animation.finished)).then(() => party.classList.remove('go'));
+  return crouch + 60;
 }
 function stopLeavingEntry() {
   if (!entryLeaving) return;

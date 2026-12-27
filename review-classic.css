@@ -644,7 +644,7 @@ html[data-skin="times"] body:not([data-review-layout="classic"]) {
   .review-brand .brand-check { right: 2px; bottom: 1px; color: inherit; font-size: 9px; }
   .entry-name { font-size: 54px; }
   .entry-tile { background: var(--ink); color: var(--on-ink); font: 400 82px/1 var(--plate); box-shadow: 0 0 0 3px var(--paper), 0 0 0 4px var(--ink); }
-  .entry-tile svg, &:is(*) .entry-tile svg { stroke: var(--on-ink); }
+  .entry-tile > svg, &:is(*) .entry-tile > svg { stroke: var(--on-ink); }
   .entry-status { font-style: normal; }
 
   /* ---------- Tabs: section names between rules ---------- */

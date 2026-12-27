@@ -1,4 +1,5 @@
 """The loading screen that covers the page while an account loads, and the sign-in screen without one."""
+import datetime
 import json
 import unittest
 
@@ -70,6 +71,32 @@ class SignInScreenBrowserTest(unittest.TestCase):
         self.assertEqual(len({top for top, _ in frames}), 1)
         self.assertTrue(any(0.1 < opacity < 0.9 for _, opacity in frames))
         self.assertEqual(self.page.evaluate("document.getAnimations().filter(a => a.effect.target.closest('#entry')).length"), 0)
+
+    def test_new_year_puts_a_hat_on_the_tile_and_opens_the_games_with_confetti(self):
+        hat, confetti = self.page.locator('.entry-tile .entry-hat'), self.page.locator('.entry-party.go')
+        self.page.clock.set_fixed_time(datetime.datetime(2026, 12, 30, 12))
+        self.connect()
+        self.page.reload()
+        self.entry(None)
+        expect(hat).to_have_count(0)
+        self.page.clock.set_fixed_time(datetime.datetime(2026, 12, 31, 12))
+        # The mock clock holds performance.now() too, and the screen counts how long it has been up.
+        self.page.add_init_script('performance.now = () => document.timeline.currentTime || 0')
+        self.page.reload()
+        expect(hat).to_have_count(1)
+        expect(confetti).to_have_count(1)
+        self.assertGreater(self.page.evaluate('performance.now() - entrySeenAt'), 2300)
+        self.entry(None)
+        # It falls over the games without catching taps, and is gone afterwards.
+        self.assertEqual(self.page.evaluate("getComputedStyle(document.querySelector('.entry-party')).pointerEvents"), 'none')
+        expect(confetti).to_have_count(0)
+        self.assertEqual(self.page.evaluate("document.getAnimations().filter(a => a.effect.target.closest('#entry, .entry-party')).length"), 0)
+        # Going back from a game shows the hat for a moment, with no show.
+        self.page.evaluate("sessionStorage.setItem('crossplay.quickEntry', '1')")
+        self.page.reload()
+        self.entry(None)
+        expect(self.page.locator('.entry.settled .entry-hat')).to_have_count(1)
+        expect(confetti).to_have_count(0)
 
     def test_slow_load_can_be_skipped(self):
         self.connect()

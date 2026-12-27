@@ -60,6 +60,14 @@ for (s, m), p in SKINS.items():
         if d < 20: issues.append(f'{name}~green dE {d:.0f}')
     d = min(de(lab(skill), lab(luck)), *(de(sim(skill, k), sim(luck, k)) for k in MAT))
     if d < 20: issues.append(f'swing-skill~swing-luck dE {d:.0f}')
+    # The party hat and confetti show on the page, and the hat on the tile it sits on.
+    party = [p[f'party-{n}'] for n in range(1, 5)]
+    for n, color in enumerate(party, 1):
+        d = de(lab(color), lab(p['paper']))
+        if d < 22: issues.append(f'party-{n}/paper dE {d:.0f}')
+    for name, other in (('rack-tile', p['ink'] if s == 'times' else p['rack-tile']), ('party-2', party[1]), ('party-3', party[2])):
+        d = de(lab(party[0]), lab(other))
+        if d < 22: issues.append(f'party-1~{name} dE {d:.0f}')
     if m == 'dark':
         for g in GR:
             c = cr(p['on-grade'], p[g])

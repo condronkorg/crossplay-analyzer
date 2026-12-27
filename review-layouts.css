@@ -1772,8 +1772,8 @@ html[data-entry] .entry { visibility: visible; pointer-events: auto; }
   background: var(--rack-tile); color: var(--rack-tile-ink); font-size: 67px; font-weight: 800; line-height: 1;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rack-tile-edge) 75%, transparent), inset 0 -8px var(--rack-tile-edge), 0 6px 12px color-mix(in srgb, var(--shadow) 22%, transparent);
 }
-.entry-tile svg { position: absolute; right: 9%; bottom: 13%; width: 26%; overflow: visible; fill: none; stroke: var(--green); stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 24; }
-:root[data-theme="dark"] .entry-tile svg { stroke: #1f6b45; }
+.entry-tile > svg { position: absolute; right: 9%; bottom: 13%; width: 26%; overflow: visible; fill: none; stroke: var(--green); stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 24; }
+:root[data-theme="dark"] .entry-tile > svg { stroke: #1f6b45; }
 .entry-name { font-size: 34px; font-weight: 780; letter-spacing: -1.4px; line-height: 1; }
 .entry-name b { color: var(--green); font-weight: inherit; }
 .entry-status { position: absolute; top: 100%; left: 50%; display: grid; justify-items: center; gap: 16px; width: max-content; transform: translateX(-50%); color: var(--muted); }
@@ -1811,10 +1811,36 @@ html[data-launch] :is(.entry-name, .entry-status) { opacity: 0; }
 @media (prefers-reduced-motion: no-preference) {
   /* Only while it can be seen: a hidden endless animation would still use the battery. */
   :is(html[data-entry="loading"]:not([data-launch]) .entry, .entry.leaving[data-view="loading"]) .entry-tile { animation: entry-breathe 1.5s .25s ease-in-out infinite; }
-  :is(html[data-entry="loading"]:not([data-launch]) .entry, .entry.leaving[data-view="loading"]) .entry-tile path { animation: entry-check 1.5s .25s ease-in-out infinite; }
+  :is(html[data-entry="loading"]:not([data-launch]) .entry, .entry.leaving[data-view="loading"]) .entry-tile > svg path { animation: entry-check 1.5s .25s ease-in-out infinite; }
   .entry[data-view="sign-in"] .entry-sign-in { animation: entry-rise .45s .1s cubic-bezier(.2, .8, .3, 1) backwards; }
   /* A start that is over in a moment shows only the logo, not a line of text that blinks. */
   .entry-status { animation: entry-fade .3s .4s backwards; }
+}
+/* New Year's, in every skin: a party hat lands on the tile, and confetti bursts from it as the games come through
+   (throwConfetti in index.html). Only transform and opacity move. Colors: --party-1 to -4. */
+.entry-hat { position: absolute; top: -61px; left: -14px; width: 72px; transform: rotate(-19deg); transform-origin: 50% 92%; }
+.entry-hat svg { display: block; width: 100%; overflow: visible; }
+html[data-launch] .entry-hat { opacity: 0; }  /* Android's launch screen shows a bare tile */
+.entry-party { position: fixed; inset: 0; z-index: 51; display: none; overflow: hidden; pointer-events: none; }
+.entry-party.go { display: block; }
+.entry-party i {
+  position: absolute; top: var(--from-y); left: var(--from-x); width: var(--w); height: var(--h); margin: calc(var(--h) / -2) calc(var(--w) / -2);
+  border-radius: var(--r); background: var(--c); opacity: 0; animation: party-burst var(--t) var(--wait);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(html[data-entry]:not([data-launch]) .entry, .entry.leaving):not(.settled) .entry-hat { animation: party-hat .62s .25s backwards; }
+}
+@keyframes party-hat {
+  0% { opacity: 0; transform: translate(-26px, -170px) rotate(-75deg); animation-timing-function: cubic-bezier(.5, .1, .9, .7); }
+  15% { opacity: 1; }
+  48% { transform: translateY(5px) rotate(-14deg) scale(1.08, .86); animation-timing-function: ease-out; }
+  72% { transform: translateY(-9px) rotate(-23deg) scale(.98, 1.05); animation-timing-function: ease-in-out; }
+}
+@keyframes party-burst {
+  0% { opacity: 1; transform: scale(.4); animation-timing-function: cubic-bezier(.1, .7, .4, 1); }
+  35% { transform: translate(calc(var(--x) * .8), var(--up)) rotate3d(.5, .3, 1, calc(var(--turn) * .5)); animation-timing-function: cubic-bezier(.5, 0, .8, .6); }
+  88% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--x), var(--down)) rotate3d(.5, .3, 1, var(--turn)); }
 }
 @keyframes entry-breathe { 50% { transform: translateY(-5px); } }
 /* Both start from the still tile that the launch screen shows. */

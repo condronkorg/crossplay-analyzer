@@ -43,6 +43,8 @@
     if (start <= end) return day >= start && day <= end ? now.getFullYear() : 0;
     return day >= start ? now.getFullYear() : day <= end ? now.getFullYear() - 1 : 0;
   }
+  // The loading screen dresses up for New Year in every skin (index.html).
+  if (seasonYear('newyear')) root.dataset.occasion = 'newyear';
   const available = id => !SEASONS[id] || seasonYear(id) > 0;
   // A saved seasonal skin whose season is over gives way to the one used before it.
   if (known(stored('skin')) && !available(stored('skin'))) {

@@ -525,6 +525,23 @@ SWING = {'sage': (('#7d58d2', '#b98200'), ('#9a7be6', '#bd8d24')),
 for (_s, _m), _p in SKINS.items():
     _p['swing-skill'], _p['swing-luck'] = SWING[_s][_m == 'dark']
 
+# New Year's loading screen: the party hat's cone, its stripes, its pom-pom and trim, and one more confetti color.
+PARTY = {'sage': (('#2f8a60', '#e9b93c', '#e2704a', '#7d58d2'), ('#4fb583', '#f2c14e', '#f08a63', '#9a7be6')),
+         'pastel': (('#e06fa6', '#efc24e', '#5bb5d6', '#8f7ad6'), ('#ff8fca', '#f9dc86', '#86d3ee', '#b9a2ee')),
+         'wood': (('#b5432f', '#e3a62c', '#3f8a58', '#3f6f9a'), ('#d65f48', '#f2b544', '#63b07a', '#6f9fcb')),
+         'mono': (('#141414', '#f0b400', '#8a8a8a', '#b5b5b5'), ('#f0b400', '#ffffff', '#9a9a9a', '#6a6a6a')),      # grays and one gold
+         'classic': (('#7a1730', '#d6a430', '#3a7a5a', '#b8653a'), ('#c23a55', '#ffc861', '#5fae84', '#e08a58')),
+         'deluxe': (('#1f3f78', '#cf9a2c', '#7a4a2c', '#5f8fcf'), ('#4f7fd0', '#ffc22e', '#b98050', '#9ec0e6')),
+         'times': (('#c93a28', '#d9a53a', '#191612', '#8a8170'), ('#e8553a', '#e0b24a', '#ece4d2', '#9a907c')),      # red pencil
+         'holiday': (('#c62f3a', '#e6b52e', '#1d6b45', '#4fa3cf'), ('#e0444f', '#f6d35a', '#4fb583', '#bfe6fa')),
+         'fourth': (('#2a4c86', '#e6b52e', '#c4283a', '#6fa3e8'), ('#5f8fe0', '#f6d35a', '#e8485a', '#ffffff')),
+         'valentine': (('#d6457f', '#eda24e', '#7a4a3a', '#e88fb0'), ('#f2689c', '#f7c98a', '#c08a70', '#ffc4d6')),
+         'stpatrick': (('#17804f', '#e0b23e', '#7cc04a', '#e08a3c'), ('#3fb57a', '#ffd54a', '#a6dc6a', '#f2a35c')),
+         'halloween': (('#6a3fa8', '#f08a2c', '#3a2450', '#7cbf3a'), ('#9a6ae0', '#ff9a3c', '#d3d0cb', '#9dff4f')),
+         'newyear': (('#22242e', '#dcae3c', '#9297a6', '#2c4a74'), ('#4a6ea8', '#f2cf66', '#c9ccd6', '#fdf6e2'))}    # black tie and gold
+for (_s, _m), _p in SKINS.items():
+    _p.update({f'party-{_n}': _c for _n, _c in enumerate(PARTY[_s][_m == 'dark'], 1)})
+
 # The Recalculate button and its note when analysis fails: the skin's own Blunder red, deeper on light pages and
 # brighter on dark ones so that its words read.
 for (_s, _m), _p in SKINS.items():
