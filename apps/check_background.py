@@ -132,9 +132,10 @@ def finish_a_game(name):
     began = time.time()
     print(name, 'check:', shell('cmd', 'jobscheduler', 'run', '-f', APP, REGULAR_CHECK).strip())
     time.sleep(12)
-    # How much of the processor Android gives the work.
-    for number in subprocess.run(['adb', 'shell', "pgrep -f 'crosscheck|webview:sandboxed'"], capture_output=True, text=True).stdout.split():
-        print('  process', shell(f'cat /proc/{number}/cmdline | tr "\\0" " "; cat /proc/{number}/cpuset /proc/{number}/oom_score_adj 2>&1').split())
+    # How much of the processor Android gives the work. A process can end while it is being read.
+    look = ("for p in $(pgrep -f 'crosscheck|webview:sandboxed'); do echo $(tr '\\0' ' ' < /proc/$p/cmdline) "
+            "$(cat /proc/$p/cpuset /proc/$p/oom_score_adj); done 2>/dev/null; true")
+    print('  processes', shell(look).splitlines())
     titles, texts = wait(f'the notification of {name}', lambda: notices()[0] and notices(), 300)
     print(name, 'announced after', round(time.time() - began), 's:', titles, texts)
     if len(titles) != 1:
