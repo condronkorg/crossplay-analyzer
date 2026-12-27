@@ -141,6 +141,21 @@ class AnalysisTuningTest(unittest.TestCase):
         expect(behind).to_have_value('100')
         expect(self.page.get_by_role('slider', name='Points count when ahead')).to_have_value('50')
 
+    def test_equal_scores_on_the_last_move_share_a_rank(self):
+        self.open_decided()
+        for left, played in ((1, '#2'), (2, '#3')):
+            self.page.evaluate("""index => {
+              const context = contextFor(currentReview), turn = Object.assign(currentReview.turns[index], {bag_count: 0, final_turns_remaining: %d});
+              const option = (move, score) => ({...move, score, win: 0, equity: score, staticEquity: score, leave: ''});
+              const moves = [option({action: 'place', position: 'A1', tiles: 'TEA'}, 26), option({action: 'place', position: 'A1', tiles: 'EAT'}, 24),
+                option(CrossplayReview.playedMove(turn), 24)];
+              context.cache.results[context.cache.key(turn, 'review')] = {simulated: true, iterationsCompleted: 277, bagCount: 0, moves, selected: moves[2],
+                best: moves[0], bestStaticEquity: 26};
+              selectTurn(index); renderReview();
+            }""" % left, TURN)
+            expect(self.page.locator('.alt-played .alt-rank')).to_have_text('Played · ' + played)
+            expect(self.page.locator('.alt-option .alt-rank').filter(has_text=re.compile('^#2$'))).to_have_count(1)
+
     def test_moves_too_close_to_call_share_best(self):
         self.open_decided()
         self.page.evaluate("""() => {

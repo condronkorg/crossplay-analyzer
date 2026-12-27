@@ -7016,8 +7016,8 @@ function makeAltCard(review) {
   if (topIndex >= 5) shown[4] = moves[topIndex];
   const playedTop = playedIndex >= 0 && topIndices.includes(playedIndex);
   const options = [];
-  options.push({ move: playedMove, played: true, rank: playedIndex >= 0 ? playedIndex + 1 : null });
-  shown.forEach((move, at) => { const index = moves.indexOf(move); if (index !== playedIndex) options.push({ move, played: false, rank: index + 1, top: topIndices.includes(index) }); });
+  options.push({ move: playedMove, played: true, rank: playedIndex >= 0 ? optionRank(turn, moves, playedIndex) : null });
+  shown.forEach((move, at) => { const index = moves.indexOf(move); if (index !== playedIndex) options.push({ move, played: false, rank: optionRank(turn, moves, index), top: topIndices.includes(index) }); });
   // The option that does best with both racks known, beside Best when it is a different play.
   const fullTop = fullInfoTopIndex(turn, moves, topIndex);
   if (fullTop >= 0) {
@@ -7028,7 +7028,7 @@ function makeAltCard(review) {
       if (at > 0) options.splice(at, 1);
       else if (options.length > 5) options.pop();
       const after = Math.max(0, options.findIndex(option => option.top || (option.played && playedTop)));
-      options.splice(after + 1, 0, { move: fullMove, played: false, rank: fullTop + 1, fullTop: true });
+      options.splice(after + 1, 0, { move: fullMove, played: false, rank: optionRank(turn, moves, fullTop), fullTop: true });
     }
   }
   const simulated = result.simulated === true;
@@ -10902,6 +10902,11 @@ function refreshPositionPanel() {
     .find(button => button.dataset.moveKey === focusedKey)?.focus({ preventScroll: true });
 }
 
+// Where an option stands in its list, from 1. On the last move of a game only the score counts, so equal scores share a place.
+function optionRank(turn, moves, index) {
+  if (Number(turn.bag_count) !== 0 || Number(turn.final_turns_remaining) !== 1) return index + 1;
+  return 1 + moves.filter(move => !move.easter && move.score > moves[index].score).length;
+}
 let latestOptionPick = () => null;
 function renderMoves(rawMoves, result, output, turn, perfectResult = null, perfectPending = false) {
   const egg = withEasterEgg(turn, rawMoves);
@@ -11038,7 +11043,7 @@ function makeOptionPick(turn, moves, index, playedIndex, result, bothRacks) {
   const word = move.action === 'pass' ? '' : move.action === 'exchange' ? '' : move.word || candidateWord(turn, move) || tiles;
   const name = move.action === 'pass' ? 'Pass' : move.action === 'exchange' ? 'Swap ' + tiles : word;
   const top = topOptionIndices(moves, turn).filter(at => !moves[at]?.easter);
-  const rank = played ? 'Played' + (top.includes(index) ? ' · Best' : ' · #' + (index + 1)) : top.includes(index) ? 'Best' : '#' + (index + 1);
+  const rank = played ? 'Played' + (top.includes(index) ? ' · Best' : ' · #' + optionRank(turn, moves, index)) : top.includes(index) ? 'Best' : '#' + optionRank(turn, moves, index);
   const head = makeElement('div', 'option-pick-head');
   const title = makeElement('div', 'option-pick-title');
   title.append(makeElement('small', 'option-pick-rank', rank));
@@ -11245,7 +11250,7 @@ function renderWordInsight(turn, moves, output) {
       else lessCommon.push(item);
     }
     if (playedCandidateIndex === 0) panel.append(makeElement('p', 'analysis-note', 'Played move: #1'));
-    else if (playedCandidateIndex > 0) panel.append(makeElement('p', 'analysis-note', 'Played move: #' + (playedCandidateIndex + 1)));
+    else if (playedCandidateIndex > 0) panel.append(makeElement('p', 'analysis-note', 'Played move: #' + optionRank(turn, moves, playedCandidateIndex)));
     else if (actual) panel.append(makeElement('p', 'analysis-note', 'Played move: outside top ' + moves.length));
     const adjective = playedCandidateIndex >= 0 ? 'higher-ranked ' : 'top ';
     const groups = [
@@ -11261,7 +11266,7 @@ function renderWordInsight(turn, moves, output) {
         const move = item.move;
         const frequency = item.frequency;
         const line = makeElement('li');
-        const stats = '#' + (item.index + 1) + ' · ' + move.score + ' pts · ' +
+        const stats = '#' + optionRank(turn, moves, item.index) + ' · ' + move.score + ' pts · ' +
           (Number.isFinite(move.win) ? (move.win * 100).toFixed(1) + '% win' : 'win n/a') + ' · ' +
           (Number.isFinite(move.equity) ? move.equity.toFixed(1) + ' equity' : 'equity n/a');
         line.append(document.createTextNode(item.word + ' — ' + stats + ' · '));
