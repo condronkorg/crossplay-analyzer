@@ -38,19 +38,23 @@
       <button type="button" id="exactPoints" class="button" hidden></button>
     </section>
 
-    <section class="panel summary" aria-label="Grades now and with these settings">
-      <table id="counts"></table>
-      <p id="decidedLine" class="note"></p>
-    </section>
-
-    <div class="columns">
-      <div class="settings">
-        <section class="panel">
+    <div class="tuner">
+      <section class="panel summary" aria-label="Grades now and with these settings">
+        <table id="counts"></table>
+        <p id="decidedLine" class="note"></p>
+        <svg id="curve" role="img" aria-label="Loss for giving up 15 points at each win chance, and the loss of each move"></svg>
+        <p class="note">Line: giving up 15 points · Dots: moves</p>
+      </section>
+      <section class="panel">
           <h2>Settings</h2>
           <div class="chips" id="presets" role="group" aria-label="Starting points"></div>
           <div id="fieldsMain"></div>
           <details class="more"><summary>More settings</summary><div id="fieldsMore"></div></details>
         </section>
+    </div>
+
+    <div class="columns">
+      <div>
         <section class="panel">
           <h2>Save or share settings</h2>
           <label class="field-text" for="settingsName">Name</label>
@@ -68,14 +72,6 @@
           <p id="shareNote" class="note" role="status"></p>
           <pre id="json" tabindex="0" aria-label="Settings as JSON"></pre>
         </section>
-      </div>
-
-      <div class="results">
-        <section class="panel">
-          <h2>When points count</h2>
-          <svg id="curve" role="img" aria-label="How much points count at each win chance"></svg>
-          <p class="note">Each dot is a move, in its new grade’s color.</p>
-        </section>
         <section class="panel">
           <h2>Try a position</h2>
           <div class="trio">
@@ -85,6 +81,8 @@
           </div>
           <div id="tryResult"></div>
         </section>
+      </div>
+      <div>
         <section class="panel">
           <h2>Moves</h2>
           <div class="filters">

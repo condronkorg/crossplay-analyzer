@@ -64,6 +64,16 @@ class GradingLabTest(unittest.TestCase):
         expect(self.page.locator('#set-pointsWeight')).to_have_value('0')
         self.assertLessEqual(self.page.evaluate('document.documentElement.scrollWidth'), 390)
 
+    def test_the_graph_stays_in_view_and_follows_the_sliders(self):
+        self.page.goto(self.url)
+        line = self.page.locator('#curve polyline')
+        for name, value in (('pointsStart', '70'), ('pointsPerPp', '5'), ('pointsFree', '6')):
+            before = line.get_attribute('points')
+            self.page.locator('#set-' + name).evaluate("input => input.scrollIntoView({ block: 'end' })")
+            self.slide(name, value)
+            expect(line).not_to_have_attribute('points', before)
+            expect(self.page.locator('#curve')).to_be_in_viewport(ratio=1)
+
     def test_settings_copy_and_load_as_json(self):
         self.page.goto(self.url)
         self.slide('pointsPerPp', '4')

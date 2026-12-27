@@ -92,7 +92,7 @@
     const rows = [];
     for (const game of games()) game.turns.forEach((turn, at) => {
       if (!turn || (who === 'you' && !turn.mine)) return;
-      const now = G.gradeToday(turn.moves, turn.played, turn.bag), fresh = G.grade(turn.moves, turn.played, settings);
+      const now = turn.now ||= G.gradeToday(turn.moves, turn.played, turn.bag), fresh = G.grade(turn.moves, turn.played, settings);
       rows.push({ game, turn, at, id: game.id + ':' + at, result: fresh, now: G.label(now), fresh: G.label(fresh) });
     });
     return rows;
@@ -114,22 +114,30 @@
     $('decidedLine').textContent = !rows.length ? '' : !decided.length ? 'No decided positions (95%+ or 5%−) here.'
       : 'Decided positions marked down: ' + marked('now') + ' now, ' + marked('fresh') + ' new, of ' + decided.length;
   }
+  // The graph answers to every setting: the bands are the grade limits, the line is what giving up LINE points
+  // costs with no win chance lost, and each dot is a move at its new loss.
+  const LINE = 15;
   function showCurve(rows) {
     const svg = $('curve'), width = svg.clientWidth, height = svg.clientHeight;
     if (!width) return;
-    const left = 40, right = width - 12, topY = 14, base = height - 26;
-    const x = win => left + win * (right - left), y = weight => base - weight * (base - topY);
+    const left = 68, right = width - 8, topY = 6, base = height - 20, most = Math.max(15, settings.blunder * 1.3);
+    const x = win => left + win * (right - left), y = loss => base - Math.min(loss, most) / most * (base - topY);
     const ns = (tag, attrs, text) => { const node = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value); if (text) node.textContent = text; return node; };
     svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
-    const points = Array.from({ length: 201 }, (_, i) => [x(i / 200), y(settings.pointsWeight / 100 * G.decided(i / 200, settings))].map(v => v.toFixed(1)).join(','));
-    const parts = [0, .5, 1].flatMap(level => [ns('line', { x1: left, x2: right, y1: y(level), y2: y(level), stroke: 'var(--line)' }),
-      ns('text', { x: left - 7, y: y(level) + 4, 'text-anchor': 'end' }, level * 100 + '%')]);
-    parts.push(ns('polygon', { points: `${left},${base} ${points.join(' ')} ${right},${base}`, fill: 'var(--swing-skill)', 'fill-opacity': .14 }),
-      ns('polyline', { points: points.join(' '), fill: 'none', stroke: 'var(--swing-skill)', 'stroke-width': 2, 'stroke-linejoin': 'round' }));
+    const limits = [0, settings.inaccuracy, settings.mistake, settings.blunder, most], parts = [];
+    let below = Infinity;
+    GRADES.slice(1).forEach((name, at) => {
+      const from = y(limits[at]), to = y(limits[at + 1]), middle = (from + to) / 2 + 4;
+      parts.push(ns('rect', { x: left, y: to, width: right - left, height: from - to, class: CLASSES[name], fill: 'var(--grade)', 'fill-opacity': .16 }));
+      if (below - middle >= 11) { parts.push(ns('text', { x: left - 6, y: middle, 'text-anchor': 'end' }, name)); below = middle; }
+    });
+    const cost = win => G.grade([{ win, points: LINE, score: LINE }, { win, points: 0, score: 0 }], 1, settings).loss;
+    const points = Array.from({ length: 101 }, (_, i) => x(i / 100).toFixed(1) + ',' + y(cost(i / 100)).toFixed(1)).join(' ');
     for (const [win, anchor] of [[0, 'start'], [.25, 'middle'], [.5, 'middle'], [.75, 'middle'], [1, 'end']])
-      parts.push(ns('text', { x: x(win), y: height - 6, 'text-anchor': anchor }, win * 100 + '%' + (win === .5 ? ' win chance' : '')));
-    for (const row of [...rows].sort((a, b) => GRADES.indexOf(a.fresh) - GRADES.indexOf(b.fresh)))
-      parts.push(ns('circle', { cx: x(top(row.turn)), cy: y(row.result.weight), r: 4.5, class: CLASSES[row.fresh], fill: 'var(--grade)', stroke: 'var(--surface)', 'stroke-width': 1.5 }));
+      parts.push(ns('text', { x: x(win), y: height - 4, 'text-anchor': anchor }, win * 100 + '%'));
+    for (const row of rows) if (!row.result.isBest)
+      parts.push(ns('circle', { cx: x(top(row.turn)).toFixed(1), cy: y(row.result.loss).toFixed(1), r: 4, class: CLASSES[row.fresh], fill: 'var(--grade)', stroke: 'var(--surface)', 'stroke-width': 1.2 }));
+    parts.push(ns('polyline', { points, fill: 'none', stroke: 'var(--ink)', 'stroke-width': 2.5, 'stroke-linejoin': 'round' }));
     svg.replaceChildren(...parts);
   }
 
@@ -193,12 +201,15 @@
     const result = G.grade(moves, 1, settings), now = G.gradeToday(moves, 1, 30);
     $('tryResult').replaceChildren(steps(result, moves, 1), nowNew(G.label(now), G.label(result)));
   }
-  let queued = 0;
+  let queued = 0, listing = 0;
   function queue() { queued ||= requestAnimationFrame(render); }
   function render() {
     queued = 0;
     const rows = rate();
-    showSettings(); showCounts(rows); showCurve(rows); showTry(); showMoves(rows); showSource();
+    showSettings(); showCounts(rows); showCurve(rows); showTry();
+    // The move list waits for the slider to pause, so the graph keeps up with the finger.
+    clearTimeout(listing);
+    listing = setTimeout(() => { showMoves(rows); showSource(); }, 120);
   }
 
   // ---- Games ----

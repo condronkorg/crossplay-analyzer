@@ -22,7 +22,10 @@ body.site-page main.container { max-width: 1120px; }
 .source { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
 .source .note { margin: 0; flex: 1 1 220px; }
 
-/* Grade counts: stays in view on phones while the sliders move. */
+/* The counts and the graph stay in view for as long as the sliders are on screen. */
+.tuner { margin-bottom: 14px; }
+.tuner .panel { margin-bottom: 0; }
+.tuner .panel + .panel { margin-top: 14px; }
 .summary { position: sticky; top: 0; z-index: 5; padding: 10px 12px; box-shadow: 0 6px 18px color-mix(in srgb, var(--shadow) 10%, transparent); }
 .summary table { width: 100%; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; }
 .summary th, .summary td { padding: 3px 2px; text-align: center; }
@@ -40,6 +43,10 @@ body.site-page main.container { max-width: 1120px; }
 .columns { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
 .columns > div { min-width: 0; }
 @media (min-width: 900px) {
+  .tuner { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 400px); gap: 14px; align-items: start; }
+  .tuner .panel + .panel { grid-area: 1 / 1; margin-top: 0; }
+  .tuner .summary { grid-area: 1 / 2; top: 12px; padding: 16px; }
+  .tuner #curve { height: 240px; }
   .columns { grid-template-columns: minmax(0, 400px) minmax(0, 1fr); align-items: start; }
 }
 
@@ -62,8 +69,8 @@ body.site-page main.container { max-width: 1120px; }
 #importFile { max-width: 100%; min-width: 0; flex: 1 1 180px; font-size: 13px; color: var(--muted); }
 #json { margin: 12px 0 0; padding: 12px; overflow-x: auto; border-radius: 9px; background: var(--surface-2); color: var(--ink); font: 12.5px/1.5 ui-monospace, Menlo, Consolas, monospace; -webkit-user-select: text; user-select: text; }
 
-#curve { display: block; width: 100%; height: 170px; }
-#curve text { fill: var(--muted); font-size: 12px; }
+#curve { display: block; width: 100%; height: 132px; margin-top: 4px; }
+#curve text { fill: var(--muted); font-size: 11px; }
 .trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .trio label { display: flex; flex-direction: column; justify-content: space-between; gap: 5px; color: var(--muted); font-size: 13px; }
 .now-new { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
