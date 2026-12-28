@@ -150,10 +150,79 @@ class SignInScreenBrowserTest(unittest.TestCase):
         expect(self.page.locator('#connectionState')).to_contain_text('unavailable')
         expect(self.page.locator('#refreshButton')).to_be_enabled()
 
-    def test_shared_game_skips_both_screens(self):
-        self.page.goto(self.page.url.split('?')[0] + '?game=' + 'x' * 43)
-        self.page.wait_for_function("document.readyState === 'complete'")
+    def shared_address(self, query='?game=' + 'x' * 43):
+        return self.page.url.split('?')[0] + query
+
+    def test_shared_game_loads_behind_the_loading_screen_without_an_account(self):
+        review = self.finished_review()
+        held = []
+        self.page.route('**/api/crossplay/shared/**', lambda route: held.append(route))
+        self.page.goto(self.shared_address())
+        self.entry('loading')
+        expect(self.page.locator('.entry-status')).to_contain_text('Loading the game')
+        self.page.wait_for_function('typeof getSharedReview === "function"')
+        while not held:
+            self.page.wait_for_timeout(50)
+        held.pop().fulfill(json=review)
         self.entry(None)
+        expect(self.page.locator('#reviewPanel')).to_contain_text('Demo Cedar')
+        expect(self.page.locator('.games-panel')).to_be_hidden()
+
+    def test_missing_shared_game_says_so(self):
+        self.page.goto(self.shared_address())
+        self.entry(None)
+        expect(self.page.get_by_role('alert')).to_be_visible()
+        expect(self.page.get_by_role('alert')).to_contain_text('Shared game not found')
+        expect(self.page.get_by_role('button', name='Try again')).to_have_count(0)
+        expect(self.page.locator('.games-panel')).to_be_hidden()
+        expect(self.page.locator('.account')).to_be_hidden()
+
+    def test_shared_game_that_fails_to_load_can_be_tried_again(self):
+        review = self.finished_review()
+        self.page.route('**/api/crossplay/shared/**', lambda route: route.abort())
+        self.page.goto(self.shared_address())
+        self.entry(None)
+        expect(self.page.get_by_role('alert')).to_contain_text('could not be loaded')
+        self.page.unroute('**/api/crossplay/shared/**')
+        self.page.route('**/api/crossplay/shared/**', lambda route: route.fulfill(json=review))
+        self.page.get_by_role('button', name='Try again').click()
+        expect(self.page.locator('#reviewPanel')).to_contain_text('Demo Cedar')
+
+    def finished_review(self):
+        self.connect()
+        expect(self.page.locator('.game-card')).to_have_count(2)
+        review = self.page.evaluate("api('games/mockgame01/review')")
+        self.page.evaluate("api('token', {method: 'DELETE'})")
+        return review
+
+    def open_own_address(self, review, shared_token):
+        """The address of an open game, read by a signed-in account whose copy has the token in review."""
+        self.website_account(True, [{'id': review['id'], 'status': 'completed', 'opponent': 'Demo Cedar', 'my_score': 1,
+                                     'opponent_score': 0, 'timestamp': 1}])
+        self.page.route('**/api/crossplay/games/*/review', lambda route: route.fulfill(json=review))
+        self.page.route('**/api/crossplay/shared/**', lambda route: route.fulfill(json={**review, 'share_token': shared_token}))
+        self.page.goto(self.shared_address('?review=' + review['id'] + '&game=' + shared_token))
+        expect(self.page.locator('#reviewPanel')).to_contain_text('Demo Cedar')
+        self.entry(None)
+
+    def test_address_of_an_open_game_opens_it_for_its_owner_and_for_others(self):
+        review = self.finished_review()
+        token = review['share_token']
+        self.open_own_address(review, token)
+        self.assertFalse(self.page.evaluate('viewingSharedGame'))
+        self.assertTrue(self.page.url.endswith('?review=' + review['id'] + '&game=' + token))
+        # Someone else who is signed in, with a copy of their own.
+        self.open_own_address(review, 'y' * 43)
+        self.assertTrue(self.page.evaluate('viewingSharedGame'))
+        self.assertTrue(self.page.url.endswith('?game=' + 'y' * 43))
+
+    def test_address_of_an_open_game_works_without_an_account(self):
+        review = self.finished_review()
+        self.page.route('**/api/crossplay/shared/**', lambda route: route.fulfill(json=review))
+        self.page.goto(self.shared_address('?review=' + review['id'] + '&game=' + review['share_token']))
+        expect(self.page.locator('#reviewPanel')).to_contain_text('Demo Cedar')
+        self.entry(None)
+        self.assertTrue(self.page.evaluate('viewingSharedGame'))
 
 
 if __name__ == '__main__':

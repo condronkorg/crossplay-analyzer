@@ -807,8 +807,8 @@
   }
 </style>
 <script>
-  // The loading screen is up from the first paint. A shared game opens for anyone, so it goes straight there.
-  if (!new URLSearchParams(location.search).has('game')) document.documentElement.dataset.entry = 'loading';
+  // The loading screen is up from the first paint.
+  document.documentElement.dataset.entry = 'loading';
   // The Android app adds #launch when its launch screen covers the page: the tile then starts where that shows it,
   // and glides up to its place when the launch screen is gone (entryLaunchDone). The number is --entry-shift, so
   // that the tile is in the right place from the first paint, however early the launch screen goes.
@@ -830,7 +830,7 @@
       <span class="entry-tile" aria-hidden="true">X<svg viewBox="0 0 20 16"><path d="M2 8.5 7.5 14 18 2"/></svg></span>
       <div class="entry-name">cross<b>check</b></div>
     </div>
-    <div class="entry-status"><span role="status">Loading your games</span><button id="entrySkip" class="hidden" type="button">Open without waiting</button></div>
+    <div class="entry-status"><span id="entryStatus" role="status">Loading your games</span><button id="entrySkip" class="hidden" type="button">Open without waiting</button></div>
   </div>
   <div class="entry-sign-in">
     <h1>Review your Crossplay games</h1>
@@ -841,6 +841,7 @@
   </div>
 </section>
 <script>
+  if (new URLSearchParams(location.search).has('game')) document.getElementById('entryStatus').textContent = 'Loading the game';
   // New Year's, from review-skins.js: the tile wears a party hat, and confetti opens the games (leaveEntry).
   if (document.documentElement.dataset.occasion === 'newyear' && document.documentElement.dataset.entry) {
     const entry = document.getElementById('entry'), party = document.createElement('div'), hat = document.createElement('span');
@@ -1174,8 +1175,8 @@ let entrySlowTimer = 0;
 const entryPlaces = new Map();
 
 function syncEntry() {
-  if (new URL(location.href).searchParams.has('game')) { showEntry(null); return; }
   if (entryStarting) return;
+  if (viewingSharedGame) { showEntry(null); return; }  // a shared game opens for anyone
   const needsAccount = persistenceEnabled ? !signedInUser : !nytConfigured;
   const needsNyt = !nytConfigured && !games.length;
   const shown = document.documentElement.dataset.entry;
@@ -1309,6 +1310,7 @@ function stopLeavingEntry() {
   for (const animation of animations) animation.cancel();
 }
 function watchSlowEntry() {
+  if (new URL(location.href).searchParams.has('game')) return;  // behind a shared game there is nothing to open
   entrySlowTimer = setTimeout(() => byId('entrySkip').classList.remove('hidden'), ENTRY_SLOW_MS);
 }
 if (document.documentElement.dataset.entry) {
@@ -3937,7 +3939,13 @@ async function openGame(gameId, { shareToken = null, preloadedReview = null, fro
       activeGameId = currentReview.id;
       queue.activeId = activeGameId;
       const url = viewingSharedGame ? gameShareUrl(currentReview.share_token) : new URL(location.pathname, location.origin);
-      if (!viewingSharedGame) url.searchParams.set('review', currentReview.id);
+      if (!viewingSharedGame) {
+        url.searchParams.set('review', currentReview.id);
+        // With the share token, the address also opens the game for anyone it is sent to. The app's own address can't.
+        if (persistenceEnabled && currentReview.share_token && gameShareUrl(currentReview.share_token).origin === location.origin) {
+          url.searchParams.set('game', currentReview.share_token);
+        }
+      }
       if (url.href !== location.href) history.pushState({}, '', url);
       positionCache = context.cache;
       moveQualityResults = gradedQuality(context);
@@ -11749,8 +11757,47 @@ byId('googleSignInButton').addEventListener('click', () =>
 byId('signOutButton').addEventListener('click', () =>
   changeAuthAfterSaving(() => window.CrossplayAuth.signOut(), true));
 
+const SHARED_GAME_LONGEST_MS = 30000;
+function getSharedReview(shareToken) {
+  return api('shared/' + encodeURIComponent(shareToken), {publicRequest: true, signal: AbortSignal.timeout(SHARED_GAME_LONGEST_MS)});
+}
+
+function showSharedGameProblem(error) {
+  viewingSharedGame = true;
+  document.body.classList.add('shared-game', 'game-open');
+  byId('sharedBanner').classList.remove('hidden');
+  const missing = error.status === 404;
+  const box = makeElement('div', '', missing ? error.message : 'This shared game could not be loaded.');
+  if (!missing) {
+    const again = makeElement('button', 'back-to-games', 'Try again');
+    again.type = 'button';
+    again.addEventListener('click', () => location.reload());
+    box.append(document.createElement('br'), again);
+  }
+  const placeholder = makeElement('div', 'review-placeholder');
+  placeholder.setAttribute('role', 'alert');
+  placeholder.append(box);
+  byId('reviewPanel').replaceChildren(placeholder);
+}
+
+// The address of an open game has its own ID and its share token. Only the owner of that link gets the private
+// game; anyone else who is signed in sees the shared one.
+async function openGameFromAddress(reviewId, shareToken) {
+  if (shareToken) {
+    let own = false;
+    try { own = (await getReviewQueue().get(reviewId)).review.share_token === shareToken; }
+    catch (_) { /* not in this account */ }
+    if (!own) {
+      try { await openGame(null, {shareToken, preloadedReview: await getSharedReview(shareToken)}); }
+      catch (error) { showSharedGameProblem(error); }
+      return;
+    }
+  }
+  await openGame(reviewId);
+}
+
 async function openSharedGameWithOptionalOwner(shareToken) {
-  const sharedReview = await api('shared/' + encodeURIComponent(shareToken), {publicRequest: true});
+  const sharedReview = await getSharedReview(shareToken);
   if (signedInUser?.id) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 3000);
@@ -11820,18 +11867,17 @@ async function start() {
   try {
     const initialization = window.CrossplayAuth.initialize();
     if (url.searchParams.has('game')) await Promise.race([initialization,
-      new Promise((_, reject) => { authTimer = setTimeout(() => reject(new Error('Optional sign-in timed out.')), 3000); })]);
+      new Promise((_, reject) => { authTimer = setTimeout(() => reject(new Error('Optional sign-in timed out.')), url.searchParams.has('review') ? 8000 : 3000); })]);
     else await initialization;
   } catch (error) {
     authError = error;
   } finally { clearTimeout(authTimer); }
   signedInUser = authError && url.searchParams.has('game') ? null
     : window.CrossplayAuth.getSession()?.user || null;
-  if (url.searchParams.has('game')) {
+  // An address with both may be the reader's own game: with an account, the page starts as usual (openGameFromAddress).
+  if (url.searchParams.has('game') && !(url.searchParams.has('review') && signedInUser)) {
     try { await openSharedGameWithOptionalOwner(url.searchParams.get('game')); }
-    catch (error) {
-      byId('reviewPanel').replaceChildren(makeElement('div', 'review-placeholder', error.message));
-    }
+    catch (error) { showSharedGameProblem(error); }
     return;
   }
   try {
@@ -11932,8 +11978,10 @@ window.addEventListener('popstate', () => {
 <script src="nyt-connect.js"></script>
 <script>
 start().then(async () => {
-  const reviewId = new URL(location.href).searchParams.get('review');
-  if (reviewId && !currentReview && !viewingSharedGame && (persistenceEnabled ? signedInUser : nytConfigured)) await openGame(reviewId);
+  const params = new URL(location.href).searchParams, reviewId = params.get('review'), shareToken = params.get('game');
+  if (reviewId && !currentReview && !viewingSharedGame && (shareToken || (persistenceEnabled ? signedInUser : nytConfigured))) {
+    await openGameFromAddress(reviewId, shareToken);
+  }
 }).finally(() => {
   entryStarting = false;
   syncEntry();

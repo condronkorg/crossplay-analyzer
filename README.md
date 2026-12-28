@@ -61,7 +61,7 @@ These scores do not assign a percentage of the result to skill or luck. Existing
 saved reviews still work; re-analyze moves to add word-opportunity data. New data
 is saved with move-quality results and is available on shared reviews.
 
-Opening a finished game puts its shareable URL in the address bar. Send that URL to a friend, or expand **Share this game** and use **Copy game link**. Anyone with the link can replay that game and view player names, scores, racks, and saved analysis without signing in or connecting an NYT account. Links use a random token and grant access only to that game. Guests can run Quackle in their own browser; their analysis does not change the owner's saved results.
+On the hosted site, the address of an open finished game is shareable: it opens your own game for you and the shared game for anyone else. **Share ↗** and **Copy game link** give a shorter link, and are the way to share from the phone app or a local server. Anyone with the link can replay that game and view player names, scores, racks, and saved analysis without signing in or connecting an NYT account. Links use a random token and grant access only to that game. Guests can run Quackle in their own browser; their analysis does not change the owner's saved results.
 
 Hosted links persist in Supabase. Apply all migrations in `supabase/migrations/` before deploying this feature. Local links last until the owner's local session expires, its cookie is forgotten or replaced, or the server restarts; recipients must be able to reach the server's address. For synthetic data without real credentials, use `npm run frontend` as described under Tests.
 
