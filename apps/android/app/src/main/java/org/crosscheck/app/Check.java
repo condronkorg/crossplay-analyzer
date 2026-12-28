@@ -61,31 +61,31 @@ public final class Check extends BroadcastReceiver {
         };
         handler.postDelayed(end, LONGEST_MS);
         new Thread(() -> {
-            boolean fresh = newGames(context);
+            String[] note = {""};
+            Set<String> finished = finishedGames(context, note);
             handler.post(() -> {
-                Background.goOn(context, fresh);
+                Background.looked(context, note[0]);
+                // Without an NYT session here, the website may still have one that works, and only the page can use it.
+                boolean askPage = note[0].isEmpty() ? finished == null || Background.remember(context, finished) : note[0].equals("session");
+                Background.goOn(context, askPage);
                 end.run();
             });
         }).start();
     }
 
-    // Without an NYT session here, the website may still have one, and only the page can ask it.
-    private static boolean newGames(Context context) {
-        if (!Nyt.connected(context)) { Background.looked(context, ""); return true; }
+    // Null when there is no list, with the reason in `note` unless the phone simply has no NYT session.
+    private static Set<String> finishedGames(Context context, String[] note) {
+        if (!Nyt.connected(context)) return null;
         try {
             Nyt.Response response = Nyt.get(GAMES);
-            if (response.status == 401 || response.status == 403) { Background.looked(context, "session"); return true; }
-            if (response.status != 200) { Background.looked(context, "nyt"); return false; }
-            Set<String> finished = finishedGames(response.body);
-            Background.looked(context, "");
-            return Background.remember(context, finished);
+            if (response.status == 200) return finishedGames(response.body);
+            note[0] = response.status == 401 || response.status == 403 ? "session" : "nyt";
         } catch (IOException e) {
-            Background.looked(context, "offline");
-            return false;  // the next check tries again
+            note[0] = "offline";  // the next check tries again
         } catch (JSONException e) {
-            Background.looked(context, "nyt");
-            return false;
+            note[0] = "nyt";
         }
+        return null;
     }
 
     private static Set<String> finishedGames(String body) throws JSONException {

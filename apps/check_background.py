@@ -233,13 +233,15 @@ wait('the notification to go', lambda: not notices()[0])
 
 # Another game finishes while one is being analyzed. Both must be announced.
 leave(close=True)
+wait('earlier work to end', analysis_ended)
 listed.append('late5game')
 run_the_check()
-wait('the analysis of late5game', lambda: any(path.endswith('/late5game') for _, path in requests), 120)
+wait('the analysis of late5game', lambda: not analysis_ended())
+time.sleep(8)
 listed.append('late6game')
-if analysis_ended():
-    raise SystemExit('The analysis ended too early to check this')
 run_the_check()
-wait('late6game to be found during the analysis', lambda: any(path.endswith('/late6game') for _, path in requests), 200)
+time.sleep(3)
+if analysis_ended() or notices()[0]:
+    raise SystemExit('The analysis of late5game ended too early to check this')
 print('Announced', wait('both notifications', lambda: len(notices()[0]) == 2 and notices(), 400))
 print('BACKGROUND CHECK passed')
