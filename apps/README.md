@@ -21,7 +21,7 @@ All three exist so that nobody has to copy an NYT cookie.
 - `Background.java` starts the page (without a screen if the app is closed) only when a game has finished or an analysis was cut short.
 - A run that could not load the list, or whose analysis failed, comes back by itself up to six times. The ⋯ menu shows when the last check ran and how it ended.
 - Android stops the work after about 10 minutes. Every analyzed move is saved, so the next run goes on from there. Leaving the app during an analysis also starts a run.
-- When a new game is analyzed, `Notices.java` shows a notification that opens it. Turning notifications off in the ⋯ menu also turns off the checks.
+- `Notices.java` shows one notification for each new game, which opens it: a silent "Game finished" as soon as a check finds the game (`Check.java`, or the page through `app.listed`), and "Analysis ready" in its place. Turning notifications off in the ⋯ menu also turns off the checks.
 - The app also asks NYT whenever it is opened (`refreshGamesIfDue` in `index.html`).
 - `checkForGames` in `shared/app.js` is the page's side. The iPhone app has none of this: iOS gives a closed app too little time to analyze a game.
 
@@ -56,4 +56,4 @@ In Chrome or Edge, open `chrome://extensions`, turn on **Developer mode**, choos
 
 ## Tests
 
-`check_background.py` finishes synthetic games on a virtual Android phone while the app is closed, and expects a notification for each. `test_phone_app.py` runs the app's web layer with synthetic NYT data and checks `game-data.js` against the server's replay code. `test_nyt_extension.py` covers the extension. Both are part of `npm test`.
+`check_background.py` finishes synthetic games on a virtual Android phone while the app is closed, and expects both notifications for each. `test_phone_app.py` runs the app's web layer with synthetic NYT data and checks `game-data.js` against the server's replay code. `test_nyt_extension.py` covers the extension. Both are part of `npm test`.

@@ -19,10 +19,13 @@ import android.webkit.WebViewClient;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -176,7 +179,20 @@ final class AppPage {
                 });
             }
             case "app.notify" -> {
-                Notices.show(context, args.optString("id"), args.optString("title"), args.optString("text"));
+                Notices.ready(context, args.optString("id"), args.optString("title"), args.optString("text"));
+                settle(id, true, null);
+            }
+            case "app.listed" -> {
+                Map<String, String> fresh = new HashMap<>();
+                Set<String> all = new HashSet<>();
+                JSONArray games = args.optJSONArray("games");
+                for (int i = 0; games != null && i < games.length(); i++) {
+                    JSONObject game = games.optJSONObject(i);
+                    if (game == null) continue;
+                    all.add(game.optString("id"));
+                    if (game.optBoolean("fresh")) fresh.put(game.optString("id"), game.optString("opponent"));
+                }
+                Notices.finished(context, fresh, all);
                 settle(id, true, null);
             }
             case "app.checked" -> {

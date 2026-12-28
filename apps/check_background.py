@@ -123,10 +123,19 @@ def process():
     return subprocess.run(['adb', 'shell', 'pidof', APP], capture_output=True, text=True).stdout.strip()
 
 
+def shown_notices():
+    return shell('dumpsys', 'notification', '--noredact').split('Notification List:')[-1].split('mArchive')[0]
+
+
+def finished_notices():
+    # The games that Android shows as finished but not analyzed yet: title and text of each.
+    return re.findall(r'android\.title=String \((Game finished[^)]*)\).*?android\.text=String \(([^)]*)\)', shown_notices(), re.S)
+
+
 def notices():
-    # Each notification's title and text, from the notifications Android shows now.
-    dump = shell('dumpsys', 'notification', '--noredact').split('Notification List:')[-1].split('mArchive')[0]
-    return re.findall(r'android\.title=String \((Your game with [^)]*)\)', dump), re.findall(r'android\.text=String \(((?:You|Draw)[^)]*)\)', dump)
+    # Title and text of each notification about a game that is ready.
+    dump = shown_notices()
+    return re.findall(r'android\.title=String \((Analysis ready[^)]*)\)', dump), re.findall(r'android\.text=String \(((?:You|Draw)[^)]*)\)', dump)
 
 
 def job_state(job):
@@ -147,7 +156,14 @@ def finish_a_game(name):
     listed.append(name)
     began = time.time()
     run_the_check()
-    time.sleep(12)
+    print('  finished:', wait(f'word that {name} finished', finished_notices, 30), 'after', round(time.time() - began), 's')
+    print('  then:', wait('the analysis to start', lambda: [found for found in finished_notices() if found[1] == 'Analyzing now'], 30))
+    if name == 'late1game':
+        shell('cmd', 'statusbar', 'expand-notifications')
+        time.sleep(3)
+        screenshot('android-notification-finished.png')
+        shell('cmd', 'statusbar', 'collapse')
+    time.sleep(5)
     # How much of the processor Android gives the work. A process can end while it is being read.
     look = ("for p in $(pgrep -f 'crosscheck|webview:sandboxed'); do echo $(tr '\\0' ' ' < /proc/$p/cmdline) "
             "$(cat /proc/$p/cpuset /proc/$p/oom_score_adj); done 2>/dev/null; true")
@@ -156,6 +172,8 @@ def finish_a_game(name):
     print(name, 'announced after', round(time.time() - began), 's:', titles, texts)
     if len(titles) != 1:
         raise SystemExit('Other games were announced too')
+    if finished_notices():
+        raise SystemExit('The game is still shown as finished beside its ready analysis')
     wait('the check to end', analysis_ended)
 
 
@@ -164,7 +182,7 @@ def tap_the_notice(name):
     time.sleep(3)
     screenshot(f'android-notification-{name}.png')
     shell('uiautomator', 'dump', '/sdcard/screen.xml')
-    place = re.search(r'text="Your game with [^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', shell('cat', '/sdcard/screen.xml'))
+    place = re.search(r'text="Analysis ready[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', shell('cat', '/sdcard/screen.xml'))
     if not place:
         raise SystemExit('The notification is not on the screen')
     left, top, right, bottom = map(int, place.groups())

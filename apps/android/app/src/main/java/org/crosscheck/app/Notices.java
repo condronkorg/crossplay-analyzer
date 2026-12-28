@@ -10,13 +10,25 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.service.notification.StatusBarNotification;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** "Your game is ready" notifications. Turning them off also turns off the checks behind them. */
+/**
+ * One notification for each finished game: "Game finished" without a sound while it is analyzed, and "Analysis ready"
+ * in its place afterwards. Turning them off also turns off the checks behind them.
+ */
 final class Notices {
     static final String GAME = "game";
-    private static final String CHANNEL = "ready";
+    private static final String READY = "ready", FINISHED = "finished";  // channels
+    private static final String TITLE = "crosscheck.title";
 
     private Notices() {}
 
@@ -57,22 +69,90 @@ final class Notices {
         return id != null && id.matches("[a-z0-9]{6,32}");
     }
 
-    static void show(Context context, String game, String title, String text) {
-        if (!on(context) || MainActivity.onScreen() || !isGame(game)) return;
+    /** The analysis of a game is ready. */
+    static void ready(Context context, String game, String title, String text) {
+        waits(context, game, false);
+        if (on(context) && !MainActivity.onScreen() && isGame(game)) show(context, READY, game, title, text);
+    }
+
+    /** Which of these finished games neither a check nor the page has reported yet. None before the first report. */
+    static Set<String> unseen(Context context, Set<String> games) {
+        Set<String> seen = seen(context), left = new HashSet<>(games);
+        if (seen == null) left.clear();
+        else left.removeAll(seen);
+        return left;
+    }
+
+    // Build 33 and older kept only the list of the last check.
+    private static Set<String> seen(Context context) {
+        Set<String> seen = state(context).getStringSet("seen", null);
+        return seen == null ? Background.known(context) : seen;
+    }
+
+    /** Announces the `fresh` games (with their opponents) that were not reported before. `all` is every finished game. */
+    static void finished(Context context, Map<String, String> fresh, Collection<String> all) {
+        Set<String> seen = seen(context), now = new HashSet<>(all);
+        if (seen != null) now.addAll(seen);
+        now.addAll(fresh.keySet());
+        if (!now.equals(state(context).getStringSet("seen", null))) state(context).edit().putStringSet("seen", now).apply();
+        if (!on(context) || MainActivity.onScreen()) return;
+        for (Map.Entry<String, String> game : fresh.entrySet()) {
+            if (!isGame(game.getKey()) || (seen != null && seen.contains(game.getKey()))) continue;
+            String title = context.getString(R.string.finished);
+            waits(context, game.getKey(), true);
+            show(context, FINISHED, game.getKey(), game.getValue().isEmpty() ? title : title + ": " + game.getValue(), progress(context));
+        }
+    }
+
+    // The games whose "Game finished" has not been replaced yet. Android's own list lags behind a notification just sent.
+    private static Set<String> waiting(Context context) {
+        return state(context).getStringSet("waiting", Set.of());
+    }
+
+    private static void waits(Context context, String game, boolean waits) {
+        Set<String> games = new HashSet<>(waiting(context));
+        if (waits ? games.add(game) : games.remove(game)) state(context).edit().putStringSet("waiting", games).apply();
+    }
+
+    private static String progress(Context context) {
+        return context.getString(Background.working() ? R.string.analyzing : R.string.waiting);
+    }
+
+    /** The analysis started or stopped: "Game finished" notifications that are still there say so. */
+    static void updateProgress(Context context) {
+        writeProgress(context);
+        // A job can start right after the check sends the notification, before Android lists it.
+        new Handler(Looper.getMainLooper()).postDelayed(() -> writeProgress(context), 2000);
+    }
+
+    private static void writeProgress(Context context) {
+        for (StatusBarNotification shown : context.getSystemService(NotificationManager.class).getActiveNotifications()) {
+            String title = shown.getNotification().extras.getString(TITLE);
+            if (title != null && waiting(context).contains(shown.getTag())) show(context, FINISHED, shown.getTag(), title, progress(context));
+        }
+    }
+
+    private static void show(Context context, String channel, String game, String title, String text) {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
-        manager.createNotificationChannel(new NotificationChannel(CHANNEL, context.getString(R.string.notices), NotificationManager.IMPORTANCE_DEFAULT));
+        boolean ready = channel.equals(READY);
+        manager.createNotificationChannel(new NotificationChannel(channel, context.getString(ready ? R.string.notices : R.string.finished_notices),
+            ready ? NotificationManager.IMPORTANCE_DEFAULT : NotificationManager.IMPORTANCE_LOW));
         Intent open = new Intent(context, MainActivity.class).putExtra(GAME, game).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        manager.notify(game, 1, new Notification.Builder(context, CHANNEL)
+        Bundle extras = new Bundle();
+        extras.putString(TITLE, title);
+        manager.notify(game, 1, new Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.notice)
             .setColor(context.getColor(R.color.green))
             .setContentTitle(title)
             .setContentText(text)
             .setAutoCancel(true)
+            .addExtras(extras)
             .setContentIntent(PendingIntent.getActivity(context, game.hashCode(), open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
             .build());
     }
 
     static void clear(Context context) {
+        state(context).edit().remove("waiting").apply();
         context.getSystemService(NotificationManager.class).cancelAll();
     }
 }
