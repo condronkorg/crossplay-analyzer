@@ -4,6 +4,11 @@ name: Phone apps
 # Download the results from the run's Artifacts. See apps/README.md for signing and releases.
 on:
   workflow_dispatch:
+    inputs:
+      iphone:
+        description: Also build and check the iPhone app
+        type: boolean
+        default: false
   push:
     paths:
       - "apps/**"
@@ -65,7 +70,10 @@ jobs:
           name: android-screenshots
           path: shots
 
+  # Paused on Dec 28, 2026: GitHub kept cancelling it while it waited for a Mac. It only runs when started by hand
+  # with the iPhone box ticked. Remove the `if` to run it on every push again.
   iphone:
+    if: inputs.iphone
     runs-on: macos-15
     timeout-minutes: 40
     defaults:

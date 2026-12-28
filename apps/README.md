@@ -31,7 +31,7 @@ It is in two places, and a test keeps them equal: `webOrigin` in `config.json`, 
 
 ## Build
 
-The **Phone apps** workflow builds both apps, checks them on a virtual Android phone and iPhone, and keeps the files under the run's Artifacts. It runs when `apps/` changes, or from **Run workflow**.
+The **Phone apps** workflow builds both apps, checks them on a virtual Android phone and iPhone, and keeps the files under the run's Artifacts. It runs when `apps/` changes, or from **Run workflow**. The iPhone part is paused: it only runs from **Run workflow** with the iPhone box ticked.
 
 On your own computer:
 
