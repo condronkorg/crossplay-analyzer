@@ -359,6 +359,38 @@ class PhoneAppBrowserTest(unittest.TestCase):
             self.page.wait_for_function('before => lastDailyRefreshCheck > before', arg=before)
             self.assertEqual(self.refreshes(), [{'if_stale': False}] * count)
 
+    def test_a_new_game_does_not_wait_until_an_older_one_is_refined(self):
+        self.sign_in()
+        self.page.evaluate("""() => {
+          window.steps = [];
+          const game = name => ({review: {}, states: ['done'], progress: {done: false, refined: false}, name});
+          reviewQueue.close();
+          reviewQueue = {closed: false, running: 0, loading: new Map(), errors: new Map(), contexts: new Map([['older', game('older')]]),
+            orderedIds() { return [...this.contexts.keys()]; }, openingPending: () => false, close() {}, controller: new AbortController()};
+          updateBackgroundStatus = refreshGameProgress = () => {};
+          analysisFailed = () => false;
+          analysisProgress = context => context.progress;
+          runHindsightTimeline = async (context, {quick}) => {
+            steps.push(context.name + (quick ? ' chart' : ' refine'));
+            if (!quick) await new Promise(() => {});
+            context.progress.done = true;
+          };
+          window.arrive = () => { reviewQueue.contexts.set('newer', game('newer')); finishBackgroundGames(); };
+          finishBackgroundGames();
+        }""")
+        self.page.wait_for_function('steps.length === 2')
+        self.page.evaluate('arrive()')
+        self.page.wait_for_function('steps.length === 3')
+        self.assertEqual(self.page.evaluate('steps'), ['older chart', 'older refine', 'newer chart'])
+
+    def test_the_newest_game_is_analyzed_first(self):
+        late = self.hold_back_a_game()
+        self.sign_in(1)
+        self.finished = True
+        self.page.evaluate('loadGames({refresh: true, background: true, recheck: true})')
+        self.assertEqual(self.page.evaluate('reviewQueue.ids')[0], late)
+        self.assertEqual(self.page.evaluate('reviewQueue.ids.length'), 2)
+
     def test_a_report_says_which_request_it_answers(self):
         self.hold_back_a_game()
         self.sign_in(1)

@@ -2414,7 +2414,7 @@ function paintGameProgress(card) {
 }
 let gameProgressTimer = 0;
 function refreshGameProgress() {
-  void finishBackgroundGames();
+  finishBackgroundGames();
   clearTimeout(gameProgressTimer);
   // The cards are hidden behind an open game; returning to the list paints them again.
   if (document.body.classList.contains('game-open')) return;
@@ -4144,7 +4144,14 @@ function makeAnalysisResetControls(review) {
 function startBackgroundAnalysis(review = null) {
   const queue = getReviewQueue();
   if (review) { queue.select(review.id); void runHindsightTimeline(contextFor(review)); }
-  else if (!viewingSharedGame) { queue.add(games); return loadAnalysisCatalog(queue); }
+  else if (!viewingSharedGame) {
+    // A game that just finished goes ahead of older ones that still need analysis.
+    const finishedAt = new Map(games.map(game => [game.id, Number(game.timestamp || 0)]));
+    queue.ids = [...new Set([...queue.ids, ...games.filter(game => game.status === 'completed').map(game => game.id)])]
+      .sort((a, b) => (finishedAt.get(b) || 0) - (finishedAt.get(a) || 0));
+    queue.add(games);
+    return loadAnalysisCatalog(queue);
+  }
   return Promise.resolve();
 }
 
@@ -10708,7 +10715,7 @@ async function runHindsightTimeline(context, {quick = false} = {}) {
 // Games that aren't open get the same last steps as the open one, one game at a time in list order. First
 // each graded game gets its quick win chance chart, which completes its analysis. When every game has that,
 // they are refined: the full chart, then the options with both racks known. The open game goes ahead of all.
-let finishingGames = null;
+const finishingGames = new Map();  // 'chart' and 'refine', while they run
 const chartedOnce = new WeakSet(), finishedOnce = new WeakSet();  // one attempt per run of grades: a retry replaces the states and so tries again
 function nextGameToFinish(queue, once, waiting) {
   for (const id of queue.orderedIds()) {
@@ -10720,23 +10727,29 @@ function nextGameToFinish(queue, once, waiting) {
   }
   return null;
 }
-async function finishBackgroundGames() {
-  const queue = reviewQueue;
-  if (!queue || queue.closed || viewingSharedGame || finishingGames === queue) return;
-  finishingGames = queue;
+function finishBackgroundGames() {
+  if (!reviewQueue || reviewQueue.closed || viewingSharedGame) return;
+  void finishGames('chart', () => nextGameToFinish(reviewQueue, chartedOnce, progress => !progress.done));
+  // Refining starts when every game has its first results. A game that arrives later doesn't wait for it to end.
+  void finishGames('refine', () => reviewQueue.running || finishingGames.has('chart') ? null
+    : nextGameToFinish(reviewQueue, finishedOnce, progress => !progress.refined));
+}
+async function finishGames(step, nextGame) {
+  const queue = reviewQueue, quick = step === 'chart';
+  let worked = false;
+  if (finishingGames.get(step) === queue) return;
+  finishingGames.set(step, queue);
   try {
-    while (reviewQueue === queue && !queue.closed) {
-      const first = nextGameToFinish(queue, chartedOnce, progress => !progress.done);
-      // Refining waits until every game has its first results: a long refinement must not hold one up.
-      const context = first || (queue.running ? null : nextGameToFinish(queue, finishedOnce, progress => !progress.refined));
-      if (!context) break;
-      (first ? chartedOnce : finishedOnce).add(context.states);
-      await runHindsightTimeline(context, {quick: Boolean(first)});
-      if (!first) await context.perfectWork;
+    for (let context; reviewQueue === queue && !queue.closed && (context = nextGame()); ) {
+      worked = true;
+      (quick ? chartedOnce : finishedOnce).add(context.states);
+      await runHindsightTimeline(context, {quick});
+      if (!quick) await context.perfectWork;
       if (reviewQueue === queue) updateBackgroundStatus();
     }
   } catch (_) { /* The game's own status shows what failed. */ }
-  finally { if (finishingGames === queue) finishingGames = null; }
+  finally { if (finishingGames.get(step) === queue) finishingGames.delete(step); }
+  if (quick && worked) finishBackgroundGames();  // refining waited for the charts
 }
 
 async function finishReviewAnalysis(context) {

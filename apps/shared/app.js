@@ -481,7 +481,6 @@
           answering = latestAsk;
           retries = 0;
           listed = Boolean(nytConfigured && !manualRefreshState && await loadGames({ refresh: true, background: true, recheck: true }));
-          newestFirst();
           movedAt = Date.now();
         }
         const work = remainingWork();
@@ -515,13 +514,8 @@
   function remainingWork() {
     const queue = reviewQueue, finished = games.filter(game => game.status === 'completed');
     const waiting = finished.filter(gameIsNew).map(game => gameAnalysisProgress(game.id)?.kind).filter(kind => kind !== 'done' && kind !== 'paused');
-    return { unread: waiting.length > 0, broken: waiting.includes('error'), busy: Boolean(queue && (queue.running || queue.loading.size || finishingGames)),
+    return { unread: waiting.length > 0, broken: waiting.includes('error'), busy: Boolean(queue && (queue.running || queue.loading.size || finishingGames.size)),
       left: finished.some(game => ['queued', 'running'].includes(gameAnalysisProgress(game.id)?.kind)) };
-  }
-  // A game that just finished goes ahead of older ones that still need analysis.
-  function newestFirst() {
-    const finishedAt = new Map(games.map(game => [game.id, Number(game.timestamp || 0)]));
-    reviewQueue?.ids.sort((a, b) => (finishedAt.get(b) || 0) - (finishedAt.get(a) || 0));
   }
   // One notification for each new game whose analysis finishes. Android drops it while the app is on screen.
   const noticeText = game => {
@@ -599,7 +593,7 @@
 
   // While the phone charges, stay on until every game is analyzed and refined.
   setInterval(() => {
-    const busy = typeof reviewQueue !== 'undefined' && Boolean(reviewQueue?.running || finishingGames);
+    const busy = typeof reviewQueue !== 'undefined' && Boolean(reviewQueue?.running || finishingGames.size);
     void native('app.keepAwake', { on: busy }).catch(() => {});
   }, 20000);
   if (location.hash === '#background') document.addEventListener('DOMContentLoaded', () => void checkForGames());
