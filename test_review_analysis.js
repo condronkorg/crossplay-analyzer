@@ -191,6 +191,26 @@ test('queue gives selected game priority between turns and does not load unfinis
   assert.equal(calls.length, 2);
 });
 
+test('saved analysis of every game is read while the first one is still being analyzed', async () => {
+  const loads = [], calls = [];
+  const make = readAhead => new ReviewQueue({ concurrency: 1, readAhead,
+    load: async id => { loads.push(id); return { review: { id, turns: [{}] }, states: [id === 'new' ? 'pending' : 'done'] }; },
+    run: async context => { calls.push(context.review.id); await new Promise(() => {}); }
+  });
+  const games = ['new', 'older', 'oldest'].map(id => ({ id, status: 'completed' }));
+  const queue = make(true);
+  queue.add(games); await tick(); await tick();
+  assert.deepEqual(calls, ['new']);
+  assert.deepEqual([...queue.contexts.keys()].sort(), ['new', 'older', 'oldest']);
+  assert.equal(loads.length, 3);
+  queue.close();
+  const stopped = make(true);
+  stopped.concurrency = 0; loads.length = 0;
+  stopped.add(games); await tick();
+  assert.deepEqual(loads, []);
+  stopped.close();
+});
+
 test('failed review loads do not loop and retry can resume them', async () => {
   let loads = 0;
   const queue = new ReviewQueue({ concurrency: 1, load: async () => { loads++; throw new Error('Connect NYT to import'); }, run: async () => {} });

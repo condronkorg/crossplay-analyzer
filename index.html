@@ -2393,12 +2393,13 @@ function gameAnalysisProgress(id) {
   if (!queue || viewingSharedGame) return null;
   if (queue.errors.has(id)) return {kind: 'error', label: 'Needs recalculating', fraction: 0};
   const context = queue.contexts.get(id);
-  if (!context) return queue.orderedIds().includes(id) ? {kind: 'queued', label: 'Waiting to analyze', fraction: 0} : null;
+  if (!context) return queue.orderedIds().includes(id) ? {kind: 'queued', label: 'Loading…', fraction: 0} : null;
   const {done, failed, busy, graded, percent, fraction} = analysisProgress(context);
   if (failed) return {kind: 'error', label: 'Needs recalculating', fraction};
   if (done) return {kind: 'done', label: 'Analyzed', fraction: 1};
   if (context.paused) return {kind: 'paused', label: 'Paused · ' + percent + '%', fraction};
   if (busy) return {kind: 'running', label: 'Analyzing · ' + percent + '%', fraction};
+  if (!fraction) return {kind: 'queued', label: 'Waiting to analyze', fraction};
   return {kind: 'queued', label: (graded ? 'Moves graded · ' : 'Analyzed · ') + percent + '%', fraction};
 }
 function paintGameProgress(card) {
@@ -3476,6 +3477,7 @@ function getReviewQueue() {
   const owner = analysisOwner();
   const queue = new CrossplayReview.ReviewQueue({
     preview: true,
+    readAhead: true,
     concurrency: QuackleWorkerPool.browserSize(),
     load: async id => makeReviewContext(await api('games/' + encodeURIComponent(id) + '/review',
       { expectedOwner: owner, signal: queue.controller.signal }), owner),

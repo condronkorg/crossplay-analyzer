@@ -259,14 +259,15 @@
   }
 
   class ReviewQueue {
-    constructor({ load, run, runOpening = null, complete = () => {}, settleFailure = () => {}, change = () => {}, concurrency = 2, preview = false }) {
-      Object.assign(this, { load, run, runOpening, complete, settleFailure, change, concurrency, preview });
+    constructor({ load, run, runOpening = null, complete = () => {}, settleFailure = () => {}, change = () => {}, concurrency = 2, preview = false, readAhead = false }) {
+      Object.assign(this, { load, run, runOpening, complete, settleFailure, change, concurrency, preview, readAhead });
       this.contexts = new Map();
       this.loading = new Map();
       this.errors = new Map();
       this.ids = [];
       this.activeId = null;
       this.running = 0;
+      this.reading = false;
       this.closed = false;
       this.controller = new AbortController();
     }
@@ -353,8 +354,21 @@
       }
       return null;
     }
+    // Reads every game's saved analysis beside the engine's work. Without it, a finished game would look
+    // unfinished until the queue gets to it, which can take as long as analyzing the games before it.
+    async readSaved() {
+      if (this.reading) return;
+      this.reading = true;
+      const next = () => this.orderedIds().find(id => !this.contexts.has(id) && !this.loading.has(id) && !this.errors.has(id));
+      for (let id; !this.closed && this.concurrency > 0 && (id = next()); ) {
+        await this.get(id).catch(() => {});
+        if (!this.closed) this.pump();
+      }
+      this.reading = false;
+    }
     pump() {
       if (this.closed || this.controller.signal.aborted) return;
+      if (this.readAhead) void this.readSaved();
       let job;
       while (this.running < this.concurrency && (job = this.next())) {
         this.running++;
