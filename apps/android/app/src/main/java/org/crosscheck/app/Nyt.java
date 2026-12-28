@@ -65,14 +65,19 @@ final class Nyt {
 
     /** True when the current session belongs to a signed-in Crossplay player. */
     static boolean hasPlayer() throws IOException {
+        return player() != null;
+    }
+
+    /** The id of the signed-in Crossplay player, or null. */
+    static String player() throws IOException {
         Response response = get("/svc/games/player");
-        if (response.status != 200) return false;
+        if (response.status != 200) return null;
         try {
             JSONObject player = new JSONObject(response.body).optJSONObject("player");
-            return player != null && !player.isNull("user_id") && !player.optString("user_id").isEmpty()
-                && !player.optString("user_id").equals("0");
+            String id = player == null || player.isNull("user_id") ? "" : player.optString("user_id");
+            return id.isEmpty() || id.equals("0") ? null : id;
         } catch (JSONException e) {
-            return false;
+            return null;
         }
     }
 

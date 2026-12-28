@@ -10,7 +10,9 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import java.io.IOException;
-import java.util.HashSet;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -62,19 +64,22 @@ public final class Check extends BroadcastReceiver {
         handler.postDelayed(end, LONGEST_MS);
         new Thread(() -> {
             String[] note = {""};
-            Set<String> finished = finishedGames(context, note);
+            Map<String, JSONArray> games = finishedGames(context, note);
+            Set<String> finished = games == null ? null : games.keySet();
+            Map<String, String> fresh = games == null ? Collections.emptyMap() : opponents(games, Notices.unseen(context, finished));
             handler.post(() -> {
                 Background.looked(context, note[0]);
                 // Without an NYT session here, the website may still have one that works, and only the page can use it.
                 boolean askPage = note[0].isEmpty() ? finished == null || Background.remember(context, finished) : note[0].equals("session");
                 Background.goOn(context, askPage);
+                if (finished != null) Notices.finished(context, fresh, finished);
                 end.run();
             });
         }).start();
     }
 
     // Null when there is no list, with the reason in `note` unless the phone simply has no NYT session.
-    private static Set<String> finishedGames(Context context, String[] note) {
+    private static Map<String, JSONArray> finishedGames(Context context, String[] note) {
         if (!Nyt.connected(context)) return null;
         try {
             Nyt.Response response = Nyt.get(GAMES);
@@ -88,8 +93,9 @@ public final class Check extends BroadcastReceiver {
         return null;
     }
 
-    private static Set<String> finishedGames(String body) throws JSONException {
-        Set<String> found = new HashSet<>();
+    // The players of each finished game.
+    private static Map<String, JSONArray> finishedGames(String body) throws JSONException {
+        Map<String, JSONArray> found = new HashMap<>();
         JSONArray messages = new JSONObject(body).getJSONArray("msgs");
         for (int i = 0; i < messages.length(); i++) {
             JSONObject message = messages.optJSONObject(i);
@@ -97,9 +103,31 @@ public final class Check extends BroadcastReceiver {
             JSONArray games = recent == null ? null : recent.optJSONArray("games");
             for (int j = 0; games != null && j < games.length(); j++) {
                 JSONObject game = games.getJSONObject(j);
-                if ("crossplay".equals(game.optString("game")) && "completed".equals(game.optString("game_status"))) found.add(game.getString("id"));
+                if ("crossplay".equals(game.optString("game")) && "completed".equals(game.optString("game_status"))) found.put(game.getString("id"), game.optJSONArray("players"));
             }
         }
         return found;
+    }
+
+    // Who the games in `ids` were against. An empty name when that is not known: the game still finished.
+    private static Map<String, String> opponents(Map<String, JSONArray> games, Set<String> ids) {
+        Map<String, String> names = new HashMap<>();
+        if (ids.isEmpty()) return names;
+        String me = null;
+        try {
+            me = Nyt.player();
+        } catch (IOException e) {
+            // without names then
+        }
+        for (String id : ids) {
+            JSONArray players = games.get(id);
+            String name = "";
+            for (int i = 0; me != null && players != null && i < players.length(); i++) {
+                JSONObject player = players.optJSONObject(i);
+                if (player != null && !player.optString("id").equals(me) && !player.isNull("username")) name = player.optString("username");
+            }
+            names.put(id, name);
+        }
+        return names;
     }
 }

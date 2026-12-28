@@ -100,9 +100,17 @@ public final class Background extends JobService {
         state(context).edit().putLong("checked", System.currentTimeMillis()).putString("note", note).apply();
     }
 
+    /** Whether a job is analyzing now. */
+    static boolean working() { return running != null; }
+
+    /** The finished games of the last check, or null before the first one. */
+    static Set<String> known(Context context) {
+        return state(context).getStringSet("games", null);
+    }
+
     /** Keeps the list of finished games. True if one of them is new. */
     static boolean remember(Context context, Set<String> finished) {
-        Set<String> known = state(context).getStringSet("games", null);
+        Set<String> known = known(context);
         if (known != null && known.containsAll(finished)) return false;
         state(context).edit().putStringSet("games", finished).putBoolean("unfinished", true).putInt("failures", 0).apply();
         return true;
@@ -137,6 +145,7 @@ public final class Background extends JobService {
         running = this;
         work = job;
         if (state(this).getBoolean("unfinished", false)) note(this, "working");
+        Notices.updateProgress(this);
         analyze();
         return true;
     }
@@ -156,6 +165,7 @@ public final class Background extends JobService {
     private void finish() {
         closePage();
         if (running == this) running = null;
+        Notices.updateProgress(this);
         if (work == null) return;
         // It comes back for what is left, a little later each time.
         jobFinished(work, !MainActivity.onScreen() && state(this).getBoolean("unfinished", false));
@@ -176,6 +186,7 @@ public final class Background extends JobService {
         closePage();
         work = null;
         if (running == this) running = null;
+        Notices.updateProgress(this);
         return state(this).getBoolean("unfinished", false);  // go on when Android allows more work
     }
 

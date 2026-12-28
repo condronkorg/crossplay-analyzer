@@ -482,6 +482,7 @@
           retries = 0;
           listed = Boolean(nytConfigured && !manualRefreshState && await loadGames({ refresh: true, background: true, recheck: true }));
           movedAt = Date.now();
+          if (listed) await tellAboutGames();
         }
         const work = remainingWork();
         if (work.busy) movedAt = Date.now();
@@ -497,7 +498,7 @@
         // Android tries again later unless the list came from NYT and every new game is analyzed.
         const failed = !listed ? 'list' : work.unread ? 'analysis' : null;
         if (done) {
-          await tellReadyGames();
+          await tellAboutGames();
           flushAllAnalysis();
           await analysisSaveQueue;
         }
@@ -517,15 +518,22 @@
     return { unread: waiting.length > 0, broken: waiting.includes('error'), busy: Boolean(queue && (queue.running || queue.loading.size || finishingGames.size)),
       left: finished.some(game => ['queued', 'running'].includes(gameAnalysisProgress(game.id)?.kind)) };
   }
-  // One notification for each new game whose analysis finishes. Android drops it while the app is on screen.
+  // One notification for each new game: that it finished, and in its place that its analysis is ready. Android's own
+  // check often reports a finished game first, and it leaves out what it has shown or what was listed on screen.
   const noticeText = game => {
     const score = game.my_score + '–' + game.opponent_score;
     return { win: 'You won ' + score, loss: 'You lost ' + score, draw: 'Draw ' + score }[gameResult(game).kind] || 'See how you played';
   };
-  let telling = Promise.resolve();
-  function tellReadyGames() {
+  let telling = Promise.resolve(), reported = null;
+  function tellAboutGames() {
     return telling = telling.then(async () => {
       if (viewingSharedGame) return;
+      if (games !== reported && games.length) {
+        const told = await store.get('told') || [], list = games;
+        await native('app.listed', { games: list.filter(game => game.status === 'completed').map(game => ({ id: game.id, opponent: game.opponent || '',
+          fresh: gameIsNew(game) && !told.includes(game.id) && gameAnalysisProgress(game.id)?.kind !== 'done' })) });
+        reported = list;
+      }
       const ready = games.filter(game => gameIsNew(game) && gameAnalysisProgress(game.id)?.kind === 'done');
       if (!ready.length) return;
       const told = await store.get('told') || [];
@@ -533,7 +541,7 @@
         if (told.includes(game.id)) continue;
         told.push(game.id);
         await store.set('told', told.slice(-500));
-        await native('app.notify', { id: game.id, title: 'Your game with ' + (game.opponent || 'your opponent') + ' is ready', text: noticeText(game) });
+        await native('app.notify', { id: game.id, title: 'Analysis ready' + (game.opponent ? ': ' + game.opponent : ''), text: noticeText(game) });
       }
     }).catch(() => {});
   }
@@ -559,7 +567,7 @@
     button.addEventListener('click', async () => show(await native('app.notices', { on: button.getAttribute('aria-pressed') !== 'true' })));
     document.querySelector('.account-actions').append(button, detail);
     document.getElementById('accountSettingsButton').addEventListener('click', async () => show(await native('app.notices')));
-    setInterval(() => void tellReadyGames(), 5000);
+    setInterval(() => void tellAboutGames(), 5000);
     // Android asks for permission once, when there are games to notify about.
     const first = setInterval(async () => {
       if (document.hidden || entryStarting || !games.length) return;
