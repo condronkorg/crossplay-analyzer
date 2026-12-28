@@ -27,6 +27,7 @@ class RefreshBrowserTest(unittest.TestCase):
           }
           window.savedRefreshGames = structuredClone(games);
           window.gameListRequests = [];
+          window.freshGameReads = 0;
           window.refreshSavedPayloads = [];
           const originalFetch = window.fetch;
           window.fetch = (input, options = {}) => {
@@ -38,6 +39,8 @@ class RefreshBrowserTest(unittest.TestCase):
               refreshSavedPayloads.push(JSON.parse(options.body));
               return Promise.resolve(new Response('{}', {status:200}));
             }
+            // The server doesn't know this made-up game. A failed load would turn Refresh into Recalculate.
+            if (path.endsWith('/games/fresh-game/review')) { freshGameReads++; return new Promise(() => {}); }
             if (path !== '/api/crossplay/games' && path !== '/api/crossplay/games/refresh') return originalFetch(input, options);
             // A server can reply after cancellation. Keep that boundary under
             // test control so only production request ownership rejects it.
