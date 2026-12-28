@@ -2942,7 +2942,7 @@ function makeProgress(games) {
     // Always the same number of lines, so nothing below moves as the dot does.
     const lines = [[makeElement('strong', '', kind.text(values[index])), ' ' + kind.unit],
       [({ win: 'Beat ', loss: 'Lost to ', draw: 'Tied ' }[result] || 'Played ') + (game.opponent || 'Opponent') + ' · ' + shortDate(game.timestamp)],
-      [makeElement('i', 'ps-swatch swing-skill'), (used === 1 ? 'First game' : used + '-game average') + ' ', makeElement('b', '', kind.text(averages[index]))]];
+      [makeElement('i', 'ps-swatch progress-line'), (used === 1 ? 'First game' : used + '-game average') + ' ', makeElement('b', '', kind.text(averages[index]))]];
     note.replaceChildren(...lines.map(parts => { const node = makeElement('span'); node.append(...parts); return node; }));
     open.setAttribute('aria-label', 'Open game against ' + (game.opponent || 'Opponent') + ', ' + shortDate(game.timestamp));
     svg.setAttribute('aria-label', kind.name + ' in each game');

@@ -1600,28 +1600,29 @@ html[data-skin="valentine"][data-theme="dark"] .opponent-favorite .game-card-ava
 .ps-decided-side { display: grid; font-size: 13px; }
 .ps-decided-side small { color: var(--muted); font-size: 11.5px; }
 :is(.ps-rating-note, .ps-progress-note) strong { color: var(--ink); font-size: 15px; font-variant-numeric: tabular-nums; }
-/* Performance over time: a mark per game, the rolling average as a line in the theme's skill color. */
+/* Performance over time: a mark per game, the rolling average as a line in the theme's own color. */
 .ps-progress { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; }
 .ps-progress > .ps-heading { margin-bottom: 0; }
 .ps-progress-choices { display: grid; gap: 6px; max-width: 440px; }
 .ps-progress-choices .pick-choice button { flex-basis: 0; }
-.ps-progress-graph polyline { stroke: var(--swing-skill); stroke-width: 3; }
+.ps-progress-graph polyline { stroke: var(--points); stroke-width: 3; }
 .ps-progress-graph .ps-line-early { opacity: .4; }
-.ps-game-mark { fill: var(--surface); stroke: var(--swing-skill); stroke-width: 1.5; opacity: .6; transition: opacity .15s ease; }
-.ps-game-mark.won { fill: var(--swing-skill); }
+.ps-game-mark { fill: var(--surface); stroke: var(--points); stroke-width: 1.5; opacity: .6; transition: opacity .15s ease; }
+.ps-game-mark.won { fill: var(--points); }
 .ps-game-mark.picked { stroke: var(--ink); opacity: 1; }
 .ps-progress-note b { color: var(--ink); font-variant-numeric: tabular-nums; }
 .ps-progress-key { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; max-width: 440px; color: var(--muted); font-size: 11.5px; }
 .ps-progress-key span { display: inline-flex; align-items: center; gap: 5px; }
-.ps-key-mark { box-sizing: border-box; width: 8px; height: 8px; border: 1.5px solid var(--swing-skill); border-radius: 50%; opacity: .75; }
-.ps-key-mark.won { background: var(--swing-skill); }
-.ps-key-line { width: 16px; height: 3px; border-radius: 2px; background: var(--swing-skill); }
+.ps-key-mark { box-sizing: border-box; width: 8px; height: 8px; border: 1.5px solid var(--points); border-radius: 50%; opacity: .75; }
+.ps-key-mark.won { background: var(--points); }
+.ps-key-line { width: 16px; height: 3px; border-radius: 2px; background: var(--points); }
 .ps-progress-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; max-width: 440px; }
 .ps-progress-tiles > div { align-content: start; padding: 8px 9px; }
 .ps-progress-tiles strong { font-size: 19px; font-variant-numeric: tabular-nums; }
 body[data-review-layout] .ps-progress-tiles > div > .fun-label { overflow: hidden; font-size: 10.5px; letter-spacing: .03em; white-space: nowrap; }
 .ps-progress-tiles .fun-sub { font-size: 11px; white-space: nowrap; }
 .ps-progress-tiles .change-up { color: var(--up-ink); } .ps-progress-tiles .change-down { color: var(--down-ink); }
+.ps-swatch.progress-line { background: var(--points); }
 .ps-heading { margin: 0 0 8px; font-size: 15px; }
 /* Ringed like the grade marks in the key below it; the ring color also fills the gaps between grades. */
 .ps-grades { display: flex; gap: 2px; box-sizing: border-box; height: 18px; margin: 0 1px; border: 1.5px solid var(--you-ring); border-radius: 6px; background: var(--you-ring); box-shadow: 0 0 0 1px var(--you-outline); overflow: hidden; }

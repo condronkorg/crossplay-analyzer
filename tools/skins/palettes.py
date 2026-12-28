@@ -542,8 +542,8 @@ PARTY = {'sage': (('#2f8a60', '#e9b93c', '#e2704a', '#7d58d2'), ('#4fb583', '#f2
 for (_s, _m), _p in SKINS.items():
     _p.update({f'party-{_n}': _c for _n, _c in enumerate(PARTY[_s][_m == 'dark'], 1)})
 
-# The diamond beside a grade the custom tuning counted in (Analysis tuning), and the Custom tuning button: a color each
-# skin already wears, apart from every grade.
+# The diamond beside a grade the custom tuning counted in (Analysis tuning), the Custom tuning button and the line of
+# Performance over time on Stats: a color each skin already wears, apart from every grade.
 POINTS = {'sage': ('#0b7773', '#3cc9bd'),        # the heat map's teal
           'pastel': ('#b8307a', '#ff8fca'),      # rose
           'wood': ('#4f3421', '#ecd3ae'),        # walnut and maple
