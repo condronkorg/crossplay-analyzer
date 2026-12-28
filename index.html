@@ -2432,7 +2432,8 @@ function refreshGameProgress() {
 // Swipe the list sideways (or use the tabs) for averages and records over your games. The numbers are
 // worked out in player-stats.js from the same saved analysis the game pages show.
 const playerStatsMemo = new WeakMap();
-let playerStatsShown = '', playerStatsWaiting = false, ratingDotMoving = false;
+let playerStatsShown = '', playerStatsWaiting = false;
+const graphsMoving = new Set();  // graphs on Stats whose dot or line is on its way somewhere
 function gameStatsFor(game) {
   const context = reviewQueue?.contexts.get(game.id);
   if (!context || context.shared) return null;
@@ -2469,9 +2470,9 @@ function renderPlayerStats() {
     opponent ? game => opponentOf(game) === opponent : null);
   const signature = JSON.stringify(stats);
   // Rebuilding under a finger would lose the tap; the next progress check tries again.
-  // The rating graph's dot asks again itself when it comes to rest.
+  // A graph whose dot or line was moving asks again itself when it comes to rest.
   // So does Stats when its cards have come to rest. An empty playerStatsShown asks for a redraw at once.
-  const busy = Boolean(playerStatsShown) && (ratingDotMoving || pagesMoving());
+  const busy = Boolean(playerStatsShown) && (graphsMoving.size || pagesMoving());
   playerStatsWaiting = signature !== playerStatsShown && busy;
   if (signature === playerStatsShown || busy || playerStatsShown && pressing()) return;
   playerStatsShown = signature;
@@ -2682,7 +2683,8 @@ function makePlayerStats(stats) {
     card('points', 'Points per move', perMovePoints), card('losses', 'Where you lose', patterns), card('records', 'Records', records)].filter(Boolean);
   hero.prepend(makeElement('h3', 'ps-heading', 'Summary'));
   hero.append(makeForm());
-  return [card('summary', 'Summary', hero), card('rating', 'Rating', makeRatingGraph(history)), card('skill', 'Skill', skill, pace), card('points', 'Points per move', perMovePoints), card('losses', 'Where you lose', patterns),
+  return [card('summary', 'Summary', hero), card('rating', 'Rating', makeRatingGraph(history)), card('skill', 'Skill', skill, pace), card('progress', 'Performance over time', makeProgress(stats.progress)), card('points', 'Points per move', perMovePoints),
+    card('losses', 'Where you lose', patterns),
     card('opponents', 'Opponents', makeOpponents(), makeMatchups({ strength: stats.strength }, signed)), card('records', 'Records', records)].filter(Boolean);
 }
 function formatPace(seconds) {
@@ -2694,11 +2696,101 @@ const signedWhole = value => (value > 0 ? '+' : value < 0 ? '−' : '±') + Math
 // Whole numbers that add up on screen: 1245 − 10 = 1235.
 const ratingChange = ({ before, after }) => before === null ? null : Math.round(after) - Math.round(before);
 const makeRatingChange = change => makeElement('b', 'rating-change' + (change > 0 ? ' change-up' : change < 0 ? ' change-down' : ''), signedWhole(change));
-// Your rating after each finished game. Tap a game or slide along the line to read it.
-let ratingPick = null;
 // How much a dragged dot clings to each game: 1 follows the finger evenly, higher lingers longer and crosses faster.
-const RATING_STICK = 3;
-const ratingDots = new WeakMap();  // graph -> what a press on it starts, for followDrags
+const DOT_STICK = 3;
+const graphDots = new WeakMap();  // graph -> what a press on it starts, for followDrags
+function graphAtRest(key) {
+  graphsMoving.delete(key);
+  if (playerStatsWaiting) renderPlayerStats();
+}
+// The dot on a graph of games: tap a game or slide along the line to read it. `x` places a game across the graph,
+// `height` gives the line's height there, `show` writes about the game, whose number is kept in svg.dataset.index.
+function rideLine(svg, dot, guide, { W, left, right, count, x, height, show }) {
+  // The dot rides the line on two springs: one draws it to `goal` (the finger, or the picked game), the other
+  // swells it while it is held. A tap puts it straight on the tapped game, where it pops up from half its size.
+  const R = 6, place = { at: 0, speed: 0 }, size = { at: 1, speed: 0 };
+  let goal = 0, held = false, last = 0;
+  const draw = () => {
+    const spot = (place.at - left) / (W - left - right) * (count - 1), from = Math.max(0, Math.min(count - 2, Math.floor(spot)));
+    const a = height(from), b = height(from + 1);
+    dot.setAttribute('cx', place.at.toFixed(2));
+    for (const end of ['x1', 'x2']) guide?.setAttribute(end, place.at.toFixed(2));
+    dot.setAttribute('cy', (a + (b - a) * (spot - from)).toFixed(2));
+    dot.setAttribute('r', (R * size.at).toFixed(2));
+  };
+  const pull = (spring, to, stiffness, damping, seconds) => {
+    spring.speed += (stiffness * (to - spring.at) - damping * spring.speed) * seconds;
+    spring.at += spring.speed * seconds;
+  };
+  const frame = now => {
+    if (!svg.isConnected) { graphsMoving.delete(svg); return; }
+    for (let ms = Math.min(40, now - last); ms > 0; ms -= 4) {
+      const seconds = Math.min(4, ms) / 1000;
+      if (held) pull(place, goal, 900, 60, seconds); else pull(place, goal, 300, 34, seconds);
+      pull(size, held ? 1.4 : 1, 420, 14, seconds);
+    }
+    last = now;
+    const resting = !held && Math.abs(goal - place.at) < .05 && Math.abs(place.speed) < 1 && Math.abs(size.at - 1) < .005 && Math.abs(size.speed) < .05;
+    if (resting) Object.assign(place, { at: goal, speed: 0 }), Object.assign(size, { at: 1, speed: 0 });
+    draw();
+    if (!resting) { requestAnimationFrame(frame); return; }
+    graphAtRest(svg);
+  };
+  const run = () => {
+    if (stillMotion()) { place.at = goal; size.at = 1; draw(); return; }
+    if (graphsMoving.has(svg)) return;
+    graphsMoving.add(svg);
+    last = performance.now();
+    requestAnimationFrame(frame);
+  };
+  const slideTo = index => { show(index); goal = x(index); run(); };
+  const jumpTo = index => {
+    slideTo(index);
+    Object.assign(place, { at: goal, speed: 0 });
+    Object.assign(size, { at: .5, speed: 0 });
+    draw();
+  };
+  const under = clientX => {
+    const box = svg.getBoundingClientRect();
+    return Math.max(left, Math.min(W - right, (clientX - box.left) / box.width * W));
+  };
+  const nearest = at => Math.round((at - left) / (W - left - right) * (count - 1));
+  // Where a dragged dot goes: drawn towards the nearest game, and level with the finger halfway between two.
+  const drawn = at => {
+    const gap = x(1) - x(0), rest = x(nearest(at)), off = (at - rest) / (gap / 2);
+    return rest + Math.sign(off) * Math.abs(off) ** DOT_STICK * gap / 2;
+  };
+  graphDots.set(svg, clientX => {
+    // The dot jumps to a finger that rests a moment, or to a quick tap when it lifts, but not to one that starts a scroll.
+    const before = Number(svg.dataset.index);
+    let jumped = false;
+    const jump = () => { jumped = held = true; jumpTo(nearest(under(clientX))); };
+    const wait = setTimeout(jump, 70);
+    return {
+      move(to) { clearTimeout(wait); held = true; show(nearest(under(to))); goal = drawn(under(to)); run(); },
+      end(to, moved) {
+        clearTimeout(wait);
+        if (!moved && to !== null && !jumped) jump();
+        held = false;
+        if (moved) slideTo(to === null ? Number(svg.dataset.index) : nearest(under(to)));
+        else if (jumped && to === null) jumpTo(before);
+      }
+    };
+  });
+  // A click without a press, as from a screen reader; after a press the dot is there already.
+  svg.addEventListener('click', event => { const index = nearest(under(event.clientX)); if (goal !== x(index)) jumpTo(index); });
+  svg.addEventListener('pointermove', event => { if (event.pointerType === 'mouse' && !event.buttons) slideTo(nearest(under(event.clientX))); });
+  svg.addEventListener('keydown', event => {
+    const move = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[event.key];
+    if (!move) return;
+    event.preventDefault();
+    slideTo(Math.max(0, Math.min(count - 1, Number(svg.dataset.index) + move)));
+  });
+  // Puts the dot on a game at once; `draw` follows a line that moves under it.
+  return { draw, place(index) { show(index); place.at = goal = x(index); draw(); } };
+}
+// Your rating after each finished game.
+let ratingPick = null;
 // A four-leaf clover around 0,0, which St. Patrick's shows by the Luck row (the same shape as --clover).
 const CLOVER = 'M0 0C.4 -3.2 -1.1 -6 1.1 -7.8C2.9 -9.4 5.4 -7.6 4.9 -4.9C7.6 -5.4 9.4 -2.9 7.8 -1.1C6 1.1 3.2 -.4 0 0zM0 0C3.2 .4 6 -1.1 7.8 1.1C9.4 2.9 7.6 5.4 4.9 4.9C5.4 7.6 2.9 9.4 1.1 7.8C-1.1 6 .4 3.2 0 0zM0 0C-.4 3.2 1.1 6 -1.1 7.8C-2.9 9.4 -5.4 7.6 -4.9 4.9C-7.6 5.4 -9.4 2.9 -7.8 1.1C-6 -1.1 -3.2 .4 0 0zM0 0C-3.2 -.4 -6 1.1 -7.8 -1.1C-9.4 -2.9 -7.6 -5.4 -4.9 -4.9C-5.4 -7.6 -2.9 -9.4 -1.1 -7.8C1.1 -6 -.4 -3.2 0 0zM-.7 1C-.5 5 .5 7.5 2.6 9.8L4 8.9C1.8 6.5 .8 4 .7 1z';
 function makeRatingGraph(history) {
@@ -2712,7 +2804,7 @@ function makeRatingGraph(history) {
   const ratings = points.map(point => point.rating), step = Math.max(...ratings) - Math.min(...ratings) > 300 ? 100 : 50;
   const low = Math.floor(Math.min(...ratings) / step) * step, high = Math.max(low + step, Math.ceil(Math.max(...ratings) / step) * step);
   const x = index => left + index / (points.length - 1) * (W - left - right), y = rating => top + (high - rating) / (high - low) * (H - top - bottom);
-  const svg = svgElement('svg', { class: 'ps-rating-graph', viewBox: '0 0 ' + W + ' ' + H, tabindex: 0, role: 'slider',
+  const svg = svgElement('svg', { class: 'ps-graph ps-rating-graph', viewBox: '0 0 ' + W + ' ' + H, tabindex: 0, role: 'slider',
     'aria-label': 'Rating after each game', 'aria-valuemin': 0, 'aria-valuemax': points.length - 1 });
   for (let value = low; value <= high; value += step) {
     const text = svgElement('text', { x: left - 6, y: y(value) + 3.5, 'text-anchor': 'end' });
@@ -2752,44 +2844,6 @@ function makeRatingGraph(history) {
   const explained = makeElement('span');
   explained.append(story);
   values.append(explainable(explained, 'decided'));
-  // The dot rides the line on two springs: one draws it to `goal` (the finger, or the picked game), the other
-  // swells it while it is held. A tap puts it straight on the tapped game, where it pops up from half its size.
-  const R = 6, place = { at: 0, speed: 0 }, size = { at: 1, speed: 0 };
-  let goal = 0, held = false, last = 0;
-  const draw = () => {
-    const spot = (place.at - left) / (W - left - right) * (points.length - 1), from = Math.max(0, Math.min(points.length - 2, Math.floor(spot)));
-    const a = y(points[from].rating), b = y(points[from + 1].rating);
-    dot.setAttribute('cx', place.at.toFixed(2));
-    for (const end of ['x1', 'x2']) guide?.setAttribute(end, place.at.toFixed(2));
-    dot.setAttribute('cy', (a + (b - a) * (spot - from)).toFixed(2));
-    dot.setAttribute('r', (R * size.at).toFixed(2));
-  };
-  const pull = (spring, to, stiffness, damping, seconds) => {
-    spring.speed += (stiffness * (to - spring.at) - damping * spring.speed) * seconds;
-    spring.at += spring.speed * seconds;
-  };
-  const frame = now => {
-    if (!svg.isConnected) { ratingDotMoving = false; return; }
-    for (let ms = Math.min(40, now - last); ms > 0; ms -= 4) {
-      const seconds = Math.min(4, ms) / 1000;
-      if (held) pull(place, goal, 900, 60, seconds); else pull(place, goal, 300, 34, seconds);
-      pull(size, held ? 1.4 : 1, 420, 14, seconds);
-    }
-    last = now;
-    const resting = !held && Math.abs(goal - place.at) < .05 && Math.abs(place.speed) < 1 && Math.abs(size.at - 1) < .005 && Math.abs(size.speed) < .05;
-    if (resting) Object.assign(place, { at: goal, speed: 0 }), Object.assign(size, { at: 1, speed: 0 });
-    draw();
-    if (!resting) { requestAnimationFrame(frame); return; }
-    ratingDotMoving = false;
-    if (playerStatsWaiting) renderPlayerStats();
-  };
-  const run = () => {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { place.at = goal; size.at = 1; draw(); return; }
-    if (ratingDotMoving) return;
-    ratingDotMoving = true;
-    last = performance.now();
-    requestAnimationFrame(frame);
-  };
   const show = index => {
     if (svg.dataset.index === String(index)) return;
     const point = points[index], { game } = point;
@@ -2809,56 +2863,169 @@ function makeRatingGraph(history) {
     svg.setAttribute('aria-valuetext', [...note.children, ...(decided.length ? [story] : [])].map(line => line.textContent.trim()).filter(Boolean).join(', '));
     svg.dataset.index = index;
   };
-  const slideTo = index => { show(index); goal = x(index); run(); };
-  const jumpTo = index => {
-    slideTo(index);
-    Object.assign(place, { at: goal, speed: 0 });
-    Object.assign(size, { at: .5, speed: 0 });
-    draw();
-  };
-  const under = clientX => {
-    const box = svg.getBoundingClientRect();
-    return Math.max(left, Math.min(W - right, (clientX - box.left) / box.width * W));
-  };
-  const nearest = at => Math.round((at - left) / (W - left - right) * (points.length - 1));
-  // Where a dragged dot goes: drawn towards the nearest game, and level with the finger halfway between two.
-  const drawn = at => {
-    const gap = x(1) - x(0), rest = x(nearest(at)), off = (at - rest) / (gap / 2);
-    return rest + Math.sign(off) * Math.abs(off) ** RATING_STICK * gap / 2;
-  };
-  ratingDots.set(svg, clientX => {
-    // The dot jumps to a finger that rests a moment, or to a quick tap when it lifts, but not to one that starts a scroll.
-    const before = Number(svg.dataset.index);
-    let jumped = false;
-    const jump = () => { jumped = held = true; jumpTo(nearest(under(clientX))); };
-    const wait = setTimeout(jump, 70);
-    return {
-      move(to) { clearTimeout(wait); held = true; show(nearest(under(to))); goal = drawn(under(to)); run(); },
-      end(to, moved) {
-        clearTimeout(wait);
-        if (!moved && to !== null && !jumped) jump();
-        held = false;
-        if (moved) slideTo(to === null ? Number(svg.dataset.index) : nearest(under(to)));
-        else if (jumped && to === null) jumpTo(before);
-      }
-    };
-  });
-  // A click without a press, as from a screen reader; after a press the dot is there already.
-  svg.addEventListener('click', event => { const index = nearest(under(event.clientX)); if (goal !== x(index)) jumpTo(index); });
-  svg.addEventListener('pointermove', event => { if (event.pointerType === 'mouse' && !event.buttons) slideTo(nearest(under(event.clientX))); });
-  svg.addEventListener('keydown', event => {
-    const move = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[event.key];
-    if (!move) return;
-    event.preventDefault();
-    slideTo(Math.max(0, Math.min(points.length - 1, Number(svg.dataset.index) + move)));
-  });
+  const ride = rideLine(svg, dot, guide, { W, left, right, count: points.length, x, height: index => y(points[index].rating), show });
   const kept = points.findIndex(point => ratingPick !== null && (point.game ? point.game.id : 'start') === ratingPick);
-  show(kept < 0 ? points.length - 1 : kept);
-  place.at = goal = x(Number(svg.dataset.index));
-  draw();
+  ride.place(kept < 0 ? points.length - 1 : kept);
   const picked = makeElement('div', 'ps-rating-pick');
   picked.append(note, open);
   section.append(picked, ...(decided.length ? [values, svg, makeDecided(decided)] : [svg]));
+  return section;
+}
+// How well you played over time: a mark for each analyzed game and the rolling average of the last few as a line.
+// Higher is better on every measure.
+const PROGRESS = {
+  quality: { name: 'Decision quality', unit: 'pp per move', sum: 'lost', over: 'rated', sign: -1, most: 0, text: value => Math.abs(value) < .05 ? '0.0' : signedTenth(value), digits: 1, steps: [.5, 1, 2, 5, 10] },
+  best: { name: 'Best moves', unit: 'Best or Excellent', sum: 'good', over: 'rated', sign: 100, least: 0, most: 100, text: value => Math.round(value) + '%', digits: 0, change: ' pp', steps: [5, 10, 20, 25] },
+  points: { name: 'Points', unit: 'per turn', sum: 'points', over: 'turns', sign: 1, least: 0, text: value => value.toFixed(1), digits: 1, steps: [2, 5, 10, 20] }
+};
+const PROGRESS_SPANS = [5, 10, 20];
+const signedTenth = value => (value > 0 ? '+' : value < 0 ? '−' : '') + Math.abs(value).toFixed(1);
+const progressView = { measure: 'quality', span: 5, game: null };
+function makeProgress(games) {
+  if (games.length < PROGRESS_SPANS[0]) return null;
+  const spans = PROGRESS_SPANS.filter(span => span === PROGRESS_SPANS[0] || span + PROGRESS_SPANS[0] <= games.length);  // with some earlier games left to compare to
+  if (!spans.includes(progressView.span)) progressView.span = spans[0];
+  const count = games.length, W = 340, H = 190, left = 34, right = 10, top = 10, bottom = 22;
+  const x = index => left + index / (count - 1) * (W - left - right);
+  // Everything one view shows: a value for every game, the line through them, and the scale they are drawn on.
+  const viewOf = () => {
+    const kind = PROGRESS[progressView.measure], { span } = progressView;
+    const values = games.map(game => kind.sign * game[kind.sum] / game[kind.over]), line = CrossplayPlayerStats.rolling(games, kind.sum, kind.over, span).map(value => value * kind.sign);
+    const from = Math.min(...values), to = Math.max(...values), step = kind.steps.find(size => (to - from) / size <= 4) || kind.steps.at(-1) * Math.ceil((to - from) / kind.steps.at(-1) / 4);
+    let low = Math.max(kind.least ?? -Infinity, Math.floor(from / step) * step), high = Math.min(kind.most ?? Infinity, Math.ceil(to / step) * step);
+    if (high === low) low -= step;
+    const y = value => top + (high - value) / (high - low) * (H - top - bottom), ticks = [];
+    for (let value = high; value > low - step / 2; value -= step) ticks.push({ y: y(value), text: progressView.measure === 'quality' ? (value ? '−' + -value : '0') : value + (progressView.measure === 'best' ? '%' : '') });
+    return { kind, span, values, line, marks: values.map(y), heights: line.map(y), solid: Math.min(span, count) - 1, ticks };
+  };
+  let view = viewOf(), drawn = view;  // `drawn` is what is on screen, part way between two views while the line moves
+
+  const section = makeElement('section', 'ps-progress');
+  section.append(explainable(makeElement('h3', 'ps-heading', 'Performance over time'), 'progress'));
+  const svg = svgElement('svg', { class: 'ps-graph ps-progress-graph', viewBox: '0 0 ' + W + ' ' + H, tabindex: 0, role: 'slider',
+    'aria-valuemin': 0, 'aria-valuemax': count - 1 });
+  const makeAxis = () => {
+    const axis = svgElement('g', { class: 'ps-progress-axis' });
+    for (const tick of view.ticks) {
+      const text = svgElement('text', { x: left - 6, y: tick.y + 3.5, 'text-anchor': 'end' });
+      text.textContent = tick.text;
+      axis.append(svgElement('line', { x1: left, x2: W - right, y1: tick.y, y2: tick.y }), text);
+    }
+    return axis;
+  };
+  let axis = makeAxis();
+  const dates = [[left, 'start', games[0].game], [W - right, 'end', games.at(-1).game]].map(([at, anchor, game]) => {
+    const text = svgElement('text', { x: at, y: H - 4, 'text-anchor': anchor });
+    text.textContent = shortDate(game.timestamp);
+    return text;
+  });
+  const guide = svgElement('line', { class: 'ps-guide', y1: top, y2: H - bottom + 4 }), dot = svgElement('circle', { class: 'ps-graph-dot' });
+  const marks = games.map((item, index) => svgElement('circle', { class: 'ps-game-mark' + (item.result === 'win' ? ' won' : ''), cx: x(index), r: 3 }));
+  // The first games have fewer before them than the average asks for, so the line starts out faint.
+  const early = svgElement('polyline', { class: 'ps-line-early' }), line = svgElement('polyline', {});
+  svg.append(axis, ...dates, guide, ...marks, early, line, dot);
+  const drawLine = () => {
+    const { heights, solid } = drawn, at = Math.floor(solid), rest = solid - at;
+    const spot = index => x(index).toFixed(1) + ',' + heights[index].toFixed(2);
+    const split = rest ? x(solid).toFixed(1) + ',' + (heights[at] + (heights[at + 1] - heights[at]) * rest).toFixed(2) : spot(at);
+    early.setAttribute('points', [...heights.slice(0, at + (rest ? 1 : 0)).map((_, index) => spot(index)), split].join(' '));
+    line.setAttribute('points', [split, ...heights.slice(at + 1).map((_, index) => spot(at + 1 + index))].join(' '));
+    marks.forEach((mark, index) => mark.setAttribute('cy', drawn.marks[index].toFixed(2)));
+  };
+
+  const note = makeElement('div', 'ps-progress-note'), open = makeElement('button', 'ps-progress-open', 'Open game');
+  open.type = 'button';
+  open.dataset.record = 'progress';
+  open.addEventListener('click', () => { gamesPager.record = 'progress'; void openGameAtTurn(games[svg.dataset.index].game.id, null, open); });
+  const show = index => {
+    const { game, result } = games[index], { kind, values, line: averages, span } = view, used = Math.min(span, index + 1);
+    progressView.game = index === count - 1 ? null : game.id;
+    marks.forEach((mark, at) => mark.classList.toggle('picked', at === index));
+    // Always the same number of lines, so nothing below moves as the dot does.
+    const lines = [[makeElement('strong', '', kind.text(values[index])), ' ' + kind.unit],
+      [({ win: 'Beat ', loss: 'Lost to ', draw: 'Tied ' }[result] || 'Played ') + (game.opponent || 'Opponent') + ' · ' + shortDate(game.timestamp)],
+      [makeElement('i', 'ps-swatch progress-line'), (used === 1 ? 'First game' : used + '-game average') + ' ', makeElement('b', '', kind.text(averages[index]))]];
+    note.replaceChildren(...lines.map(parts => { const node = makeElement('span'); node.append(...parts); return node; }));
+    open.setAttribute('aria-label', 'Open game against ' + (game.opponent || 'Opponent') + ', ' + shortDate(game.timestamp));
+    svg.setAttribute('aria-label', kind.name + ' in each game');
+    svg.setAttribute('aria-valuenow', index);
+    svg.setAttribute('aria-valuetext', [...note.children].map(node => node.textContent.trim()).join(', '));
+    svg.dataset.index = index;
+  };
+
+  const tiles = makeElement('div', 'ps-progress-tiles');
+  const drawTiles = () => {
+    const { kind, span } = view, { recent, earlier, best, clear } = CrossplayPlayerStats.progress(games, kind.sum, kind.over, span, kind.sign);
+    const tile = (label, value, ...notes) => {
+      const node = makeElement('div', 'fun-feature'), small = makeElement('span', 'fun-sub');
+      small.append(...notes);
+      node.append(makeElement('small', 'fun-label', label), makeElement('strong', '', value === null ? '—' : kind.text(value)), small);
+      return node;
+    };
+    // From the rounded numbers, so that the two on screen and the change between them add up.
+    const change = earlier === null ? null : Number(recent.toFixed(kind.digits)) - Number(earlier.toFixed(kind.digits)), size = Math.abs(change).toFixed(kind.digits);
+    const word = change === null ? '' : !Number(size) ? 'same' : size + (kind.change || '') + (change > 0 ? ' better' : ' worse');
+    tiles.replaceChildren(tile('Last ' + Math.min(span, count), recent, makeElement('b', clear && Number(size) ? change > 0 ? 'change-up' : 'change-down' : '', word)),
+      tile('Before', earlier, earlier === null ? 'no games yet' : plural(count - span, 'game')),
+      tile('Best run', best.value, best.from === best.to ? '' : shortDate(games[best.from].game.timestamp) + ' – ' + shortDate(games[best.to].game.timestamp)));
+  };
+
+  const ride = rideLine(svg, dot, guide, { W, left, right, count, x, height: index => drawn.heights[index], show });
+  const key = makeElement('div', 'ps-progress-key'), keyLine = makeElement('span');
+  const drawKey = () => { keyLine.replaceChildren(makeElement('i', 'ps-key-line'), view.span + '-game average'); };
+  for (const [cls, name] of [['won', 'Won'], ['', games.some(({ result }) => result === 'draw') ? 'Lost or tied' : 'Lost']]) {
+    const item = makeElement('span');
+    item.append(makeElement('i', 'ps-key-mark ' + cls), name);
+    key.append(item);
+  }
+  key.append(keyLine);
+
+  // A new choice moves the line and the marks to their new places. The numbers and the scale fade over.
+  let turn = 0;
+  const change = () => {
+    const from = drawn, begun = performance.now(), mine = ++turn, sameScale = progressView.measure === Object.keys(PROGRESS).find(id => PROGRESS[id] === view.kind);
+    view = viewOf();
+    show(Number(svg.dataset.index));
+    drawTiles();
+    drawKey();
+    const still = stillMotion();
+    if (!sameScale) {
+      const old = axis;
+      axis = makeAxis();
+      old.replaceWith(axis);
+      if (!still) {
+        axis.before(old);
+        old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, fill: 'forwards' }).finished.then(() => old.remove(), () => old.remove());
+        axis.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: 80, fill: 'backwards' });
+      }
+    }
+    if (still) { drawn = view; drawLine(); ride.draw(); return; }
+    for (const node of [note, tiles]) node.animate([{ opacity: .25 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
+    const to = view, mix = (a, b, part) => a + (b - a) * part;
+    graphsMoving.add(section);
+    const step = now => {
+      if (mine !== turn) return;  // a newer choice carries on from here
+      if (!svg.isConnected) { graphsMoving.delete(section); return; }
+      const time = Math.max(0, Math.min(1, (now - begun) / 420)), part = time < .5 ? 4 * time ** 3 : 1 - (2 - 2 * time) ** 3 / 2;
+      drawn = part === 1 ? to : { heights: to.heights.map((end, index) => mix(from.heights[index], end, part)), marks: to.marks.map((end, index) => mix(from.marks[index], end, part)), solid: mix(from.solid, to.solid, part) };
+      drawLine();
+      ride.draw();
+      if (part < 1) requestAnimationFrame(step); else graphAtRest(section);
+    };
+    requestAnimationFrame(step);
+  };
+  const choices = makeElement('div', 'ps-progress-choices');
+  choices.append(makeChoice('Measure', Object.entries(PROGRESS).map(([id, { name }]) => [id, name]), progressView.measure, id => { if (id !== progressView.measure) { progressView.measure = id; change(); } }));
+  if (spans.length > 1) choices.append(makeChoice('Games in the rolling average', spans.map(span => [span, span + ' games']), progressView.span, span => { if (span !== progressView.span) { progressView.span = span; change(); } }));
+
+  drawLine();
+  drawTiles();
+  drawKey();
+  const kept = games.findIndex(({ game }) => game.id === progressView.game);
+  ride.place(kept < 0 ? count - 1 : kept);
+  const picked = makeElement('div', 'ps-progress-pick');
+  picked.append(note, open);
+  section.append(choices, picked, svg, key, tiles);
   return section;
 }
 // How many of the games on the graph came down to skill and how many to luck, won and lost.
@@ -5988,7 +6155,7 @@ function scrubPreview(selection) {
   if (select) select.value = String(index);
   return true;
 }
-followDrags('.ps-rating-graph', (graph, x) => ratingDots.get(graph)(x));
+followDrags('.ps-graph', (graph, x) => graphDots.get(graph)(x));
 followDrags('.move-timeline .mt-body, .game-chart .mt-body', body => {
   if (!currentReview) return null;
   timelineClickCancelled = false;
@@ -8049,6 +8216,11 @@ const EXPLAIN = {
     'Luck is everything else that moved the win chance: the tiles you both drew, who went first, and tiles you couldn\u2019t see. A game starts at about 50%, so a win is worth +50 and a loss \u221250, and luck is what\u2019s left after skill. In that example it is +35 if you won and \u221265 if you lost.',
     'A bar pointing up helped you. The solid bar of each pair brought more than half of the result, so it decided the game.',
     'Only fully analyzed games are counted.']],
+  'progress': ['Performance over time', [
+    'Each mark is one fully analyzed game, oldest on the left. The line is the rolling average: that game and the ones just before it, every move counting the same, so a long game counts more than a short one. The faint start of the line has fewer games behind it than you chose.',
+    'Higher is better on all three. Decision quality is the win chance a move gave up against the Best option, on average; 0 is perfect. Best moves is the share graded Best or Excellent. Points is your average score per turn.',
+    'Decision quality and Best moves leave out the luck of the tiles, so they show improvement better than wins do. Points depends on your racks too.',
+    'Best run is the highest the average has been over that many games in a row. Single games jump around a lot. The change since your earlier games is colored only when it is bigger than those jumps would usually cause.']],
   'strength': ['By opponent strength', [
     'Your won\u2013lost record by how far the opponent\u2019s NYT rating was from yours going into the game. The bar is the share you won.',
     'The figure under each name is your average win chance lost per move in those games, from the ones fully analyzed. Closer to 0 is better.']],

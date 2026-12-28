@@ -239,6 +239,11 @@ class PhoneAppBrowserTest(unittest.TestCase):
         self.page.wait_for_function("gameIsNew(games.find(game => game.id === '%s'))" % late)
         self.page.wait_for_timeout(1000)
         self.assertEqual(self.named('app.notify'), [])
+        # The finished game is reported before its analysis, and the one that was there already isn't news.
+        listed = self.named('app.listed')[-1]['games']
+        self.assertEqual([game['id'] for game in listed if game['fresh']], [late])
+        self.assertTrue(all(game['opponent'] for game in listed))
+        self.assertEqual(len(listed), 2)
         self.assertFalse(any(report['done'] for report in self.named('app.checked')))
         self.page.evaluate('ready = true')
         for _ in range(80):
@@ -248,12 +253,13 @@ class PhoneAppBrowserTest(unittest.TestCase):
         self.assertTrue(self.named('app.checked')[-1]['refined'])
         notices = self.named('app.notify')
         self.assertEqual([notice['id'] for notice in notices], [late])
-        self.assertRegex(notices[0]['title'], '^Your game with .+ is ready$')
+        self.assertRegex(notices[0]['title'], '^Analysis ready: .+$')
         self.assertRegex(notices[0]['text'], r'^(You won|You lost|Draw) \d+–\d+$')
         # The next check has nothing new to tell.
         self.page.evaluate('CrosscheckBridge.check()')
         self.page.wait_for_timeout(1000)
         self.assertEqual(len(self.named('app.notify')), 1)
+        self.assertFalse(any(game['fresh'] for game in self.named('app.listed')[-1]['games']))
 
     def test_background_check_stops_when_nothing_moves_or_the_session_ended(self):
         self.hold_back_a_game()

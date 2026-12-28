@@ -101,6 +101,11 @@
       throw Data.fail('NYT sign-in was closed before it finished.', 409);
     }
   }
+  // A game that is still loading then fails instead of opening NYT's page again.
+  async function nytSignOut() {
+    promptedForSignIn = true;
+    await native('nyt.signOut');
+  }
   async function nyt(path) {
     const response = await native('nyt.get', { path });
     if ([401, 403].includes(response.status)) {
@@ -148,10 +153,11 @@
     if (route === 'status') return { configured: await nytConnected() };
     if (route === 'token' && method === 'PUT') {
       await nytSignIn();
+      promptedForSignIn = false;
       return { configured: true, remembered: true, ...await fetchMe() };
     }
     if (route === 'token' && method === 'DELETE') {
-      await native('nyt.signOut');
+      await nytSignOut();
       await store.remove('nyt/me');
       servedSavedGames = false;
       return { configured: false };
@@ -321,9 +327,9 @@
   async function webApi(user, method, route, headers, body) {
     const prefix = 'web/' + user.id + '/';
     if (route === 'token') {
-      if (method === 'PUT') { await nytSignIn(); return shareNytSession(headers); }
+      if (method === 'PUT') { await nytSignIn(); promptedForSignIn = false; return shareNytSession(headers); }
       const result = await web(method, route, headers);
-      await native('nyt.signOut');
+      await nytSignOut();
       return result;
     }
     const match = route.match(/^games\/([a-z0-9]{6,32})\/(review|analysis)$/);
@@ -482,6 +488,7 @@
           retries = 0;
           listed = Boolean(nytConfigured && !manualRefreshState && await loadGames({ refresh: true, background: true, recheck: true }));
           movedAt = Date.now();
+          if (listed) await tellAboutGames();
         }
         const work = remainingWork();
         if (work.busy) movedAt = Date.now();
@@ -497,7 +504,7 @@
         // Android tries again later unless the list came from NYT and every new game is analyzed.
         const failed = !listed ? 'list' : work.unread ? 'analysis' : null;
         if (done) {
-          await tellReadyGames();
+          await tellAboutGames();
           flushAllAnalysis();
           await analysisSaveQueue;
         }
@@ -517,15 +524,22 @@
     return { unread: waiting.length > 0, broken: waiting.includes('error'), busy: Boolean(queue && (queue.running || queue.loading.size || finishingGames.size)),
       left: finished.some(game => ['queued', 'running'].includes(gameAnalysisProgress(game.id)?.kind)) };
   }
-  // One notification for each new game whose analysis finishes. Android drops it while the app is on screen.
+  // One notification for each new game: that it finished, and in its place that its analysis is ready. Android's own
+  // check often reports a finished game first, and it leaves out what it has shown or what was listed on screen.
   const noticeText = game => {
     const score = game.my_score + '–' + game.opponent_score;
     return { win: 'You won ' + score, loss: 'You lost ' + score, draw: 'Draw ' + score }[gameResult(game).kind] || 'See how you played';
   };
-  let telling = Promise.resolve();
-  function tellReadyGames() {
+  let telling = Promise.resolve(), reported = null;
+  function tellAboutGames() {
     return telling = telling.then(async () => {
       if (viewingSharedGame) return;
+      if (games !== reported && games.length) {
+        const told = await store.get('told') || [], list = games;
+        await native('app.listed', { games: list.filter(game => game.status === 'completed').map(game => ({ id: game.id, opponent: game.opponent || '',
+          fresh: gameIsNew(game) && !told.includes(game.id) && gameAnalysisProgress(game.id)?.kind !== 'done' })) });
+        reported = list;
+      }
       const ready = games.filter(game => gameIsNew(game) && gameAnalysisProgress(game.id)?.kind === 'done');
       if (!ready.length) return;
       const told = await store.get('told') || [];
@@ -533,7 +547,7 @@
         if (told.includes(game.id)) continue;
         told.push(game.id);
         await store.set('told', told.slice(-500));
-        await native('app.notify', { id: game.id, title: 'Your game with ' + (game.opponent || 'your opponent') + ' is ready', text: noticeText(game) });
+        await native('app.notify', { id: game.id, title: 'Analysis ready' + (game.opponent ? ': ' + game.opponent : ''), text: noticeText(game) });
       }
     }).catch(() => {});
   }
@@ -559,7 +573,7 @@
     button.addEventListener('click', async () => show(await native('app.notices', { on: button.getAttribute('aria-pressed') !== 'true' })));
     document.querySelector('.account-actions').append(button, detail);
     document.getElementById('accountSettingsButton').addEventListener('click', async () => show(await native('app.notices')));
-    setInterval(() => void tellReadyGames(), 5000);
+    setInterval(() => void tellAboutGames(), 5000);
     // Android asks for permission once, when there are games to notify about.
     const first = setInterval(async () => {
       if (document.hidden || entryStarting || !games.length) return;
