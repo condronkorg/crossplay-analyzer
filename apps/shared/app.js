@@ -101,6 +101,11 @@
       throw Data.fail('NYT sign-in was closed before it finished.', 409);
     }
   }
+  // A game that is still loading then fails instead of opening NYT's page again.
+  async function nytSignOut() {
+    promptedForSignIn = true;
+    await native('nyt.signOut');
+  }
   async function nyt(path) {
     const response = await native('nyt.get', { path });
     if ([401, 403].includes(response.status)) {
@@ -148,10 +153,11 @@
     if (route === 'status') return { configured: await nytConnected() };
     if (route === 'token' && method === 'PUT') {
       await nytSignIn();
+      promptedForSignIn = false;
       return { configured: true, remembered: true, ...await fetchMe() };
     }
     if (route === 'token' && method === 'DELETE') {
-      await native('nyt.signOut');
+      await nytSignOut();
       await store.remove('nyt/me');
       servedSavedGames = false;
       return { configured: false };
@@ -321,9 +327,9 @@
   async function webApi(user, method, route, headers, body) {
     const prefix = 'web/' + user.id + '/';
     if (route === 'token') {
-      if (method === 'PUT') { await nytSignIn(); return shareNytSession(headers); }
+      if (method === 'PUT') { await nytSignIn(); promptedForSignIn = false; return shareNytSession(headers); }
       const result = await web(method, route, headers);
-      await native('nyt.signOut');
+      await nytSignOut();
       return result;
     }
     const match = route.match(/^games\/([a-z0-9]{6,32})\/(review|analysis)$/);

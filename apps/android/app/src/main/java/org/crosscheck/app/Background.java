@@ -145,7 +145,7 @@ public final class Background extends JobService {
         running = this;
         work = job;
         if (state(this).getBoolean("unfinished", false)) note(this, "working");
-        Notices.updateProgress(this);
+        Notices.updateProgress(getApplicationContext());
         analyze();
         return true;
     }
@@ -165,7 +165,7 @@ public final class Background extends JobService {
     private void finish() {
         closePage();
         if (running == this) running = null;
-        Notices.updateProgress(this);
+        Notices.updateProgress(getApplicationContext());
         if (work == null) return;
         // It comes back for what is left, a little later each time.
         jobFinished(work, !MainActivity.onScreen() && state(this).getBoolean("unfinished", false));
@@ -186,7 +186,7 @@ public final class Background extends JobService {
         closePage();
         work = null;
         if (running == this) running = null;
-        Notices.updateProgress(this);
+        Notices.updateProgress(getApplicationContext());
         return state(this).getBoolean("unfinished", false);  // go on when Android allows more work
     }
 

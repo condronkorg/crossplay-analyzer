@@ -11,6 +11,8 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.service.notification.StatusBarNotification;
 import java.util.Collection;
 import java.util.HashSet;
@@ -118,6 +120,12 @@ final class Notices {
 
     /** The analysis started or stopped: "Game finished" notifications that are still there say so. */
     static void updateProgress(Context context) {
+        writeProgress(context);
+        // A job can start right after the check sends the notification, before Android lists it.
+        new Handler(Looper.getMainLooper()).postDelayed(() -> writeProgress(context), 2000);
+    }
+
+    private static void writeProgress(Context context) {
         for (StatusBarNotification shown : context.getSystemService(NotificationManager.class).getActiveNotifications()) {
             String title = shown.getNotification().extras.getString(TITLE);
             if (title != null && waiting(context).contains(shown.getTag())) show(context, FINISHED, shown.getTag(), title, progress(context));
