@@ -17,10 +17,12 @@ All three exist so that nobody has to copy an NYT cookie.
 
 ### Finished games while the Android app is closed
 
-- `Background.java` runs about every 30 minutes, when Android allows it. It asks NYT for the recent games with one request, and starts the page (without a screen if the app is closed) only when a game has finished or an analysis was cut short.
+- `Check.java` runs about every 30 minutes, when Android allows it. It asks NYT for the recent games with one request. It runs on an alarm, because Android limits the time an app's jobs may take and an analysis uses that up. A regular job is the second way to start it.
+- `Background.java` starts the page (without a screen if the app is closed) only when a game has finished or an analysis was cut short.
 - A run that could not load the list, or whose analysis failed, comes back by itself up to six times. The ⋯ menu shows when the last check ran and how it ended.
 - Android stops the work after about 10 minutes. Every analyzed move is saved, so the next run goes on from there. Leaving the app during an analysis also starts a run.
 - When a new game is analyzed, `Notices.java` shows a notification that opens it. Turning notifications off in the ⋯ menu also turns off the checks.
+- The app also asks NYT whenever it is opened (`refreshGamesIfDue` in `index.html`).
 - `checkForGames` in `shared/app.js` is the page's side. The iPhone app has none of this: iOS gives a closed app too little time to analyze a game.
 
 ## The website's address

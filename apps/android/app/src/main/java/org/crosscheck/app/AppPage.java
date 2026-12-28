@@ -70,6 +70,11 @@ final class AppPage {
         if (!closed) web.evaluateJavascript(text, null);
     }
 
+    /** Has the page look for finished games. Its reports carry the number, so an answer to an earlier request is known. */
+    void check(int ask) {
+        script("window.CrosscheckBridge && CrosscheckBridge.check(" + ask + ")");
+    }
+
     /** Opens a game, also when Android has only just started the app again and the page isn't there yet. */
     void open(String game, String hash) {
         web.evaluateJavascript("Boolean(window.CrosscheckBridge && (CrosscheckBridge.open('" + game + "'), true))", opened -> {
@@ -160,7 +165,7 @@ final class AppPage {
                 settle(id, true, null);
             }
             case "app.checked" -> {
-                Background.checked(context, args.optBoolean("done"), args.optBoolean("refined"),
+                Background.checked(context, args.optInt("ask"), args.optBoolean("done"), args.optBoolean("refined"),
                     args.isNull("failed") ? null : args.optString("failed"));
                 settle(id, true, null);
             }

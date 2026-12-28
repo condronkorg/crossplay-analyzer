@@ -76,9 +76,9 @@ public final class MainActivity extends Activity implements AppPage.Owner {
     static boolean onScreen() { return current != null && current.onScreen; }
 
     /** Has the app's page look for finished games while the app is in the background. False if there is no page. */
-    static boolean check() {
+    static boolean check(int ask) {
         if (current == null) return false;
-        current.page.script("window.CrosscheckBridge && CrosscheckBridge.check()");
+        current.page.check(ask);
         return true;
     }
 

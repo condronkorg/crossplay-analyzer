@@ -25,7 +25,7 @@ from tools.mock_nyt import MOCK_COOKIE, MockCrossplayClient  # noqa: E402
 
 APP = 'org.crosscheck.app.debug'
 PORT = 8130
-REGULAR_CHECK = '1'  # Background.CHECK
+REGULAR_CHECK, ANALYSIS = '1', '2'  # Background.CHECK and CONTINUE
 nyt = MockCrossplayClient(MOCK_COOKIE)
 first = next(game for game in nyt.recent_games() if game.get('game_status') == 'completed')
 # Two moves are enough here, and an emulator is slow to analyze.
@@ -126,11 +126,19 @@ def notices():
     return re.findall(r'android\.title=String \((Your game with [^)]*)\)', dump), re.findall(r'android\.text=String \(((?:You|Draw)[^)]*)\)', dump)
 
 
+def analysis_ended():
+    return 'active' not in shell('cmd', 'jobscheduler', 'get-job-state', APP, ANALYSIS)
+
+
+def run_the_check():
+    print('  regular check:', shell('cmd', 'jobscheduler', 'run', '-f', APP, REGULAR_CHECK).strip())
+
+
 def finish_a_game(name):
     """A game finishes, Android runs the regular check, and the notification must follow."""
     listed.append(name)
     began = time.time()
-    print(name, 'check:', shell('cmd', 'jobscheduler', 'run', '-f', APP, REGULAR_CHECK).strip())
+    run_the_check()
     time.sleep(12)
     # How much of the processor Android gives the work. A process can end while it is being read.
     look = ("for p in $(pgrep -f 'crosscheck|webview:sandboxed'); do echo $(tr '\\0' ' ' < /proc/$p/cmdline) "
@@ -140,7 +148,7 @@ def finish_a_game(name):
     print(name, 'announced after', round(time.time() - began), 's:', titles, texts)
     if len(titles) != 1:
         raise SystemExit('Other games were announced too')
-    wait('the check to end', lambda: 'active' not in shell('cmd', 'jobscheduler', 'get-job-state', APP, REGULAR_CHECK), 60)
+    wait('the check to end', analysis_ended)
 
 
 def tap_the_notice(name):
@@ -203,4 +211,27 @@ wait('the ready tag', lambda: evaluate("[...document.querySelectorAll('.game-tag
 screenshot('android-ready-tag.png')
 if notices()[0]:
     raise SystemExit('Opening the app left its notifications')
+
+# Android holds back the regular job after a long analysis. The alarm must find the game without it.
+leave(close=True)
+shell('cmd', 'jobscheduler', 'cancel', APP, REGULAR_CHECK)
+listed.append('late4game')
+began = time.time()
+print('late4game announced by the alarm after', wait('the alarm to find late4game', lambda: notices()[0] and round(time.time() - began), 400), 's')
+wait('the check to end', analysis_ended)
+shell('am', 'start', '-W', '-n', f'{APP}/org.crosscheck.app.MainActivity')
+wait('the regular check to be planned again', lambda: 'waiting' in shell('cmd', 'jobscheduler', 'get-job-state', APP, REGULAR_CHECK))
+wait('the notification to go', lambda: not notices()[0])
+
+# Another game finishes while one is being analyzed. Both must be announced.
+leave(close=True)
+listed.append('late5game')
+run_the_check()
+wait('the analysis of late5game', lambda: any(path.endswith('/late5game') for _, path in requests), 120)
+listed.append('late6game')
+if analysis_ended():
+    raise SystemExit('The analysis ended too early to check this')
+run_the_check()
+wait('late6game to be found during the analysis', lambda: any(path.endswith('/late6game') for _, path in requests), 200)
+print('Announced', wait('both notifications', lambda: len(notices()[0]) == 2 and notices(), 400))
 print('BACKGROUND CHECK passed')

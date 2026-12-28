@@ -335,6 +335,39 @@ class PhoneAppBrowserTest(unittest.TestCase):
         asked = [json.loads(args['body']) for args in self.named('web.request') if args['path'].endswith('/games/refresh')]
         self.assertEqual(asked, [{'if_stale': False}])
 
+    def refreshes(self):
+        return [json.loads(args['body']) for args in self.named('web.request') if args['path'].endswith('/games/refresh')]
+
+    def test_opening_the_app_asks_nyt_for_finished_games(self):
+        self.connected = True
+        self.use_website_account()
+        self.context.add_init_script("addEventListener('DOMContentLoaded', () => { getReviewQueue().concurrency = 0; })")
+        self.page.clock.install()
+        self.open()
+        expect(self.page.locator('.game-card')).to_have_count(2)
+        self.page.wait_for_function('lastDailyRefreshCheck > 0')
+        self.assertEqual(self.refreshes(), [{'if_stale': False}])
+        come_back = "document.dispatchEvent(new Event('visibilitychange'))"
+        self.page.evaluate(come_back)
+        self.page.wait_for_timeout(300)
+        self.assertEqual(len(self.refreshes()), 1)
+        # Soon and long after the last check: one request each time, and nothing takes it back.
+        for minutes, count in ((2, 2), (90, 3)):
+            before = self.page.evaluate('lastDailyRefreshCheck')
+            self.page.clock.set_system_time(self.page.evaluate('Date.now()') / 1000 + minutes * 60)
+            self.page.evaluate(come_back)
+            self.page.wait_for_function('before => lastDailyRefreshCheck > before', arg=before)
+            self.assertEqual(self.refreshes(), [{'if_stale': False}] * count)
+
+    def test_a_report_says_which_request_it_answers(self):
+        self.hold_back_a_game()
+        self.sign_in(1)
+        self.page.evaluate('ready = true; reviewQueue.concurrency = 0')
+        self.page.wait_for_function('reviewQueue.running === 0')
+        self.finished = True
+        self.page.evaluate('CrosscheckBridge.check(4); CrosscheckBridge.check(5)')
+        self.assertEqual([report['ask'] for report in self.reports(2)], [4, 5])
+
     def test_notifications_can_be_turned_off_in_the_menu(self):
         self.sign_in()
         self.page.wait_for_timeout(1500)

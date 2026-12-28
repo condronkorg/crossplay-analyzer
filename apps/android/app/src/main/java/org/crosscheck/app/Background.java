@@ -13,34 +13,28 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
-import java.io.IOException;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
-import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * Looks for finished games while the app is closed, and analyzes them.
+ * Analyzes finished games while the app is closed.
  *
- * A check is one request to NYT. Only a new finished game, or an analysis that was cut short, starts the page:
- * the app's own one if Android still has it, or else one without a screen. Android decides when a job runs and
- * stops it after about ten minutes. Every analyzed move is saved, so the next job goes on from there.
+ * Check finds the games. A new one, or an analysis that was cut short, starts the page: the app's own one if Android
+ * still has it, or else one without a screen. Android decides when that job runs and stops it after about ten minutes.
+ * Every analyzed move is saved, so the next job goes on from there.
  */
 public final class Background extends JobService {
     private static final int CHECK = 1;
     private static final int CONTINUE = 2;
-    private static final long EVERY_MS = 30 * 60 * 1000;
+    private static final long CHECK_EVERY_MS = 30 * 60 * 1000;
     private static final long SAVE_MS = 1500;
     private static final int MOST_FAILURES = 6;  // in a row, until another game finishes
-    private static final String GAMES = "/svc/games/mp/subscribe/fallback";
 
     private static Background running;  // main thread only
     private static AppPage page;
-    private final Handler handler = new Handler(Looper.getMainLooper());
-    private final List<JobParameters> jobs = new ArrayList<>();
+    private static int asks;  // how often the page was asked to look again
+    private JobParameters work;
 
     private static SharedPreferences state(Context context) {
         return context.getSharedPreferences("background", MODE_PRIVATE);
@@ -53,10 +47,11 @@ public final class Background extends JobService {
     /** Starts or stops the regular checks, to match the person's choice. */
     static void schedule(Context context) {
         JobScheduler jobs = context.getSystemService(JobScheduler.class);
+        Check.plan(context);
         if (!Notices.on(context)) {
             jobs.cancelAll();
         } else if (jobs.getPendingJob(CHECK) == null) {
-            jobs.schedule(job(context, CHECK).setPeriodic(EVERY_MS).setPersisted(true).setRequiresBatteryNotLow(true)
+            jobs.schedule(job(context, CHECK).setPeriodic(CHECK_EVERY_MS).setPersisted(true).setRequiresBatteryNotLow(true)
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).build());
         }
     }
@@ -66,6 +61,23 @@ public final class Background extends JobService {
         if (!Notices.on(context)) return;
         state(context).edit().putBoolean("unfinished", true).putInt("failures", 0).apply();
         workNow(context);
+    }
+
+    /** After a check: `fresh` when the page has something to look at, such as another finished game. */
+    static void goOn(Context context, boolean fresh) {
+        if (MainActivity.onScreen()) return;
+        boolean unfinished = state(context).getBoolean("unfinished", false);
+        if (running != null) {
+            if (unfinished) note(context, "working");
+            if (fresh) askPage();
+        } else if (fresh || (unfinished && context.getSystemService(JobScheduler.class).getPendingJob(CONTINUE) == null)) {
+            workNow(context);
+        }
+    }
+
+    private static void askPage() {
+        asks++;
+        if (!MainActivity.check(asks) && page != null) page.check(asks);
     }
 
     // Android gives an expedited job more of the processor and a time allowance of its own, until that runs out.
@@ -86,6 +98,19 @@ public final class Background extends JobService {
         state(context).edit().putString("note", note).apply();
     }
 
+    /** A check ended. */
+    static void looked(Context context, String note) {
+        state(context).edit().putLong("checked", System.currentTimeMillis()).putString("note", note).apply();
+    }
+
+    /** Keeps the list of finished games. True if one of them is new. */
+    static boolean remember(Context context, Set<String> finished) {
+        Set<String> known = state(context).getStringSet("games", null);
+        if (known != null && known.containsAll(finished)) return false;
+        state(context).edit().putStringSet("games", finished).putBoolean("unfinished", true).putInt("failures", 0).apply();
+        return true;
+    }
+
     /** The app is opening: its own page takes over the work. */
     static void handOver() {
         if (running != null) running.finish();
@@ -93,8 +118,8 @@ public final class Background extends JobService {
     }
 
     /** The page's report. Games are analyzed on battery too, but only refined while the phone charges. */
-    static void checked(Context context, boolean done, boolean refined, String failed) {
-        if (!done) return;
+    static void checked(Context context, int ask, boolean done, boolean refined, String failed) {
+        if (!done || (running != null && ask != asks)) return;  // it hasn't looked at the newest game yet
         int failures = failed == null ? 0 : state(context).getInt("failures", 0) + 1;
         if (failed != null && running == null) return;  // on screen, the person sees what is wrong
         // An ended session stays the reason, and trying again soon would not help.
@@ -106,67 +131,22 @@ public final class Background extends JobService {
 
     @Override
     public boolean onStartJob(JobParameters job) {
+        if (job.getJobId() == CHECK) {
+            Check.run(getApplicationContext(), () -> jobFinished(job, false));
+            return true;
+        }
         if (!Notices.on(this) || MainActivity.onScreen()) return false;
         running = this;
-        jobs.add(job);
-        if (jobs.size() > 1) return true;  // the work under way covers this one
-        new Thread(() -> {
-            state(this).edit().putLong("checked", System.currentTimeMillis()).putString("note", "").apply();
-            boolean fresh = newGames(), needed = fresh || state(this).getBoolean("unfinished", false);
-            handler.post(() -> {
-                if (!jobs.isEmpty()) {
-                    if (needed) analyze();
-                    else finish();
-                }
-            });
-        }).start();
+        work = job;
+        if (state(this).getBoolean("unfinished", false)) note(this, "working");
+        analyze();
         return true;
     }
 
-    // Without an NYT session here, the website may still have one, and only the page can ask it.
-    private boolean newGames() {
-        if (!Nyt.connected(this)) return true;
-        try {
-            Nyt.Response response = Nyt.get(GAMES);
-            // The website may still have a session that works, and only the page can use it.
-            if (response.status == 401 || response.status == 403) { note(this, "session"); return true; }
-            if (response.status != 200) { note(this, "nyt"); return false; }
-            Set<String> finished = finishedGames(response.body);
-            Set<String> known = state(this).getStringSet("games", null);
-            if (known != null && known.containsAll(finished)) return false;
-            state(this).edit().putStringSet("games", finished).putBoolean("unfinished", true).putInt("failures", 0).apply();
-            return true;
-        } catch (IOException e) {
-            note(this, "offline");
-            return false;  // the next check tries again
-        } catch (JSONException e) {
-            note(this, "nyt");
-            return false;
-        }
-    }
-
-    private static Set<String> finishedGames(String body) throws JSONException {
-        Set<String> found = new HashSet<>();
-        JSONArray messages = new JSONObject(body).getJSONArray("msgs");
-        for (int i = 0; i < messages.length(); i++) {
-            JSONObject message = messages.optJSONObject(i);
-            JSONObject recent = message == null ? null : message.optJSONObject("recent-games");
-            JSONArray games = recent == null ? null : recent.optJSONArray("games");
-            for (int j = 0; games != null && j < games.length(); j++) {
-                JSONObject game = games.getJSONObject(j);
-                if ("crossplay".equals(game.optString("game")) && "completed".equals(game.optString("game_status"))) found.add(game.getString("id"));
-            }
-        }
-        return found;
-    }
-
     private void analyze() {
-        if (MainActivity.onScreen()) { finish(); return; }
-        if (state(this).getBoolean("unfinished", false)) {
-            note(this, "working");
-            if (jobs.stream().noneMatch(job -> job.getJobId() == CONTINUE)) workNow(this);
-        }
-        if (MainActivity.check() || page != null) return;
+        asks++;
+        if (MainActivity.check(asks)) return;
+        asks = 0;  // a new page starts to look by itself
         page = new AppPage(getApplicationContext(), new NoScreen(), "/#background");
         // The page lays itself out for a phone even though nobody sees it.
         float density = getResources().getDisplayMetrics().density;
@@ -177,13 +157,11 @@ public final class Background extends JobService {
 
     private void finish() {
         closePage();
-        // Only one of them comes back for what is left, a little later each time.
-        boolean again = !MainActivity.onScreen() && state(this).getBoolean("unfinished", false);
-        for (JobParameters job : jobs) {
-            jobFinished(job, again && (job.getJobId() == CONTINUE || jobs.size() == 1));
-        }
-        jobs.clear();
         if (running == this) running = null;
+        if (work == null) return;
+        // It comes back for what is left, a little later each time.
+        jobFinished(work, !MainActivity.onScreen() && state(this).getBoolean("unfinished", false));
+        work = null;
     }
 
     private static void closePage() {
@@ -196,13 +174,12 @@ public final class Background extends JobService {
 
     @Override
     public boolean onStopJob(JobParameters job) {
-        jobs.removeIf(each -> each.getJobId() == job.getJobId());
-        if (jobs.isEmpty()) {
-            if (state(this).getBoolean("unfinished", false)) note(this, "paused");
-            MainActivity.save();
-            closePage();
-            if (running == this) running = null;
-        }
+        if (job.getJobId() == CHECK) return false;
+        if (state(this).getBoolean("unfinished", false)) note(this, "paused");
+        MainActivity.save();
+        closePage();
+        work = null;
+        if (running == this) running = null;
         return state(this).getBoolean("unfinished", false);  // go on when Android allows more work
     }
 

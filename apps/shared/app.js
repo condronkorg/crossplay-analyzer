@@ -6,7 +6,6 @@
   const config = window.CROSSCHECK_APP_CONFIG;
   const Data = window.CrosscheckGameData;
   const API = '/api/crossplay/';
-  const RESUME_REFRESH_MS = 10 * 60 * 1000;
 
   // ── Native bridge ──────────────────────────────────────────────────────
   const waiting = new Map();
@@ -40,7 +39,7 @@
         void openGame(id);
       } else location.href = './?review=' + encodeURIComponent(id);
     },
-    check: () => void checkForGames(),
+    check: ask => void checkForGames(ask),
     // Android is about to stop the work or this page.
     save() { if (typeof window.flushAllAnalysis === 'function') window.flushAllAnalysis(); }
   };
@@ -466,18 +465,20 @@
   const STALLED_MS = 30 * 1000;
   const pause = time => new Promise(resolve => setTimeout(resolve, time));
   const onReviewPage = () => typeof gameAnalysisProgress === 'function';
-  let checking = false, asked = false, movedAt = 0;
-  async function checkForGames() {
+  let checking = false, asked = false, movedAt = 0, latestAsk = 0;
+  async function checkForGames(ask = 0) {
+    latestAsk = ask;
     asked = true;  // also when an earlier check was frozen halfway
     if (checking) return;
-    if (!onReviewPage()) { void native('app.checked', { done: true, refined: true, failed: 'page' }).catch(() => {}); return; }
+    if (!onReviewPage()) { void native('app.checked', { ask, done: true, refined: true, failed: 'page' }).catch(() => {}); return; }
     checking = true;
-    let listed = false, retries = 0;
+    let listed = false, retries = 0, answering = ask;
     try {
       while (entryStarting) await pause(250);
       for (;;) {
         if (asked) {
           asked = false;
+          answering = latestAsk;
           retries = 0;
           listed = Boolean(nytConfigured && !manualRefreshState && await loadGames({ refresh: true, background: true, recheck: true }));
           newestFirst();
@@ -501,11 +502,11 @@
           flushAllAnalysis();
           await analysisSaveQueue;
         }
-        await native('app.checked', { done, refined, failed });
+        await native('app.checked', { ask: answering, done, refined, failed });
         if (refined && !asked) break;
         await pause(3000);
       }
-    } catch (_) { void native('app.checked', { done: true, refined: true, failed: 'page' }).catch(() => {}); }
+    } catch (_) { void native('app.checked', { ask: latestAsk, done: true, refined: true, failed: 'page' }).catch(() => {}); }
     finally {
       checking = false;
       promptedForSignIn = false;  // nobody saw NYT's page if the session ended during the check
@@ -596,12 +597,6 @@
     if (event.target.closest?.('#refreshButton, #refreshBubble')) promptedForSignIn = false;
   }, true);
 
-  let refreshedAt = Date.now();
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden || Date.now() - refreshedAt < RESUME_REFRESH_MS || !document.getElementById('cookieForm')) return;
-    refreshedAt = Date.now();
-    if (nytConfigured && !manualRefreshState) void loadGames({ refresh: true, background: true, recheck: true });
-  });
   // While the phone charges, stay on until every game is analyzed and refined.
   setInterval(() => {
     const busy = typeof reviewQueue !== 'undefined' && Boolean(reviewQueue?.running || finishingGames);
