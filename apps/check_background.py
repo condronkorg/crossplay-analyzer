@@ -126,8 +126,13 @@ def notices():
     return re.findall(r'android\.title=String \((Your game with [^)]*)\)', dump), re.findall(r'android\.text=String \(((?:You|Draw)[^)]*)\)', dump)
 
 
+def job_state(job):
+    # The command fails when there is no such job.
+    return subprocess.run(['adb', 'shell', 'cmd', 'jobscheduler', 'get-job-state', APP, job], capture_output=True, text=True).stdout
+
+
 def analysis_ended():
-    return 'active' not in shell('cmd', 'jobscheduler', 'get-job-state', APP, ANALYSIS)
+    return 'active' not in job_state(ANALYSIS)
 
 
 def run_the_check():
@@ -188,7 +193,7 @@ wait('the sign-in button', lambda: evaluate("typeof entryStarting !== 'undefined
 evaluate(f"CROSSCHECK_APP_CONFIG.nytSignInUrl = 'http://127.0.0.1:{PORT}/login'; document.getElementById('appNytButton').click()")
 wait('the first game', lambda: evaluate("games.length === 1 && Boolean(localStorage.getItem('crossplay.arrivals'))"))
 wait('its analysis', lambda: evaluate("gameAnalysisProgress(games[0].id)?.kind === 'done'"), 300)
-wait('the regular check to be planned', lambda: 'waiting' in shell('cmd', 'jobscheduler', 'get-job-state', APP, REGULAR_CHECK))
+wait('the regular check to be planned', lambda: 'waiting' in job_state(REGULAR_CHECK))
 if notices()[0]:
     raise SystemExit('A game that was already there was announced')
 
@@ -220,7 +225,7 @@ began = time.time()
 print('late4game announced by the alarm after', wait('the alarm to find late4game', lambda: notices()[0] and round(time.time() - began), 400), 's')
 wait('the check to end', analysis_ended)
 shell('am', 'start', '-W', '-n', f'{APP}/org.crosscheck.app.MainActivity')
-wait('the regular check to be planned again', lambda: 'waiting' in shell('cmd', 'jobscheduler', 'get-job-state', APP, REGULAR_CHECK))
+wait('the regular check to be planned again', lambda: 'waiting' in job_state(REGULAR_CHECK))
 wait('the notification to go', lambda: not notices()[0])
 
 # Another game finishes while one is being analyzed. Both must be announced.
