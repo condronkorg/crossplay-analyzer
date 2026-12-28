@@ -10,8 +10,6 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Build;
-import android.os.Handler;
-import android.os.Looper;
 import android.view.View;
 import java.util.Set;
 import org.json.JSONException;
@@ -28,7 +26,6 @@ public final class Background extends JobService {
     private static final int CHECK = 1;
     private static final int CONTINUE = 2;
     private static final long CHECK_EVERY_MS = 30 * 60 * 1000;
-    private static final long SAVE_MS = 1500;
     private static final int MOST_FAILURES = 6;  // in a row, until another game finishes
 
     private static Background running;  // main thread only
@@ -118,8 +115,9 @@ public final class Background extends JobService {
     }
 
     /** The page's report. Games are analyzed on battery too, but only refined while the phone charges. */
-    static void checked(Context context, int ask, boolean done, boolean refined, String failed) {
-        if (!done || (running != null && ask != asks)) return;  // it hasn't looked at the newest game yet
+    static void checked(AppPage from, Context context, int ask, boolean done, boolean refined, String failed) {
+        if (!done || (from != page && !MainActivity.owns(from))) return;
+        if (running != null && ask != asks) return;  // it hasn't looked at the newest game yet
         int failures = failed == null ? 0 : state(context).getInt("failures", 0) + 1;
         if (failed != null && running == null) return;  // on screen, the person sees what is wrong
         // An ended session stays the reason, and trying again soon would not help.
@@ -165,11 +163,9 @@ public final class Background extends JobService {
     }
 
     private static void closePage() {
-        AppPage closing = page;
+        AppPage leaving = page;
         page = null;
-        if (closing == null) return;
-        closing.script("window.CrosscheckBridge && CrosscheckBridge.save()");
-        new Handler(Looper.getMainLooper()).postDelayed(closing::close, SAVE_MS);
+        if (leaving != null) leaving.leave();
     }
 
     @Override

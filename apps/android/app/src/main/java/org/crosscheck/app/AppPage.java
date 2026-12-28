@@ -37,6 +37,7 @@ final class AppPage {
         void openInBrowser(Uri url);
     }
 
+    private static final long SAVE_MS = 1500;
     // Google reserves this host for files served by an app, so it can never be a real website.
     private static final String HOST = "appassets.androidplatform.net";
     private static final Map<String, String> TYPES = Map.of(
@@ -49,6 +50,7 @@ final class AppPage {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService worker = Executors.newFixedThreadPool(4);
     private boolean closed;
+    private boolean leaving;
 
     @SuppressLint("SetJavaScriptEnabled")
     AppPage(Context context, Owner owner, String address) {
@@ -72,7 +74,19 @@ final class AppPage {
 
     /** Has the page look for finished games. Its reports carry the number, so an answer to an earlier request is known. */
     void check(int ask) {
-        script("window.CrosscheckBridge && CrosscheckBridge.check(" + ask + ")");
+        if (closed || leaving) return;
+        web.evaluateJavascript("Boolean(window.CrosscheckBridge && (CrosscheckBridge.check(" + ask + "), true))", asked -> {
+            // The page is still loading.
+            if (!"true".equals(asked)) handler.postDelayed(() -> check(ask), 1000);
+        });
+    }
+
+    /** Saves the analysis and then closes. Until then the page may send requests, but no longer report or notify. */
+    void leave() {
+        if (leaving) return;
+        leaving = true;
+        script("window.CrosscheckBridge && CrosscheckBridge.save()");
+        handler.postDelayed(this::close, SAVE_MS);
     }
 
     /** Opens a game, also when Android has only just started the app again and the page isn't there yet. */
@@ -126,7 +140,8 @@ final class AppPage {
         // Android can stop the page's process to free memory.
         @Override
         public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
-            owner.gone();
+            if (leaving) close();
+            else owner.gone();
             return true;
         }
     }
@@ -142,7 +157,7 @@ final class AppPage {
                 handler.post(() -> {
                     if (closed) return;
                     if (name.equals("nyt.get") || name.equals("web.request")) worker.execute(() -> request(id, name, args));
-                    else run(id, name, args);
+                    else if (!leaving) run(id, name, args);
                 });
             } catch (JSONException e) {
                 throw new IllegalArgumentException(e);
@@ -165,7 +180,7 @@ final class AppPage {
                 settle(id, true, null);
             }
             case "app.checked" -> {
-                Background.checked(context, args.optInt("ask"), args.optBoolean("done"), args.optBoolean("refined"),
+                Background.checked(this, context, args.optInt("ask"), args.optBoolean("done"), args.optBoolean("refined"),
                     args.isNull("failed") ? null : args.optString("failed"));
                 settle(id, true, null);
             }

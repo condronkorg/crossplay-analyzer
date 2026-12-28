@@ -82,6 +82,8 @@ public final class MainActivity extends Activity implements AppPage.Owner {
         return true;
     }
 
+    static boolean owns(AppPage page) { return current != null && current.page == page; }
+
     static void save() {
         if (current != null) current.page.script("window.CrosscheckBridge && CrosscheckBridge.save()");
     }
