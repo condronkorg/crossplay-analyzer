@@ -104,6 +104,41 @@ class PlayerStatsBrowserTest(unittest.TestCase):
         self.page.mouse.click(box['x'] + box['width'] - 12, box['y'] + 40)
         expect(self.page.locator('.ps-rating-note')).to_contain_text('1235')
 
+    def test_performance_over_time_switches_measure_and_average_and_keeps_the_picked_game(self):
+        self.open_list()
+        self.page.locator('#statsTab').click()
+        self.expect_page('stats')
+        self.page.evaluate("""() => {
+          const game = games.find(game => game.status === 'completed');
+          const list = Array.from({ length: 12 }, (_, i) => ({ game: { ...game, id: 'played' + i, opponent: 'Rival' + i, timestamp: 1792000000 + i * 90000 },
+            result: i % 2 ? 'win' : 'loss', rated: 10, lost: i < 7 ? 40 : 20, good: i < 7 ? 5 : 8, points: 250, turns: 10 }));
+          const card = document.createElement('div');
+          card.id = 'progressCard';
+          card.style.cssText = 'position: fixed; inset: 0 auto auto 0; z-index: 99; width: 360px; background: #fff';
+          card.append(makeProgress(list));
+          document.body.prepend(card);
+        }""")
+        card = self.page.locator('#progressCard')
+        graph, note, tiles = card.locator('.ps-progress-graph'), card.locator('.ps-progress-note'), card.locator('.ps-progress-tiles')
+        expect(card.locator('.ps-game-mark')).to_have_count(12)
+        expect(note).to_contain_text('−2.0 pp per move')
+        expect(tiles).to_contain_text('2.0 better')
+        expect(tiles.locator('.change-up')).to_have_count(1)
+        graph.focus()
+        for _ in range(8):
+            self.page.keyboard.press('ArrowLeft')
+        expect(note).to_contain_text('Beat Rival3')
+        expect(note).to_contain_text('4-game average −4.0')
+        card.get_by_role('button', name='Best moves').click()
+        expect(note).to_contain_text('50% Best or Excellent')
+        expect(note).to_contain_text('Beat Rival3')
+        expect(tiles).to_contain_text('30 pp better')
+        card.get_by_role('button', name='Points', exact=True).click()
+        expect(tiles).to_contain_text('same')
+        expect(card.locator('.ps-progress-axis')).to_have_count(1)
+        # Twelve games are too few for an average of ten with others left to compare to.
+        expect(card.get_by_role('group', name='Games in the rolling average')).to_have_count(0)
+
     def test_the_rating_dot_follows_the_finger_along_the_line_and_lands_on_a_game(self):
         self.page.emulate_media(reduced_motion='no-preference')
         self.open_list()
@@ -280,7 +315,7 @@ class PlayerStatsBrowserTest(unittest.TestCase):
         expect(self.page.locator('.pick-sheet')).to_contain_text('Blunder-free games · 4')
         expect(self.page.locator('.pick-sheet .ps-tie')).to_have_count(4)
 
-    CARDS = ['Summary', 'Rating', 'Skill', 'Points per move', 'Where you lose', 'Opponents', 'Records']
+    CARDS = ['Summary', 'Rating', 'Skill', 'Performance over time', 'Points per move', 'Where you lose', 'Opponents', 'Records']
 
     def open_full_stats(self, size=layouts.PHONE):
         """Stats with every card, from three opponents and made-up grades."""
@@ -325,7 +360,7 @@ class PlayerStatsBrowserTest(unittest.TestCase):
     def test_a_dot_goes_straight_to_its_card_and_the_gaps_stay_even(self):
         self.page.emulate_media(reduced_motion='no-preference')
         self.open_full_stats()
-        for index, name in ((5, 'Opponents'), (1, 'Rating'), (6, 'Records'), (0, 'Summary')):
+        for index, name in ((6, 'Opponents'), (1, 'Rating'), (7, 'Records'), (0, 'Summary')):
             self.page.locator('#statsDots').get_by_role('button', name=name, exact=True).click()
             self.expect_card(index)
             gaps = self.page.evaluate("""() => { const dots = [...document.querySelectorAll('#statsDots rect')].map(dot => [+dot.getAttribute('x'), +dot.getAttribute('width')]);
@@ -345,7 +380,7 @@ class PlayerStatsBrowserTest(unittest.TestCase):
     def test_points_per_move_compares_players_results_and_stages(self):
         self.open_full_stats()
         self.page.locator('#statsDots').get_by_role('button', name='Points per move', exact=True).click()
-        self.expect_card(3)
+        self.expect_card(self.CARDS.index('Points per move'))
         chart = self.page.locator('.ps-box-chart')
         names = self.page.locator('.ps-box-pane.shown .ps-box-label b')
         expect(names).to_have_text(['You', 'Opponents', 'Best option'])
@@ -377,7 +412,7 @@ class PlayerStatsBrowserTest(unittest.TestCase):
         state = lambda: self.page.evaluate("[Math.round(recordsList().scrollTop), recordsList().scrollHeight - recordsList().clientHeight]")
         fades = lambda: self.page.evaluate("['--fade-above', '--fade-below'].map(name => getComputedStyle(recordsList()).getPropertyValue(name))")
         self.page.locator('#statsDots').get_by_role('button', name='Records', exact=True).click()
-        self.expect_card(6)
+        self.expect_card(7)
         self.assertGreater(state()[1], 60)
         self.assertEqual(fades(), ['0px', '28px'])
         heading = self.page.locator('.ps-records .ps-heading').bounding_box()
@@ -387,7 +422,7 @@ class PlayerStatsBrowserTest(unittest.TestCase):
         top, most = state()
         self.assertAlmostEqual(top, most, delta=1)
         self.assertEqual(fades(), ['28px', '0px'])
-        self.expect_card(6)
+        self.expect_card(7)
         self.assertEqual(self.page.locator('.ps-records .ps-heading').bounding_box(), heading)
         # New results keep the place.
         self.page.evaluate("playerStatsShown = ''; renderPlayerStats()")
@@ -396,9 +431,9 @@ class PlayerStatsBrowserTest(unittest.TestCase):
         self.swipe((200, 360), (200, 660))
         self.page.wait_for_timeout(600)
         self.assertEqual(state()[0], 0)
-        self.expect_card(6)
+        self.expect_card(7)
         self.swipe((200, 320), (200, 660))
-        self.expect_card(5)
+        self.expect_card(6)
 
     def test_picking_an_opponent_turns_stats_into_a_head_to_head(self):
         self.open_full_stats()

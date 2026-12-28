@@ -1557,14 +1557,14 @@ body[data-review-layout="phone"] .reel-page[data-page="detail"] .flagged-rest { 
 .ps-averages .ps-left-share { width: 44px; color: var(--muted); font-weight: 500; }
 .ps-big { font-size: 26px; font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* Sideways drags slide the dot instead of turning the page. The dot answers a touch itself: no tap flash or focus ring. */
-.ps-rating-graph { display: block; width: 100%; max-width: 440px; overflow: visible; cursor: pointer; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
-.ps-rating-graph:focus:not(:focus-visible) { outline: none; }
-.ps-rating-graph:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
-.ps-rating-graph line { stroke: var(--line); stroke-width: 1; }
-.ps-rating-graph text { fill: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
-.ps-rating-graph polyline { fill: none; stroke: var(--green); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.ps-rating-graph circle { fill: var(--ink); filter: drop-shadow(0 1.5px 2.5px color-mix(in srgb, var(--shadow) 45%, transparent)); }
-.ps-rating-graph .ps-guide { stroke: var(--ink); opacity: .35; }
+.ps-graph { display: block; width: 100%; max-width: 440px; overflow: visible; cursor: pointer; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.ps-graph:focus:not(:focus-visible) { outline: none; }
+.ps-graph:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
+.ps-graph line { stroke: var(--line); stroke-width: 1; }
+.ps-graph text { fill: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+.ps-graph polyline { fill: none; stroke: var(--green); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ps-graph circle:not(.ps-game-mark) { fill: var(--ink); filter: drop-shadow(0 1.5px 2.5px color-mix(in srgb, var(--shadow) 45%, transparent)); }
+.ps-graph .ps-guide { stroke: var(--ink); opacity: .35; }
 .swing-skill { fill: var(--swing-skill); background: var(--swing-skill); }
 .swing-luck { fill: var(--swing-luck); background: var(--swing-luck); }
 .swing-minor { opacity: .38; }
@@ -1586,12 +1586,12 @@ html[data-skin="halloween"] .ps-left-row th::after { content: ''; display: inlin
 html[data-skin="valentine"] .opponent-favorite .game-card-avatar { position: relative; overflow: visible; }
 html[data-skin="valentine"] .opponent-favorite .game-card-avatar::after { content: ''; position: absolute; right: -6px; bottom: -5px; width: 18px; height: 17px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-12.5 -11.5 25 23'%3E%3Cpath d='M0 9C-6 4-10 .5-10-3.8-10-7-7.6-9-5-9-2.8-9-1-7.8 0-6 1-7.8 2.8-9 5-9 7.6-9 10-7 10-3.8 10 .5 6 4 0 9z' fill='%23d94f82' stroke='%23fffdfb' stroke-width='4' stroke-linejoin='round' paint-order='stroke'/%3E%3C/svg%3E") center / contain no-repeat; }
 html[data-skin="valentine"][data-theme="dark"] .opponent-favorite .game-card-avatar::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-12.5 -11.5 25 23'%3E%3Cpath d='M0 9C-6 4-10 .5-10-3.8-10-7-7.6-9-5-9-2.8-9-1-7.8 0-6 1-7.8 2.8-9 5-9 7.6-9 10-7 10-3.8 10 .5 6 4 0 9z' fill='%23ff86ab' stroke='%23231316' stroke-width='4' stroke-linejoin='round' paint-order='stroke'/%3E%3C/svg%3E"); }
-.ps-rating-pick { display: flex; align-items: center; gap: 12px; max-width: 440px; }
+:is(.ps-rating-pick, .ps-progress-pick) { display: flex; align-items: center; gap: 12px; max-width: 440px; }
 .ps-rating-story { margin: 0 0 6px; color: var(--muted); font-size: 12.5px; white-space: nowrap; }
 .ps-rating-story .swing-luck { margin-left: 5px; }
-.ps-rating-note { display: grid; flex: 1 1 auto; min-width: 0; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
-.ps-rating-note > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ps-rating-open { flex: none; min-height: 40px; padding: 6px 12px; font-size: 12.5px; }
+:is(.ps-rating-note, .ps-progress-note) { display: grid; flex: 1 1 auto; min-width: 0; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+:is(.ps-rating-note, .ps-progress-note) > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(.ps-rating-open, .ps-progress-open) { flex: none; min-height: 40px; padding: 6px 12px; font-size: 12.5px; }
 .ps-rating-open:disabled { visibility: hidden; }
 .ps-decided { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 12px; max-width: 440px; margin-top: 12px; }
 .ps-decided > :first-child, .ps-decided-bar { grid-column: 1 / -1; }
@@ -1599,7 +1599,29 @@ html[data-skin="valentine"][data-theme="dark"] .opponent-favorite .game-card-ava
 .ps-decided-bar > i { flex: 1 1 0; }
 .ps-decided-side { display: grid; font-size: 13px; }
 .ps-decided-side small { color: var(--muted); font-size: 11.5px; }
-.ps-rating-note strong { color: var(--ink); font-size: 15px; font-variant-numeric: tabular-nums; }
+:is(.ps-rating-note, .ps-progress-note) strong { color: var(--ink); font-size: 15px; font-variant-numeric: tabular-nums; }
+/* Performance over time: a mark per game, the rolling average as a line in the theme's skill color. */
+.ps-progress { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; }
+.ps-progress > .ps-heading { margin-bottom: 0; }
+.ps-progress-choices { display: grid; gap: 6px; max-width: 440px; }
+.ps-progress-choices .pick-choice button { flex-basis: 0; }
+.ps-progress-graph polyline { stroke: var(--swing-skill); stroke-width: 3; }
+.ps-progress-graph .ps-line-early { opacity: .4; }
+.ps-game-mark { fill: var(--surface); stroke: var(--swing-skill); stroke-width: 1.5; opacity: .6; transition: opacity .15s ease; }
+.ps-game-mark.won { fill: var(--swing-skill); }
+.ps-game-mark.picked { stroke: var(--ink); opacity: 1; }
+.ps-progress-note b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.ps-progress-key { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; max-width: 440px; color: var(--muted); font-size: 11.5px; }
+.ps-progress-key span { display: inline-flex; align-items: center; gap: 5px; }
+.ps-key-mark { box-sizing: border-box; width: 8px; height: 8px; border: 1.5px solid var(--swing-skill); border-radius: 50%; opacity: .75; }
+.ps-key-mark.won { background: var(--swing-skill); }
+.ps-key-line { width: 16px; height: 3px; border-radius: 2px; background: var(--swing-skill); }
+.ps-progress-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; max-width: 440px; }
+.ps-progress-tiles > div { align-content: start; padding: 8px 9px; }
+.ps-progress-tiles strong { font-size: 19px; font-variant-numeric: tabular-nums; }
+body[data-review-layout] .ps-progress-tiles > div > .fun-label { overflow: hidden; font-size: 10.5px; letter-spacing: .03em; white-space: nowrap; }
+.ps-progress-tiles .fun-sub { font-size: 11px; white-space: nowrap; }
+.ps-progress-tiles .change-up { color: var(--up-ink); } .ps-progress-tiles .change-down { color: var(--down-ink); }
 .ps-heading { margin: 0 0 8px; font-size: 15px; }
 /* Ringed like the grade marks in the key below it; the ring color also fills the gaps between grades. */
 .ps-grades { display: flex; gap: 2px; box-sizing: border-box; height: 18px; margin: 0 1px; border: 1.5px solid var(--you-ring); border-radius: 6px; background: var(--you-ring); box-shadow: 0 0 0 1px var(--you-outline); overflow: hidden; }

@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { boxOf, gameTimes, gameStats, summarize, ratingHistory, rate, chance, ratingStep } = require('./player-stats.js');
+const { boxOf, gameTimes, gameStats, summarize, rolling, progress, ratingHistory, rate, chance, ratingStep } = require('./player-stats.js');
 
 const grid = Array(15).fill('.'.repeat(15));
 const turn = (mine, action, score, extra = {}) => ({ mine, action, score, grid, rack: 'ABCDEFG', bag_count: 50, ...extra });
@@ -324,4 +324,27 @@ test('a sweep counts for the move played and for the Best option on their own', 
     trend: { turns: [] }, movesFor: () => [], isTop: () => true }).scores[0];
   assert.deepEqual([scoresOf('CAB 8H 20', 20, sweep)].map(move => [move.sweep, move.best]), [[false, { score: 80, sweep: true }]]);
   assert.deepEqual([scoresOf('ABCDEFG 8A 80', 80, short)].map(move => [move.sweep, move.best]), [[true, { score: 20, sweep: false }]]);
+});
+
+test('the rolling average weighs every move the same and starts with the games there are', () => {
+  const games = [{ lost: 10, rated: 10 }, { lost: 90, rated: 30 }, { lost: 0, rated: 10 }];
+  assert.deepEqual(rolling(games, 'lost', 'rated', 2), [1, 2.5, 2.25]);
+});
+
+test('progress compares the last games with all before them and finds the best run', () => {
+  const games = [40, 42, 38, 41, 20, 10, 12, 11, 10].map(lost => ({ lost, rated: 10 }));
+  const { recent, earlier, best, clear } = progress(games, 'lost', 'rated', 4, -1);
+  assert.deepEqual([recent, earlier, clear], [-1.075, -3.62, true]);
+  assert.deepEqual(best, { value: -1.075, from: 5, to: 8 });
+  // Within the usual ups and downs, and with nothing earlier to compare to.
+  assert.equal(progress([10, 40, 12, 38, 11, 36].map(lost => ({ lost, rated: 10 })), 'lost', 'rated', 3, -1).clear, false);
+  assert.deepEqual([progress(games, 'lost', 'rated', 20, -1)].map(item => [item.earlier, item.clear, item.best.from]), [[null, false, 0]]);
+});
+
+test('progress lists your analyzed games oldest first', () => {
+  const mine = { rated: 4, lost: 8, turns: 5, points: 100, grades: { best: 2, excellent: 1, inaccuracy: 1, mistake: 0, blunder: 0 } };
+  const list = summarize([entry('new', 3, 400, 300), { ...entry('late', 2, 300, 400), stats: analyzed(mine) }, { ...entry('early', 1, 400, 300), stats: analyzed(mine) },
+    { ...entry('unrated', 0, 400, 300), stats: analyzed({}) }]).progress;
+  assert.deepEqual(list.map(({ game, ...rest }) => [game.id, rest]), [['early', { result: 'win', rated: 4, lost: 8, good: 3, points: 100, turns: 5 }],
+    ['late', { result: 'loss', rated: 4, lost: 8, good: 3, points: 100, turns: 5 }]]);
 });

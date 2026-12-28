@@ -179,6 +179,28 @@
     return { skill, luck: total - skill, by: total ? skill / total > .5 ? 'skill' : 'luck' : null };
   }
 
+  // The average at each game over it and the ones before it, `span` in all, or as many as there are. Every move counts
+  // the same: `sum` and `over` name what to divide. games: oldest first.
+  const share = (games, sum, over) => games.reduce((n, game) => n + game[sum], 0) / games.reduce((n, game) => n + game[over], 0);
+  const rolling = (games, sum, over, span) => games.map((_, at) => share(games.slice(Math.max(0, at + 1 - span), at + 1), sum, over));
+  // The last `span` games against all the earlier ones, and the best `span` in a row (the latest, if they tie).
+  // sign turns the values so that higher is better. clear: the change is over twice its standard error, going by how
+  // much single games differ, so it is more than their usual ups and downs.
+  function progress(games, sum, over, span, sign = 1) {
+    const cut = Math.max(0, games.length - span), late = games.slice(cut), early = games.slice(0, cut);
+    const recent = sign * share(late, sum, over), earlier = early.length ? sign * share(early, sum, over) : null;
+    const error = list => {  // squared, of the average of a list whose games weigh as much as their moves
+      const middle = share(list, sum, over), all = list.reduce((n, game) => n + game[over], 0);
+      return list.length < 2 ? Infinity : list.reduce((n, game) => n + (game[sum] - middle * game[over]) ** 2, 0) / all ** 2 * list.length / (list.length - 1);
+    };
+    let best = null;
+    rolling(games, sum, over, span).forEach((value, at) => {
+      if (at < Math.min(span, games.length) - 1) return;
+      if (!best || value * sign >= best.value) best = { value: value * sign, from: Math.max(0, at + 1 - span), to: at };
+    });
+    return { recent, earlier, best, clear: earlier !== null && Math.abs(recent - earlier) > 2 * Math.abs(sign) * Math.sqrt(error(late) + error(early)) };
+  }
+
   const STRENGTH_GAP = 100;  // rated this far above or below you: a stronger or weaker opponent
   const PACE_GAMES = 8;      // fewer than this say nothing about pace
 
@@ -332,6 +354,9 @@
         streak: scored.length ? { kind: scored[0].result, count: run } : null,
         myAverage: mean('my_score'), opponentAverage: mean('opponent_score') },
       left: known.length ? { games: known.length, you: leftBy('me'), opponents: leftBy('opponent') } : null,
+      // Your analyzed games one by one, oldest first, for rolling() and progress().
+      progress: rated.map(({ game, result, stats: { sides: [mine] } }) => ({ game, result, rated: mine.rated, lost: mine.lost,
+        good: mine.grades.best + mine.grades.excellent, points: mine.points, turns: mine.turns })).reverse(),
       sides, stages, causes, points, strength, pace, best
     };
   }
@@ -348,7 +373,7 @@
     return { mine, theirs, total: mine.total !== null && theirs.total !== null ? mine.total + theirs.total : null };
   }
 
-  const api = { BIG_MOVE, SMALL_MOVE, boxOf, gameTimes, gameStats, summarize, ratingHistory, rate, chance, ratingStep };
+  const api = { BIG_MOVE, SMALL_MOVE, boxOf, gameTimes, gameStats, summarize, rolling, progress, ratingHistory, rate, chance, ratingStep };
   if (node) module.exports = api;
   else root.CrossplayPlayerStats = api;
 })(typeof window !== 'undefined' ? window : globalThis);
