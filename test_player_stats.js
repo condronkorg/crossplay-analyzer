@@ -44,6 +44,17 @@ test('record, streak and averages use every finished game', () => {
   assert.equal(finished, 4);
 });
 
+test('blowout grades do not inflate win chance lost in player statistics', () => {
+  const review = { turns: [turn(true, 'CAB 8H 20', 20)] };
+  const stats = gameStats(review, { quality: { points: [{
+    turnIndex: 0, category: 'blunder', loss: 12, scoreLoss: 30, winLoss: 0,
+    playedMove: { word: 'CAB', score: 20 }, bestMove: { word: 'BAKE', score: 50 },
+  }] }, movesFor: () => [] });
+  assert.equal(stats.sides[0].grades.blunder, 1);
+  assert.equal(stats.sides[0].lost, 0);
+  assert.equal(Object.values(stats.causes)[0].worst.value, 0);
+});
+
 test('luck, skill and comebacks use analyzed games; sums run over all their moves', () => {
   const { best, sides } = summarize([
     entry('a', 1, 400, 300, analyzed({ rated: 10, lost: 20, draws: 10, drawTotal: 30 }, { value: 8, index: 4 })),

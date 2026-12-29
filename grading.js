@@ -148,7 +148,7 @@ window.GradingLab = { ...(() => {
     <p>Sampling error on one win chance is about √(W(1−W) ÷ n): 3 points at 50%, 1 point at 97%. Gaps between moves are steadier, because the draws are shared.</p>
 
     <h2>3. Grades today</h2>
-    <p><b>Order of options.</b> Highest W first, then equity, then score. If the top W is at least 99% or at most 1%, options within 0.5 of it are ordered by score, then equity. With an empty bag, the final margin comes before score. Exact ties are all Best.</p>
+    <p><b>Order of options.</b> Highest win chance first, then equity, then score. In a blowout, immediate score determines the order and equal scores share Best. The default requires a 100% pre-move win chance for the player leading by more than 80 points.</p>
     <p class="eq">L = 100 × (W<sub>best</sub> − W<sub>played</sub>)</p>
     <p><b>Grade.</b> Under 2 is Excellent, or Best if it is the top option. 2 to 5 is an Inaccuracy, 5 to 10 a Mistake, 10 and up a Blunder.</p>
 
@@ -178,7 +178,7 @@ window.GradingLab = { ...(() => {
         <span class="eq">L = max(L<sub>win</sub>, min(cap, L<sub>win</sub> + L<sub>pts</sub>))</span>
         The cap sits just under the next grade, so points alone can’t go past <i data-set="pointsCap"></i>. Win chance still can.</li>
     </ol>
-    <p>L then uses the grade limits: <i data-set="inaccuracy"></i>, <i data-set="mistake"></i> and <i data-set="blunder"></i>. With “Pick Best by” on the current rules, Best is picked as in part 3 instead of steps 1 to 3.</p>
+    <p>L then uses the grade limits: <i data-set="inaccuracy"></i>, <i data-set="mistake"></i> and <i data-set="blunder"></i>. In a blowout, divide the difference in move scores by the points-per-percentage-point setting and apply the same grade limits.</p>
     <p><b>Why 2.5 points to 1%?</b> In the close positions of the sample games, 1% of win chance was worth about 2 points. 2.5 is a little kinder, since the game is not at stake.</p>
 
     <h2>5. The other idea: share of chances</h2>
@@ -215,11 +215,16 @@ window.GradingLab = { ...(() => {
   const DECIDED = .95;  // the summary line and the Decided filter
   const pct = value => value + '%', plain = String;
   const pts = value => value + (value === 1 ? ' point' : ' points');
-  const CHOICES = { points: 'Win chance, then points', current: 'Current rules', inaccuracy: 'Inaccuracy', mistake: 'Mistake', blunder: 'Blunder' };
+  const CHOICES = { points: 'Win chance, then points', current: 'Highest win chance', on: 'On', off: 'Off',
+    inaccuracy: 'Inaccuracy', mistake: 'Mistake', blunder: 'Blunder' };
   // In the order the rules work.
   const SECTIONS = [
+    ['Blowouts', [
+      ['blowout', 'Grade blowouts by move score', null, 'Compare immediate points scored by each move when the pre-move leader meets both thresholds. This applies to both players.'],
+      ['blowoutWin', 'Minimum win chance', pct, 'The leader’s exact pre-move win chance must be at least this high.'],
+      ['blowoutLead', 'Lead must exceed', pts, 'Compare the lead before the move. A lead equal to this limit still uses win chance.']]],
     ['Which move is Best', [
-      ['order', 'Pick Best by', null, 'Win chance always comes first. When it ties, the new way lets points decide, and moves too close to call share Best. The current rules look for the single highest win chance.'],
+      ['order', 'Pick Best by', null, 'For other positions, use the highest win chance or let points decide when the win chances are close.'],
       ['gapEarly', 'Points tie, over 21 tiles left', pts, 'Moves this close in points share Best, and the gap costs nothing. With this many tiles in the bag, points look two turns ahead and are good to about 1.'],
       ['gapMiddle', 'Points tie, 8 to 21 left', pts, 'Points are the average final margin here. This is where they swing the most, by about 3, so a gap has to be bigger to be real.'],
       ['gapLate', 'Points tie, 1 to 7 left', pts, 'With this few tiles left the final margin is good to about 1. Once the bag is empty it is exact, so every point counts.']]],
@@ -360,7 +365,8 @@ window.GradingLab = { ...(() => {
     const rows = [];
     for (const game of games()) game.turns.forEach((turn, at) => {
       if (!turn || (who === 'you' && !turn.mine)) return;
-      const now = turn.now ||= G.gradeToday(turn.moves, turn.played, turn.bag), fresh = G.grade(turn.moves, turn.played, settings, turn.bag);
+      const now = turn.now ||= G.gradeToday(turn.moves, turn.played, turn.bag, turn.position);
+      const fresh = G.grade(turn.moves, turn.played, settings, turn.bag, turn.position);
       rows.push({ game, turn, at, id: game.id + ':' + at, result: fresh, before: now, now: G.label(now), fresh: G.label(fresh) });
     });
     return rows;
@@ -447,7 +453,8 @@ window.GradingLab = { ...(() => {
       if (detail) name.append(el('small', '', detail));
       row.append(name, el('td', '', value)); body.append(row);
     };
-    if (result.isBest) line('Best move', result.best.length > 1 ? 'Shared by ' + result.best.length + ' moves too close to call' : '', '0');
+    if (result.scoreBased) line('Move score given up', moves[best].score + ' − ' + moves[played].score + ' points', pts(result.scoreLoss));
+    else if (result.isBest) line('Best move', result.best.length > 1 ? 'Shared by ' + result.best.length + ' moves too close to call' : '', '0');
     else {
       line('Win chance given up', winText(moves[best].win) + ' − ' + winText(moves[played].win) + (result.side.share ? ', ' + Math.round(result.side.share) + '% by share' : ''), one(result.win));
       line('Points given up', (result.gap ? '(' : '') + (exact ? '' : '≈ ') + one(result.given) + ' points' + (result.gap ? ' − ' + result.gap + ' for a tie)' : '') +
@@ -463,11 +470,12 @@ window.GradingLab = { ...(() => {
     const list = result.order.slice(0, 6);
     if (!list.includes(turn.played)) list.push(turn.played);
     const scroll = el('div', 'scroll'), table = el('table', 'options'), thead = el('thead'), head = el('tr'), body = el('tbody');
-    for (const text of ['Move', 'Score', 'Win', exact ? 'Points' : 'Points ≈', 'Loss']) head.append(el('th', '', text));
+    for (const text of ['Move', 'Score', 'Win', ...(result.scoreBased ? ['Score loss'] : [exact ? 'Points' : 'Points ≈', 'Loss'])]) head.append(el('th', '', text));
     thead.append(head);
     for (const at of list) {
       const move = turn.moves[at], row = el('tr', at === turn.played ? 'played' : '');
-      const cells = [move.name + (move.position ? ' ' + move.position : '') + (at === turn.played ? ' (played)' : '') + (result.best.length > 1 && result.best.includes(at) ? ' · Best' : ''), move.score, winText(move.win), one(move.points), one(result.losses[at].loss)];
+      const cells = [move.name + (move.position ? ' ' + move.position : '') + (at === turn.played ? ' (played)' : '') + (result.best.length > 1 && result.best.includes(at) ? ' · Best' : ''), move.score, winText(move.win),
+        ...(result.scoreBased ? [pts(result.losses[at].scoreLoss)] : [one(move.points), one(result.losses[at].loss)])];
       cells.forEach(text => row.append(el('td', '', text)));
       body.append(row);
     }
@@ -548,7 +556,7 @@ window.GradingLab = { ...(() => {
       try { result = results[cache.key(turn, 'review')]; } catch (_) { /* unreadable turn */ }
       if (!result) return null;
       game.source[at] = { turn, result };
-      return G.fromReview(turn, result, GradingLab.margins(turn, result.moves));
+      return G.fromReview(turn, result, GradingLab.margins(turn, result.moves), review.stored_analysis?.win_trend?.turns?.[at]?.before);
     });
     return game;
   }
@@ -595,7 +603,10 @@ window.GradingLab = { ...(() => {
           played: CrossplayReview.playedMove(turn), seed: new AnalysisCache().seed(turn)
         });
         if (mark !== run) return;
-        if (GradingLab.keepMargins(turn, result.moves, fresh.moves)) { game.turns[at] = G.fromReview(turn, result, GradingLab.margins(turn, result.moves)); worked++; }
+        if (GradingLab.keepMargins(turn, result.moves, fresh.moves)) {
+          game.turns[at] = { ...G.fromReview(turn, result, GradingLab.margins(turn, result.moves)), position: game.turns[at]?.position };
+          worked++;
+        }
         else game.source[at] = null;  // the engine lists different options now: keep the estimates
         queue();
       }

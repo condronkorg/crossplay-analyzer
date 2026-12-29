@@ -39,7 +39,7 @@
   };
   // Choosing a move on the Game tab, or an alternative to preview on the Board tab, shows it on the board.
   const JUMPS = [
-    { from: 'game', selector: '.chart-pick-open, .takeaway-move, .key-moment, .luck-table button, .review-lesson button' },
+    { from: 'game', selector: '.key-moment, .luck-table button, .review-lesson button' },
     { from: 'move', selector: '.option-pick-open, .preview-best-move' },
     // Desktop shows the board beside the list, so a row there previews it at once.
     { from: 'desk', selector: '.previewable-move' }];
@@ -51,7 +51,7 @@
   let pinned = pick(new URL(window.location.href).searchParams.get('layout')) || pick(read(LAYOUT_KEY)) || 'auto';
   let tab = 'game';
   let shownReview = null;
-  let pendingJump = null;
+  let pendingJump = false;
   let tabBar = null;
   const root = () => document.getElementById('reviewPanel');
   const layout = () => pinned === 'classic' ? 'classic' : PHONE.matches ? 'phone' : 'desktop';
@@ -489,7 +489,7 @@
   }
 
   // ---------- Smooth movement for taps on tabs, dots and page hints ----------
-  // Every tab switch made by a tap or a jump (Open on board, Key moments, the move table) takes the
+  // Every tab switch made by a tap or a jump (the timeline, Key moments, the move table) takes the
   // same time as a swipe settling.
   const TAB_SWITCH_MS = 380;
   const animating = new Map();
@@ -588,20 +588,20 @@
     if (!node?.classList.contains('reel-shell') || !pane) return;
     const from = layout() === 'phone' ? pane.dataset.pane : null;
     if (!JUMPS.some(rule => (!from || rule.from === from) && event.target.closest(rule.selector))) return;
-    pendingJump = layout() === 'phone' ? { tab: 'move', page: 0 } : { tab: 'desk', page: 0 };
+    pendingJump = true;
     // If the click re-renders, apply() makes the jump; otherwise make it now.
     setTimeout(() => { if (pendingJump) jump(); }, 0);
   }
 
   function jump() {
-    const target = pendingJump;
-    pendingJump = null;
-    const pane = root()?.querySelector('.reel-pane[data-pane="' + target.tab + '"]');
+    pendingJump = false;
+    const target = layout() === 'phone' ? 'move' : 'desk';
+    const pane = root()?.querySelector('.reel-pane[data-pane="' + target + '"]');
     if (!pane) return;
-    if (target.tab !== tab) {
-      goPage(pane, target.page, false);
-      goTab(target.tab, true, false);
-    } else if (currentPage(pane) !== target.page) goPage(pane, target.page, true);
+    if (target !== tab) {
+      goPage(pane, 0, false);
+      goTab(target, true, false);
+    } else if (currentPage(pane) !== 0) goPage(pane, 0, true);
   }
 
   // ---------- Wiring ----------
@@ -668,6 +668,7 @@
       reRender();
     },
     showTab(key) { goTab(key, false); },
+    openBoard: jump,
     // Content that fills in later (the rarest word) can push a page past the screen: fit it again.
     refit() { fitPages(); },
     showPage(index, key = tab) {

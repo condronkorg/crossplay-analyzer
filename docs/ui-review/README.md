@@ -28,7 +28,7 @@ biggest misses, and your opponent's biggest miss). Each moment opens its move on
 The win chance chart has separate opening, move, and refill markers. Draws use neutral markers and dashed links. Move markers are circles with a light ring for you and squares with a
 dark ring for your opponent (the same shapes as the avatars), colored by grade, with a star
 badge on each sweep's marker. The card under it describes the move you tap or drag to, starting
-on the biggest swing. The turn selector and Move/Draw buttons provide large selection targets. A draw card shows the actual drawn and kept tiles and its own win-chance change. Best, Mistake, and Blunder labels stay; Inaccuracy keeps its color without a text label. **Open on board** shows the selected phase on the Board tab.
+on the biggest swing. Tap a move, drag and release on a move, or use the chart's turn controls to open it on the Board tab. The move card also shows the drawn and kept tiles and their effect on win chance.
 
 ![Phone win chance chart](mobile-chart.png)
 
@@ -36,7 +36,7 @@ on the biggest swing. The turn selector and Move/Draw buttons provide large sele
 
 The board with your win chance before the move, after it, and with the best move. The bar left
 of the board shows your chance after the move, with the move's change in green or red. Drag
-across the timeline under the board to step through the turns.
+across the turn scrubber under the board to step through the game. The mover's rack shows the tiles before the selected move.
 
 ![Phone Board tab with the board and timeline](mobile.png)
 

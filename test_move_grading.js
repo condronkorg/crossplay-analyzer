@@ -8,6 +8,49 @@ const Bag = require('./bag-emptying-analysis.js');
 const option = (win, points, score = points) => ({ win, points, score, equity: points });
 const defaults = G.preset('points');
 
+test('default blowout needs a lead above 80 and 100% win chance for the pre-move leader', () => {
+  const settings = G.REVIEW;
+  for (const turn of [{ mine: true, mover_score: 301, other_score: 220 },
+    { mine: false, mover_score: 220, other_score: 301 }]) {
+    assert.equal(G.isBlowout(G.reviewPosition(turn, { mine: 100 }), settings), true);
+    assert.equal(G.isBlowout(G.reviewPosition(turn, { mine: 99.99 }), settings), false);
+    assert.equal(G.isBlowout(G.reviewPosition(turn, { mine: 0 }), settings), false);
+    assert.equal(G.isBlowout(G.reviewPosition(turn, { mine: 100, unavailable: true }), settings), false);
+    assert.equal(G.isBlowout(G.reviewPosition(turn, null), settings), false);
+  }
+  const atLimit = G.reviewPosition({ mine: true, mover_score: 300, other_score: 220 }, { mine: 100 });
+  assert.equal(G.isBlowout(atLimit, settings), false);
+  const opponent = G.reviewPosition({ mine: true, mover_score: 220, other_score: 301 }, { mine: 1 });
+  assert.equal(G.isBlowout(opponent, { ...settings, blowoutWin: 99 }), true);
+  assert.equal(G.isBlowout(opponent, { ...settings, blowoutWin: 99, blowout: 'off' }), false);
+  assert.equal(G.isBlowout(opponent, { ...settings, blowoutWin: 99, blowoutLead: 81 }), false);
+});
+
+test('only a provisional estimate that could switch the grade makes a high-lead turn pending', () => {
+  const turn = { mine: true, mover_score: 301, other_score: 220 };
+  const before = { mine: 99.99, provisional: true };
+  assert.equal(G.blowoutPending(turn, before, G.REVIEW), true);
+  assert.equal(G.blowoutPending(turn, { ...before, provisional: false }, G.REVIEW), false);
+  assert.equal(G.blowoutPending(turn, { ...before, unavailable: true }, G.REVIEW), false);
+  assert.equal(G.blowoutPending(turn, { ...before, retryable: true }, G.REVIEW), false);
+  assert.equal(G.blowoutPending(turn, before, { ...G.REVIEW, blowoutLead: 81 }), false);
+});
+
+test('default evaluation changes from win probability to immediate score only in blowouts', () => {
+  const moves = [option(1, 111, 7), option(.997, 25, 42), option(.95, 88, 42)];
+  const standard = G.gradeToday(moves, 1, 0, { spread: 80, leaderWin: 100 });
+  assert.deepEqual(standard.best, [0]);
+  assert.ok(Math.abs(standard.loss - .3) < 1e-9);
+
+  const blowout = G.gradeToday(moves, 0, 0, { spread: -81, leaderWin: 100 });
+  assert.deepEqual(blowout.best, [1, 2]);
+  assert.equal(blowout.scoreLoss, 35);
+  assert.equal(blowout.loss, 14);
+  assert.equal(blowout.category, 'blunder');
+  assert.equal(G.grade(moves, 0, { ...G.REVIEW, pointsPerPp: 5 }, 0,
+    { spread: -81, leaderWin: 100 }).category, 'mistake');
+});
+
 test('close games keep the win chance grade', () => {
   const result = G.grade([option(.60, 10), option(.54, 40)], 1, defaults);
   assert.equal(result.weight, 0);
