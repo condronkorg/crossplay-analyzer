@@ -30,8 +30,10 @@ class AnalysisRestoreBrowserTest(unittest.TestCase):
             await analyzeReviewTurn(context, index, 'review');
           }
           await finishReviewAnalysis(context);
-          // Fully saved fixtures include the independent known-rack pipeline.
+          // A finished timeline can leave Perfect Info running with its own queue.
           await runHindsightTimeline(context);
+          while (context.perfectRunning || context.perfectRestart)
+            await new Promise(resolve => setTimeout(resolve, 0));
           await flushAnalysisSave(currentReview, context.cache);
           window.restoreSaved = structuredClone({...currentReview, stored_analysis:{
             version:ANALYSIS_VERSION, turn_analyses:context.cache.results,
