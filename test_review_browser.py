@@ -1724,9 +1724,11 @@ class ReviewBrowserTest(unittest.TestCase):
         self.assert_automatic_analysis_is_saved_and_reused()
 
     def test_automatic_analysis_with_bundled_quackle_is_saved_and_reused(self):
-        self.assert_automatic_analysis_is_saved_and_reused()
+        # The parallel CI suite can take more than two minutes to grade all six
+        # moves with the real engine. This test checks saving and reuse.
+        self.assert_automatic_analysis_is_saved_and_reused(grade_timeout=240_000)
 
-    def assert_automatic_analysis_is_saved_and_reused(self):
+    def assert_automatic_analysis_is_saved_and_reused(self, grade_timeout=120_000):
         self.page.evaluate('''() => {
           startBackgroundAnalysis=window.automaticAnalysis;prepareViewedTurn=window.automaticViewedTurn;
           window.positionPolicyRequests=[];const request=workerRequest;
@@ -1744,7 +1746,7 @@ class ReviewBrowserTest(unittest.TestCase):
 
         self.page.route('**/api/crossplay/games/mockgame01/analysis', save)
         self.open_game()
-        expect(self.page.locator('.quality-panel .trend-status')).to_contain_text('Your review is ready', timeout=120_000)
+        expect(self.page.locator('.quality-panel .trend-status')).to_contain_text('Your review is ready', timeout=grade_timeout)
         # The private-best policy timeline plays every sample to the end; under the parallel suite the
         # real engine needs more than two minutes here (about 1:50 alone).
         expect(self.page.locator('#trendStatus')).to_contain_text('Position WP complete', timeout=300_000)
