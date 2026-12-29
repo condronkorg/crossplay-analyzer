@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { topOptionIndices, mostStrategic, gameTakeaway, baseForms, rarestWords, withEasterEgg } = require('./review-stats.js');
+const { topOptionIndices, mostStrategic, baseForms, rarestWords, withEasterEgg } = require('./review-stats.js');
 
 const move = (word, win, score, equity = 0, extra = {}) => ({ action: 'place', word, win, score, equity, ...extra });
 
@@ -152,48 +152,4 @@ test('no HAIRNETS, or only a swap of those letters, leaves the list alone', () =
   assert.equal(result.shift(1), 1);
   const named = withEasterEgg([move('TOP', .8, 30), { action: 'place', tiles: 'HAIRNETS', position: '8D' }], () => 'hairnets', onBoard);
   assert.equal(named.moves[1].word, 'HIARNETS');
-});
-
-const entry = (index, mine, loss, before, after) => ({ index, mine, loss, before, after });
-
-test('takeaway: a loss turns on your last error that dropped you below 50% for good', () => {
-  const entries = [entry(0, true, 7, 60, 40), entry(1, false, 0, 40, 55), entry(2, true, 3, 70, 10), entry(3, false, 0, 10, 0)];
-  const { turning, moves, costly } = gameTakeaway(entries, 'loss');
-  assert.equal(turning.index, 2);
-  assert.deepEqual(moves.map(item => item.index), [2, 0], 'the turning play leads even when another cost more');
-  assert.equal(costly, 2);
-});
-
-test('takeaway: a win turns on the opponent’s error, and a swing nobody misplayed is not a turning play', () => {
-  const entries = [entry(0, true, 9, 50, 20), entry(1, false, 12, 20, 90), entry(2, true, 0, 90, 100)];
-  assert.equal(gameTakeaway(entries, 'win').turning.index, 1);
-  assert.equal(gameTakeaway([entries[0], entry(1, false, .5, 20, 90)], 'win').turning, null);
-  assert.equal(gameTakeaway([entry(0, true, 6, 20, 90)], 'win').turning, null, 'your own play cannot be the loser’s error');
-  assert.equal(gameTakeaway([...entries, entry(3, true, 0, 100, 30)], 'win').turning, null, 'the lead must be kept');
-});
-
-test('takeaway: the turning play is named early only when refining cannot change it', () => {
-  const early = (...values) => ({ ...entry(...values), refining: true });
-  const clear = gameTakeaway([early(0, true, 9, 90, 20), early(1, false, 0, 20, 18)], 'loss');
-  assert.deepEqual([clear.turning.index, clear.unsure], [0, false]);
-  // Turn 2 dips close enough to 50 that it may be where the game really got away.
-  const close = gameTakeaway([early(0, true, 9, 90, 20), early(1, true, 6, 40, 30)], 'loss');
-  assert.deepEqual([close.turning, close.unsure], [null, true]);
-  assert.deepEqual(close.moves.map(item => item.index), [0, 1], 'the moves to work on do not wait');
-  const final = gameTakeaway([entry(0, true, 9, 90, 20), entry(1, true, 6, 40, 30)], 'loss');
-  assert.deepEqual([final.turning.index, final.unsure], [0, false]);
-});
-
-test('takeaway: at most two mistakes, else one inaccuracy, else nothing', () => {
-  const four = [5, 9, 30, 6].map((loss, index) => entry(index, true, loss, 60, 60));
-  assert.deepEqual(gameTakeaway(four, 'draw').moves.map(item => item.index), [2, 1]);
-  const small = gameTakeaway([entry(0, true, 2.5, 60, 60), entry(1, true, 4, 60, 60), entry(2, false, 20, 60, 60)], 'win');
-  assert.deepEqual([small.moves.map(item => item.index), small.costly], [[1], 0]);
-  assert.deepEqual(gameTakeaway([entry(0, true, 1.9, 60, 60), entry(1, true, null, 60, 60)], 'loss').moves, []);
-});
-
-test('the takeaway follows a tuning’s own limits', () => {
-  const entries = [{ index: 0, mine: true, loss: 4, before: 80, after: 80 }, { index: 1, mine: true, loss: 3, before: 80, after: 80 }];
-  assert.equal(gameTakeaway(entries, 'win').costly, 0);
-  assert.equal(gameTakeaway(entries, 'win', { inaccuracy: 1, mistake: 3 }).costly, 2);
 });

@@ -43,6 +43,46 @@ class AnalysisTuningTest(unittest.TestCase):
         self.open_game()
         self.page.evaluate(DECIDED, TURN)
 
+    def test_blowout_regrades_cached_moves_when_before_win_probability_arrives(self):
+        self.use_saved_analysis()
+        self.open_game()
+        self.page.evaluate("""index => {
+          const context = contextFor(currentReview), turn = currentReview.turns[index];
+          Object.assign(turn, {mover_score: 301, other_score: 220});
+          window.blowoutFixture = (mine, provisional = false) => {
+            const turns = [...(context.trend?.turns || [])];
+            turns[index] = {...turns[index], before: {mine, provisional}};
+            context.trend = {...context.trend, turns};
+            syncVisibleContext(context);
+          };
+        }""", TURN)
+        self.page.evaluate(DECIDED.replace("score: 5", "score: points").replace("tiles: 'TEA'}, .99,", "tiles: 'TEA'}, .95,"), TURN)
+        self.page.evaluate("blowoutFixture(99.99, true)")
+        self.assertTrue(self.page.evaluate('index => qualityPointForTurn(index).provisional', TURN))
+        self.page.evaluate("blowoutFixture(99.99)")
+        self.assertEqual(self.grade(), ['Best', 0])
+        self.assertFalse(self.page.evaluate('index => qualityPointForTurn(index).provisional', TURN))
+        wpa = self.page.evaluate("""() => makeGameOverview(currentReview)
+          .querySelector('.overview-wpa-average').textContent""")
+        self.page.evaluate("blowoutFixture(100)")
+        self.assertEqual(self.grade(), ['Inaccuracy', 4])
+        expect(self.page.locator('.moves-table tbody tr').first).to_contain_text('TEA')
+        expect(self.page.locator('.move-stats')).to_contain_text('Move score')
+        self.assertIn('10 points more', self.page.evaluate("""index =>
+          makeChartPick(currentReview, index).querySelector('.chart-pick-best').textContent""", TURN))
+        self.assertEqual(self.page.evaluate("""() => makeGameOverview(currentReview)
+          .querySelector('.overview-wpa-average').textContent"""), wpa)
+        self.assertEqual(self.page.evaluate('index => qualityPointForTurn(index).winLoss', TURN), 0)
+        self.assertTrue(self.page.evaluate('index => JSON.stringify(contextFor(currentReview).quality.points.find(p => p.turnIndex === index)) === savedPoint', TURN))
+        self.page.evaluate("openTuning()")
+        expect(self.page.locator('#set-blowoutLead')).to_have_value('80')
+        self.page.locator('#set-blowoutLead').fill('81')
+        self.assertEqual(self.grade(), ['Inaccuracy', 4])
+        self.page.locator('#tuningSave').click()
+        self.assertEqual(self.grade(), ['Best', 0])
+        self.page.locator('#tuningReset').click()
+        self.assertEqual(self.grade(), ['Inaccuracy', 4])
+
     def test_a_saved_tuning_regrades_the_review_and_reset_brings_the_defaults_back(self):
         self.open_decided()
         start = self.grade()
@@ -107,7 +147,8 @@ class AnalysisTuningTest(unittest.TestCase):
         def lose(win):  # the move played wins this often instead of 99%
             self.page.evaluate(DECIDED.replace('playedMove(turn), .99,', 'playedMove(turn), %s,' % win).replace('best: moves[1]', 'best: moves[2]'), TURN)
         # The move played was Best: the same columns, both cards, and every difference in Best's purple.
-        self.page.evaluate(DECIDED.replace('bestStaticEquity: 40', 'bestStaticEquity: 30'), TURN)
+        self.page.evaluate(DECIDED.replace("tiles: 'TEA'}, .99,", "tiles: 'TEA'}, .989,")
+                           .replace('bestStaticEquity: 40', 'bestStaticEquity: 30'), TURN)
         self.assertEqual(boxes(), ['0.0 pp grade-best grade-top'] + ['0.0 grade-best grade-top'] * 2)
         expect(self.page.locator('.md-move-best')).to_contain_text('Same move')
         # The points gap is 10, less 2 for noise, at 2.5 points per pp: an Inaccuracy. Equity is read the same way.

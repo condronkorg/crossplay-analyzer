@@ -83,11 +83,12 @@
       side.turns++;
       side.points += Number(turn.score) || 0;
       if (point && Number.isFinite(point.loss) && GRADES.includes(point.category)) {
+        const winLoss = Math.max(0, point.winLoss ?? point.loss);
         side.rated++;
-        side.lost += Math.max(0, point.winLoss ?? point.loss);
+        side.lost += winLoss;
         const stage = stages[turn.mine ? 0 : 1][stageOf(turn)];
         stage.moves++;
-        stage.lost += Math.max(0, point.winLoss ?? point.loss);
+        stage.lost += winLoss;
         const left = pointsLeft(turn, point, moves);
         if (left !== null) {
           stage.leftMoves++;
@@ -97,8 +98,8 @@
         if (cause) {
           const entry = causes[cause] ||= { moves: 0, lost: 0, worst: null };
           entry.moves++;
-          entry.lost += point.loss;
-          if (!entry.worst || point.loss > entry.worst.value) entry.worst = { value: point.loss, index,
+          entry.lost += winLoss;
+          if (!entry.worst || winLoss > entry.worst.value) entry.worst = { value: winLoss, index,
             played: point.playedMove.word, best: point.bestMove.word };
         }
         side.grades[point.category === 'best' && !isTop(point, turn, moves) ? 'excellent' : point.category]++;
@@ -241,7 +242,7 @@
         if (!total.worst || found.worst.value > total.worst.value) total.worst = { game, ...found.worst };
       }
       return total;
-    }).filter(item => item.moves).sort((a, b) => b.lost - a.lost);
+    }).filter(item => item.lost > 0).sort((a, b) => b.lost - a.lost);
 
     // Points per move, over the same analyzed games as the rest of the skill numbers.
     const everyMove = analyzed.flatMap(({ result, stats }) => (stats.scores || []).map(move => ({ ...move, result })));

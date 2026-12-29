@@ -7,6 +7,7 @@ import datetime
 import re
 import unittest
 
+from PIL import Image
 from playwright.sync_api import expect
 
 import test_layouts_browser as layouts
@@ -244,36 +245,48 @@ class V3FeaturesBrowserTest(unittest.TestCase):
         expect(rows.nth(1)).to_contain_text('HIARNETS')
         expect(rows.nth(3)).to_contain_text('HAIRNETS')
 
-    def test_the_takeaway_waits_for_final_values_then_opens_the_better_play(self):
-        self.use_saved_analysis(my_score=10, opponent_score=20)
+    def test_game_image_download_contains_the_same_snapshot_as_the_preview(self):
+        self.use_saved_analysis()
         self.open_game()
-        index = self.page.evaluate('currentReview.turns.findIndex(turn => turn.mine)')
-        better = {'action': 'place', 'word': 'TEA', 'tiles': 'TEA', 'position': '1A', 'score': 30, 'win': .7, 'equity': 5}
-        set_values = '''([index, better, early]) => {
-          moveQualityResults = {...moveQualityResults, points: currentReview.turns.map((turn, turnIndex) => ({
-            turnIndex, provisional: early, loss: turnIndex === index ? 20 : 0, category: turnIndex === index ? 'blunder' : 'best',
-            bestMove: better, playedMove: null}))};
-          trendResults = {...trendResults, turns: currentReview.turns.map((_, at) => ({
-            before: {mine: at > index ? 20 : 60, provisional: early}, move: {mine: at >= index ? 20 : 60, provisional: early}}))};
-          const turn = currentReview.turns[index];
-          positionCache.results[positionCache.key(turn, 'review')] = {simulated: true, iterationsCompleted: 277, moves: [better]};
-          const progress = window.realProgress ??= analysisProgress;
-          window.analysisProgress = context => ({...progress(context), done: !early});
-          renderReview();
-        }'''
-        takeaway = self.page.locator('.takeaway')
-        self.page.evaluate(set_values, [index, better, True])
-        expect(takeaway).to_contain_text('Ready once every move is graded')
-        expect(takeaway.locator('.takeaway-move')).to_have_count(0)
-        self.page.evaluate(set_values, [index, better, False])
-        expect(takeaway).to_contain_text(f'on turn {index + 1} is where the game got away.')
-        row = takeaway.locator('.takeaway-move')
-        expect(row).to_have_count(1)
-        expect(row).to_contain_text('TEA')
-        expect(row).to_contain_text('Blunder −20.0')
-        row.click()
-        self.page.wait_for_function("CrossplayLayouts.tab === 'move'")
-        self.assertEqual(self.page.evaluate('[currentTurnIndex, previewCandidate?.word]'), [index, 'TEA'])
+        summary = self.page.locator('.summary-panel')
+        expect(summary.get_by_role('region', name='Takeaway')).to_have_count(0)
+        summary.get_by_role('button', name='Share image').click()
+        image = self.page.get_by_role('dialog', name='Share game image')
+        preview = image.get_by_role('img', name='Game summary image')
+        expect(preview).to_be_visible()
+        preview_bytes = preview.evaluate('async img => Array.from(new Uint8Array(await (await fetch(img.src)).arrayBuffer()))')
+
+        with self.page.expect_download() as download:
+            image.get_by_role('link', name='Download PNG').click()
+        self.assertEqual(download.value.suggested_filename, 'crossplay-game.png')
+        self.assertEqual(download.value.path().read_bytes(), bytes(preview_bytes))
+        with Image.open(download.value.path()) as png:
+            self.assertEqual(png.format, 'PNG')
+            self.assertGreaterEqual(png.width, 1200)
+            self.assertGreaterEqual(png.height, 1000)
+            self.assertGreater(len(png.getcolors(20_000)), 100)
+        self.page.keyboard.press('Escape')
+        expect(image).to_have_count(0)
+        expect(summary.get_by_role('button', name='Share image')).to_be_focused()
+
+    def test_game_image_can_be_shared_as_a_png_file(self):
+        self.use_saved_analysis()
+        self.open_game(layouts.DESKTOP)
+        self.page.evaluate("""() => {
+          const isPNG = data => data.files.length === 1 && data.files[0].type === 'image/png';
+          Object.defineProperty(navigator, 'canShare', {value: isPNG});
+          Object.defineProperty(navigator, 'share', {value: async data => {
+            window.sharedPng = isPNG(data) && Array.from(
+              new Uint8Array(await data.files[0].arrayBuffer()).slice(0, 8));
+          }});
+          document.querySelector('.reel-pane').scrollTop =
+            document.querySelector('.reel-page[data-page="game"]').offsetTop;
+        }""")
+        self.page.get_by_role('button', name='Share image').click()
+        image = self.page.get_by_role('dialog', name='Share game image')
+        image.get_by_role('button', name='Share PNG').click()
+        self.page.wait_for_function('window.sharedPng')
+        self.assertEqual(self.page.evaluate('window.sharedPng'), [137, 80, 78, 71, 13, 10, 26, 10])
 
     def test_highlights_name_the_rarest_word_and_the_most_strategic_play(self):
         self.use_saved_analysis()

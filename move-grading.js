@@ -1,6 +1,5 @@
-/* Move grades with tunable settings, for Analysis tuning in the review and for grading.html. No DOM, so
-   test_move_grading.js can check it directly. Until someone saves their own tuning the review grades by win
-   chance alone (CrossplayReview.qualityBand and topOptionIndices); gradeToday reproduces that.
+/* Move grades with tunable settings, for Analysis tuning in the review and for grading.html.
+   Defaults grade win chance, switching to immediate scores once the pre-move leader meets both blowout limits.
 
    A tuning works in this order:
    1. Win chance. Moves within `tie` of the top one are as likely to win.
@@ -19,6 +18,9 @@
 
   // Every setting, its range, and its starting value. Order and wording belong to the page.
   const FIELDS = {
+    blowout: { options: ['on', 'off'], value: 'on' },
+    blowoutWin: { min: 50, max: 100, step: .1, value: 100 },
+    blowoutLead: { min: 0, max: 500, step: 1, value: 80 },
     order: { options: ['points', 'current'], value: 'points' },  // Best by the steps above, or by the review's own rules
     tie: { min: 0, max: 5, step: .25, value: 1 },              // win chances this close (pp) count as a tie, when ahead
     tieBehind: { min: 0, max: 5, step: .25, value: 1 },        // and when behind
@@ -95,6 +97,43 @@
 
   const band = (loss, s) => loss < s.inaccuracy ? 'best' : loss < s.mistake ? 'inaccuracy' : loss < s.blunder ? 'mistake' : 'blunder';
 
+  const scoreSpread = turn => finite(turn?.mover_score) && finite(turn?.other_score) ? turn.mover_score - turn.other_score : null;
+
+  function reviewPosition(turn, before) {
+    const mine = before?.mine, spread = scoreSpread(turn);
+    if (before?.unavailable || !finite(mine) || mine < 0 || mine > 100 ||
+        typeof turn?.mine !== 'boolean' || spread === null) return null;
+    return { spread, leaderWin: turn.mine === (spread > 0) ? mine : 100 - mine };
+  }
+
+  function qualifyingLead(spread, settings) {
+    return settings.blowout === 'on' && finite(spread) && Math.abs(spread) > settings.blowoutLead;
+  }
+
+  function isBlowout(position, settings) {
+    return qualifyingLead(position?.spread, settings) && position.leaderWin >= settings.blowoutWin;
+  }
+
+  function blowoutPending(turn, before, settings) {
+    return Boolean(before?.provisional && !before.unavailable && !before.retryable &&
+      typeof turn?.mine === 'boolean' && qualifyingLead(scoreSpread(turn), settings));
+  }
+
+  const winBest = moves => Stats.topOptionIndices(moves, null, true);
+
+  function gradeByScore(moves, played, settings) {
+    const order = moves.map((_, at) => at).sort((a, b) => moves[b].score - moves[a].score);
+    const highest = moves[order[0]].score;
+    const best = order.filter(at => moves[at].score === highest);
+    const losses = moves.map(move => {
+      const scoreLoss = highest - move.score;
+      const loss = scoreLoss / settings.pointsPerPp;
+      return { scoreLoss, win: 0, points: loss, given: scoreLoss, loss };
+    });
+    const own = losses[played] || losses[best[0]];
+    return { ...own, scoreBased: true, best, order, losses, category: band(own.loss, settings), isBest: best.includes(played) };
+  }
+
   // 0 while the game is open, 1 once it is decided, on a smooth curve between the two settings.
   // It is the same for 95% and 5%.
   function decided(win, s) {
@@ -134,14 +173,17 @@
 
   // Grade one option of a turn against the rest. With the 'today' preset, Best is the review's own pick and the
   // loss is from the top win chance, so the usual limits give exactly the review's grades.
-  function grade(moves, played, settings, bag) {
+  function grade(moves, played, settings, bag, position) {
+    if (isBlowout(position, settings) && moves.length && moves.every(move => finite(move.score))) {
+      return gradeByScore(moves, played, settings);
+    }
     const s = settings, top = Math.max(...moves.map(move => move.win));
     const side = sideOf(top, s), weight = side.weight / 100 * decided(top, s);
     const gap = s.ignorePoints ? Infinity : pointsGap(s, bag, moves.every(move => move.exact !== false));
     const tied = at => (top - moves[at].win) * 100 <= side.tie + SAME;
     const compare = (a, b) => { for (const key of ['win', 'points', 'score']) if (Math.abs(moves[a][key] - moves[b][key]) > SAME) return moves[b][key] - moves[a][key]; return a - b; };
     let best;
-    if (s.order === 'current') best = Stats.topOptionIndices(moves, { bag_count: bag });
+    if (s.order === 'current') best = winBest(moves);
     else {
       const even = moves.map((_, at) => at).filter(tied), most = Math.max(...even.map(at => moves[at].points));
       best = even.filter(at => s.ignorePoints || most - moves[at].points <= gap + SAME).sort(compare);
@@ -176,8 +218,11 @@
   }
 
   // What the review shows now.
-  function gradeToday(moves, played, bag) {
-    const best = Stats.topOptionIndices(moves, { bag_count: bag });
+  function gradeToday(moves, played, bag, position) {
+    if (isBlowout(position, REVIEW) && moves.length && moves.every(move => finite(move.score))) {
+      return gradeByScore(moves, played, REVIEW);
+    }
+    const best = winBest(moves);
     const loss = Math.max(0, Math.max(...moves.map(move => move.win)) - moves[played].win) * 100;
     const category = loss < 2 ? 'best' : loss < 5 ? 'inaccuracy' : loss < 10 ? 'mistake' : 'blunder';
     return { loss, best, category, isBest: category === 'best' && best.includes(played) };
@@ -205,7 +250,7 @@
 
   // One turn of a review and its full engine result, in the shape grade() reads. Null when they don't match.
   // margins, when given, holds each option's average final margin in the result's order.
-  function fromReview(turn, result, margins) {
+  function fromReview(turn, result, margins, before) {
     const selected = result?.selected, same = move => ['action', 'position', 'tiles'].every(key => move[key] === selected[key]);
     if (!selected || !Array.isArray(result.moves)) return null;
     const played = result.moves.findIndex(same);
@@ -214,6 +259,7 @@
     return {
       mine: Boolean(turn.mine), bag, action: String(turn.action || ''),
       spread: (Number(turn.mover_score) || 0) - (Number(turn.other_score) || 0), played,
+      position: reviewPosition(turn, before),
       moves: result.moves.map((move, at) => ({
         name: move.action === 'exchange' ? 'Swap ' + move.tiles : move.action === 'pass' ? 'Pass' : wordOf(turn.grid, move) || move.tiles,
         position: String(move.position || ''), score: Number(move.score) || 0, win: move.win, equity: move.equity,
@@ -226,7 +272,7 @@
     : { inaccuracy: 'Inaccuracy', mistake: 'Mistake', blunder: 'Blunder' }[result.category];
 
   const api = { FORMAT, VERSION, FIELDS, DEFAULTS, PRESETS, REVIEW, band, isReview, pointsRole, tuningRole, preset, normalize, exportSettings, importSettings,
-    optionPoints, pointsGap, wordOf, fromReview, decided, sideOf, winLoss, grade, gradeToday, label };
+    optionPoints, pointsGap, wordOf, fromReview, decided, sideOf, winLoss, reviewPosition, isBlowout, blowoutPending, winBest, grade, gradeToday, label };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CrosscheckGrading = api;
 })(typeof window !== 'undefined' ? window : globalThis);

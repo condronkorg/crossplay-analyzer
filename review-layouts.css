@@ -699,7 +699,7 @@ html:not([data-skin="classic"]):not([data-skin="deluxe"]) .grade-count-mark { fo
 .grade-count.grade-zero { opacity: .45; }
 .summary-status { margin: 0; padding-bottom: 8px; color: var(--muted); font-size: 11px; }
 
-/* Move grades on two rows, one per player, so the takeaway fits above them. */
+/* Move grades on two rows, one per player. */
 .grade-strip { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13px; font-variant-numeric: tabular-nums; }
 .grade-strip caption { padding: 0 4px 2px; color: var(--muted); font-size: 10px; font-weight: 750; letter-spacing: .08em; text-align: left; text-transform: uppercase; }
 .grade-strip :is(th, td) { padding: 0; text-align: center; }
@@ -710,24 +710,28 @@ html:not([data-skin="classic"]):not([data-skin="deluxe"]) .grade-count-mark { fo
 /* A flex row, not inline: the Inaccuracy dot has no letters, so on a text baseline its column sat lower. */
 .grade-strip .grade-count { display: flex; justify-content: center; gap: 5px; }
 .grade-strip .grade-count b { min-width: 9px; }
+.grade-strip thead .grade-strip-rate { white-space: normal; }
 .grade-strip td.grade-strip-rate { font-weight: 700; }
 
-/* Takeaway: one sentence on the game, then the moves to change; a row opens the better play on the board. */
-.takeaway { display: grid; gap: 6px; margin: 10px 0; }
-.takeaway-label { color: var(--muted); font-size: 10px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
-.takeaway-headline { margin: -3px 0 0; color: var(--ink); font-size: 14.5px; font-weight: 700; line-height: 1.3; text-wrap: pretty; }
-.takeaway-checking { margin: -4px 0 0; color: var(--muted); font-size: 12px; }
-.takeaway-waiting .takeaway-headline { color: var(--muted); font-size: 12.5px; font-weight: 550; }
-.takeaway-move, .takeaway-move:hover:not(:disabled) {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; width: 100%; height: auto; min-height: 44px; padding: 6px 9px;
-  border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); color: var(--ink); font-size: 13.5px; font-weight: 650; text-align: left;
+.summary-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.summary-meta .score-head-meta { margin: 0; text-align: left; }
+.summary-image-button { flex: none; min-height: 28px; padding: 2px 9px; font-size: 12px; }
+.game-image-dialog {
+  width: min(540px, calc(100% - 24px)); max-height: calc(100dvh - 24px); overflow: auto;
+  padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink);
 }
-.takeaway-line { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
-.takeaway-line .player-mark { flex: none; margin: 0; }
-.takeaway-played { overflow: hidden; color: var(--muted); letter-spacing: .03em; text-overflow: ellipsis; }
-.takeaway-arrow, .takeaway-where { flex: none; color: var(--muted); font-size: 12px; }
-.takeaway-best { font-weight: 800; letter-spacing: .03em; }
-.takeaway-note { grid-column: 1 / -1; color: var(--muted); font-size: 11.5px; font-weight: 550; }
+.game-image-dialog::backdrop { background: rgb(0 0 0 / 55%); }
+.game-image-dialog header { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+.game-image-dialog h2 { margin: 0; font-size: 18px; }
+.game-image-preview {
+  display: block; width: 100%; max-height: min(62dvh, 570px); object-fit: contain;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2);
+}
+.game-image-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.game-image-actions :is(button, a) { padding: 6px 8px; font-size: 13px; }
+.game-image-actions a { color: var(--ink); font-weight: 650; }
+.game-image-dialog [role="status"] { margin: 0; color: var(--muted); font-size: 13px; }
+.game-image-dialog [role="status"]:not(:empty) { margin-top: 8px; }
 
 /* ---------- Win chance: a shorter chart, then the picked play and the draw after it ---------- */
 body[data-review-layout="phone"] .game-chart .mt-plot { height: clamp(120px, calc(100svh - 610px), 230px); }
@@ -753,6 +757,10 @@ body[data-review-layout="phone"] .chart-pick .chart-pick-best { min-height: 2.7e
    One that is still too long gets the line to itself. */
 .chart-pick .chart-pick-word { flex-wrap: wrap; row-gap: 0; min-height: 29px; }
 .chart-pick-word .chart-pick-define[style] { font-size: clamp(13.5px, calc(132px / var(--letters, 1)), 19px); }
+@media (max-width: 380px) {
+  .chart-pick-play { column-gap: 6px; }
+  .chart-pick .chart-pick-word { column-gap: 4px; }
+}
 .chart-pick-open, .chart-pick-open:hover:not(:disabled) { height: 34px; }
 .chart-phase-controls :is(button, select) { min-height: 36px; }
 
@@ -1309,7 +1317,6 @@ body[data-review-layout="phone"] .turn-scrubber.scrub-lift .player-mark[data-swa
 .game-chart .mt-point.current { animation: mt-bloop .34s cubic-bezier(.3, 1.3, .5, 1) both; }
 /* The diamond opening point keeps its rotation while it pops. */
 .game-chart .mt-point.mt-opening-point.current { animation-name: mt-bloop-diamond; }
-.game-chart.mt-quiet .mt-point.current { animation: none; }
 @keyframes mt-bloop-diamond {
   0% { transform: rotate(45deg) scale(.8); }
   50% { transform: rotate(45deg) scale(1.12); }

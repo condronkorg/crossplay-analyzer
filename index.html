@@ -2310,15 +2310,16 @@ function makeOpponentTile(name) {
 }
 
 // One definition of "final" for every progress sign (the game cards' percentage, the half-filled early
-// marks, the Summary's status line and its takeaway). A move is final when its grade is, and its win
+// marks and the Summary's status line). A move is final when its grade is, and its win
 // chances have been worked out with the final Best moves. After that the win chances are only refined with
 // more simulations, and its options get theirs with both racks known; `refined` says when that is over.
 function turnSteps(context, index) {
   const {review, cache} = context, turn = review.turns[index];
   const point = context.quality?.points.find(value => value.turnIndex === index);
-  const graded = context.states[index] === 'done' && !point?.provisional && !point?.draw?.provisional;
-  const steps = [graded ? 1 : Number.isFinite(point?.playedWin) ? EARLY_STEP : 0];
   const position = context.trend?.turns?.[index];
+  const gradePending = Number.isFinite(point?.loss) && CrosscheckGrading.blowoutPending(turn, position?.before, tuning);
+  const graded = context.states[index] === 'done' && !point?.provisional && !point?.draw?.provisional && !gradePending;
+  const steps = [graded ? 1 : Number.isFinite(point?.playedWin) ? EARLY_STEP : 0];
   const states = position ? [position.before, position.move, ...(position.hasDraw ? [position.draw] : [])] : [null];
   // A value kept from before the grades were final still follows the old Best moves.
   for (const value of states) steps.push(value?.unavailable ? 1 : !Number.isFinite(value?.mine) ? 0 : value.oldPolicy ? EARLY_STEP : 1);
@@ -4889,7 +4890,7 @@ function makeGameOverview(review) {
     const rated = checked.filter(point => Number.isFinite(point.loss) && categories.includes(point.category));
     const {draws, drawTotal, drawPending, drawUnavailable, drawEarly, drawWpa,
       hidden, hiddenTotal, hiddenWpa, hiddenEarly, hiddenUnavailable} = breakdown.players[playerIndex];
-    const gameplaySum = -rated.reduce((sum, point) => sum + point.loss, 0);
+    const gameplaySum = -rated.reduce((sum, point) => sum + (point.winLoss ?? point.loss), 0);
     return { mine, total: turns.length, checked, rated, draws, drawTotal, drawPending, drawUnavailable,
       drawEarly, drawWpa, hidden, hiddenTotal, hiddenWpa, hiddenEarly, hiddenUnavailable,
       gameplayWpa: rated.length ? {average: gameplaySum / rated.length, total: gameplaySum} : null,
@@ -5547,8 +5548,6 @@ followDrags('.reel-shell .turn-scrubber', () => {
 function slideToTurn(index) {
   if (index === null || index === currentTurnIndex || !scrubPreview({index, phase: 'before-draw'})) return;
   const panel = byId('reviewPanel');
-  const racks = panel.querySelectorAll('.turn-panel .board-rack');
-  if (racks.length === 2) { racks[0].replaceWith(makeBoardRack(currentReview, false)); racks[1].replaceWith(makeBoardRack(currentReview, true)); }
   // Everything between the board and the scrubber follows too: the step buttons, the bag and the options card.
   const controls = panel.querySelector('.turn-controls');
   if (controls) {
@@ -5630,27 +5629,7 @@ function timelineEstimate(review, index, phase) {
 function timelineX(review, index, phase) {
   return (index + (phase === 'opening' ? .1 : phase === 'after-draw' ? .85 : .5)) / Math.max(1, review.turns.length);
 }
-function boardTimelinePhase(review) {
-  return timelinePhase(review, currentTurnIndex, reviewChartPins.get(review)?.phase);
-}
-function selectTimelineTurn(index, phase = 'before-draw') {
-  if (!currentReview || !Number.isInteger(index) || index < 0 || index >= currentReview.turns.length) return;
-  phase = timelinePhase(currentReview, index, phase);
-  reviewChartPins.set(currentReview, {x: index, phase});
-  boardView = phase === 'opening' ? 'before' : 'after';
-  selectTurn(index, '.move-timeline .mt-point.current', true);
-}
-
-const chartGlides = new Map();
-function makeMoveTimeline(review, variant = 'board') {
-  const large = variant === 'game';
-  const panel = makeElement('div', large ? 'game-chart' : 'move-timeline');
-  if (performance.now() < quietChartUntil) panel.classList.add('mt-quiet');
-  panel.setAttribute('role', 'group');
-  panel.setAttribute('aria-label', 'Win chance after each move and rack draw');
-  const count = review.turns.length;
-  const you = viewingSharedGame ? review.my_name || 'Player' : 'You';
-  const opponent = review.opponent || 'Opponent';
+function timelineSamples(review) {
   const samples = [{index: 0, phase: 'opening'}];
   review.turns.forEach((turn, index) => {
     samples.push({index, phase: 'before-draw'});
@@ -5661,6 +5640,38 @@ function makeMoveTimeline(review, variant = 'board') {
     sample.value = Number.isFinite(estimate?.mine) ? Math.max(0, Math.min(100, estimate.mine)) : null;
     sample.early = Boolean(estimate?.provisional);
   }
+  return samples;
+}
+function boardTimelinePhase(review) {
+  return timelinePhase(review, currentTurnIndex, reviewChartPins.get(review)?.phase);
+}
+function selectTimelineTurn(index, phase = 'before-draw', focus = '.move-timeline .mt-point.current') {
+  if (!currentReview || !Number.isInteger(index) || index < 0 || index >= currentReview.turns.length) return;
+  phase = timelinePhase(currentReview, index, phase);
+  reviewChartPins.set(currentReview, {x: index, phase});
+  boardView = phase === 'opening' ? 'before' : 'after';
+  selectTurn(index, focus, true);
+}
+
+function openReviewTurn(index) {
+  if (!currentReview?.turns[index]) return;
+  pickChartTurn(index);
+  pickMoveListTurn(index);
+  selectTimelineTurn(index, 'before-draw', null);
+  window.CrossplayLayouts?.openBoard();
+  byId('reviewPanel').querySelector('.turn-controls')?.focus({preventScroll: true});
+}
+
+const chartGlides = new Map();
+function makeMoveTimeline(review, variant = 'board') {
+  const large = variant === 'game';
+  const panel = makeElement('div', large ? 'game-chart' : 'move-timeline');
+  panel.setAttribute('role', 'group');
+  panel.setAttribute('aria-label', 'Win chance after each move and rack draw');
+  const count = review.turns.length;
+  const you = viewingSharedGame ? review.my_name || 'Player' : 'You';
+  const opponent = review.opponent || 'Opponent';
+  const samples = timelineSamples(review);
   const left = (index, phase = 'before-draw') => timelineX(review, index, phase) * 100 + '%';
   const body = makeElement('div', 'mt-body');
   const plot = makeElement('div', 'mt-plot');
@@ -5751,8 +5762,8 @@ function makeMoveTimeline(review, variant = 'board') {
       (value === null ? ' · Estimate pending' : ' · ' + (viewingSharedGame ? you + "'s" : 'Your') + ' win chance ' + value.toFixed(1) + '%' + (early ? ' · Early estimate' : ''));
     button.setAttribute('aria-label', button.title);
     if (selected) button.setAttribute('aria-current', large ? 'true' : 'step');
-    button.addEventListener('click', event => {
-      if (!timelineClickCancelled || event.detail === 0) large ? pickChartTurn(index, phase) : selectTimelineTurn(index, phase);
+    if (!passive) button.addEventListener('click', event => {
+      if (!timelineClickCancelled || event.detail === 0) large ? openReviewTurn(index) : selectTimelineTurn(index, phase);
     });
     area.append(button);
     if (sweep) {
@@ -5797,7 +5808,7 @@ function makeMoveTimeline(review, variant = 'board') {
     event.preventDefault();
     event.stopPropagation();
     const index = Number(nearest.dataset.turnIndex), phase = nearest.dataset.phase;
-    if (large) pickChartTurn(index, phase);
+    if (large) openReviewTurn(index);
     else selectTimelineTurn(index, phase);
   }, true);
   const axis = makeElement('div', 'mt-axis');
@@ -5822,8 +5833,8 @@ function makeMoveTimeline(review, variant = 'board') {
   return panel;
 }
 
-// The Game tab's chart describes one move under it, without leaving the page. Until you pick one, it
-// shows the biggest swing (or the last move, before the analysis has any).
+// The Game tab's chart describes the selected move. Until you pick one, it shows the biggest swing,
+// or the last move while analysis is pending.
 const chartPicks = new WeakMap();
 function chartPickIndex(review) {
   const picked = chartPicks.get(review)?.index;
@@ -5863,16 +5874,14 @@ function markChartNeighbors(chart, index) {
     else delete point.dataset.near;
   }
 }
-function pickChartTurn(index, phase = 'before-draw') {
+function pickChartTurn(index) {
   const review = currentReview;
   if (!review || !Number.isInteger(index) || index < 0 || index >= review.turns.length) return;
-  phase = 'before-draw';
+  const phase = 'before-draw';
   chartPicks.set(review, {index, phase});
-  queueBoardSync('chart');
   const chart = byId('reviewPanel').querySelector('.game-chart');
   const card = chart?.querySelector('.chart-pick');
   if (!chart || (card?.dataset.turnIndex === String(index) && card?.dataset.phase === phase)) return;
-  chart.classList.remove('mt-quiet');
   const cursor = chart.querySelector('.mt-current');
   cursor.style.left = index / review.turns.length * 100 + '%';
   cursor.querySelector('.mt-score')?.replaceWith(makeChartScore(review, index));
@@ -5887,23 +5896,15 @@ function pickChartTurn(index, phase = 'before-draw') {
   card?.replaceWith(makeChartPick(review, index, phase));
 }
 
-function makeChartPhaseControls(review, index, phase) {
+function makeChartPhaseControls(review, index) {
   const controls = makeElement('div', 'chart-phase-controls');
   controls.setAttribute('aria-label', 'Chart selection');
-  const choose = (next, nextPhase, key) => {
-    pickChartTurn(next, nextPhase);
-    const target = byId('reviewPanel').querySelector('.game-chart [data-phase-control="' + key + '"]');
-    const fallback = byId('reviewPanel').querySelector('.game-chart [data-phase-control="turn"]');
-    (target && !target.disabled ? target : fallback)?.focus({preventScroll: true});
-  };
   for (const [step, key, label] of [[-1, 'previous', 'Previous chart turn'], [1, 'next', 'Next chart turn']]) {
     const button = makeElement('button', '', step < 0 ? '‹' : '›');
     button.type = 'button'; button.dataset.phaseControl = key; button.setAttribute('aria-label', label);
-    const opening = phase === 'opening';
     const nextIndex = index + step;
-    const nextPhase = 'before-draw';
     button.disabled = step < 0 ? index === 0 : nextIndex >= review.turns.length;
-    button.addEventListener('click', () => choose(Math.max(0, nextIndex), nextPhase, key));
+    button.addEventListener('click', () => openReviewTurn(nextIndex));
     controls.append(button);
   }
   const select = makeElement('select');
@@ -5911,8 +5912,8 @@ function makeChartPhaseControls(review, index, phase) {
   for (const [value, label] of review.turns.map((turn, at) => [String(at), 'Turn ' + (at + 1) + ' · ' + turnWord(turn)])) {
     const option = makeElement('option', '', label); option.value = value; select.append(option);
   }
-  select.value = phase === 'opening' ? 'opening' : String(index);
-  select.addEventListener('change', () => choose(Number(select.value), 'before-draw', 'turn'));
+  select.value = String(index);
+  select.addEventListener('change', () => openReviewTurn(Number(select.value)));
   controls.insertBefore(select, controls.lastChild);
   return controls;
 }
@@ -5935,7 +5936,7 @@ function makeChartPick(review, index, phase = 'before-draw') {
 
   const head = makeElement('div', 'chart-pick-head');
   const label = opening ? 'Initial rack draw' : drawing ? 'Rack draw' : swing?.index === index ? (Math.abs(swing.after - swing.before) >= 10 ? 'Turning point' : 'Biggest swing') : 'Selected move';
-  head.append(makeElement('span', 'chart-pick-label', label), makeElement('span', 'chart-pick-hint', 'Tap or drag the chart to pick a move'));
+  head.append(makeElement('span', 'chart-pick-label', label), makeElement('span', 'chart-pick-hint', 'Tap or drag to open a move'));
 
   const play = makeElement('div', 'chart-pick-play');
   const token = String(turn.action || '').trim().split(/\s+/);
@@ -5993,22 +5994,23 @@ function makeChartPick(review, index, phase = 'before-draw') {
   else if (!graded) best = point.reason || 'This turn is unrated';
   else if (same || (point.loss < .05 && isTopMove(point))) best = 'The best move: nothing analyzed scored better';
   else if (point.loss < .05) {
-    // Tied on win chance, but Best is the option among the tied ones that keeps the most equity (or the top score).
+    // Tied on win chance, with equity and score as tie-breakers.
     const moves = altCandidates(turn)?.moves, top = moves?.length ? moves[topOptionIndices(moves, turn)[0]] : null;
     const name = top ? candidateWord(turn, top) + (top.position ? ' ' + top.position : '') : point.bestMove?.word;
-    const decided = top && (top.win >= .99 || top.win <= .01), exact = Number(turn.bag_count) === 0;
     best = 'Same win chance as Best' + (name ? ': ' + name + (Number.isFinite(top?.score) ? ' for ' + top.score : '') : '') +
-      ' · Best ' + (decided && !exact ? 'scores more' : 'keeps more equity');
+      ' · Best ' + (top && top.equity === point.playedMove?.equity ? 'scores more' : 'keeps more equity');
   }
   else if (point.bestMove) {
-    // Best is picked on the mover's own view; the gap shown is with both racks known, so it can go either way.
-    const gap = perfectGap(turn), shown = gap ?? point.loss;
+    // For probability grades prefer the gap with both racks known, which can go either way.
+    const gap = point.scoreLoss === undefined ? perfectGap(turn) : null, shown = gap ?? point.loss;
+    const difference = point.scoreLoss !== undefined ? point.scoreLoss + ' points more'
+      : Math.abs(shown) < .05 ? 'same win chance'
+      : Math.abs(shown).toFixed(1) + ' pp ' + (shown > 0 ? 'better' : 'worse') + (gap === null ? '' : ', both racks');
     best = 'Best: ' + point.bestMove.word + (point.bestMove.position ? ' ' + point.bestMove.position : '') +
-      (Number.isFinite(point.bestMove.score) ? ' for ' + point.bestMove.score : '') + ' · ' +
-      (Math.abs(shown) < .05 ? 'same win chance' : Math.abs(shown).toFixed(1) + ' pp ' + (shown > 0 ? 'better' : 'worse') + (gap === null ? '' : ', both racks')) +
+      (Number.isFinite(point.bestMove.score) ? ' for ' + point.bestMove.score : '') + ' · ' + difference +
       (turn.mine ? '' : ' for ' + opponent);
   }
-  else best = point.loss.toFixed(1) + ' pp behind the best analyzed move';
+  else best = gradeLossText(point) + ' behind the best analyzed move';
   const bestLine = drawing && !opening ? makeInspectorDraw(turn) : makeElement('span', 'chart-pick-best', opening ? 'Starting rack: ' + (turn.rack || '—') : best);
   bestLine.classList.add('chart-pick-best');
   if (!drawing) bestLine.title = best;
@@ -6033,12 +6035,7 @@ function makeChartPick(review, index, phase = 'before-draw') {
       Math.abs(change) < .5 ? '±0' : (change > 0 ? '+' : '−') + Math.abs(change).toFixed(0)));
   }
   drawRow.append(drawHead, makeInspectorDraw(turn));
-  const open = makeElement('button', 'chart-pick-open', 'Open on board');
-  open.type = 'button';
-  open.dataset.turnIndex = index;
-  open.setAttribute('aria-label', 'Open turn ' + (index + 1) + ' on the board');
-  open.addEventListener('click', () => selectTimelineTurn(index, phase));
-  card.append(head, play, win, bestLine, drawRow, makeChartPhaseControls(review, index, phase), open);
+  card.append(head, play, win, bestLine, drawRow, makeChartPhaseControls(review, index));
   return card;
 }
 
@@ -6101,9 +6098,9 @@ function makeKeyMoments(review) {
   const add = (item, label) => {
     const entry = moment(item.index);
     entry.tags.push({ text: label, kind: item.point.category });
-    entry.notes.push(item.point.loss.toFixed(1) + ' pp lost' + best(item.point));
-    entry.value = { text: item.point.loss.toFixed(1), kind: 'grade-' + item.point.category + (isTopMove(item.point) ? ' grade-top' : '') + (turnIsEarly(item.index, item.point) ? ' grade-early' : ' grade-final'),
-      title: gradeLabel(item.point) + ': percentage points lost' + (turnIsEarly(item.index, item.point) ? ' (early estimate)' : '') };
+    entry.notes.push(gradeLossText(item.point) + ' lost' + best(item.point));
+    entry.value = { text: item.point.scoreLoss ?? item.point.loss.toFixed(1), kind: 'grade-' + item.point.category + (isTopMove(item.point) ? ' grade-top' : '') + (turnIsEarly(item.index, item.point) ? ' grade-early' : ' grade-final'),
+      title: gradeLabel(item.point) + ': ' + lossWords(item.point) + (turnIsEarly(item.index, item.point) ? ' (early estimate)' : '') };
   };
   misses.filter(item => item.turn.mine).slice(0, 2).forEach(item => add(item, gradeLabel(item.point)));
   misses.filter(item => !item.turn.mine && item.point.loss >= 5).slice(0, 1)
@@ -6114,7 +6111,7 @@ function makeKeyMoments(review) {
     if (!turn.mine || !graded(point) || sweepForTurn(review, index) !== 'missed' || moments.size >= 5 && !moments.has(index)) return;
     const entry = moment(index);
     entry.tags.push({ text: 'Missed sweep', kind: 'sweep' });
-    if (!entry.notes.length) entry.notes.push(point.loss.toFixed(1) + ' pp lost' + best(point));
+    if (!entry.notes.length) entry.notes.push(gradeLossText(point) + ' lost' + best(point));
   });
 
   const shown = [...moments.values()].sort((a, b) => a.index - b.index).slice(0, 5);
@@ -6152,7 +6149,7 @@ function makeKeyMoments(review) {
 }
 
 // Both charts are scrubbers: drag across one, or tap anywhere in a move's column. Under the board that
-// steps the board through the turns; on the Game tab it picks the move the card describes.
+// steps the board through the turns; on the Game tab it previews the move until the drag ends.
 let timelineClickCancelled = false;
 function timelineSelectionAt(chart, clientX) {
   const plot = byId('reviewPanel').querySelector(chart + ' .mt-plot');
@@ -6164,13 +6161,6 @@ function timelineSelectionAt(chart, clientX) {
   const phase = index === 0 && offset < .3 ? 'opening' : offset >= .675 ? 'after-draw' : 'before-draw';
   return {index, phase: timelinePhase(review, index, phase)};
 }
-function scrubTimeline(chart, selection) {
-  if (!selection) return;
-  const {index, phase} = selection;
-  if (chart === '.game-chart') pickChartTurn(index, phase);
-  else selectTimelineTurn(index, phase);
-}
-
 // During a board drag, update the board and phase indicators once per frame. Other panels catch up on release.
 function scrubPreview(selection) {
   const review = currentReview, panel = byId('reviewPanel');
@@ -6192,6 +6182,8 @@ function scrubPreview(selection) {
     const next = makeTurnBoard(turn, qualityPointForTurn(index))[0];
     if (!swapChangedSquares(board, next)) board.replaceWith(next);
   }
+  panel.querySelector('.turn-panel .rack-theirs')?.replaceWith(makeBoardRack(review, false));
+  panel.querySelector('.turn-panel .rack-mine')?.replaceWith(makeBoardRack(review, true));
   panel.querySelector('.board-winbar')?.replaceWith(makeRestingWinBar(review));
   panel.querySelector('.win-change')?.replaceWith(makeWinChangeLine(review));
   panel.querySelector('.player-header')?.replaceWith(makePlayerHeader(review, turn));
@@ -6221,8 +6213,10 @@ followDrags('.move-timeline .mt-body, .game-chart .mt-body', body => {
       selection = timelineSelectionAt(chart, x);
       if (!frame) frame = requestAnimationFrame(() => {
         frame = 0;
-        if (chart === '.move-timeline' && scrubPreview(selection)) previewed = true;
-        else scrubTimeline(chart, selection);
+        if (!selection) return;
+        if (chart === '.game-chart') pickChartTurn(selection.index);
+        else if (scrubPreview(selection)) previewed = true;
+        else selectTimelineTurn(selection.index, selection.phase);
       });
     },
     end(x, moved, target) {
@@ -6230,7 +6224,12 @@ followDrags('.move-timeline .mt-body, .game-chart .mt-body', body => {
       timelineClickCancelled = moved;
       if (x === null) {
         if (previewed) selectTimelineTurn(currentTurnIndex, boardTimelinePhase(currentReview));
-      } else if (moved || !target.closest?.('.mt-point')) scrubTimeline(chart, timelineSelectionAt(chart, x));
+      } else if (moved || !target.closest?.('.mt-point')) {
+        const picked = timelineSelectionAt(chart, x);
+        if (!picked) return;
+        if (chart === '.game-chart') openReviewTurn(picked.index);
+        else selectTimelineTurn(picked.index, picked.phase);
+      }
     }
   };
 });
@@ -6384,18 +6383,21 @@ function makeMoveDetails(review) {
   const noise = CrosscheckGrading.pointsGap(tuning, Number(d.turn.bag_count), Boolean(worth?.exact));
   const thead = makeElement('thead'); thead.append(head);
   const tbody = makeElement('tbody');
-  const winGap = d.graded ? d.point.tuned ? d.own.played - d.own.best : -d.own.loss : null;
+  const byScore = Number.isFinite(d.point?.scoreLoss);
+  const winGap = d.graded ? d.point.tuned || byScore ? d.own.played - d.own.best : -d.own.loss : null;
   const equityGap = Number.isFinite(d.equity.played) && Number.isFinite(d.equity.best) ? d.equity.played - d.equity.best : null;
-  tbody.append(line('Win chance', pc(d.own.played), pc(d.own.best), winGap, winGap === null ? '' : d.point.tuned ? lossGrade(Math.max(0, -winGap)) : lossGrade(d.own.loss, d.point.category)),
-    ...(worth ? [line('Points', (worth.exact ? '' : '≈') + signedPoints(worth.played), (worth.exact ? '' : '≈') + signedPoints(worth.best), worth.played - worth.best, pointsGrade(worth.played - worth.best, noise))] : []),
+  tbody.append(line('Win chance', pc(d.own.played), pc(d.own.best), winGap, winGap === null || byScore ? '' : d.point.tuned ? lossGrade(Math.max(0, -winGap)) : lossGrade(d.own.loss, d.point.category)),
+    ...(worth ? [byScore
+      ? line('Move score', String(worth.played), String(worth.best), worth.played - worth.best, lossGrade(d.point.loss, d.point.category))
+      : line('Points', (worth.exact ? '' : '≈') + signedPoints(worth.played), (worth.exact ? '' : '≈') + signedPoints(worth.best), worth.played - worth.best, pointsGrade(worth.played - worth.best, noise))] : []),
     line('Equity', num(d.equity.played), num(d.equity.best), equityGap, pointsGrade(equityGap, noise)));
   // With one column there is nothing to tell apart, so no column heads.
   table.append(...(showBest ? [thead] : []), tbody);
   parts.push(section('The decision', 'own', 'decision',
-    Number.isFinite(d.own.samples) ? d.own.samples + ' games × ' + (d.own.moves ?? '—') + ' options' : '', table));
+    byScore ? 'Blowout · graded by points scored' : Number.isFinite(d.own.samples) ? d.own.samples + ' games × ' + (d.own.moves ?? '—') + ' options' : '', table));
 
   // With a custom tuning: the sum that made the grade, a line per part.
-  if (d.graded && d.point.tuned && !d.own.early) parts.push(makeGradeSum(d.point, section));
+  if (d.graded && d.point.tuned && !byScore && !d.own.early) parts.push(makeGradeSum(d.point, section));
 
   // 2. What happened, with both racks known: the chart's values around this move and its draw.
   // With an empty bag there is nothing left to be lucky about, so the move's change is only what it gave up.
@@ -6441,7 +6443,7 @@ function makeMoveStats(review) {
     grid.append(item);
   };
   const graded = point && Number.isFinite(point.loss) && point.category !== 'unrated';
-  add('Decision', graded ? signed(-point.loss) + ' pp' : '—', graded ? gradeLabel(point) + early(point) : point?.category === 'unrated' ? 'Unrated' : 'Waiting for analysis',
+  add('Decision', graded ? signed(-(point.scoreLoss ?? point.loss)) + (point.scoreLoss === undefined ? ' pp' : ' pts') : '—', graded ? gradeLabel(point) + early(point) : point?.category === 'unrated' ? 'Unrated' : 'Waiting for analysis',
     graded ? 'grade-' + point.category : '');
   const equity = value => Number.isFinite(value) ? value.toFixed(1) : '—';
   add('Equity', point && Number.isFinite(point.playedEquity) ? equity(point.playedEquity) : '—',
@@ -6473,7 +6475,7 @@ function makeMoveTable(review) {
   const headRow = makeElement('tr');
   for (const [label, title] of [['#', 'Turn'], ['Move', 'Move and player'], ['Pts', 'Points scored'],
     ['Win %', 'Win chance after the move'], ['±', 'Change in win chance from the move'],
-    ['vs Best', 'Win chance given up compared with the Best option'], ['Draw', 'Draw luck: change from the tiles drawn']]) {
+    ['vs Best', 'Loss compared with the Best option'], ['Draw', 'Draw luck: change from the tiles drawn']]) {
     const th = makeElement('th', '', label);
     th.scope = 'col';
     th.title = title;
@@ -6512,7 +6514,7 @@ function makeMoveTable(review) {
       change === null ? '—' : signed(change));
     const graded = point && Number.isFinite(point.loss) && point.category !== 'unrated';
     const lost = makeElement('td', 'mt-lost ' + turnGradeClass(index));
-    const lostValue = makeElement('span', 'mt-lost-value', graded ? Math.max(0, point.loss).toFixed(1) : point?.category === 'unrated' ? 'n/a' : '…');
+    const lostValue = makeElement('span', 'mt-lost-value', graded ? (point.scoreLoss === undefined ? Math.max(0, point.loss).toFixed(1) : gradeLossText(point)) : point?.category === 'unrated' ? 'n/a' : '…');
     const early = turnIsEarly(index, point);
     if (graded) lostValue.title = gradeLabel(point) + (early ? ' · early estimate' : '');
     lost.append(lostValue);
@@ -6678,103 +6680,6 @@ function headToHead(review) {
   return { text: tally.win + '–' + tally.loss + (tally.draw ? '–' + tally.draw : ''), games: played.length };
 }
 
-// ---------- Takeaway: why the game went the way it did, and what to play instead ----------
-// Shown under the score once every grade is final, so it never names a move that a later estimate would
-// clear. The play the game turned on comes from the win chances, which are refined a little afterwards:
-// it is named early only where that can't change it. Which plays it picks is decided in review-stats.js (gameTakeaway).
-function takeawayEntries(review) {
-  // The same "done" as the status line and the game card, so the Summary never disagrees with itself.
-  const context = contextFor(review);
-  if (context && !analysisProgress(context).done) return null;
-  const entries = review.turns.map((turn, index) => {
-    const point = qualityPointForTurn(index), position = trendResults?.turns?.[index];
-    const before = position?.before, after = position?.move;
-    if (!point || point.provisional || !Number.isFinite(after?.mine) || after.oldPolicy || before?.oldPolicy) return null;
-    return { index, mine: Boolean(turn.mine), loss: point.category === 'unrated' ? null : point.loss, before: before?.mine, after: after.mine,
-      refining: Boolean(before?.provisional || after.provisional) };
-  });
-  return entries.every(Boolean) ? entries : null;
-}
-function takeawayWord(turn) {
-  return actionWord(turn.action) || (/^(EXCH|SWAP)/i.test(String(turn.action || '').trim()) ? 'the swap' : 'the pass');
-}
-// What the better play offers, from facts the analysis has: a sweep, more points, or only the win chance.
-function takeawayReason(turn, best) {
-  if (best.action === 'exchange') return 'Fresh tiles win more often here';
-  if (best.action === 'pass') return 'Passing wins more often here';
-  const fresh = action => String(action || '').replace(/[^A-Za-z?]/g, '').length;
-  const points = Number(best.score) - Number(turn.score || 0);
-  const more = points + (points === 1 ? ' more point' : ' more points');
-  if (fresh(best.tiles) === 7 && !turn.sweep) return points > 0 ? 'A sweep, for ' + more : 'A sweep that wins more often';
-  if (points > 0) return more;
-  if (points === 0) return 'Same points, but wins more often';
-  return -points + (points === -1 ? ' fewer point' : ' fewer points') + ', but wins more often';
-}
-function makeTakeaway(review, players) {
-  const card = makeElement('section', 'takeaway');
-  card.setAttribute('aria-label', 'Takeaway');
-  card.append(makeElement('span', 'takeaway-label', 'Takeaway'));
-  const entries = takeawayEntries(review);
-  if (!entries) {
-    card.classList.add('takeaway-waiting');
-    card.append(makeElement('p', 'takeaway-headline', 'Ready once every move is graded.'));
-    return card;
-  }
-  const kind = gameResult(review).kind;
-  const you = viewingSharedGame ? review.my_name || 'Player' : 'You';
-  const opponent = review.opponent || 'Opponent';
-  const { turning, moves, costly, unsure } = CrossplayStats.gameTakeaway(entries, kind, customTuning() ? tuning : {});
-  const count = moves.length === 1 ? 'One move' : 'Two moves';
-  const work = !moves.length ? '' : !costly ? 'One small thing to work on:' : count + ' to work on:';
-  let headline;
-  if (turning) {
-    const word = takeawayWord(review.turns[turning.index]), at = ' on turn ' + (turning.index + 1);
-    headline = kind === 'loss' ? word[0].toUpperCase() + word.slice(1) + at + ' is where the game got away.'
-      : you + ' took over after ' + opponent + '’s ' + word.replace(/^the /, '') + at + '. ' + work;
-  } else if (kind === 'loss') {
-    const [mine, theirs] = players.map(player => player.drawWpa?.total);
-    headline = costly ? count + ' cost ' + (viewingSharedGame ? you : 'you') + ' the most.'
-      : 'No big mistakes' + (theirs - mine >= 10 ? '; ' + opponent + ' drew better tiles. ' : '. ') + work;
-  } else headline = (kind === 'win' ? you + ' won' : kind === 'draw' ? 'Tie game' : 'Game complete') + (moves.length ? '. ' + work : ' without a costly move.');
-  card.append(makeElement('p', 'takeaway-headline', headline.trim()));
-  if (unsure) card.append(makeElement('p', 'takeaway-checking', 'Still checking which play decided it.'));
-  for (const { index } of moves) {
-    const turn = review.turns[index], point = qualityPointForTurn(index);
-    const options = altCandidates(turn)?.moves || [];
-    const best = options.length ? options[topOptionIndex(options, turn)] : point.bestMove;
-    const row = makeElement('button', 'takeaway-move');
-    row.type = 'button';
-    row.dataset.turnIndex = index;
-    const played = takeawayWord(turn).replace(/^the s/, 'S').replace(/^the p/, 'P');
-    const line = makeElement('span', 'takeaway-line');
-    line.append(makePlayerMark(turn.mine, turnGradeClass(index)), makeElement('span', 'takeaway-played', played));
-    let name = '';
-    if (best) {
-      name = best.action === 'pass' ? 'Pass' : best.action === 'exchange' ? 'Swap ' + String(best.tiles || '') : best.word || candidateWord(turn, best);
-      line.append(makeElement('span', 'takeaway-arrow', '→'), makeElement('strong', 'takeaway-best', name));
-      if (best.position) line.append(makeElement('span', 'takeaway-where', best.position));
-    }
-    const note = makeElement('span', 'takeaway-note', 'Turn ' + (index + 1) + (best ? ' · ' + (point.pointsRole === 'changed' && point.given >= .5 ? aboutPoints(point) + ' better' + (Number(turn.bag_count) <= 21 ? ' by the end' : '')
-      : takeawayReason({ ...turn, sweep: sweepForTurn(review, index) === 'played' }, best)) : ''));
-    const grade = makeElement('span', 'chart-pick-grade takeaway-grade grade-final grade-' + point.category, gradeLabel(point) + ' −' + point.loss.toFixed(1));
-    addTuningPip(grade, point);
-    row.append(line, grade, note);
-    row.setAttribute('aria-label', 'Turn ' + (index + 1) + ': instead of ' + played + (name ? ', play ' + name : '') + '. ' +
-      gradeLabel(point) + ', ' + lossWords(point) + '. Show on the board');
-    row.addEventListener('click', () => openTakeaway(index, best));
-    card.append(row);
-  }
-  return card;
-}
-// Opens the turn on the board with the better play already laid out.
-function openTakeaway(index, best) {
-  const turn = currentReview?.turns[index];
-  if (!turn) return;
-  reviewChartPins.set(currentReview, {x: index, phase: 'before-draw'});
-  boardView = 'after';
-  selectTurn(index, null, true, false, best && candidatePreview(turn, best) ? best : null);
-}
-
 // Move grades: one row per player, one column per grade, then the best-move rate.
 function makeGradeStrip(players, you, opponent) {
   const strip = makeElement('table', 'grade-strip');
@@ -6864,8 +6769,14 @@ function makeSummary(review) {
   verdict.style.setProperty('--headline-part', Math.max(...parts.map(part => part.length)));
   const record = headToHead(review);
   const times = gameTimes(review);
-  head.append(makeElement('p', 'score-head-meta', formatDate(review.timestamp) + ' · ' + review.turns.length + ' turns'
+  const meta = makeElement('div', 'summary-meta');
+  meta.append(makeElement('p', 'score-head-meta', formatDate(review.timestamp) + ' · ' + review.turns.length + ' turns'
     + (times?.total ? ' · ' + formatPace(times.total) : '')));
+  const image = makeElement('button', 'summary-image-button', 'Share image');
+  image.type = 'button';
+  image.addEventListener('click', () => openGameImage(review, panel, image));
+  meta.append(image);
+  head.append(meta);
   const row = makeElement('div', 'score-head-row');
   const side = mine => {
     const winner = result.kind === (mine ? 'win' : 'loss');
@@ -6898,7 +6809,6 @@ function makeSummary(review) {
   panel.append(head);
 
   const players = summaryPlayers(review);
-  panel.append(makeTakeaway(review, players));
   const table = makeElement('table', 'summary-stats');
   table.setAttribute('aria-label', 'Statistics for both players');
   const thead = makeElement('thead');
@@ -6964,6 +6874,164 @@ function makeSummary(review) {
   return panel;
 }
 
+// Paint a fixed-size image from the same timeline data and tables as the Game view.
+function gameImageCanvas(review, summary) {
+  const canvas = document.createElement('canvas');
+  const width = 720, margin = 36, edge = width - margin;
+  const gradeRows = [...summary.querySelectorAll('.grade-strip tr')];
+  const statRows = [...summary.querySelectorAll('.summary-stats tbody tr')];
+  const height = 459 + 27 * (gradeRows.length + statRows.length);
+  canvas.width = width * 2;
+  canvas.height = height * 2;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(2, 2);
+  const ink = '#152b25', muted = '#466359', rule = '#d7e6df', green = '#137451', amber = '#94641c';
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, width, height);
+  ctx.fillStyle = '#e9f5ef';
+  ctx.fillRect(0, 0, width, 151);
+  const text = (value, x, y, { size = 17, weight = 500, color = ink, align = 'left', max = edge - margin } = {}) => {
+    ctx.font = weight + ' ' + size + 'px system-ui, sans-serif';
+    ctx.fillStyle = color;
+    ctx.textAlign = align;
+    ctx.fillText(String(value), x, y, max);
+  };
+  const ruleAt = y => {
+    ctx.fillStyle = rule;
+    ctx.fillRect(margin, y, edge - margin, 1);
+  };
+  const names = [review.my_name || 'Player', review.opponent || 'Opponent'];
+  const scores = [review.my_score, review.opponent_score];
+  text('Crossplay game review', margin, 34, { size: 19, weight: 750, color: green });
+  text(summary.querySelector('.score-head-meta').textContent, edge, 34, { size: 13, color: muted, align: 'right', max: 320 });
+  names.forEach((name, index) => {
+    const x = index === 0 ? margin : edge, align = index === 0 ? 'left' : 'right';
+    text(scores[index] ?? '—', x, 103, { size: 54, weight: 800, align });
+    text(name, x, 132, { size: 20, weight: 650, align, max: 292 });
+  });
+
+  text(names[0] + ' · win chance', margin, 183, { size: 17, weight: 750, max: 465 });
+  const plotLeft = margin + 56, plotTop = 201, plotHeight = 122;
+  const xOf = sample => plotLeft + (edge - plotLeft) * timelineX(review, sample.index, sample.phase);
+  const yOf = value => plotTop + plotHeight * (1 - value / 100);
+  for (const value of [100, 50, 0]) {
+    const y = yOf(value);
+    text(value + '%', plotLeft - 13, y + 5, { size: 13, color: muted, align: 'right' });
+    ctx.fillStyle = rule;
+    ctx.fillRect(plotLeft, y, edge - plotLeft, 1);
+  }
+  const samples = timelineSamples(review);
+  if (!samples.some(sample => sample.value !== null)) text('Analysis pending', (plotLeft + edge) / 2, yOf(50) - 8, { color: muted, align: 'center' });
+  const hasDraws = samples.some(({phase, value}, index) =>
+    phase === 'after-draw' && value !== null && samples[index - 1]?.value !== null);
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  samples.forEach((sample, index) => {
+    if (sample.value === null) return;
+    const previous = samples[index - 1], refill = sample.phase === 'after-draw';
+    ctx.strokeStyle = refill ? amber : green;
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.beginPath();
+    if (previous && previous.value !== null) {
+      ctx.setLineDash(refill ? [4, 4] : []);
+      ctx.moveTo(xOf(previous), yOf(previous.value));
+      ctx.lineTo(xOf(sample), yOf(sample.value));
+      ctx.stroke();
+    } else {
+      ctx.arc(xOf(sample), yOf(sample.value), 2.5, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+  });
+  if (hasDraws) text('Gold dashes show rack draws', edge, 350, { size: 13, color: amber, align: 'right' });
+
+  let y = 375;
+  text('Move grades', margin, y, { weight: 750 });
+  for (const [index, row] of gradeRows.entries()) {
+    y += 27;
+    if (index > 0) text(names[index - 1], margin, y, { size: 14, weight: 650, max: 125 });
+    [...row.cells].slice(1).forEach((cell, column) => {
+      text(cell.querySelector('b')?.textContent ?? cell.textContent, margin + 140 + 86 * column, y, {
+        size: 14, align: 'center', weight: index === 0 ? 600 : 700, color: index === 0 ? muted : ink, max: 82
+      });
+    });
+  }
+  y += 27;
+  names.forEach((name, index) => {
+    text(name, index === 0 ? width - 240 : edge, y, { size: 14, weight: 650, align: 'right', max: 150 });
+  });
+  for (const row of statRows) {
+    y += 27;
+    const [label, mine, theirs] = row.cells;
+    if (!mine) ruleAt(y - 19);
+    text(label.textContent.trim(), margin, y, { size: 15, weight: mine ? 500 : 750, max: 320 });
+    if (mine) {
+      text(mine.textContent, width - 240, y, { size: 15, align: 'right', max: 136 });
+      text(theirs.textContent, edge, y, { size: 15, align: 'right', max: 136 });
+    }
+  }
+  text(summary.querySelector('.summary-status').textContent, margin, y + 30, { size: 13, color: muted });
+  return canvas;
+}
+
+function openGameImage(review, summary, opener) {
+  const dialog = makeElement('dialog', 'game-image-dialog');
+  dialog.setAttribute('aria-label', 'Share game image');
+  const close = makeElement('button', 'game-image-close', 'Close');
+  close.type = 'button';
+  close.autofocus = true;
+  const head = makeElement('header');
+  head.append(makeElement('h2', '', 'Share game image'), close);
+  const status = makeElement('p', '', 'Preparing image…');
+  status.setAttribute('role', 'status');
+  dialog.append(head, status);
+  let url;
+  close.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', () => {
+    if (url) URL.revokeObjectURL(url);
+    dialog.remove();
+    (opener.isConnected ? opener : byId('reviewPanel').querySelector('.summary-image-button'))?.focus({preventScroll: true});
+  }, { once: true });
+  dialog.addEventListener('keydown', event => event.stopPropagation());
+  document.body.append(dialog);
+  dialog.showModal();
+  gameImageCanvas(review, summary).toBlob(blob => {
+    if (!dialog.open) return;
+    if (!blob) { status.textContent = 'Could not prepare image.'; return; }
+    const file = new File([blob], 'crossplay-game.png', { type: 'image/png' });
+    url = URL.createObjectURL(file);
+    const preview = makeElement('img', 'game-image-preview');
+    preview.src = url;
+    preview.alt = 'Game summary image';
+    const actions = makeElement('div', 'game-image-actions');
+    const action = (label, run, complete, failure) => {
+      const button = makeElement('button', '', label);
+      button.type = 'button';
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        try { await run(); status.textContent = complete; }
+        catch (error) { if (error.name !== 'AbortError') status.textContent = failure; }
+        finally { button.disabled = false; }
+      });
+      actions.append(button);
+    };
+    if (navigator.clipboard?.write && typeof ClipboardItem === 'function') {
+      action('Copy image', () => navigator.clipboard.write([new ClipboardItem({ [file.type]: file })]),
+        'Image copied.', 'Could not copy. Use Download PNG.');
+    }
+    const share = { files: [file] };
+    if (navigator.share && navigator.canShare?.(share)) {
+      action('Share PNG', () => navigator.share(share), 'Image shared.', 'Could not share. Use Download PNG.');
+    }
+    const download = makeElement('a', '', 'Download PNG');
+    download.href = url;
+    download.download = file.name;
+    actions.append(download);
+    dialog.insertBefore(preview, status);
+    dialog.insertBefore(actions, status);
+    status.textContent = '';
+  }, 'image/png');
+}
+
 // ---------- Moves page: every play in two columns, like a chess score sheet ----------
 function makeMoveList(review) {
   const you = viewingSharedGame ? review.my_name || 'Player' : 'You';
@@ -7013,7 +7081,7 @@ function makeMoveList(review) {
       }
       cell.append(makeElement('span', 'move-cell-pts', String(turn.score ?? 0)));
       const lost = makeElement('span', 'move-cell-lost ' + turnGradeClass(index));
-      lost.append(makeElement('span', 'cap-center', graded ? (point.loss < .05 ? '0' : point.loss.toFixed(point.loss >= 10 ? 0 : 1)) : '·'));
+      lost.append(makeElement('span', 'cap-center', graded ? String(point.scoreLoss ?? (point.loss < .05 ? '0' : point.loss.toFixed(point.loss >= 10 ? 0 : 1))) : '·'));
       // The diamond has its own narrow column, so the numbers stay lined up.
       if (customTuning()) {
         const slot = makeElement('span', 'move-cell-pip');
@@ -7024,7 +7092,7 @@ function makeMoveList(review) {
       cell.setAttribute('aria-label', 'Turn ' + (index + 1) + ', ' + (turn.mine ? you : opponent) + ', ' + word + ' for ' + (turn.score ?? 0)
         + (graded ? ', ' + gradeLabel(point) + ', ' + lossWords(point) : ''));
       cell.setAttribute('aria-pressed', String(index === moveListPickIndex(review)));
-      cell.addEventListener('click', () => pickMoveListTurn(index));
+      cell.addEventListener('click', () => openReviewTurn(index));
       item.append(cell);
     }
     list.append(item);
@@ -7034,95 +7102,27 @@ function makeMoveList(review) {
   return panel;
 }
 
-// A tap on the Moves page picks a move and describes it under the list; Open on board goes there.
 const moveListPicks = new WeakMap();
 function moveListPickIndex(review) {
   const picked = moveListPicks.get(review);
   return Number.isInteger(picked) && picked >= 0 && picked < review.turns.length ? picked : currentTurnIndex;
 }
-// Swiping from Win chance or Moves to the Board tab shows the turn picked there (review-layouts.js
-// sends this once the swipe has settled). Jumps made with Open on board have already moved the board.
-// The Board tab follows the turn picked on Win chance or Moves. The board is brought to it quietly
-// soon after the pick, while the Game tab is still on screen, so it is already there when it slides in;
-// arriving on the Board catches anything the quiet sync hasn't done yet.
-// light = true while the Game tab is on screen: only the board page (board, racks, win bar, options
-// strip) follows, which is quick, so taps on the chart stay responsive and nothing under the finger is
-// rebuilt. The Board tab's other pages catch up when you arrive there.
-let boardPagesStale = false, boardAnimatingUntil = 0;
-function syncBoardToPick(from, light = false) {
-  const review = currentReview;
-  if (!review || reviewView === 'summary' && !review.turns.length) return;
-  let index = null, phase = 'before-draw';
-  if (from === 'chart') {
-    // The turn the Win chance card shows: the one tapped there, or the turning point it opens on.
-    index = chartPickIndex(review);
-    phase = timelinePhase(review, index, chartPicks.get(review)?.phase || 'before-draw');
-  } else if (from === 'moves') index = moveListPicks.get(review);
-  if (!Number.isInteger(index) || index === currentTurnIndex) {
-    if (!light && boardPagesStale) { boardPagesStale = false; selectTurn(currentTurnIndex, null, true); }
-    return;
-  }
-  if (from === 'chart') reviewChartPins.set(review, {x: index, phase});
-  else { reviewChartPins.delete(review); phase = 'before-draw'; }
-  boardView = phase === 'opening' ? 'before' : 'after';
-  if (light && reviewView === 'walkthrough' && !continuationExplorer) {
-    reviewOpeningSelections.delete(review);
-    stopContinuation();
-    if (scrubPreview({index, phase})) {
-      refreshAltCard();
-      boardPagesStale = true;
-      return;
-    }
-  }
-  boardPagesStale = false;
-  selectTurn(index, null, from === 'chart');
-}
-let boardSyncTimer = 0, boardSyncFrom = null, pointerHeld = false, quietChartUntil = 0, boardCatchUpTimer = 0, lastPointerAt = 0;
-document.addEventListener('pointerdown', () => { pointerHeld = true; lastPointerAt = performance.now(); }, true);
-document.addEventListener('pointerup', () => { pointerHeld = false; if (boardSyncFrom) queueBoardSync(boardSyncFrom); }, true);
-document.addEventListener('pointercancel', () => { pointerHeld = false; }, true);
-function queueBoardSync(from) {
-  if (document.body.dataset.reviewLayout !== 'phone') return;
-  boardSyncFrom = from;
-  clearTimeout(boardSyncTimer);
-  // Wait out a drag along the chart, and let the pick's own animation play before the rebuild.
-  boardSyncTimer = setTimeout(() => {
-    if (pointerHeld) return;
-    // Mid-swipe, a rebuild would yank the track back: leave it to the arrival on the Board.
-    const track = byId('reviewPanel').querySelector('.reel-track');
-    if (track && Math.abs(track.scrollLeft) > 2) return;
-    const sync = boardSyncFrom;
-    boardSyncFrom = null;
-    // The Game tab is on screen: rebuild it without replaying the pick's bounce.
-    // (Later deferred redraws of the chart count too, hence a short window rather than a flag.)
-    quietChartUntil = performance.now() + 1500;
-    syncBoardToPick(sync, true);
-    // Once the page has been left alone for a while, bring the Board tab's other pages up to date too.
-    clearTimeout(boardCatchUpTimer);
-    const catchUp = () => {
-      if (!boardPagesStale) return;
-      if (pointerHeld || performance.now() - lastPointerAt < 2000) { boardCatchUpTimer = setTimeout(catchUp, 1000); return; }
-      const busy = boardAnimatingUntil - performance.now();
-      if (busy > 0) { boardCatchUpTimer = setTimeout(catchUp, busy + 100); return; }
-      const track = byId('reviewPanel').querySelector('.reel-track');
-      if (track && Math.abs(track.scrollLeft) > 2) return;
-      quietChartUntil = performance.now() + 1500;
-      boardPagesStale = false;
-      selectTurn(currentTurnIndex, null, true);
-    };
-    boardCatchUpTimer = setTimeout(catchUp, 2500);
-  }, 380);
-}
+// Swiping from Win chance or Moves keeps the Board tab's current page and follows the Game selection.
 document.addEventListener('crossplay:board-entered', event => {
-  clearTimeout(boardSyncTimer);
-  boardSyncFrom = null;
-  syncBoardToPick(event.detail?.from);
+  const review = currentReview;
+  if (!review?.turns.length) return;
+  const from = event.detail?.from;
+  const index = from === 'chart' ? chartPickIndex(review) : from === 'moves' ? moveListPicks.get(review) : null;
+  if (Number.isInteger(index) && index !== currentTurnIndex) selectTimelineTurn(index, 'before-draw', null);
 });
+let boardAnimatingUntil = 0, pointerHeld = false, lastPointerAt = 0;
+document.addEventListener('pointerdown', () => { pointerHeld = true; lastPointerAt = performance.now(); }, true);
+document.addEventListener('pointerup', () => { pointerHeld = false; }, true);
+document.addEventListener('pointercancel', () => { pointerHeld = false; }, true);
 function pickMoveListTurn(index) {
   const review = currentReview;
   if (!review) return;
   moveListPicks.set(review, index);
-  queueBoardSync('moves');
   const panel = byId('reviewPanel').querySelector('.move-list-panel');
   if (!panel) return;
   for (const cell of panel.querySelectorAll('.move-cell[data-turn-index]')) {
@@ -7156,7 +7156,7 @@ function makeMoveListPick(review, index) {
   const graded = point && Number.isFinite(point.loss) && point.category !== 'unrated';
   const early = turnIsEarly(index, point);
   const grade = makeElement('span', 'chart-pick-grade ' + (graded ? 'grade-' + point.category + (isTopMove(point) ? ' grade-top' : '') + (early ? ' grade-early' : ' grade-final') : 'grade-none'),
-    graded ? gradeLabel(point) + (point.loss >= .05 ? ' −' + point.loss.toFixed(1) : '') : point?.category === 'unrated' ? 'Unrated' : 'Grading…');
+    graded ? gradeLabel(point) + (point.loss >= .05 ? ' −' + (point.scoreLoss === undefined ? point.loss.toFixed(1) : gradeLossText(point)) : '') : point?.category === 'unrated' ? 'Unrated' : 'Grading…');
   addTuningPip(grade, point);
   top.append(makePlayerMark(turn.mine, turnGradeClass(index)), text, grade);
   const position = trendResults?.turns?.[index];
@@ -7172,18 +7172,12 @@ function makeMoveListPick(review, index) {
   else if (graded) parts.push('The best move');
   if (point?.pointsRole && point.pointsRole !== 'none' && point.given >= .5) parts.push(aboutPoints(point) + ' given up');
   detail.textContent = parts.join(' · ') || 'Analysis is still filling in.';
-  const open = makeElement('button', 'chart-pick-open move-pick-open', 'Open on board');
-  open.type = 'button';
-  open.dataset.turnIndex = index;
-  open.setAttribute('aria-label', 'Open turn ' + (index + 1) + ' on the board');
-  open.addEventListener('click', () => { boardView = 'after'; selectTurn(index, '.turn-controls'); });
-  card.append(top, detail, open);
+  card.append(top, detail);
   return card;
 }
 
 // ---------- Racks above and below the board ----------
-// Opponent above, you below, each in the player's colors with name and score. Stepping forward plays
-// the tiles out of the mover's rack, then refills it from the bag.
+// Opponent above, you below, each in the player's colors with name and score.
 function rackLetters(text) { return Array.from(String(text || '')); }
 function minusTiles(from, take) {
   const pool = rackLetters(from);
@@ -7363,9 +7357,9 @@ function makeBoardRack(review, mine, { animate = false } = {}) {
   if (mover) {
     let draw = null;
     try { draw = CrossplayReview.rackDraw(turn); } catch (_) { draw = null; }
-    if (!after) {
-      // Before the move: the full rack, with the tiles about to be played lifted.
-      const played = draw ? minusTiles(turn.rack, draw.retained.join ? draw.retained.join('') : draw.retained) : [];
+    if (boardTimelinePhase(review) !== 'after-draw' || previewCandidate || previewBestMove) {
+      // Show the starting rack when inspecting a move, even when its tiles are on the board.
+      const played = draw ? minusTiles(turn.rack, draw.retained) : [];
       const pool = [...played];
       for (const letter of rackLetters(turn.rack)) {
         const at = pool.indexOf(letter);
@@ -7528,7 +7522,7 @@ function makeAltCard(review) {
   const graded = point && Number.isFinite(point.loss) && point.category !== 'unrated';
   const early = turnIsEarly(currentTurnIndex, point);
   const grade = makeElement('span', 'chart-pick-grade alt-grade ' + (graded ? 'grade-' + point.category + (isTopMove(point) ? ' grade-top' : '') + (early ? ' grade-early' : ' grade-final') : 'grade-none'),
-    graded ? gradeLabel(point) + (point.loss >= .05 ? ' −' + point.loss.toFixed(1) : '') : point?.category === 'unrated' ? 'Unrated' : 'Grading…');
+    graded ? gradeLabel(point) + (point.loss >= .05 ? ' −' + (point.scoreLoss === undefined ? point.loss.toFixed(1) : gradeLossText(point)) : '') : point?.category === 'unrated' ? 'Unrated' : 'Grading…');
   addTuningPip(grade, point);
   head.append(title, grade);
   // An alternative on the board can be played out: what could come back, and what might follow.
@@ -8186,7 +8180,8 @@ const EXPLAIN = {
     'With more than 21 tiles left it only looks two turns ahead, not to the end: Quackle’s simulated equity. The Equity row is its quicker value, the score plus the tiles kept.',
     '“vs Best” is how many points an option is ahead of or behind the Best one.',
     'A ≈ marks an estimate from the score and the tiles kept, for games analyzed before the final margin was saved. It is off by about 10 points. “Work out exact points” in Analysis tuning replaces it.']],
-  'tuned-loss': ['Loss', ['What your tuning grades: the win chance given up in percentage points, plus the points given up once the game is decided. The options are listed by it, Best first. Moves too close to call share Best.']],
+  'tuned-loss': ['Loss', ['What your tuning grades: the win chance given up in percentage points, plus any points counted by the tuning. The options are listed by it, Best first. Moves too close to call share Best.']],
+  'score-loss': ['Score loss', ['The immediate points given up compared with the highest-scoring option in this blowout. Equal scores share Best.']],
   'grade-sum': ['How it was graded', [
     'Win chance comes first, and what a move lost of it always counts in full.',
     'When moves tie on win chance, points pick Best. Points are never perfectly exact before the bag is empty, so moves within the tuning’s tie of each other share Best, and that much of a gap costs nothing.',
@@ -8284,17 +8279,17 @@ const EXPLAIN = {
     'The time is NYT\u2019s, and it includes the time you were away from the game, so a slow game isn\u2019t always one you thought hard about.']],
   'comeback': ['Biggest comeback', ['The win where your chance fell the lowest at any point on the win chance chart, before or after a move or a refill.']],
   'points-left': ['Points left on board', [
-    'For each move: the score of the best analyzed option minus the score of the move played, never below 0. Best means best by win chance, so when the best option scored less than the play made, that turn counts as 0.',
+    'For each move: the score of the best analyzed option minus the score of the move played, never below 0. Best is chosen by win chance in ordinary positions and by immediate score in blowouts.',
     'Shown as the game total with the average per turn.']],
   'sweeps': ['Sweeps', ['A sweep plays all seven tiles from the rack in one move. Missed counts turns where a seven-tile play was among the analyzed options but another move was played.']],
   'equity': ['Equity', [
     'Quackle’s quick value for a move: the points it scores plus its estimate of what the kept tiles (the leave) are worth. With 1 to 7 tiles left in the bag, the leave counts half and a play that empties the bag gets 10 extra points.',
-    'Equity ranks the options to analyze; grades use simulated win chance instead.']],
+    'Equity ranks the options to analyze. By default, grades use simulated win chance in ordinary positions and move score in blowouts.']],
   'win-pct': ['Win% own rack and both racks', [
-    'Own rack: the mover’s simulated chance to win after this move, with the opponent’s rack unknown (sampled from the unseen tiles). This is what the grades and the order of the options use.',
+    'Own rack: the mover’s simulated chance to win after this move, with the opponent’s rack unknown. The default grades and option order use it until a blowout switches them to move score.',
     'Both racks: the same move with both actual racks known. It shows what would have been best with hindsight, and it is the win chance shown everywhere else: the chart, the win bar and the option cards.']],
   'leave': ['Leave', ['The tiles kept on the rack after the move, before drawing new ones.']],
-  'lost': ['vs Best', ['Win chance given up compared with the Best option, in percentage points. 0 means the move was the Best option (or tied with it).', 'It is judged on the mover’s own rack, like the grade. With both racks known the gap can be different, which is why the Win chance card says “both racks” beside its gap.']],
+  'lost': ['vs Best', ['Win chance given up compared with the Best option, in percentage points. In a blowout this shows the difference in move scores.', 'The win chance comparison uses the mover’s own rack. With both racks known the gap can differ.']],
   'rack-luck': ['Rack luck', [
     'How good each rack was, from 0 to 100, against 2,048 random racks of the same size drawn from the tiles not on the board. 50 is typical; higher means an easier rack.',
     'The rack score is a heuristic: it rewards blanks, S, a balance of vowels and consonants, and flexible letters (E, R, N, T), and penalizes duplicates and awkward letters (J, V, W, K, and Q without U). Kept tiles reflect earlier choices, so this is rack ease, not pure luck, and it ignores the board.']],
@@ -8732,7 +8727,6 @@ function selectTurn(index, focusSelector, keepChartPin = false, fromAutoplay = f
   reviewView = 'walkthrough';
   animateNextBoard = index === currentTurnIndex + 1 && boardView === 'after';
   currentTurnIndex = index;
-  boardPagesStale = false;  // this full render brings the Board pages up to date
   // Turns changed on the Board tab carry back to the Win chance and Moves picks, so the link works both ways.
   if (window.CrossplayLayouts?.tab === 'move' && document.body.dataset.reviewLayout === 'phone') {
     chartPicks.set(currentReview, {index, phase: 'before-draw'});
@@ -8797,15 +8791,15 @@ function makeTurnWinMetrics(review, index) {
   };
   const early = point?.provisional ? ' · Early' : '';
   append('played', 'Own-rack WP ' + (probability(point?.playedWin) ? (point.playedWin * 100).toFixed(1) + '%' + early : '—'),
-    'Win chance of the move played from the mover’s own rack: what the grade uses. The chart has both racks known.');
+    'Win chance of the move played from the mover’s own rack. The chart has both racks known.');
   const position = trendResults?.turns?.[index];
   const before=position?.before, after=position?.move;
   const knownChange=Number.isFinite(before?.mine)&&Number.isFinite(after?.mine);
   const change=knownChange?(after.mine-before.mine)*(turn.mine?1:-1):null;
   append('change','Change '+(knownChange?signed(change)+' pp'+(before.provisional||after.provisional?' · Early':''):'—'),
     'Position WP change (pp)');
-  append('loss', 'Loss vs best ' + (Number.isFinite(point?.loss) ? Math.max(0, point.loss).toFixed(1) + ' pp' + early : '—'),
-    'Loss vs best analyzed (pp)');
+  append('loss', 'Loss vs best ' + (Number.isFinite(point?.loss) ? gradeLossText(point) + early : '—'),
+    point?.scoreLoss === undefined ? 'Loss vs best analyzed (pp)' : 'Points scored below the best option');
   const breakdown = CrossplayReview.turnWpa(turn, point, position);
   const draw = breakdown?.draw;
   append('draw', draw ? 'Draw Luck ' + signed(draw.wpa) + ' pp' + (draw.provisional ? ' · Early' : '')
@@ -8873,7 +8867,7 @@ function makeTurnCoach(turn, point) {
     panel.append(headline, makeElement('p', 'coach-reason', point.reason || 'Move unavailable.'));
   } else {
     headline.append(makeElement('span', 'quality-chip turn-quality quality-' + point.category,
-      gradeLabel(point) + ' · ' + point.loss.toFixed(1) + ' percentage points lost'));
+      gradeLabel(point) + ' · ' + lossWords(point)));
     if (point.provisional) headline.append(makeElement('span', 'coach-early', 'Early estimate'));
     panel.append(headline);
   }
@@ -8992,11 +8986,11 @@ function makeDashboardStats(review) {
   const rated = personalQualityPoints(review).filter(point => Number.isFinite(point.loss));
   const bestCount = rated.filter(point => point.category === 'best').length;
   const average = mine.length ? (mine.reduce((total, turn) => total + turn.score, 0) / mine.length).toFixed(1) : '—';
-  const averageLoss = rated.length ? (rated.reduce((total, point) => total + point.loss, 0) / rated.length).toFixed(1) : '—';
+  const averageLoss = rated.length ? (rated.reduce((total, point) => total + (point.winLoss ?? point.loss), 0) / rated.length).toFixed(1) : '—';
   const values = [
     ['Points per turn', average, mine.length + ' of your turns · includes passes'],
     ['Highest-scoring play', best ? String(best.score) + ' pts' : '—', best ? actionWord(best.action) || best.action : 'No turns played'],
-    ['Best moves', rated.length ? bestCount + ' / ' + rated.length : '—', rated.length ? 'Of your rated turns · within 2 percentage points' : 'Analyze moves to find out'],
+    ['Best moves', rated.length ? bestCount + ' / ' + rated.length : '—', rated.length ? 'Of your rated turns' : 'Analyze moves to find out'],
     ['Avg. win chance lost', averageLoss === '—' ? '—' : averageLoss + ' pp', rated.length ? rated.length + ' of your ' + mine.length + ' turns rated · lower is better' : 'Analyze moves to find out']
   ];
   for (const [label, value, note] of values) {
@@ -9150,7 +9144,7 @@ function makeReviewLesson(review) {
   const opportunity = rated.filter(point => point.loss >= 2).sort((a, b) => b.loss - a.loss)[0];
   if (opportunity) {
     const button = makeElement('button', '', 'Start with turn ' + (opportunity.turnIndex + 1) +
-      ' · ' + opportunity.loss.toFixed(1) + ' percentage points of win chance lost');
+      ' · ' + lossWords(opportunity));
     button.type = 'button';
     button.addEventListener('click', () => {
       selectTurn(opportunity.turnIndex, '.turn-controls');
@@ -9181,7 +9175,7 @@ function makeInsightsPanel(review) {
       button.type = 'button';
       const label = makeElement('span');
       label.append(makeElement('strong', '', 'Turn ' + (point.turnIndex + 1) + ' · ' + (actionWord(point.action) || point.action)), makeElement('small', '', gradeLabel(point) + ' · Review this turn →'));
-      button.append(label, makeElement('span', 'insight-loss', point.loss.toFixed(1) + ' pp'));
+      button.append(label, makeElement('span', 'insight-loss', gradeLossText(point)));
       button.addEventListener('click', () => {
         selectTurn(point.turnIndex);
         byId('replayHeading').scrollIntoView({ block: 'start', behavior: 'instant' });
@@ -9208,39 +9202,49 @@ function makeInsightsPanel(review) {
 function qualityBand(loss) { return CrossplayReview.qualityBand(loss); }
 
 // Best vs Excellent and the tie rule among top options live in review-stats.js.
-function topOptionIndices(moves, turn) { return judgeOptions(moves, turn)?.best || CrossplayStats.topOptionIndices(moves, turn); }
+function topOptionIndices(moves, turn) { return judgeOptions(moves, turn)?.best || CrosscheckGrading.winBest(moves); }
 function topOptionIndex(moves, turn) { return topOptionIndices(moves, turn)[0] ?? 0; }
 
 // ---------- Analysis tuning: your own grading rules ----------
-// The saved analysis never changes. While a custom tuning is saved, every page reads each move's grade, loss and Best
-// option through gradedQuality(), topOptionIndices() and rankOptions(), which apply it to the same engine results.
-// With the defaults these hand back the analysis untouched. The rules themselves are in move-grading.js.
+// Grade and rank the saved engine results at display time. The timeline's position probabilities stay independent.
 const TUNING_KEY = 'crosscheck.grading';
-let tuning = CrosscheckGrading.REVIEW, tuningName = '', tuningVersion = 0;
+let tuning = CrosscheckGrading.REVIEW, tuningName = '', tuningVersion = 0, tuningCustom = false;
 try {
   const saved = JSON.parse(localStorage.getItem(TUNING_KEY));
-  if (saved?.settings) { tuning = CrosscheckGrading.normalize(saved.settings); tuningName = String(saved.name || ''); }
+  if (saved?.settings) {
+    tuning = CrosscheckGrading.normalize(saved.settings);
+    tuningName = String(saved.name || '');
+    tuningCustom = !CrosscheckGrading.isReview(tuning);
+  }
 } catch (_) { /* storage can be off */ }
-function customTuning() { return !CrosscheckGrading.isReview(tuning); }
+function customTuning() { return tuningCustom; }
 // Whether points can change a grade: through Best, or through the loss.
 function pointsCount() { return customTuning() && (tuning.order === 'points' || tuning.pointsWeight > 0 || tuning.weightBehind > 0); }
 // Whether the tuning judges the player ahead and the one behind differently.
 function tuningSplit() { return tuning.tie !== tuning.tieBehind || tuning.share !== tuning.shareBehind || tuning.pointsWeight !== tuning.weightBehind; }
 
 const judgedOptions = new WeakMap(), rankedOptions = new WeakMap(), gradedPoints = new WeakMap(), gradedViews = new WeakMap();
-// A turn's options under the custom tuning, or null for the default rules (and for options with no win chance yet).
-function judgeOptions(moves, turn) {
-  if (!customTuning() || !moves?.length || !turn) return null;
+function beforeForTurn(turn) {
+  const context = currentReview && contextFor(currentReview);
+  return context?.trend?.turns?.[context.review.turns.indexOf(turn)]?.before;
+}
+// Ordinary win-probability grades can use the saved results directly.
+function judgeOptions(moves, turn, before = beforeForTurn(turn)) {
+  if (!moves?.length || !turn) return null;
+  const position = CrosscheckGrading.reviewPosition(turn, before);
+  const byScore = settings => CrosscheckGrading.isBlowout(position, settings) && moves.every(move => Number.isFinite(move.score));
+  const scoreBased = byScore(tuning), defaultByScore = customTuning() ? byScore(CrosscheckGrading.REVIEW) : scoreBased;
+  if (!scoreBased && !customTuning()) return null;
   const known = judgedOptions.get(moves);
-  if (known?.version === tuningVersion) return known.result;
+  if (known?.version === tuningVersion && known.defaultByScore === defaultByScore && known.scoreBased === scoreBased) return known.result;
   let result = null;
-  if (moves.every(move => Number.isFinite(move.win) && Number.isFinite(move.equity) && Number.isFinite(move.staticEquity))) {
+  if (scoreBased || moves.every(move => Number.isFinite(move.win) && Number.isFinite(move.equity) && Number.isFinite(move.staticEquity))) {
     const bag = Number(turn.bag_count);
-    const points = pointsOf(moves, turn);
+    const points = scoreBased ? moves.map(move => ({ points: move.score, exact: true })) : pointsOf(moves, turn);
     const options = moves.map((move, at) => ({ win: move.win, score: Number(move.score) || 0, equity: move.equity, ...points[at] }));
-    result = { ...CrosscheckGrading.grade(options, 0, tuning, bag), options, bag };
+    result = { ...CrosscheckGrading.grade(options, 0, tuning, bag, scoreBased ? position : null), options, bag, position };
   }
-  judgedOptions.set(moves, { version: tuningVersion, result });
+  judgedOptions.set(moves, { version: tuningVersion, defaultByScore, scoreBased, result });
   return result;
 }
 // Points for each option. Games analyzed before final margins were saved can have them from "Work out exact points".
@@ -9252,51 +9256,60 @@ function pointsOf(moves, turn) {
 // leave Best far down the list in a decided game, where the score picks it. The same list comes back each time, so its
 // judgment is worked out once.
 function rankOptions(moves, turn) {
+  const judged = judgeOptions(moves, turn);
   const known = rankedOptions.get(moves);
-  if (known?.version === tuningVersion) return known.list;
-  const judged = judgeOptions(moves, turn), best = judged ? null : topOptionIndices(moves, turn);
+  if (known?.version === tuningVersion && known.judged === judged) return known.list;
+  const best = judged ? null : CrosscheckGrading.winBest(moves);
   const list = judged ? judged.order.map(at => moves[at])
     : best.every((at, place) => at === place) ? moves : [...best.map(at => moves[at]), ...moves.filter((_, at) => !best.includes(at))];
-  rankedOptions.set(moves, { version: tuningVersion, list });
+  rankedOptions.set(moves, { version: tuningVersion, judged, list });
   return list;
 }
 // Best for one engine result. The move played stands for Best when it ties for it.
 function bestOption(turn, result) {
   const judged = result && judgeOptions(result.moves, turn);
-  if (!judged) return result?.best;
+  if (!result?.moves?.some(move => Number.isFinite(move.win)) && !judged?.scoreBased) return result?.best;
+  const best = judged?.best || CrosscheckGrading.winBest(result.moves);
   const played = CrossplayReview.playedCandidateIndex(turn, result.moves);
-  return result.moves[judged.best.includes(played) ? played : judged.best[0]];
+  return result.moves[best.includes(played) ? played : best[0]];
 }
-function gradedPoint(point, turn, cache) {
+function gradedPoint(point, turn, cache, before) {
   if (!Number.isFinite(point?.loss) || !turn) return point;
-  const known = gradedPoints.get(point);
-  if (known?.version === tuningVersion) return known.point;
+  const provisional = Boolean(point.provisional || CrosscheckGrading.blowoutPending(turn, before, tuning));
+  if (!customTuning() && !CrosscheckGrading.isBlowout(CrosscheckGrading.reviewPosition(turn, before), tuning)) {
+    return provisional && !point.provisional ? { ...point, provisional } : point;
+  }
   const result = ['review', 'preview'].map(kind => cache.get(turn, kind)).find(value => value?.selected?.win === point.playedWin && value?.best?.win === point.bestWin);
-  const judged = result && judgeOptions(result.moves, turn), played = judged ? CrossplayReview.playedCandidateIndex(turn, result.moves) : -1;
+  const judged = result && judgeOptions(result.moves, turn, before), played = judged ? CrossplayReview.playedCandidateIndex(turn, result.moves) : -1;
   if (played < 0) return point;  // not remembered: its result may still arrive
-  const grade = CrosscheckGrading.grade(judged.options, played, tuning, judged.bag), best = bestOption(turn, result);
-  const today = CrosscheckGrading.gradeToday(judged.options, played, judged.bag);
-  const graded = { ...point, tuned: true, category: grade.category, loss: grade.loss, winLoss: point.loss, bestWin: best.win, bestMove: reviewMove(turn, best),
+  const known = gradedPoints.get(point);
+  if (known?.judged === judged && known.provisional === provisional) return known.point;
+  const grade = CrosscheckGrading.grade(judged.options, played, tuning, judged.bag, judged.scoreBased ? judged.position : null);
+  const best = result.moves[grade.isBest ? played : grade.best[0]];
+  const today = CrosscheckGrading.gradeToday(judged.options, played, judged.bag, judged.position);
+  const graded = { ...point, tuned: customTuning(), category: grade.category, loss: grade.loss, provisional, winLoss: point.winLoss ?? point.loss,
+    ...(grade.scoreBased ? { scoreLoss: grade.scoreLoss } : {}),
+    bestWin: best.win, bestMove: reviewMove(turn, best),
     winPart: grade.win, winPlain: grade.isBest ? 0 : Math.max(0, best.win - point.playedWin) * 100, pointsPart: grade.points, given: grade.given, weight: grade.weight, gap: grade.gap, side: grade.side, tiedWin: grade.tied,
     sharedBest: grade.isBest ? grade.best.filter(at => at !== played && !result.moves[at].easter).map(at => result.moves[at]) : [],
     topWin: Math.max(...judged.options.map(option => option.win)), exactPoints: judged.options.every(option => option.exact),
-    pointsRole: CrosscheckGrading.pointsRole(judged.options, played, tuning, judged.bag, grade),
-    tuningRole: CrosscheckGrading.tuningRole(grade, today), standardGrade: CrosscheckGrading.label(today) };
-  gradedPoints.set(point, { version: tuningVersion, point: graded });
+    pointsRole: grade.scoreBased ? 'none' : CrosscheckGrading.pointsRole(judged.options, played, tuning, judged.bag, grade),
+    tuningRole: customTuning() ? CrosscheckGrading.tuningRole(grade, today) : 'none', standardGrade: CrosscheckGrading.label(today) };
+  gradedPoints.set(point, { judged, provisional, point: graded });
   return graded;
 }
-// context.quality with its points graded by the custom tuning. Everything else reads through to the original, which
-// stays what is saved.
+// Keep the saved points available unchanged. The review also reacts to a newly available before-move probability.
 function gradedQuality(context) {
   const quality = context.quality;
-  if (!quality || !customTuning()) return quality;
+  if (!quality) return quality;
   const known = gradedViews.get(quality);
   if (known?.version === tuningVersion && known.cache === context.cache) return known.view;
-  let from = null, points = null;
+  let from = null, positions = null, points = null;
   const view = Object.create(quality, { points: { enumerable: true, get() {
-    if (quality.points !== from || !points) {
+    if (quality.points !== from || context.trend?.turns !== positions || !points) {
       from = quality.points;
-      points = from && from.map(point => gradedPoint(point, context.review.turns[point.turnIndex], context.cache));
+      positions = context.trend?.turns;
+      points = from && from.map(point => gradedPoint(point, context.review.turns[point.turnIndex], context.cache, positions?.[point.turnIndex]?.before));
     }
     return points;
   } } });
@@ -9314,7 +9327,11 @@ function addTuningPip(chip, point) {
   chip.append(pip);
 }
 function lossWords(point) {
-  return point.loss.toFixed(1) + (point.pointsRole && point.pointsRole !== 'none' ? ' lost, counting win chance and points' : point.tuningRole && point.tuningRole !== 'none' ? ' lost by your tuning' : ' points of win chance lost');
+  if (Number.isFinite(point.scoreLoss)) return point.scoreLoss + ' points below the best score';
+  return point.loss.toFixed(1) + (point.pointsRole && point.pointsRole !== 'none' ? ' lost, counting win chance and points' : point.tuningRole && point.tuningRole !== 'none' ? ' lost by your tuning' : ' percentage points lost');
+}
+function gradeLossText(point) {
+  return point.scoreLoss === undefined ? point.loss.toFixed(1) + ' pp' : point.scoreLoss + ' pts';
 }
 function optionPointsText(judged, index) {
   const option = judged.options[index], best = judged.options[judged.best[0]];
@@ -9335,6 +9352,7 @@ function makeTuningKey(points) {
 function movePoints(turn, point) {
   const result = positionCache.get(turn, 'review') || positionCache.get(turn, 'preview');
   if (!point || point.category === 'unrated' || !result?.selected || !result.best || result.simulated === false) return null;
+  if (Number.isFinite(point.scoreLoss)) return { played: result.selected.score, best: point.bestMove.score, exact: true };
   const points = pointsOf(result.moves, turn), at = move => result.moves.findIndex(item => candidateKey(item) === candidateKey(move));
   const [played, best] = [result.selected, bestOption(turn, result)].map(move => points[at(move)]);
   if (!played || !best) return null;
@@ -9402,12 +9420,12 @@ function gamesForTuning() {
   const list = [...(reviewQueue?.contexts.values() || [])].filter(context => analysisProgress(context).graded);
   return list.map(context => {
     const known = tuningGames.get(context);
-    if (known?.quality === context.quality && known.points === context.quality?.points && known.exact === exactPointsIn) return known.game;
+    if (known?.quality === context.quality && known.points === context.quality?.points && known.positions === context.trend?.turns && known.exact === exactPointsIn) return known.game;
     const review = context.review;
     const source = review.turns.map(turn => { try { return { turn, result: context.cache.get(turn, 'review') }; } catch (_) { return null; } });
     const game = { id: review.id, opponent: review.opponent || 'Opponent', mine: review.my_score, theirs: review.opponent_score, timestamp: Number(review.timestamp) || 0, source,
-      turns: source.map(item => { try { return CrosscheckGrading.fromReview(item.turn, item.result, GradingLab.margins(item.turn, item.result.moves)); } catch (_) { return null; } }) };
-    tuningGames.set(context, { quality: context.quality, points: context.quality?.points, exact: exactPointsIn, game });
+      turns: source.map((item, at) => { try { return CrosscheckGrading.fromReview(item.turn, item.result, GradingLab.margins(item.turn, item.result.moves), context.trend?.turns?.[at]?.before); } catch (_) { return null; } }) };
+    tuningGames.set(context, { quality: context.quality, points: context.quality?.points, positions: context.trend?.turns, exact: exactPointsIn, game });
     return game;
   }).sort((a, b) => b.timestamp - a.timestamp);
 }
@@ -9426,6 +9444,7 @@ function showTuningState() {
 }
 function useTuning(settings, name = '') {
   tuning = CrosscheckGrading.normalize(settings);
+  tuningCustom = !CrosscheckGrading.isReview(tuning);
   tuningName = name;
   tuningDraft = null;
   try {
@@ -9489,6 +9508,7 @@ function isTopMove(point) {
 }
 function isTopMoveOf(point, turn, moves) {
   if (!point || point.category !== 'best') return false;
+  if (Number.isFinite(point.scoreLoss)) return point.scoreLoss === 0;
   if (moves?.length) {
     const played = CrossplayReview.playedCandidateIndex(turn, moves);
     if (played >= 0) return topOptionIndices(moves, turn).includes(played);
@@ -9507,12 +9527,12 @@ function qualityLabel(category) {
 
 function makeQualityBadge(point, detail = false, compact = false) {
   const category = point.category || 'unrated';
-  const loss = Number.isFinite(point.loss) ? ' · ' + point.loss.toFixed(1) : '';
+  const loss = Number.isFinite(point.loss) ? ' · ' + (point.scoreLoss === undefined ? point.loss.toFixed(1) : gradeLossText(point)) : '';
   const text = qualityLabel(category) + (category === 'unrated' || compact ? '' : loss);
   const badge = makeElement('span', 'quality-chip quality-' + category + (detail ? ' turn-quality' : ''), text);
   badge.title = category === 'unrated'
     ? point.reason || 'This played move could not be matched to a returned Quackle candidate.'
-    : qualityLabel(category) + (Number.isFinite(point.loss) ? ' · ' + point.loss.toFixed(1) + ' pp' : '');
+    : qualityLabel(category) + (Number.isFinite(point.loss) ? ' · ' + gradeLossText(point) : '');
   return badge;
 }
 
@@ -9562,6 +9582,9 @@ function makeMoveQualityPanel(review) {
     const chart = makeElement('div', 'trend-chart quality-chart');
     chart.append(drawEquityLossChart(personal, review.turns.length));
     panel.append(chart);
+    if (rated.some(point => Number.isFinite(point.scoreLoss))) {
+      panel.append(makeElement('p', 'estimate-level', 'Blowout score gaps use the same grade scale as win chance gaps.'));
+    }
     const legend = makeElement('div', 'quality-legend');
     for (const category of ['best', 'inaccuracy', 'mistake', 'blunder', 'unrated']) {
       const item = makeElement('span');
@@ -9584,7 +9607,8 @@ function drawEquityLossChart(points, totalTurns) {
   const yMax = Math.ceil(maxLoss / 5) * 5;
   const x = turnIndex => margin.left + (turnIndex + 0.5) / Math.max(1, totalTurns) * plotWidth;
   const y = value => margin.top + plotHeight - value / yMax * plotHeight;
-  const svg = svgElement('svg', { viewBox: `0 0 ${width} ${height}`, role: 'group', 'aria-label': 'Your estimated win chance lost in percentage points by game turn; select a bar to review that turn' });
+  const metric = rated.some(point => Number.isFinite(point.scoreLoss)) ? 'Your move losses on the grade scale' : 'Your estimated win chance lost in percentage points';
+  const svg = svgElement('svg', { viewBox: `0 0 ${width} ${height}`, role: 'group', 'aria-label': metric + ' by game turn; select a bar to review that turn' });
   for (let i = 0; i <= 4; i++) {
     const value = yMax * i / 4;
     svg.append(svgElement('line', { x1: margin.left, x2: width - margin.right, y1: y(value), y2: y(value), stroke: '#e0e7dc', 'stroke-width': 1 }));
@@ -9607,11 +9631,11 @@ function drawEquityLossChart(points, totalTurns) {
   for (const point of points) {
     const group = svgElement('g', { class: 'quality-point', 'data-turn-index': point.turnIndex, tabindex: 0, role: 'button', 'aria-label': point.category === 'unrated'
       ? 'Turn ' + (point.turnIndex + 1) + ', unrated. Select to inspect.'
-      : 'Turn ' + (point.turnIndex + 1) + ', ' + gradeLabel(point) + ', ' + point.loss.toFixed(1) + ' percentage points lost. Select to inspect.' });
+      : 'Turn ' + (point.turnIndex + 1) + ', ' + gradeLabel(point) + ', ' + lossWords(point) + '. Select to inspect.' });
     const title = svgElement('title');
     title.textContent = point.category === 'unrated'
       ? 'Turn ' + (point.turnIndex + 1) + ' · Unrated · ' + (point.reason || 'No matching Quackle candidate') + ' · ' + (point.action || 'Pass')
-      : 'Turn ' + (point.turnIndex + 1) + ' · ' + gradeLabel(point) + ' · ' + point.loss.toFixed(1) + ' percentage points lost · ' + (point.action || 'Pass');
+      : 'Turn ' + (point.turnIndex + 1) + ' · ' + gradeLabel(point) + ' · ' + lossWords(point) + ' · ' + (point.action || 'Pass');
     group.append(title);
     const centerX = x(point.turnIndex);
     if (Number.isFinite(point.loss)) {
@@ -9837,7 +9861,8 @@ function shownWinLevels(review) {
   const graded = quality && Number.isFinite(quality.loss) && quality.category !== 'unrated';
   // The Best card: the after value plus the best option's full-information gap over the move played
   // (the mover's own-view loss until that is worked out). The gap can be negative.
-  const gap = graded ? perfectGap(turn) : null, loss = graded ? gap ?? Math.max(0, quality.loss) : null;
+  const gap = graded ? perfectGap(turn) : null;
+  const loss = graded ? gap ?? (quality.scoreLoss === undefined ? Math.max(0, quality.loss) : (quality.bestWin - quality.playedWin) * 100) : null;
   const best = !draw && !opening && !preview && after !== null && graded ? clamp(after + (turn.mine ? 1 : -1) * loss) : null;
   return { before, after, best, change, draw, opening, preview: Boolean(preview), final: Boolean(point?.actual), mine: Boolean(turn.mine),
     category: graded ? quality.category : null, loss, playedBest: graded && quality.loss < .05,
@@ -10025,7 +10050,7 @@ function makeWinHistoryInspector(point, review, sweep) {
       const known=Number.isFinite(quality.loss), grade=known?quality.category:'unrated';
       const line=makeElement('div','win-history-inspector-grade-line');
       line.append(makeElement('span','quality-chip win-history-inspector-grade quality-'+grade,qualityLabel(grade)),
-        makeElement('p','win-history-inspector-loss',known?quality.loss.toFixed(1)+' pp':'—'));
+        makeElement('p','win-history-inspector-loss',known?gradeLossText(quality):'—'));
       if(quality.provisional)line.append(makeElement('span','win-history-inspector-early','Early estimate'));
       headline.append(line,makeElement('p','win-history-inspector-label','Loss vs best analyzed'));
     } else headline.append(makeElement('strong','win-history-inspector-value','—'),
@@ -10335,7 +10360,7 @@ function drawWinHistory(estimates, review, preview = false, overview = false) {
     const quality = point.actual || afterDraw ? null : qualityPointForTurn(point.x);
     const centerX = x(plotIndex(point));
     const grade = ['mistake', 'blunder'].includes(quality?.category) && Number.isFinite(quality.loss) ? quality.category : '';
-    const gradeLabel = grade ? qualityLabel(grade) + ': ' + quality.loss.toFixed(1) + ' percentage points lost' +
+    const gradeLabel = grade ? qualityLabel(grade) + ': ' + lossWords(quality) +
       (quality.provisional ? ' (early grade)' : '') : '';
     const state = point.actual ? 'Final result' : available ? point.provisional ? 'Early estimate' : 'Full estimate'
       : quality?.category === 'unrated' ? 'Estimate unavailable' : 'Waiting for estimate';
@@ -11483,9 +11508,10 @@ function renderMoves(rawMoves, result, output, turn, perfectResult = null, perfe
   const header = document.createElement('tr');
   // With a custom tuning the list is in the tuned order, so it shows what sets that order: points and loss.
   const judged = judgeOptions(moves, turn);
-  for (const label of ['Move', 'Score', ...(judged ? [] : ['Leave']), 'Win% own rack', 'Win% both racks', ...(judged ? ['Pts vs Best', 'Loss'] : ['Equity'])]) {
+  for (const label of ['Move', 'Score', ...(judged?.scoreBased || !judged ? ['Leave'] : []), 'Win% own rack', 'Win% both racks',
+    ...(judged?.scoreBased ? ['Score loss'] : judged ? ['Pts vs Best', 'Loss'] : ['Equity'])]) {
     const th = makeElement('th', '', label);
-    header.append(explainable(th, { Leave: 'leave', 'Win% own rack': 'win-pct', 'Win% both racks': 'win-pct', Equity: 'equity', 'Pts vs Best': 'points-by-end', Loss: 'tuned-loss' }[label]));
+    header.append(explainable(th, { Leave: 'leave', 'Win% own rack': 'win-pct', 'Win% both racks': 'win-pct', Equity: 'equity', 'Pts vs Best': 'points-by-end', Loss: 'tuned-loss', 'Score loss': 'score-loss' }[label]));
   }
   head.append(header);
   table.append(head);
@@ -11500,7 +11526,7 @@ function renderMoves(rawMoves, result, output, turn, perfectResult = null, perfe
   const topIndices = topOptionIndices(moves, turn).filter(index => !moves[index]?.easter);
   const topWin = moves[topIndices[0] ?? 0]?.win;
   const optionGrade = (move, index) => {
-    if (!Number.isFinite(move.win) || !Number.isFinite(topWin)) return null;
+    if (!judged?.scoreBased && (!Number.isFinite(move.win) || !Number.isFinite(topWin))) return null;
     const loss = judged ? judged.losses[index].loss : Math.max(0, (topWin - move.win) * 100);
     const category = judged ? CrosscheckGrading.band(loss, tuning) : qualityBand(loss);
     const top = topIndices.includes(index) || (move.easter && topIndices.includes(index - 1));
@@ -11520,8 +11546,9 @@ function renderMoves(rawMoves, result, output, turn, perfectResult = null, perfe
     // perfectWinOf gives the move played the win chance chart's value, so it has one number everywhere.
     const perfectWin = perfectResult ? perfectWinOf(turn, move) : null;
     const perfectText = Number.isFinite(perfectWin) ? (perfectWin * 100).toFixed(1) + '%' : perfectPending ? '…' : '—';
-    for (const value of [play, move.score ?? '—', ...(judged ? [] : [move.leave || '']), win, perfectText,
-      ...(judged ? [optionPointsText(judged, index), judged.losses[index].loss.toFixed(1)] : [Number.isFinite(move.equity) ? move.equity.toFixed(1) : '—'])]) {
+    for (const value of [play, move.score ?? '—', ...(judged?.scoreBased || !judged ? [move.leave || ''] : []), win, perfectText,
+      ...(judged?.scoreBased ? [judged.losses[index].scoreLoss] : judged ? [optionPointsText(judged, index), judged.losses[index].loss.toFixed(1)]
+        : [Number.isFinite(move.equity) ? move.equity.toFixed(1) : '—'])]) {
       row.append(makeElement('td', '', value));
     }
     if (candidatePreview(turn, move)) {
@@ -11655,7 +11682,8 @@ function makeOptionPick(turn, moves, index, playedIndex, result, bothRacks) {
   const perfect = bothRacks ? perfectWinOf(turn, move) : null;
   if (Number.isFinite(perfect)) stat('Both racks', (perfect * 100).toFixed(1) + '%');
   const judged = judgeOptions(moves, turn);
-  if (judged) {
+  if (judged?.scoreBased) stat('Score loss', judged.losses[index].scoreLoss + ' pts');
+  else if (judged) {
     stat('Pts vs Best', optionPointsText(judged, index));
     stat('Loss', judged.losses[index].loss.toFixed(1));
   } else stat('Equity', Number.isFinite(move.equity) ? move.equity.toFixed(1) : '—');

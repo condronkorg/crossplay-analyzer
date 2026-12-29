@@ -14,11 +14,11 @@
   // Options that tie the top one on every key are all Best: nothing in the game tells them apart, and
   // Quackle's listing order between them is arbitrary.
   const DECIDED_WIN = .99, DECIDED_TIE = .005, SAME = 1e-9;
-  function topOptionIndices(moves, turn) {
+  function topOptionIndices(moves, turn, winOnly = false) {
     const wins = moves.map(move => Number.isFinite(move?.win) ? move.win : -Infinity);
     const max = Math.max(...wins);
     if (!Number.isFinite(max)) return moves.length ? [0] : [];
-    const decided = max >= DECIDED_WIN || max <= 1 - DECIDED_WIN;
+    const decided = !winOnly && (max >= DECIDED_WIN || max <= 1 - DECIDED_WIN);
     const exact = Number(turn?.bag_count) === 0;
     const num = value => Number.isFinite(Number(value)) ? Number(value) : -Infinity;
     const keys = moves.map((move, at) => decided
@@ -46,51 +46,6 @@
       if (!strategic || gain > strategic.gain) strategic = { turn, index, best, scorer, points, gain };
     }
     return strategic;
-  }
-
-  // The takeaway for a finished game: the play it turned on, and up to two of your moves worth changing.
-  // entries, one per turn: { index, mine, loss, before, after }. loss is what the move gave up against Best,
-  // judged on what its player could know (the grade); before and after are your win chance around the move
-  // with both racks known. Either may be missing.
-  // turning: the last play that moved you across 50% for good, when it was the eventual loser's own error
-  // (2 pp or more behind Best) and swung at least 10 points. A swing the tiles made is not a lesson.
-  // moves: your mistakes and blunders, costliest first; failing those, your single largest inaccuracy.
-  // Your own turning play always leads the list.
-  const TAKEAWAY_ERROR = 2, TAKEAWAY_COSTLY = 5, TAKEAWAY_SWING = 10;
-  // The win chances of entries marked `refining` can still move by up to TAKEAWAY_SHIFT points. While that
-  // could change the turning play, none is named and `unsure` is set.
-  const TAKEAWAY_SHIFT = 15;
-  function turningPlays(entries, result, limit) {
-    if (result !== 'win' && result !== 'loss') return [null];
-    const swings = entries.filter(entry => Number.isFinite(entry.before) && Number.isFinite(entry.after));
-    const shift = entry => entry.refining ? TAKEAWAY_SHIFT : 0;
-    // Win chances for the eventual winner, whose lead starts at 50.
-    const chance = value => result === 'win' ? value : 100 - value;
-    const leads = value => result === 'win' ? value >= 50 : value > 50;
-    // Only an unfinished game's chance is an estimate: 0 and 100 are known.
-    const could = (value, by) => value <= 0 || value >= 100 ? value : value + by;
-    const found = new Set();
-    // Every play that could be the last one before the lead was kept for good, from the end.
-    for (const entry of [...swings].reverse()) {
-      const before = chance(entry.before), after = chance(entry.after), by = shift(entry);
-      const change = Math.abs(entry.after - entry.before);
-      const mayTrail = !leads(could(before, -by)) || !leads(could(after, -by));
-      if (mayTrail) {
-        const error = leads(could(after, by)) && entry.mine === (result === 'loss') && entry.loss >= limit;
-        if (error && change + by >= TAKEAWAY_SWING) found.add(entry);
-        if (!error || change - by < TAKEAWAY_SWING) found.add(null);
-      }
-      if (!leads(could(before, by)) || !leads(could(after, by))) return [...found];  // certainly trailed here
-    }
-    return [...found.add(null)];
-  }
-  // limits: where an Inaccuracy and a Mistake begin, when the review has its own tuning.
-  function gameTakeaway(entries, result, { inaccuracy = TAKEAWAY_ERROR, mistake = TAKEAWAY_COSTLY } = {}) {
-    const possible = turningPlays(entries, result, inaccuracy), unsure = possible.length > 1, turning = unsure ? null : possible[0];
-    const errors = entries.filter(entry => entry.mine && Number.isFinite(entry.loss) && entry.loss >= inaccuracy)
-      .sort((a, b) => (b === turning) - (a === turning) || b.loss - a.loss || a.index - b.index);
-    const costly = errors.filter(entry => entry === turning || entry.loss >= mistake).slice(0, 2);
-    return { turning, moves: costly.length ? costly : errors.slice(0, 1), costly: costly.length, unsure };
   }
 
   // An inflected word is only as rare as its base: a more common base form (plural, -men, -ed, -ing,
@@ -153,7 +108,7 @@
     return { moves: list, shift: index => index < 0 ? -1 : index >= 1 ? index + 1 : index };
   }
 
-  const api = { topOptionIndices, mostStrategic, gameTakeaway, baseForms, rarestWords, withEasterEgg };
+  const api = { topOptionIndices, mostStrategic, baseForms, rarestWords, withEasterEgg };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CrossplayStats = api;
 })(typeof window !== 'undefined' ? window : globalThis);
