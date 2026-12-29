@@ -78,6 +78,35 @@ class RackDrawSimulationTests(unittest.TestCase):
         self.assertEqual(draw, self.result(payload))
         self.assertEqual(draw["beforeWin"], self.result(self.payload(numMoves=5))["beforeWin"])
 
+    def test_two_ply_draw_reuses_exact_recorded_move_baseline(self):
+        self.assertTrue(self.page.evaluate(
+            'typeof testEngine.simulateReviewDrawWithBaseline === "function"'))
+        cases = [
+            self.payload(iterations=19),
+            self.payload(iterations=19, played={"action": "exchange", "position": "", "tiles": "AE"},
+                         rackAfter="EIRST?O"),
+            self.payload(iterations=19, played={"action": "place", "position": "8G", "tiles": "At"},
+                         rackAfter="EEIRSTO"),
+            self.payload(iterations=19, played={"action": "pass", "position": "", "tiles": ""},
+                         rackAfter="AEIRST?"),
+        ]
+        for payload in cases:
+            with self.subTest(played=payload["played"]):
+                reference = self.result(payload)
+                review = self.request(payload, "simulateReviewMove")
+                actual = self.page.evaluate("""([p, baseline]) =>
+                  testEngine.simulateReviewDrawWithBaseline(
+                    p.gridJson, p.rack, p.playerScore, p.opponentScore, p.numMoves,
+                    p.iterations, p.bagCount, p.finalTurnsRemaining, p.played,
+                    p.seed, p.rackAfter, baseline)""", [payload, review["selected"]["win"]])
+                self.assertEqual(actual, reference)
+        bad = self.page.evaluate("""p => testEngine.simulateReviewDrawWithBaseline(
+          p.gridJson, p.rack, p.playerScore, p.opponentScore, p.numMoves,
+          p.iterations, p.bagCount, p.finalTurnsRemaining, p.played,
+          p.seed, p.rackAfter, 1.1)""", cases[0])
+        self.assertFalse(bad["simulated"])
+        self.assertIn("Known before-draw win", bad["error"])
+
     def test_actual_rack_changes_only_the_after_draw_probability(self):
         first = self.result(self.payload(iterations=64))
         other = self.result(self.payload(iterations=64, rackAfter="EIRS?QZ"))

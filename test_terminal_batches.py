@@ -99,6 +99,51 @@ class TerminalBatchTests(unittest.TestCase):
                     self.assertTrue(any(a["win"] == b["win"] and a["equity"] == b["equity"]
                                         for a, b in pairs))
 
+    def test_two_ply_split_matches_monolithic_with_fractional_wins(self):
+        self.require_exports("finishShortReview")
+        results = self.page.evaluate("""filled => {
+          const pass = {action:'pass', position:'', tiles:''};
+          const exchange = {action:'exchange', position:'', tiles:'W'};
+          let remove = 22;
+          const sparse = filled.map(row => row.replace(/[A-Za-z]/g, tile => remove-- > 0 ? '.' : tile));
+          const empty = Array(15).fill('.'.repeat(15));
+          const check = result => {
+            if (result.error) throw Error(result.error);
+            return result;
+          };
+          return [
+            [sparse, 'WEAFTUO', 22, 110, 100, exchange],
+            [empty, 'AEIRST?', 86, 30, 25, {action:'place', position:'8G', tiles:'At'}],
+            [empty, 'AEIRST?', 86, 100, 100, pass]
+          ].map(([grid, rack, bag, score, opp, played]) => {
+            const args = [JSON.stringify(grid), rack, score, opp];
+            const seed = 123456789, iterations = 23, numMoves = 9;
+            const baseline = check(testEngine.simulateReviewMove(
+              ...args, numMoves, iterations, bag, 0, played, seed));
+            const plan = check(testEngine.planReviewSimulation(...args, numMoves, bag, 0, played, seed));
+            const parts = plan.moves.map(() => []);
+            for (let first = 0; first < parts.length; first += 4) {
+              const moves = plan.moves.slice(first, first + 4);
+              // An early prefix can have a different batch size from refinement.
+              for (let offset = 0; offset < iterations;) {
+                const batch = check(testEngine.simulateReviewBatch(
+                  ...args, bag, 0, moves, seed, offset, Math.min(offset ? 6 : 5, iterations - offset)));
+                if (batch.offset !== offset || batch.completed < 1) throw Error('Incomplete coverage');
+                batch.moves.forEach((move, i) => parts[first + i].push({...move, offset}));
+                offset += batch.completed;
+              }
+            }
+            const split = check(testEngine.finishShortReview(plan, parts, iterations));
+            const incomplete = testEngine.finishShortReview(plan, [parts[0].slice(1), ...parts.slice(1)], iterations);
+            return {bag, baseline, split, incomplete};
+          });
+        }""", endgame.EndgameSimulationTests.GRID)
+        for case in results:
+            with self.subTest(bag=case["bag"], action=case["baseline"]["selected"]["action"]):
+                self.assertTrue(any(0 < move["win"] < 1 for move in case["baseline"]["moves"]))
+                self.assertEqual(case["split"], case["baseline"])
+                self.assertIn("coverage", case["incomplete"]["error"])
+
     def test_draw_split_matches_monolithic_and_reused_review(self):
         self.require_exports("simulateDrawBatch")
         results = self.page.evaluate("""grid => {

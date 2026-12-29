@@ -426,7 +426,7 @@ index 31f144e..b1115e3 100644
  
  inline const GamePosition &Generator::position() const
 diff --git c/sim.cpp w/sim.cpp
-index 6271bcd..ffc151f 100644
+index 6271bcd..761080c 100644
 --- c/sim.cpp
 +++ w/sim.cpp
 @@ -18,11 +18,18 @@
@@ -909,8 +909,17 @@ index 6271bcd..ffc151f 100644
  
  			if (constants.isLogging)
  			{
+@@ -833,6 +1233,8 @@ void Simulator::incorporateMessage(const SimmedMoveMessage &message)
+ 		m_logfileStream << message.logStream.str();
+ 	}
+ 
++	move->lastTrialWin = message.wins;
++	move->lastTrialResidual = message.residual;
+ 	move->levels.incorporate(message.levels);
+ 	move->residual.incorporateValue(message.residual);
+ 	move->gameSpread.incorporateValue(message.gameSpread);
 diff --git c/sim.h w/sim.h
-index b236a24..9cda1a9 100644
+index b236a24..15f0b7d 100644
 --- c/sim.h
 +++ w/sim.h
 @@ -26,6 +26,7 @@
@@ -921,7 +930,17 @@ index b236a24..9cda1a9 100644
  #include <vector>
  
  #include "alphabetparameters.h"
-@@ -228,12 +229,27 @@ class SimmedMoveConstants
+@@ -173,6 +174,9 @@ struct SimmedMove
+ 	long id() const { return m_id; };
+ 
+ 	Move move;
++	// A bounded two-ply simulation can resume on a different worker.
++	double lastTrialWin = 0;
++	double lastTrialResidual = 0;
+ 	LevelList levels;
+ 	AveragedValue residual;
+ 	AveragedValue gameSpread;
+@@ -228,12 +232,27 @@ class SimmedMoveConstants
  public:
  	Game game;
  	Rack partialOppoRack;
@@ -949,7 +968,7 @@ index b236a24..9cda1a9 100644
  };
  
  class SimmedMoveMessageQueue
-@@ -309,6 +325,13 @@ public:
+@@ -309,6 +328,13 @@ public:
  	// to front of simmed move list and level values zeroed.
  	void setIncludedMoves(const MoveList &moves);
  
@@ -963,7 +982,7 @@ index b236a24..9cda1a9 100644
  	void makeSureConsideredMovesAreIncluded();
  	void moveConsideredMovesToBeginning(MoveList &moves) const;
  
-@@ -367,6 +390,11 @@ public:
+@@ -367,6 +393,11 @@ public:
  	// Set this to an empty rack if no tiles are known, so
  	// that all tiles are chosen randomly each iteration.
  	void setPartialOppoRack(const Rack &rack);
@@ -975,7 +994,7 @@ index b236a24..9cda1a9 100644
  	const Rack &partialOppoRack() const;
  
  	// Set oppo's racks to something random, including
-@@ -441,6 +469,9 @@ protected:
+@@ -441,6 +472,9 @@ protected:
  
  	int m_iterations;
  	bool m_ignoreOppos;
@@ -998,7 +1017,7 @@ index c87b8ad..075eeee 100755
      --bind \
      --preload-file "$DATA_DIR/alphabets/crossplay.quackle_alphabet@/data/alphabets/crossplay.quackle_alphabet" \
 diff --git c/wasm/quackle_wasm.cpp w/wasm/quackle_wasm.cpp
-index 6de2970..020d071 100644
+index 6de2970..e654d2a 100644
 --- c/wasm/quackle_wasm.cpp
 +++ w/wasm/quackle_wasm.cpp
 @@ -5,6 +5,7 @@
@@ -1009,10 +1028,11 @@ index 6de2970..020d071 100644
  #include <emscripten/val.h>
  
  #include <fstream>
-@@ -13,7 +14,10 @@
+@@ -13,7 +14,11 @@
  #include <vector>
  #include <iostream>
  #include <algorithm>
++#include <array>
 +#include <numeric>
  #include <cctype>
 +#include <cmath>
@@ -1020,7 +1040,7 @@ index 6de2970..020d071 100644
  
  #include "alphabetparameters.h"
  #include "boardparameters.h"
-@@ -214,7 +218,7 @@ bool initEngine(std::string dataDir)
+@@ -214,7 +219,7 @@ bool initEngine(std::string dataDir)
  
  bool prepareGame(std::string gridJson, std::string rackStr, int playerScore, int oppScore, int numMoves,
  				 int requestedBagCount, int requestedFinalTurns, bool requireObservedState,
@@ -1029,7 +1049,7 @@ index 6de2970..020d071 100644
  {
      if (numMoves <= 0)
      {
-@@ -396,8 +400,22 @@ bool prepareGame(std::string gridJson, std::string rackStr, int playerScore, int
+@@ -396,8 +401,22 @@ bool prepareGame(std::string gridJson, std::string rackStr, int playerScore, int
  		}
  	}
  
@@ -1053,7 +1073,7 @@ index 6de2970..020d071 100644
  
      if (pos.moves().empty())
      {
-@@ -537,6 +555,7 @@ emscripten::val simulateKibitz(std::string gridJson, std::string rackStr, int pl
+@@ -537,6 +556,7 @@ emscripten::val simulateKibitz(std::string gridJson, std::string rackStr, int pl
          result.set("candidateCount", candidateCount);
          result.set("totalPlayaheads", completed * candidateCount);
  		result.set("winModel", std::string(playToEnd ? "terminal" : "bogowin"));
@@ -1061,7 +1081,7 @@ index 6de2970..020d071 100644
  		result.set("error", playToEnd && !allTerminal
  			? std::string("A sampled endgame did not reach the official Crossplay finish")
  			: std::string(""));
-@@ -549,6 +568,700 @@ emscripten::val simulateKibitz(std::string gridJson, std::string rackStr, int pl
+@@ -549,6 +569,879 @@ emscripten::val simulateKibitz(std::string gridJson, std::string rackStr, int pl
      return result;
  }
  
@@ -1220,7 +1240,7 @@ index 6de2970..020d071 100644
 +    {
 +        if (!s_dm || !s_dm->isGood()) throw std::invalid_argument("Engine not initialized");
 +        if (numMoves < 1 || numMoves > 15) throw std::invalid_argument("Review candidate count must be between 1 and 15");
-+        if (bagCount < 0 || bagCount > 21) throw std::invalid_argument("Terminal review requires zero to 21 bag tiles");
++        if (bagCount < 0 || bagCount > 100) throw std::invalid_argument("Invalid review bag count");
 +        s_dm->seedRandomNumbers(seed);
 +        Quackle::Game game;
 +        std::string error;
@@ -1419,7 +1439,7 @@ index 6de2970..020d071 100644
 +			throw std::invalid_argument("Review candidates must be an array");
 +		const int size = candidates["length"].as<int>();
 +		if (size < 1 || size > 8 || !validBatchRange(offsetValue, countValue)
-+			|| (legacy ? bagCount < 1 || bagCount > 7 : bagCount < 0 || bagCount > 21))
++			|| (legacy ? bagCount < 1 || bagCount > 7 : bagCount < 0 || bagCount > 100))
 +			throw std::invalid_argument("Invalid candidate batch bounds");
 +		const int offset = static_cast<int>(offsetValue);
 +		const int count = static_cast<int>(countValue);
@@ -1439,11 +1459,23 @@ index 6de2970..020d071 100644
 +		simulator.setIncludedMoves(moves);
 +		simulator.setPairedSampleSeed(shiftedSampleSeed(seed, offset));
 +		simulator.setIgnoreOppos(false);
++		const bool playToEnd = bagCount <= 21;
++		std::vector<std::vector<std::array<double, 2>>> shortTrials(playToEnd ? 0 : size);
++		for (auto &trials : shortTrials)
++			trials.reserve(count);
 +		const double start = emscripten_get_now();
 +		int completed = 0;
 +		do
 +		{
-+			simulator.simulate(-1, 1);
++			simulator.simulate(playToEnd ? -1 : 2, 1);
++			if (!playToEnd)
++			{
++				for (int i = 0; i < size; ++i)
++				{
++					const auto &simmed = simulator.simmedMoveForMove(moves[i]);
++					shortTrials[i].push_back({simmed.lastTrialWin, simmed.lastTrialResidual});
++				}
++			}
 +			++completed;
 +		} while (completed < count && emscripten_get_now() - start < batchBudgetMs);
 +		auto serialized = emscripten::val::array();
@@ -1474,9 +1506,23 @@ index 6de2970..020d071 100644
 +				: static_cast<double>(simmed.residual.valueSum()));
 +			if (!legacy)
 +			{
-+				if (simmed.wins.incorporatedValues() != completed || simmed.terminalResults.valueSum() != completed)
++				if (simmed.wins.incorporatedValues() != completed)
++					throw std::invalid_argument("A candidate batch did not finish all requested samples");
++				if (playToEnd && simmed.terminalResults.valueSum() != completed)
 +					throw std::invalid_argument("A sampled endgame did not reach the official Crossplay finish");
 +				item.set("winSum", static_cast<double>(simmed.wins.valueSum()));
++			}
++			if (!playToEnd)
++			{
++				auto trials = emscripten::val::array();
++				for (int sample = 0; sample < completed; ++sample)
++				{
++					auto pair = emscripten::val::array();
++					pair.set(0, shortTrials[i][sample][0]);
++					pair.set(1, shortTrials[i][sample][1]);
++					trials.set(sample, pair);
++				}
++				item.set("shortTrials", trials);
 +			}
 +			item.set("equity", simmed.calculateEquity());
 +			item.set("win", simmed.wins.averagedValue());
@@ -1507,6 +1553,151 @@ index 6de2970..020d071 100644
 +        candidates, seed, offset, count, false);
 +}
 +
++// Bogowin wins and leave residuals are fractional. Reapply their original
++// double values in sample order so the long-double averages round exactly as
++// in one uninterrupted simulation. The score sums are integer-valued.
++emscripten::val finishShortReview(emscripten::val plan, emscripten::val parts, int iterations)
++{
++    auto result = emscripten::val::object();
++    try
++    {
++        const int bagCount = plan["bagCount"].as<int>();
++        const int turns = plan["finalTurnsRemaining"].as<int>();
++        const int actual = plan["actualIndex"].as<int>();
++        const auto staticMoves = plan["moves"];
++        const auto tieOrder = plan["tieOrder"];
++        const int size = staticMoves["length"].as<int>();
++        if (iterations < 1 || iterations > 277 || bagCount <= 21 || bagCount > 100 || turns != 0 ||
++            size < 1 || size > 16 || actual < -1 || actual >= size ||
++            tieOrder["length"].as<int>() != size || parts["length"].as<int>() != size)
++            throw std::invalid_argument("Invalid two-ply review plan");
++
++        std::vector<int> ranks(size, -1);
++        for (int rank = 0; rank < size; ++rank)
++        {
++            const int i = tieOrder[rank].as<int>();
++            if (i < 0 || i >= size || ranks[i] != -1)
++                throw std::invalid_argument("Invalid two-ply review tie order");
++            ranks[i] = rank;
++        }
++
++        struct Candidate {
++            emscripten::val move;
++            double win;
++            double equity;
++            int rank;
++        };
++        std::vector<Candidate> candidates;
++        double bestStaticEquity = staticMoves[0]["equity"].as<double>();
++        for (int i = 0; i < size; ++i)
++        {
++            const auto chunks = parts[i];
++            Quackle::AveragedValue wins, residual;
++            std::array<double, 3> totalScores{};
++            std::array<int, 3> scoreCounts{};
++            int offset = 0;
++            int terminal = 0;
++            const int chunkCount = chunks["length"].as<int>();
++            if (chunkCount < 1 || chunkCount > iterations)
++                throw std::invalid_argument("Invalid two-ply trial coverage");
++
++            for (int chunkIndex = 0; chunkIndex < chunkCount; ++chunkIndex)
++            {
++                const auto chunk = chunks[chunkIndex];
++                const int count = chunk["samples"].as<int>();
++                const int finished = chunk["terminalSamples"].as<int>();
++                const auto trials = chunk["shortTrials"];
++                if (chunk["offset"].as<int>() != offset || count < 1 || count > 16 ||
++                    count > iterations - offset || finished < 0 || finished > count ||
++                    trials["length"].as<int>() != count)
++                    throw std::invalid_argument("Invalid two-ply trial coverage");
++
++                for (int trial = 0; trial < count; ++trial)
++                {
++                    const double win = trials[trial][0].as<double>();
++                    const double leaveResidual = trials[trial][1].as<double>();
++                    if (!std::isfinite(win) || win < 0 || win > 1 || !std::isfinite(leaveResidual))
++                        throw std::invalid_argument("Invalid two-ply trial statistics");
++                    wins.incorporateValue(win);
++                    residual.incorporateValue(leaveResidual);
++                }
++                const auto scores = chunk["equityStatistics"];
++                std::array<bool, 3> seen{};
++                for (int entry = 0, n = scores["length"].as<int>(); entry < n; ++entry)
++                {
++                    const auto score = scores[entry];
++                    const int level = score[0].as<int>();
++                    const int player = score[1].as<int>();
++                    const double sum = score[2].as<double>();
++                    const int terms = score[3].as<int>();
++                    if (level < 0 || level > 1 || player < 0 || player > 1 || (level == 1 && player != 0) ||
++                        !std::isfinite(sum) || std::floor(sum) != sum || terms < 1 || terms > count)
++                        throw std::invalid_argument("Invalid two-ply score statistics");
++                    const int slot = 2 * level + player;
++                    if (seen[slot]) throw std::invalid_argument("Duplicate two-ply score statistics");
++                    seen[slot] = true;
++                    totalScores[slot] += sum;
++                    scoreCounts[slot] += terms;
++                }
++                offset += count;
++                terminal += finished;
++            }
++            if (offset != iterations || scoreCounts[0] != iterations)
++                throw std::invalid_argument("Incomplete two-ply trial coverage");
++
++            double equity = 0;
++            for (size_t slot = 0; slot < scoreCounts.size(); ++slot)
++            {
++                const double mean = scoreCounts[slot]
++                    ? static_cast<long double>(totalScores[slot]) / scoreCounts[slot] : 0;
++                if (slot == 1) equity -= mean;
++                else equity += mean;
++            }
++            equity += residual.averagedValue();
++
++            auto move = emscripten::val::global("Object").call<emscripten::val>(
++                "assign", emscripten::val::object(), staticMoves[i]);
++            const double win = wins.averagedValue();
++            const double staticEquity = move["equity"].as<double>();
++            bestStaticEquity = std::max(bestStaticEquity, staticEquity);
++            move.set("equity", equity);
++            move.set("win", win);
++            move.set("samples", iterations);
++            move.set("terminalSamples", terminal);
++            move.set("staticEquity", staticEquity);
++            if (i == actual) result.set("selected", move);
++            candidates.push_back({move, win, equity, ranks[i]});
++        }
++        std::sort(candidates.begin(), candidates.end(), [](const Candidate &left, const Candidate &right) {
++            if (left.win != right.win) return left.win > right.win;
++            if (left.equity != right.equity) return left.equity > right.equity;
++            return left.rank < right.rank;
++        });
++        auto moves = emscripten::val::array();
++        for (int i = 0; i < size; ++i) moves.set(i, candidates[i].move);
++        result.set("moves", moves);
++        result.set("best", candidates[0].move);
++        result.set("staticMoves", staticMoves);
++        result.set("bestStaticEquity", bestStaticEquity);
++        result.set("simulated", true);
++        result.set("iterationsRequested", iterations);
++        result.set("iterationsCompleted", iterations);
++        result.set("candidateCount", size);
++        result.set("totalPlayaheads", iterations * size);
++        result.set("bagCount", bagCount);
++        result.set("finalTurnsRemaining", turns);
++        result.set("plies", 2);
++        result.set("playToEnd", false);
++        result.set("simulationMode", std::string("2-ply"));
++        result.set("winModel", std::string("bogowin"));
++        result.set("seed", plan["seed"]);
++        result.set("samplingVersion", std::string("paired-review-v1"));
++        result.set("error", std::string(""));
++    }
++    catch (const std::exception &error) { result.set("error", std::string(error.what())); }
++    return result;
++}
++
 +emscripten::val simulateReviewDrawImpl(std::string gridJson, std::string rackStr, int playerScore, int oppScore, int numMoves,
 +    int bagCount, int finalTurnsRemaining, emscripten::val played, double seedValue, std::string rackAfter,
 +    double offsetValue, double countValue, double knownBeforeWin, bool bounded)
@@ -1525,11 +1716,11 @@ index 6de2970..020d071 100644
 +        {
 +            if (bagCount < 0 || bagCount > 21 || !validBatchRange(offsetValue, countValue))
 +                throw std::invalid_argument("Invalid draw batch bounds");
-+            if (knownBeforeWin != -1 && (!std::isfinite(knownBeforeWin) || knownBeforeWin < 0 || knownBeforeWin > 1))
-+                throw std::invalid_argument("Known before-draw win must be -1 or between zero and one");
 +        }
 +        else if (countValue < 1 || countValue > 277)
 +            throw std::invalid_argument("Simulation iterations must be between 1 and 277");
++        if (knownBeforeWin != -1 && (!std::isfinite(knownBeforeWin) || knownBeforeWin < 0 || knownBeforeWin > 1))
++            throw std::invalid_argument("Known before-draw win must be -1 or between zero and one");
 +        const int offset = static_cast<int>(offsetValue);
 +        const int iterations = static_cast<int>(countValue);
 +		if (!std::isfinite(seedValue) || seedValue < 0 || seedValue > 4294967295.0 || std::floor(seedValue) != seedValue)
@@ -1600,7 +1791,7 @@ index 6de2970..020d071 100644
 +        }
 +        else
 +        {
-+            before.simulate(plies, iterations);
++            if (!reuseBefore) before.simulate(plies, iterations);
 +            if (drawCount) after.simulate(plies, iterations);
 +            completed = iterations;
 +        }
@@ -1651,6 +1842,14 @@ index 6de2970..020d071 100644
 +{
 +    return simulateReviewDrawImpl(gridJson, rackStr, playerScore, oppScore, numMoves, bagCount, finalTurnsRemaining,
 +        played, seed, rackAfter, 0, iterations, -1, false);
++}
++
++emscripten::val simulateReviewDrawWithBaseline(std::string gridJson, std::string rackStr, int playerScore, int oppScore,
++    int numMoves, int iterations, int bagCount, int finalTurnsRemaining, emscripten::val played, double seed,
++    std::string rackAfter, double knownBeforeWin)
++{
++    return simulateReviewDrawImpl(gridJson, rackStr, playerScore, oppScore, numMoves, bagCount, finalTurnsRemaining,
++        played, seed, rackAfter, 0, iterations, knownBeforeWin, false);
 +}
 +
 +emscripten::val simulateDrawBatch(std::string gridJson, std::string rackStr, int playerScore, int oppScore,
@@ -1762,7 +1961,7 @@ index 6de2970..020d071 100644
  bool isWordValid(std::string word)
  {
      if (!s_dm || !s_dm->isGood())
-@@ -582,11 +1295,417 @@ std::string getEngineInfo()
+@@ -582,11 +1475,419 @@ std::string getEngineInfo()
      return info;
  }
  
@@ -2177,9 +2376,11 @@ index 6de2970..020d071 100644
 +	emscripten::function("simulateReviewMove", &simulateReviewMove);
 +	emscripten::function("planReviewSimulation", &planReviewSimulation);
 +	emscripten::function("simulateReviewBatch", &simulateReviewBatch);
++	emscripten::function("finishShortReview", &finishShortReview);
 +	emscripten::function("planBagEmptying", &planBagEmptying);
 +	emscripten::function("simulateCandidateBatch", &simulateCandidateBatch);
 +	emscripten::function("simulateReviewDraw", &simulateReviewDraw);
++	emscripten::function("simulateReviewDrawWithBaseline", &simulateReviewDrawWithBaseline);
 +	emscripten::function("simulateDrawBatch", &simulateDrawBatch);
 +	emscripten::function("simulateInitialDeal", &simulateInitialDeal);
 +	emscripten::function("isWordValid", &isWordValid);

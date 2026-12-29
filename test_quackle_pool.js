@@ -4,9 +4,10 @@ const QuackleWorkerPool = require('./quackle-pool.js');
 
 // Synthetic workers record requests; tests reply to them explicitly.
 class FakeWorker {
-  constructor(log, { failInit = false } = {}) {
+  constructor(log, { failInit = false, shortReviewBatch = false } = {}) {
     this.log = log;
     this.failInit = failInit;
+    this.shortReviewBatch = shortReviewBatch;
     this.listeners = { message: [], error: [], messageerror: [] };
     this.terminated = false;
     log.workers.push(this);
@@ -14,7 +15,7 @@ class FakeWorker {
   addEventListener(type, listener) { this.listeners[type].push(listener); }
   postMessage(message) {
     if (message.type === 'init') {
-      queueMicrotask(() => this.emit(this.failInit ? { id: message.id, error: 'no engine' } : { id: message.id, result: true }));
+      queueMicrotask(() => this.emit(this.failInit ? { id: message.id, error: 'no engine' } : { id: message.id, result: {shortReviewBatch:this.shortReviewBatch} }));
     } else {
       this.log.requests.push({ worker: this, ...message });
     }
@@ -875,4 +876,97 @@ test('ordinary lowbag16candidate plan uses all3workers with exact full coverage'
    assert.equal(result.searchedCandidateCount,16);
    assert.equal(require('./bag-emptying-analysis.js').validCoverage(result,5,192),true);
  }finally{pool.stop();await job.catch(()=>{});}
+});
+
+test('full review reuses preview trials only for the same physical candidates', async () => {
+  const {pool,log}=makePool(2);
+  const grid=Array(15).fill('.'.repeat(15));
+  const played={action:'pass',position:'',tiles:'',score:0,equity:0};
+  const placed={action:'place',position:'8H',tiles:'A',score:2,equity:2};
+  const blank={action:'place',position:'8H',tiles:'a',score:0,equity:0};
+  const payload={gridJson:JSON.stringify(grid),rack:'A?BCDEF',playerScore:1,opponentScore:2,
+    bagCount:18,finalTurnsRemaining:0,played,seed:23,numMoves:5,iterations:64};
+  const run = async (request,moves) => {
+    const result=pool.run('simulateReview',request), offsets=new Map();
+    let done=false;
+    result.then(()=>{done=true;},()=>{done=true;});
+    for(let i=0;i<100&&!done;i++){
+      await settle();
+      for(const job of [...log.requests]){
+        if(job.type==='planReviewSimulation'){
+          reply(log,job,{moves,actualIndex:moves.indexOf(played),bagEmptyingIndices:[],
+            seed:request.seed,bagCount:request.bagCount,finalTurnsRemaining:0});
+          continue;
+        }
+        const {offset,count,candidates}=job.payload;
+        for(const candidate of candidates){
+          const key=candidate.tiles;
+          offsets.set(key,[...(offsets.get(key)||[]),offset]);
+        }
+        reply(log,job,{offset,completed:count,moves:candidates.map(()=>({
+          samples:count,terminalSamples:count,win:.5,winSum:count/2,equity:2,
+          equityStatistics:[[0,0,count*2,count]],residualSum:0
+        }))});
+      }
+    }
+    assert.equal(done,true);
+    return {result:await result,offsets};
+  };
+  try {
+    await run(payload,[placed,played]);
+    const combined=await run({...payload,numMoves:15,iterations:80},[blank,played,placed]);
+    assert.deepEqual([...combined.offsets], [['a',[0,16,32,48,64]],['',[64]],['A',[64]]]);
+    assert.equal(combined.result.moves.length,3);
+    assert.ok(combined.result.moves.every(move=>move.samples===80&&move.win===.5&&move.equity===2));
+    const changed=await run({...payload,numMoves:15,iterations:80,seed:24},[placed,played]);
+    assert.deepEqual(changed.offsets.get('A'),[0,16,32,48,64]);
+  } finally {pool.stop();}
+});
+
+test('two-ply review sends complete ordered trial ranges to the exact native reducer', async () => {
+  const {pool,log}=makePool(2,{shortReviewBatch:true});
+  const payload={bagCount:22,iterations:33,numMoves:15,seed:9};
+  const played={action:'pass',position:'',tiles:'',equity:0};
+  try {
+    const result=pool.run('simulateReview',payload);
+    await settle();
+    assert.equal(log.requests[0].type,'planReviewSimulation');
+    reply(log,log.requests[0],{moves:[played],actualIndex:0,bagEmptyingIndices:[],
+      bagCount:22,finalTurnsRemaining:0,seed:9});
+    for(const expectedOffset of [0,8,24]){
+      await settle();
+      const request=log.requests[0], {offset,count}=request.payload;
+      assert.equal(request.type,'simulateReviewBatch');
+      assert.equal(offset,expectedOffset);
+      const completed=offset===0?8:count;
+      reply(log,request,{offset,completed,moves:[{
+        samples:completed,shortTrials:Array.from({length:completed},()=>[.302501,2]),
+      }]});
+    }
+    await settle();
+    assert.equal(log.requests[0].type,'finishShortReview');
+    assert.deepEqual(log.requests[0].payload.parts[0].map(part=>[part.offset,part.shortTrials.length]),
+      [[0,8],[8,16],[24,9]]);
+    reply(log,log.requests[0],{review:'exact'});
+    assert.deepEqual(await result,{review:'exact'});
+  } finally {pool.stop();}
+});
+
+test('a cold single worker can return its first two-ply preview before batching full work', async () => {
+  const {pool,log}=makePool(1,{shortReviewBatch:true});
+  const payload={bagCount:86,iterations:64,numMoves:5,seed:9};
+  try {
+    const preview=pool.run('simulateReview',payload);
+    preview.catch(()=>{});
+    await settle();
+    assert.equal(log.requests[0].type,'simulateReview');
+    reply(log,log.requests[0],{preview:true});
+    assert.deepEqual(await preview,{preview:true});
+    const full=pool.run('simulateReview',{...payload,iterations:277,numMoves:15});
+    const stopped=assert.rejects(full,/stopped/);
+    await settle();
+    assert.equal(log.requests[0].type,'planReviewSimulation');
+    pool.stop();
+    await stopped;
+  } finally {pool.stop();}
 });

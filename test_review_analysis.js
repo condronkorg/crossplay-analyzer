@@ -677,3 +677,23 @@ test('complete WPA accounting retains the opening estimate difference outside lu
   net+=r.players[0].drawWpa.total-r.players[1].drawWpa.total;
   assert.ok(Math.abs(55+net+r.openingDifference.wpa-45)<1e-10);
 });
+
+test('local review queue waits for a hosted job and can fall back after it stops', async () => {
+  const calls = [];
+  const hosted = {review:{id:'first',turns:[{}]}, hostedAnalysis:true};
+  const local = {review:{id:'second',turns:[{}]}};
+  const queue = new ReviewQueue({concurrency:1,
+    load:async id=>id==='first' ? hosted : local,
+    run:async context=>{calls.push(context.review.id); return {complete:true};}});
+  try {
+    await queue.get('first');
+    await queue.get('second');
+    queue.select('first');
+    await tick();
+    assert.deepEqual(calls,['second']);
+    hosted.hostedAnalysis=false;
+    queue.pump();
+    await tick();
+    assert.deepEqual(calls,['second','first']);
+  } finally {queue.close();}
+});

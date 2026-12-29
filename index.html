@@ -2363,7 +2363,7 @@ function countAnalysisProgress(context) {
     refined: done && turns.every(turn => turn.refined),
     percent: done ? 100 : Math.min(99, Math.floor(fraction * 100)),
     busy: context.states.some(state => state === 'running' || state === 'running-preview') ||
-      Boolean(context.hindsightRunning || context.perfectRunning)};
+      Boolean(context.hindsightRunning || context.perfectRunning || context.hostedAnalysis)};
 }
 // Whether anything shown for a turn of the open review can still change. Its marks stay half filled until then.
 function turnIsEarly(index, point = qualityPointForTurn(index)) {
@@ -3648,8 +3648,19 @@ function getReviewQueue() {
     preview: true,
     readAhead: true,
     concurrency: QuackleWorkerPool.browserSize(),
-    load: async id => makeReviewContext(await api('games/' + encodeURIComponent(id) + '/review',
-      { expectedOwner: owner, signal: queue.controller.signal }), owner),
+    load: async id => {
+      const primary = id === (activeGameId || queue.activeId || queue.orderedIds()[0]);
+      const headers = persistenceEnabled && primary
+        ? {'X-Crosscheck-Workers': String(QuackleWorkerPool.browserSize())} : {};
+      const review = await api('games/' + encodeURIComponent(id) + '/review',
+        {headers, expectedOwner: owner, signal: queue.controller.signal});
+      const context = makeReviewContext(review, owner);
+      if (review.hosted_analysis === 'running') {
+        context.hostedAnalysis = true;
+        setTimeout(() => void followHostedAnalysis(queue,id),0);
+      }
+      return context;
+    },
     run: analyzeReviewTurn,
     runOpening: analyzeOpeningDraw,
     complete: finishReviewAnalysis,
@@ -3711,7 +3722,10 @@ function resumeAnalysisAfterRefresh(snapshot) {
   const queue = getReviewQueue();
   queue.ids = snapshot.ids;
   queue.activeId = activeGameId || snapshot.activeId;
-  for (const [id, context] of snapshot.contexts) queue.contexts.set(id, context);
+  for (const [id, context] of snapshot.contexts) {
+    queue.contexts.set(id, context);
+    if (context.hostedAnalysis) void followHostedAnalysis(queue,id);
+  }
   const knownGames = new Map((snapshot.games || []).map(game => [game.id, game]));
   for (const game of games) knownGames.set(game.id, game);
   games = [...knownGames.values()];
@@ -4352,6 +4366,7 @@ async function takeOverAnalysis(id, stored) {
     return false;
   }
   next.paused = false;
+  next.hostedAnalysis = context.hostedAnalysis;
   next.cache.unsaved = cache.unsaved;
   next.cache.completed = Object.fromEntries(Object.entries(cache.completed || {}).filter(([, value]) => value.state === 'done'));
   clearTimeout(cache.saveTimer);
@@ -4367,12 +4382,52 @@ async function takeOverAnalysis(id, stored) {
   queue.pump();
   return true;
 }
+async function followHostedAnalysis(queue, id) {
+  let sequence = -1, failures = 0, generation = null;
+  const active = () => queue === reviewQueue && !queue.closed && !queue.controller.signal.aborted;
+  while (active()) {
+    await new Promise(resolve => setTimeout(resolve,2500));
+    const context = queue.contexts.get(id);
+    if (!active() || !context?.hostedAnalysis) return;
+    if (context.paused) continue;
+    let job;
+    try {
+      const cursor = new URLSearchParams({after:String(sequence)});
+      if (generation) cursor.set('generation',generation);
+      job = await api('games/' + encodeURIComponent(id) + '/analysis-job?' + cursor,
+        {expectedOwner: context.owner, signal: AbortSignal.timeout(8000)});
+      failures = 0;
+      if (!active() || queue.contexts.get(id) !== context) continue;
+      if (job.generation && job.generation !== generation) sequence = -1;
+      generation = job.generation || null;
+      if (job.stored_analysis) {
+        const applied = await takeOverAnalysis(id,job.stored_analysis);
+        if (applied || queue.contexts.get(id) === context) sequence = job.sequence;
+      }
+      if (job.state === 'running') continue;
+    } catch (error) {
+      if (!active() || error.name === 'AbortError') return;
+      if (++failures < 3) continue;
+    }
+    if (!active()) return;
+    const latest = queue.contexts.get(id);
+    if (!latest?.hostedAnalysis) return;
+    latest.hostedAnalysis = false;
+    queue.pump();
+    if (currentReview === latest.review) {
+      syncVisibleContext(latest);
+      void runHindsightTimeline(latest);
+    }
+    return;
+  }
+}
+
 async function pickUpSavedAnalysis() {
   const queue = reviewQueue, owner = analysisOwner();
   if (!persistenceEnabled || viewingSharedGame || !queue) return;
   for (const id of queue.orderedIds()) {
     const context = queue.contexts.get(id);
-    if (!context || context.paused || analysisProgress(context).refined) continue;
+    if (!context || context.paused || context.hostedAnalysis || analysisProgress(context).refined) continue;
     let saved;
     try { saved = await api('games/' + encodeURIComponent(id) + '/review', { expectedOwner: owner, signal: queue.controller.signal }); }
     catch (_) { return; }
@@ -10818,7 +10873,8 @@ function ensureHindsightState(context, state, iterations, priority, policy) {
   const pending=cache.pending.has(key);
   const request=cache.requestKey(key,async onStart=>{
     if(!active())throw accountChanged();
-    const result=await workerRequest('evaluatePolicyState',{state,policy,iterations,seed:P.seed(state,policy)},
+    const prefix=iterations>64 ? cache.results[P.key(state,64,policy)] : undefined;
+    const result=await workerRequest('evaluatePolicyState',{state,policy,iterations,seed:P.seed(state,policy),prefix},
       {priority,signal:controller?.signal,taskKey,onStart});
     if(!active())throw accountChanged();
     if(!P.validResult(result,state,iterations,policy))throw Error('Position WP is incomplete.');
@@ -10828,7 +10884,7 @@ function ensureHindsightState(context, state, iterations, priority, policy) {
 }
 
 async function runHindsightTimeline(context, {quick = false} = {}) {
-  if(!context||context.cancelled||context.paused||context.hindsightRunning||context.owner!==analysisOwner())return;
+  if(!context||context.cancelled||context.paused||context.hostedAnalysis||context.hindsightRunning||context.owner!==analysisOwner())return;
   context.hindsightRunning=true;
   const background=quick?2:-5;  // a graded game gets its first chart before the next game's grades (1)
   const controller=new AbortController();context.hindsightController=controller;
@@ -10903,7 +10959,7 @@ function nextGameToFinish(queue, once, waiting) {
   for (const id of queue.orderedIds()) {
     const context = queue.contexts.get(id);
     if (!context || once.has(context.states) || context.cancelled || context.paused || context.review === currentReview ||
-        context.hindsightRunning || queue.openingPending(context) ||
+        context.hostedAnalysis || context.hindsightRunning || queue.openingPending(context) ||
         !context.states.every(state => state === 'done')) continue;
     if (!analysisFailed(context) && waiting(analysisProgress(context))) return context;
   }
@@ -11109,7 +11165,7 @@ async function ensureRackDrawAnalysis(context, turn, phase, options = {}) {
       played: CrossplayReview.playedMove(turn), seed: cache.seed(turn), iterations};
     const reviewKind = phase === 'preview' ? 'preview' : 'review';
     const baseline = cache.get(turn, reviewKind);
-    if (terminalAnalysisTurn(turn) && CrossplayReview.validResult(baseline, turn, payload.seed,
+    if (CrossplayReview.validResult(baseline, turn, payload.seed,
       iterations, phase === 'preview' ? PREVIEW_MOVE_COUNT : MOVE_COUNT)) {
       payload.beforeWin = {win: baseline.selected.win, samples: iterations, seed: payload.seed};
     }
@@ -11276,7 +11332,7 @@ function perfectGap(turn) {
 async function runPerfectInfoBacklog(context) {
   if (!context || context.cancelled || context.paused || context.owner !== analysisOwner()) return;
   // The win chance timeline goes first; it starts this again when it finishes.
-  if (context.hindsightRunning) return;
+  if (context.hostedAnalysis || context.hindsightRunning) return;
   if (context.perfectRunning) { context.perfectRestart = true; return; }
   context.perfectRunning = true;
   const controller = new AbortController(); context.perfectController = controller;

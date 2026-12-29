@@ -1475,6 +1475,26 @@ class ReviewBrowserTest(unittest.TestCase):
         expect(self.page.locator('.game-progress-label', has_text=re.compile('^Analyzed$'))).to_have_count(2)
         expect(self.page.locator('#backgroundStatus')).to_contain_text('Analysis pass finished')
 
+    def test_hosted_review_suspends_the_local_queue_and_recovers_on_failure(self):
+        self.install_review_worker()
+        job = {'state': 'running', 'sequence': 0}
+
+        def review_route(route):
+            response = route.fetch()
+            route.fulfill(response=response, json={**response.json(), 'hosted_analysis': 'running'})
+
+        self.page.route('**/api/crossplay/games/mockgame01/review', review_route)
+        self.page.route('**/api/crossplay/games/mockgame01/analysis-job?after=*',
+                        lambda route: route.fulfill(json=job))
+        self.open_game()
+        self.page.evaluate('reviewQueue.select(currentReview.id)')
+        self.page.wait_for_function('contextFor(currentReview).hostedAnalysis')
+        self.assertFalse(self.page.evaluate("contextFor(currentReview).states.includes('running-preview')"))
+        job['state'] = 'failed'
+        self.page.wait_for_function("!contextFor(currentReview).hostedAnalysis && "
+                                    "contextFor(currentReview).quality?.points.some(p=>Number.isFinite(p.playedWin))",
+                                    timeout=15000)
+
     def test_three_worker_budget_runs_three_independent_turns(self):
         self.assert_turns_run_with_worker_budget(cores=8, memory=8, budget=3)
 
