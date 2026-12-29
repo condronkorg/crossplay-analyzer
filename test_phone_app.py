@@ -161,6 +161,8 @@ class PhoneAppBrowserTest(unittest.TestCase):
             games = [crossplay_server.summarize_game(game, me) for game in self.nyt.recent_games()]
             return 200, {'games': games, 'refresh': {'status': 'refreshed'}, 'next_cursor': None}
         _, game_id, kind = route.split('/')
+        if kind.startswith('analysis-job?'):
+            return 200, {'state': 'complete', 'sequence': 2, 'stored_analysis': self.web['stored'].get(game_id)}
         if kind == 'analysis':
             if method == 'DELETE':
                 self.web['analysis'].pop(game_id, None)
@@ -510,6 +512,21 @@ class PhoneAppBrowserTest(unittest.TestCase):
         self.assertEqual(result, {'opened': None, 'newer': [game, ['webTurn']]})
         stored = self.page.evaluate("async id => (await api('games/' + id + '/review')).stored_analysis", game)
         self.assertIn('webTurn', stored['turn_analyses'])
+
+    def test_a_hosted_checkpoint_remains_available_offline(self):
+        self.connected = True
+        self.use_website_account()
+        self.context.add_init_script("addEventListener('DOMContentLoaded', () => { getReviewQueue().concurrency = 0; })")
+        self.open()
+        expect(self.page.locator('.game-card')).to_have_count(2)
+        game = self.page.evaluate("games.find(game => game.status === 'completed').id")
+        self.page.evaluate("id => api('games/' + id + '/review')", game)
+        self.web['stored'][game] = {'version': self.page.evaluate('ANALYSIS_VERSION'),
+                                    'turn_analyses': {'hostedTurn': {'from': 'hosted'}}}
+        self.page.evaluate("id => api('games/' + id + '/analysis-job?after=-1')", game)
+        self.offline = True
+        reopened = self.page.evaluate("id => api('games/' + id + '/review')", game)
+        self.assertEqual(reopened['stored_analysis']['turn_analyses']['hostedTurn'], {'from': 'hosted'})
 
     def test_analysis_from_another_side_of_the_game_is_not_sent(self):
         self.sign_in()

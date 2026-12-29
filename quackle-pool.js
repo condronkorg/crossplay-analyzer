@@ -32,10 +32,13 @@
       this.nextId = 0;
       this.sequence = 0;
       this.partial = new Map();
+      this.reviewPrefixes = new Map();
       this.batchJobs = new Map();
       this.batchOptions = new Map();
       this.generation = 0;
       this.held = false;
+      this.shortReviewBatch = undefined;
+      this.capabilityCheck = null;
     }
 
     // Higher priorities run first; equal priorities run in request order.
@@ -48,7 +51,24 @@
         payload.bagCount >= 0 && payload.bagCount <= 21;
       if (terminal && ['simulateReview', 'simulateKibitz', 'simulateMove', 'simulateDraw'].includes(type))
         return this.runBatched(type, payload, options);
+      const coldPreview = this.size === 1 && this.shortReviewBatch === undefined && payload.iterations === 64;
+      if (type === 'simulateReview' && Number.isInteger(payload.bagCount) && payload.bagCount > 21 &&
+          payload.iterations > 16 && !coldPreview) return this.runShortReview(payload, options);
       return this.runSingle(type, payload, options);
+    }
+
+    async runShortReview(payload, options) {
+      const generation = this.generation;
+      if (options.signal?.aborted) throw abortError();
+      if (this.shortReviewBatch === undefined) {
+        this.capabilityCheck ||= this.runSingle('init',{}, {priority:options.priority})
+          .finally(() => { if (generation === this.generation) this.capabilityCheck = null; });
+        await this.capabilityCheck;
+      }
+      if (generation !== this.generation || options.signal?.aborted) throw abortError();
+      return this.shortReviewBatch
+        ? this.runBatched('simulateReview',payload,options)
+        : this.runSingle('simulateReview',payload,options);
     }
 
     runPerfectInfo(payload, options = {}) {
@@ -154,6 +174,7 @@
       }
       if (options.taskKey) this.batchOptions.set(options.taskKey, options);
       const compute = async () => {
+        if (policyMode) return this.computePolicyState(key, {...payload,state,policy,seed}, options, generation, H, valid);
         const previous = this.partial.get(key);
         let sums = previous ? {samples:previous.samples, winSum:previous.winSum, terminalSamples:previous.terminalSamples}
           : {samples: 0, winSum: 0, terminalSamples: 0};
@@ -161,15 +182,14 @@
         while (sums.samples < payload.iterations) {
           if (options.signal?.aborted || generation !== this.generation) throw abortError();
           const offset = sums.samples, count = Math.min(16, payload.iterations - offset);
-          const result = await this.runSingle(policyMode ? 'evaluatePolicyStateBatch' : 'evaluateKnownStateBatch',
-            {...payload,state,...(policyMode?{policy}:{}),seed,offset,count},options);
-          if ((!policyMode && options.signal?.aborted) || generation !== this.generation) throw abortError();
+          const result = await this.runSingle('evaluateKnownStateBatch',
+            {...payload,state,seed,offset,count},options);
+          if (options.signal?.aborted || generation !== this.generation) throw abortError();
           if (!valid(result,offset,count))
             throw new Error(result?.error || 'Incomplete position WP batch.');
           sums = {samples:sums.samples+count, winSum:sums.winSum+result.winSum,
             terminalSamples:sums.terminalSamples+result.terminalSamples};
           last = result; this.saveCheckpoint(key, {...sums, last});
-          if (policyMode && options.signal?.aborted) throw abortError();
         }
         const result = {...last, ...sums, completed:sums.samples, iterationsCompleted:sums.samples,
           offset:0, win:sums.winSum/sums.samples};
@@ -182,6 +202,58 @@
       });
       this.batchJobs.set(key, {promise, options});
       return promise;
+    }
+
+    async computePolicyState(key, payload, options, generation, policyApi, valid) {
+      const {prefix, ...request} = payload;
+      const {state, policy, iterations} = request;
+      const checkpoint = this.partial.get(key) || {chunks: new Map()};
+      if (checkpoint.result) return checkpoint.result;
+      if (iterations > 64) {
+        const recent = this.partial.get('policy:' + policyApi.key(state,64,policy))?.result;
+        const preview = prefix ?? recent;
+        if (policyApi.validResult(preview,state,64,policy)) checkpoint.prefix = preview;
+      }
+      const start = checkpoint.prefix?.samples ?? 0;
+      const offsets = [];
+      for (let offset = start; offset < iterations; offset += 16) {
+        if (!checkpoint.chunks.has(offset)) offsets.push(offset);
+      }
+
+      let next = 0, failure = null;
+      const lane = async () => {
+        while (!failure) {
+          try {
+            if (options.signal?.aborted || generation !== this.generation) throw abortError();
+            const offset = offsets[next++];
+            if (offset === undefined) return;
+            const count = Math.min(16, iterations - offset);
+            const batch = await this.runSingle('evaluatePolicyStateBatch', {...request,offset,count}, options);
+            if (generation !== this.generation) throw abortError();
+            if (!valid(batch,offset,count)) throw new Error(batch?.error || 'Incomplete position WP batch.');
+            checkpoint.chunks.set(offset,batch);
+            this.saveCheckpoint(key,checkpoint);
+          } catch (error) { failure ||= error; }
+        }
+      };
+      await Promise.all(Array.from({length: Math.min(this.size,offsets.length)}, lane));
+      if (generation !== this.generation || options.signal?.aborted) throw abortError();
+      if (failure) throw failure;
+
+      let winSum = checkpoint.prefix?.winSum ?? 0;
+      let terminalSamples = checkpoint.prefix?.terminalSamples ?? 0;
+      let last;
+      for (let offset = start; offset < iterations; offset += 16) {
+        last = checkpoint.chunks.get(offset);
+        winSum += last.winSum;
+        terminalSamples += last.terminalSamples;
+      }
+      const result = {...last, winSum, terminalSamples, offset:0, samples:iterations,
+        completed:iterations, iterationsCompleted:iterations, win:winSum/iterations};
+      if (!valid(result)) throw new Error('Incomplete position WP.');
+      checkpoint.result = result;
+      this.saveCheckpoint(key,checkpoint);
+      return result;
     }
 
     runBatched(type, payload, options) {
@@ -236,9 +308,37 @@
       }
     }
 
+    reviewPrefix(type, payload, state) {
+      if (type !== 'simulateReview' || typeof payload.gridJson !== 'string') return;
+      const {gridJson,rack,playerScore,opponentScore,bagCount,finalTurnsRemaining,played,seed,iterations} = payload;
+      const key = JSON.stringify([gridJson,rack,playerScore,opponentScore,bagCount,finalTurnsRemaining,played,seed]);
+      const grid = JSON.parse(gridJson);
+      const Review = typeof module !== 'undefined' && module.exports
+        ? require('./review-analysis.js') : root.CrossplayReview;
+      const identity = move => {
+        const placement = Review.placementKey(move,grid);
+        return placement === null ? null : JSON.stringify([placement,move.score,move.leave]);
+      };
+      if (iterations === 64 && state.sums.every(sum=>sum.samples===64 && (sum.statistics || sum.parts))) {
+        const prefix = new Map(state.plan.moves.map((move,i)=>[identity(move),state.sums[i]]));
+        prefix.delete(null);
+        this.reviewPrefixes.delete(key);
+        this.reviewPrefixes.set(key,prefix);
+        if (this.reviewPrefixes.size > 64) this.reviewPrefixes.delete(this.reviewPrefixes.keys().next().value);
+      } else if (iterations > 64) {
+        const prefix = this.reviewPrefixes.get(key);
+        if (!prefix) return;
+        state.plan.moves.forEach((move,i)=>{
+          const sum = prefix.get(identity(move));
+          if (sum && !state.sums[i].samples) state.sums[i] = structuredClone(sum);
+        });
+      }
+    }
+
     async computeReview(key, type, payload, options, generation, active) {
       const {bagCount, iterations} = payload;
       const expanded = bagCount >= 1 && bagCount <= 7 && [192, 277].includes(iterations);
+      const short = bagCount > 21;
       let state = this.partial.get(key);
       active();
       if (!state) {
@@ -250,6 +350,8 @@
         active();
         if (plan.error) throw new Error(plan.error);
         state = Bag.create(plan);
+        if (short) for (const sum of state.sums) sum.parts = [];
+        this.reviewPrefix(type, payload, state);
         this.saveCheckpoint(key, state);
       }
       const lanes = Math.min(this.size, state.sums.length);
@@ -295,7 +397,17 @@
               if (generation !== this.generation) throw abortError();
               if (batch.offset !== offset || batch.completed > count || batch.moves?.length !== end - start)
                 throw new Error('Invalid candidate batch coverage.');
-              Bag.incorporate(state, { ...batch, start });
+              if (short) {
+                const {completed} = batch;
+                if (!Number.isInteger(completed) || completed < 1 ||
+                    batch.moves.some(move => move.samples !== completed || move.shortTrials?.length !== completed))
+                  throw new Error('Incomplete two-ply batch.');
+                batch.moves.forEach((move,i)=>{
+                  const sum=state.sums[start+i];
+                  sum.parts.push({...move,offset});
+                  sum.samples += completed;
+                });
+              } else Bag.incorporate(state, { ...batch, start });
             }
           } catch (error) {
             failure ||= error;
@@ -311,7 +423,11 @@
       if (generation !== this.generation) throw abortError();
       if (failure) throw failure;
       active();
-      const result = Bag.finish(state, iterations, expanded);
+      const result = short
+        ? await this.runSingle('finishShortReview',{...payload,plan:state.plan,parts:state.sums.map(sum=>sum.parts)},options)
+        : Bag.finish(state, iterations, expanded);
+      active();
+      if (iterations === 64) this.reviewPrefix(type, payload, state);
       this.partial.delete(key);
       return result;
     }
@@ -463,6 +579,7 @@
       slot.task = null;
       if (task.init) {
         if (data.error) return this.fail(slot, new Error(data.error));
+        this.shortReviewBatch = data.result?.shortReviewBatch === true;
         slot.ready = true;
       } else if (data.error) task.reject(new Error(data.error));
       else task.resolve(data.result);
@@ -508,6 +625,9 @@
       }
       this.slots = [];
       this.partial.clear();
+      this.reviewPrefixes.clear();
+      this.shortReviewBatch = undefined;
+      this.capabilityCheck = null;
       this.size = this.maxSize;
       this.rejectQueue(error);
     }

@@ -173,6 +173,10 @@ function simulateRecordedMove(module, payload) {
     payload.numMoves, payload.iterations, payload.bagCount, payload.finalTurnsRemaining,
     recordedMove(payload), payload.seed,
   );
+  return validateRecordedSimulation(result,payload);
+}
+
+function validateRecordedSimulation(result,payload) {
   if (result.error) throw new Error(result.error);
   const playToEnd = payload.bagCount <= 21;
   const moveKey = move => `${move.action}:${move.position}:${move.tiles}`;
@@ -201,18 +205,22 @@ function simulateRecordedMove(module, payload) {
   return result;
 }
 
-function validTerminalPosition(payload) {
-  return integerBetween(payload.bagCount, 0, 21) &&
+function validReviewPosition(payload) {
+  return integerBetween(payload.bagCount, 0, 100) &&
     (payload.bagCount === 0 ? [1, 2].includes(payload.finalTurnsRemaining) : payload.finalTurnsRemaining === 0) &&
     Number.isInteger(payload.playerScore) && Number.isInteger(payload.opponentScore);
+}
+
+function validTerminalPosition(payload) {
+  return payload.bagCount <= 21 && validReviewPosition(payload);
 }
 
 function planTerminalReview(module, payload, expanded) {
   const {requestType, bagCount, finalTurnsRemaining} = payload;
   const seed = requestType === 'simulateMove' ? DEFAULT_REVIEW_SEED :
     requestType === 'simulateKibitz' ? payload.seed ?? DEFAULT_REVIEW_SEED : payload.seed;
-  if (!validTerminalPosition(payload) || !integerBetween(seed, 0, 0xffffffff) ||
-      !integerBetween(payload.iterations, 1, 277) ||
+  if (!validReviewPosition(payload) || (bagCount > 21 && requestType !== 'simulateReview') ||
+      !integerBetween(seed, 0, 0xffffffff) || !integerBetween(payload.iterations, 1, 277) ||
       (expanded && !(integerBetween(bagCount, 1, 7) && [192, 277].includes(payload.iterations)))) {
     throw new Error('Candidate search requires valid scores, seed, samples, and bag state.');
   }
@@ -249,7 +257,7 @@ function validBatchBounds(payload) {
 
 function simulateTerminalReviewBatch(module, payload, legacy) {
   if (!validBatchBounds(payload) || !Array.isArray(payload.candidates) ||
-      !integerBetween(payload.candidates.length, 1, 8) || (!legacy && !validTerminalPosition(payload))) {
+      !integerBetween(payload.candidates.length, 1, 8) || (!legacy && !validReviewPosition(payload))) {
     throw new Error('Invalid candidate batch bounds.');
   }
   const args = [payload.gridJson, payload.rack, payload.playerScore, payload.opponentScore, payload.bagCount];
@@ -257,14 +265,28 @@ function simulateTerminalReviewBatch(module, payload, legacy) {
   const result = legacy ? module.simulateCandidateBatch(...args, ...batchArgs) :
     module.simulateReviewBatch(...args, payload.finalTurnsRemaining, ...batchArgs);
   if (result.error) throw new Error(result.error);
+  const short = payload.bagCount > 21;
+  const validMove = move => move.samples === result.completed && (short
+    ? Array.isArray(move.shortTrials) && move.shortTrials.length === result.completed && move.shortTrials.every(trial =>
+      Array.isArray(trial) && trial.length === 2 && Number.isFinite(trial[0]) && trial[0] >= 0 && trial[0] <= 1 &&
+      Number.isFinite(trial[1]))
+    : move.terminalSamples === result.completed &&
+      Array.isArray(move.equityStatistics) && Number.isFinite(move.residualSum) &&
+      self.CrossplayBagEmptying.validWinSum(move.winSum, move.win, result.completed));
   if (!legacy && (result.offset !== payload.offset || !integerBetween(result.completed, 1, payload.count) ||
-      !Array.isArray(result.moves) || result.moves.length !== payload.candidates.length ||
-      !result.moves.every(move => move.samples === result.completed && move.terminalSamples === result.completed &&
-        Array.isArray(move.equityStatistics) && Number.isFinite(move.residualSum) &&
-        self.CrossplayBagEmptying.validWinSum(move.winSum, move.win, result.completed)))) {
+      !Array.isArray(result.moves) || result.moves.length !== payload.candidates.length || !result.moves.every(validMove))) {
     throw new Error('Quackle returned incomplete candidate batch results.');
   }
   return result;
+}
+
+function finishShortReview(module,payload) {
+  const {plan,parts,iterations} = payload;
+  if (!validReviewPosition(payload) || payload.bagCount <= 21 ||
+      !integerBetween(iterations, 1, 277) || !integerBetween(payload.numMoves,1,15) ||
+      plan?.seed !== payload.seed || plan?.bagCount !== payload.bagCount || !Array.isArray(parts))
+    throw new Error('Invalid two-ply review parts.');
+  return validateRecordedSimulation(module.finishShortReview(plan,parts,iterations),payload);
 }
 
 function simulateRackDraw(module, payload, batched = false) {
@@ -288,7 +310,12 @@ function simulateRackDraw(module, payload, batched = false) {
     if (!self.CrossplayBagEmptying.validDrawBatch(result, offset, count, knownBeforeWin))
       throw new Error('Quackle returned incomplete rack draw batch results.');
   } else {
-    result = module.simulateReviewDraw(...args, 1, payload.iterations, ...drawArgs);
+    const baseline = payload.beforeWin;
+    const matching = payload.bagCount > 21 && baseline?.seed === payload.seed && baseline.samples === payload.iterations &&
+      Number.isFinite(baseline.win) && baseline.win >= 0 && baseline.win <= 1;
+    result = matching && typeof module.simulateReviewDrawWithBaseline === 'function'
+      ? module.simulateReviewDrawWithBaseline(...args,1,payload.iterations,...drawArgs,baseline.win)
+      : module.simulateReviewDraw(...args,1,payload.iterations,...drawArgs);
     if (result.error) throw new Error(result.error);
   }
   const turn = self.CrossplayBagEmptying.drawTurn(payload, move);
@@ -363,8 +390,10 @@ self.addEventListener('message', async event => {
       result = planTerminalReview(module, payload, type === 'planBagEmptying');
     } else if (type === 'simulateCandidateBatch' || type === 'simulateReviewBatch') {
       result = simulateTerminalReviewBatch(module, payload, type === 'simulateCandidateBatch');
+    } else if (type === 'finishShortReview') {
+      result = finishShortReview(module,payload);
     } else if (type === 'init') {
-      result = { info: module.getEngineInfo() };
+      result = {info: module.getEngineInfo(), shortReviewBatch: typeof module.finishShortReview === 'function'};
     } else if (type === 'evaluateMove' || type === 'simulateMove') {
       result = evaluateCustomMove(module, payload, type === 'simulateMove');
     } else if (type === 'simulateReview') {

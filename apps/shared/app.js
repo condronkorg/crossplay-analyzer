@@ -307,7 +307,8 @@
     const known = await carryOver(user, id, result);
     const analysis = await update(prefix + 'analysis/' + id, saved =>
       clears.get(id) === cleared ? combineAnalysis(known, saved) : saved || null);
-    await store.set(prefix + 'response/' + route, { ...result, stored_analysis: null });
+    await update(prefix + 'response/' + route, saved =>
+      clears.get(id) === cleared ? {...result,stored_analysis:null} : saved);
     void sendWaitingAnalysis(user, headers).catch(() => {});
     return { ...result, stored_analysis: analysis };
   }
@@ -332,6 +333,21 @@
       await nytSignOut();
       return result;
     }
+    const job = route.match(/^games\/([a-z0-9]{6,32})\/analysis-job\?/);
+    if (job && method === 'GET') {
+      const id = job[1], cleared = clears.get(id);
+      const result = await web(method,route,headers);
+      if (clears.get(id) !== cleared) return {state:'idle'};
+      if (result.stored_analysis) {
+        await update(prefix + 'analysis/' + id, saved =>
+          clears.get(id) === cleared ? combineAnalysis(result.stored_analysis,saved) : saved);
+      }
+      if (result.state !== 'running') {
+        await update(prefix + 'response/games/' + id + '/review', saved =>
+          clears.get(id) === cleared && saved ? {...saved,hosted_analysis:undefined} : saved);
+      }
+      return clears.get(id) === cleared ? result : {state:'idle'};
+    }
     const match = route.match(/^games\/([a-z0-9]{6,32})\/(review|analysis)$/);
     const analysisKey = match && prefix + 'analysis/' + match[1];
     if (match?.[2] === 'analysis' && method === 'PUT') {
@@ -352,6 +368,8 @@
       const result = await web(method, route, headers);
       clears.set(match[1], (clears.get(match[1]) || 0) + 1);
       await update(analysisKey, () => null);
+      await update(prefix + 'response/games/' + match[1] + '/review', saved =>
+        saved ? {...saved,hosted_analysis:undefined} : saved);
       return result;
     }
     const cacheKey = prefix + 'response/' + route;
@@ -359,7 +377,11 @@
       // A finished game never changes, so one this phone has opened before comes from storage at once.
       const [saved, analysis] = [await store.get(cacheKey), await store.get(analysisKey)];
       if (saved) {
-        if (!analysisDone(analysis)) void refreshAnalysis(match[1], () => webReview(user, match[1], headers), analysis);
+        if (!saved.hosted_analysis && !analysisDone(analysis)) {
+          const passive = {...headers};
+          delete passive['X-Crosscheck-Workers'];
+          void refreshAnalysis(match[1], () => webReview(user, match[1], passive), analysis);
+        }
         return { ...saved, stored_analysis: analysis || null };
       }
       return webReview(user, match[1], headers);
@@ -392,6 +414,7 @@
       const user = syncedUser();
       const headers = {};
       if (options.headers?.Authorization) headers.Authorization = options.headers.Authorization;
+      if (options.headers?.['X-Crosscheck-Workers']) headers['X-Crosscheck-Workers'] = options.headers['X-Crosscheck-Workers'];
       return respond(user ? await webApi(user, method, route, headers, body) : await deviceApi(method, route, body));
     } catch (error) {
       return respond({ error: offline(error) ? 'You are offline. Saved games still work.' : error.message }, error.status || 503);

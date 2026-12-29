@@ -14,7 +14,7 @@ import unittest
 import urllib.error
 from contextlib import ExitStack
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from urllib.parse import urlsplit
 
 from crossplay_server import record_ratings
@@ -23,6 +23,111 @@ from tools.mock_nyt import EMPTY_COOKIE, EXPIRED_COOKIE, MOCK_COOKIE, OUTAGE_COO
 from tools.test_support import mock_server
 
 ROOT = Path(__file__).resolve().parent
+
+
+class HostedAnalysisTest(unittest.TestCase):
+    owner = 'aaaaaaaa-eeee-4444-9999-aaaaaaaaaaaa'
+    generation = 'bbbbbbbb-eeee-4444-9999-bbbbbbbbbbbb'
+    settings = {
+        'CROSSCHECK_HOSTED_ANALYSIS_USERS': owner,
+        'CROSSCHECK_ENGINE_ORIGIN': 'https://compute.example',
+        'CROSSCHECK_ENGINE_TOKEN': 'engine-token',
+        'CROSSCHECK_CALLBACK_ORIGIN': 'https://crosscheck.example',
+        'CROSSCHECK_CALLBACK_TOKEN': 'callback-token',
+    }
+
+    def make_handler(self):
+        handler = Handler.__new__(Handler)
+        handler.headers = {'Host': 'localhost', 'X-Crosscheck-Workers': '1'}
+        handler.send_json = Mock()
+        handler.supabase_data_request = Mock()
+        return handler
+
+    @patch('crossplay_server.urllib.request.urlopen')
+    def test_enqueue_sends_only_normalized_review_and_saved_work_to_worker(self, urlopen):
+        handler = self.make_handler()
+        handler.supabase_data_request.return_value = {
+            'state': 'running', 'dispatch': True, 'generation': self.generation, 'sequence': 0,
+            'stored_analysis': {'version': 'quackle-crossplay-v2', 'turn_analyses': {'new': {}}},
+        }
+        urlopen.return_value.__enter__.return_value.read.return_value = json.dumps({
+            'generation': self.generation, 'accepted': True,
+        }).encode()
+        review = {'id': 'mockgame01', 'status': 'completed', 'turns': [],
+                  'stored_analysis': {'version': 'quackle-crossplay-v2'}, 'share_token': 'private'}
+        with patch.dict(os.environ, self.settings):
+            self.assertEqual(handler.start_hosted_analysis(self.owner, review), 'running')
+        url = urlopen.call_args.args[0]
+        payload = json.loads(url.data)
+        self.assertEqual(url.full_url, 'https://compute.example/jobs')
+        self.assertEqual(payload['profile'], 1)
+        self.assertEqual(payload['sequence'], 0)
+        self.assertEqual(payload['generation'], self.generation)
+        self.assertEqual(payload['review']['stored_analysis'], handler.supabase_data_request.return_value['stored_analysis'])
+        self.assertNotIn('share_token', payload['review'])
+        self.assertNotIn(self.owner, url.data.decode())
+        self.assertEqual(payload['callbackUrl'],
+                         'https://crosscheck.example/api/crossplay/internal/analysis/' + self.generation)
+
+    @patch('crossplay_server.urllib.request.urlopen')
+    def test_hosted_analysis_disabled_for_other_accounts(self, urlopen):
+        handler = self.make_handler()
+        with patch.dict(os.environ, self.settings):
+            self.assertIsNone(handler.start_hosted_analysis('other-user', {'id': 'mockgame01'}))
+        handler.supabase_data_request.assert_not_called()
+        urlopen.assert_not_called()
+
+    def test_callback_uses_fenced_save_and_rejects_stale_generations(self):
+        handler = self.make_handler()
+        handler.headers['Authorization'] = 'Bearer callback-token'
+        handler.read_json_body = Mock(return_value={
+            'sequence': 2, 'analysis_version': 'quackle-crossplay-v2', 'turn_analyses': {},
+        })
+        handler.supabase_data_request.return_value = False
+        with patch.dict(os.environ, self.settings):
+            handler.handle_api('POST', 'internal/analysis/' + self.generation)
+        handler.supabase_data_request.assert_called_once_with('POST', 'rpc/save_crosscheck_hosted_analysis', payload={
+            'job_generation': self.generation, 'job_sequence': 2, 'job_status': 'running',
+            'version': 'quackle-crossplay-v2', 'snapshot': {'turn_analyses': {}},
+        })
+        self.assertEqual(handler.send_json.call_args.args[0], 409)
+
+    def test_hosted_progress_transfers_results_only_after_a_new_checkpoint(self):
+        handler = self.make_handler()
+        handler.path = '/api/crossplay/games/mockgame01/analysis-job?after=3'
+        handler.saved_game_analysis = Mock(return_value={'version': 'quackle-crossplay-v2'})
+        handler.supabase_data_request.return_value = [
+            {'state': 'running', 'sequence': 3, 'expires_at': '2099-01-01T00:00:00Z',
+             'generation': self.generation},
+        ]
+        with patch.dict(os.environ, self.settings):
+            self.assertEqual(handler.hosted_analysis_status(self.owner, 'mockgame01'),
+                             {'state': 'running', 'sequence': 3, 'generation': self.generation})
+            handler.saved_game_analysis.assert_not_called()
+            handler.supabase_data_request.return_value[0]['sequence'] = 4
+            self.assertEqual(handler.hosted_analysis_status(self.owner, 'mockgame01'),
+                             {'state': 'running', 'sequence': 4, 'generation': self.generation,
+                              'stored_analysis': {'version': 'quackle-crossplay-v2'}})
+            handler.path += '&generation=' + self.owner
+            handler.supabase_data_request.return_value[0]['sequence'] = 1
+            self.assertEqual(handler.hosted_analysis_status(self.owner, 'mockgame01')['stored_analysis'],
+                             {'version': 'quackle-crossplay-v2'})
+        self.assertEqual(handler.saved_game_analysis.call_count, 2)
+
+    def test_callback_requires_service_token(self):
+        handler = self.make_handler()
+        with patch.dict(os.environ, self.settings):
+            handler.handle_api('POST', 'internal/analysis/' + self.generation)
+        self.assertEqual(handler.send_json.call_args.args[0], 403)
+        handler.supabase_data_request.assert_not_called()
+
+    def test_reset_fences_the_job_and_results_in_the_same_rpc(self):
+        handler = self.make_handler()
+        handler.saved_review_status = Mock(return_value='completed')
+        with patch.dict(os.environ, self.settings):
+            handler.delete_game_analysis(self.owner, 'mockgame01')
+        handler.supabase_data_request.assert_called_once_with('POST', 'rpc/reset_crosscheck_hosted_analysis',
+            payload={'account_id': self.owner, 'game_id': 'mockgame01'})
 
 
 class CrossplayAPITest(unittest.TestCase):

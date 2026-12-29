@@ -28,6 +28,7 @@ serves dotfiles, Python source, or capture files.
 import argparse
 import base64
 import gzip
+import http.client
 import json
 import math
 import os
@@ -49,6 +50,7 @@ NYT_BASE = 'https://www.nytimes.com'
 DEFAULT_UA = 'Crossplay/7955 CFNetwork Darwin'
 COLS = 'ABCDEFGHIJKLMNO'
 GAME_ID_RE = re.compile(r'^[a-z0-9]{6,32}$')
+HOSTED_GENERATION_RE = r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'
 SHARE_TOKEN_RE = re.compile(r'^[A-Za-z0-9_-]{43}$')
 # RFC 6265 cookie-octet characters; NYT-S values can include '^'.
 COOKIE_RE = re.compile(r'^[\x21\x23-\x2B\x2D-\x3A\x3C-\x5B\x5D-\x7E]{20,4096}$')
@@ -1542,10 +1544,125 @@ class Handler(SimpleHTTPRequestHandler):
         })
         return rows[0].get('status') if rows else None
 
+    @staticmethod
+    def hosted_analysis_origin(name):
+        raw = (os.environ.get(name) or '').rstrip('/')
+        try:
+            origin = urlsplit(raw)
+            if (origin.hostname and not origin.username and not origin.password and not origin.path
+                    and not origin.query and not origin.fragment
+                    and (origin.scheme == 'https' or
+                         (origin.scheme == 'http' and origin.hostname in LOCAL_HOSTS))):
+                return raw
+        except ValueError:
+            pass
+        return None
+
+    def start_hosted_analysis(self, user_id, review):
+        users = {value.strip() for value in os.environ.get('CROSSCHECK_HOSTED_ANALYSIS_USERS', '').split(',')}
+        profile = self.headers.get('X-Crosscheck-Workers')
+        if user_id not in users or profile not in ('1', '2', '3'):
+            return None
+        engine = self.hosted_analysis_origin('CROSSCHECK_ENGINE_ORIGIN')
+        callback = self.hosted_analysis_origin('CROSSCHECK_CALLBACK_ORIGIN')
+        engine_token = os.environ.get('CROSSCHECK_ENGINE_TOKEN')
+        callback_token = os.environ.get('CROSSCHECK_CALLBACK_TOKEN')
+        if not all((engine, callback, engine_token, callback_token)):
+            return None
+        try:
+            job = self.supabase_data_request('POST', 'rpc/claim_crosscheck_hosted_analysis', payload={
+                'account_id': user_id, 'game_id': review['id'], 'worker_profile': int(profile),
+                'engine_version': ANALYSIS_VERSION,
+                'allow_start': not bool((review.get('stored_analysis') or {}).get('move_quality')),
+            })
+        except CrossplayError:
+            return None  # The device can still analyze the game if the pilot is unavailable.
+        if not job or job['state'] != 'running':
+            return None
+        if not job.get('dispatch'):
+            return 'running' if job.get('profile') == int(profile) else None
+        generation = job['generation']
+        analysis_review = {name: review[name] for name in (
+            'id', 'status', 'turns', 'my_score', 'opponent_score', 'turn_count', 'timestamp'
+        ) if name in review}
+        analysis_review['stored_analysis'] = job.get('stored_analysis')
+        payload = {
+            'generation': generation, 'sequence': job['sequence'], 'profile': int(profile),
+            'review': analysis_review, 'callbackToken': callback_token,
+            'callbackUrl': callback + '/api/crossplay/internal/analysis/' + generation,
+        }
+        request = urllib.request.Request(engine + '/jobs', method='POST',
+                                         data=json.dumps(payload, separators=(',', ':')).encode(),
+                                         headers={'Content-Type': 'application/json'})
+        request.add_unredirected_header('Authorization', 'Bearer ' + engine_token)
+        try:
+            with urllib.request.urlopen(request, timeout=4) as response:
+                accepted = json.loads(response.read(4096))
+            if accepted.get('accepted') is True and accepted.get('generation') == generation:
+                return 'running'
+        except (OSError, ValueError, AttributeError, http.client.HTTPException):
+            pass
+        try:
+            self.supabase_data_request('POST', 'rpc/release_crosscheck_hosted_analysis',
+                                       payload={'job_generation': generation})
+        except CrossplayError:
+            pass
+        return None
+
+    def hosted_analysis_status(self, user_id, game_id):
+        users = {value.strip() for value in os.environ.get('CROSSCHECK_HOSTED_ANALYSIS_USERS', '').split(',')}
+        if user_id not in users:
+            return {'state': 'idle'}
+        query = parse_qs(urlsplit(self.path).query)
+        values = query.get('after', ['-1'])
+        generations = query.get('generation', [])
+        if (len(values) != 1 or not re.fullmatch(r'-1|[0-9]{1,10}', values[0])
+                or (generations and (len(generations) != 1 or not re.fullmatch(HOSTED_GENERATION_RE, generations[0])))):
+            raise CrossplayError('Invalid analysis progress cursor', 400)
+        rows = self.supabase_data_request('GET', 'crosscheck_analysis_jobs', {
+            'select': 'state,sequence,expires_at,generation', 'user_id': 'eq.' + user_id,
+            'nyt_game_id': 'eq.' + game_id, 'limit': '1',
+        })
+        if not rows:
+            return {'state': 'idle'}
+        job = rows[0]
+        state = job['state']
+        if state == 'running' and datetime.fromisoformat(job['expires_at'].replace('Z', '+00:00')) <= datetime.now(timezone.utc):
+            state = 'failed'
+        result = {'state': state, 'sequence': job['sequence'], 'generation': job['generation']}
+        if job['sequence'] > int(values[0]) or (generations and generations[0] != job['generation']):
+            result['stored_analysis'] = self.saved_game_analysis(user_id, game_id)
+        return result
+
+    def save_hosted_analysis(self, generation):
+        token = os.environ.get('CROSSCHECK_CALLBACK_TOKEN')
+        if not token or not self.allowed_host(self.headers.get('Host', '')):
+            raise CrossplayError('Unknown endpoint', 404)
+        supplied = self.headers.get('Authorization', '')
+        if not secrets.compare_digest(supplied.encode(), ('Bearer ' + token).encode()):
+            raise CrossplayError('Invalid analysis service credentials', 403)
+        body = self.read_json_body(max_bytes=2097152)
+        sequence = body.get('sequence')
+        status = body.get('status', 'running')
+        if type(sequence) is not int or not 1 <= sequence <= 2147483647 or status not in ('running', 'complete', 'failed'):
+            raise CrossplayError('Invalid analysis job update', 400)
+        snapshot = self.validate_game_analysis(body)
+        applied = self.supabase_data_request('POST', 'rpc/save_crosscheck_hosted_analysis', payload={
+            'job_generation': generation, 'job_sequence': sequence, 'job_status': status,
+            'version': ANALYSIS_VERSION, 'snapshot': snapshot,
+        })
+        if not applied:
+            raise CrossplayError('Analysis job was replaced or the update is out of order', 409)
+        return self.send_json(200, {'saved': True})
+
     def delete_game_analysis(self, user_id, game_id):
         if self.saved_review_status(user_id, game_id) != 'completed':
             raise CrossplayError('Import this finished game before clearing analysis.', 404)
-        # Clear every engine version, while keeping the imported game and share token.
+        # Keep the import and share token. When enabled, the RPC also invalidates hosted writes.
+        if os.environ.get('CROSSCHECK_CALLBACK_TOKEN'):
+            self.supabase_data_request('POST', 'rpc/reset_crosscheck_hosted_analysis',
+                                       payload={'account_id': user_id, 'game_id': game_id})
+            return
         self.supabase_data_request('DELETE', 'game_analyses', {
             'user_id': 'eq.' + user_id,
             'nyt_game_id': 'eq.' + game_id,
@@ -1696,9 +1813,12 @@ class Handler(SimpleHTTPRequestHandler):
     def handle_api(self, method, route):
         if route is None:
             return self.send_error(405)
-        if not self.same_origin_request(method):
-            return self.send_json(403, {'error': 'The API only accepts same-origin requests'})
         try:
+            callback = re.fullmatch(r'internal/analysis/(' + HOSTED_GENERATION_RE + r')', route)
+            if callback and method == 'POST':
+                return self.save_hosted_analysis(callback.group(1))
+            if not self.same_origin_request(method):
+                return self.send_json(403, {'error': 'The API only accepts same-origin requests'})
             match = re.fullmatch(r'shared(?:/([^/]*))?', route)
             if match:
                 if method != 'GET':
@@ -1826,7 +1946,12 @@ class Handler(SimpleHTTPRequestHandler):
             if not review.get('share_token'):
                 review['share_token'] = self.game_share_token(user_id, game_id)
             review['stored_analysis'] = self.saved_game_analysis(user_id, game_id)
+            if self.start_hosted_analysis(user_id, review) == 'running':
+                review['hosted_analysis'] = 'running'
             return self.send_json(200, review)
+        match = re.fullmatch(r'games/([a-z0-9]{6,32})/analysis-job', route)
+        if match and method == 'GET':
+            return self.send_json(200, self.hosted_analysis_status(user_id, match.group(1)))
         match = re.match(r'^games/([^/]+)/analysis$', route)
         if match and method == 'DELETE':
             game_id = match.group(1).lower()

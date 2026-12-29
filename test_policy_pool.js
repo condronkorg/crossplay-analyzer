@@ -20,7 +20,7 @@ function answer(p) {
     finalTurnsRemaining:p.state.finalTurnsRemaining,plies:-1,playToEnd:true,
     simulationMode:'play-to-end',simulated:true};
 }
-function fixture() {
+function fixture(size = 1) {
   const log=[];
   class Worker {
     constructor(){this.listeners={message:[],error:[],messageerror:[]};}
@@ -30,7 +30,7 @@ function fixture() {
     emit(data){this.listeners.message.forEach(fn=>fn({data}));}
     terminate(){}
   }
-  return {pool:new Pool({size:1,createWorker:()=>new Worker()}),log};
+  return {pool:new Pool({size,createWorker:()=>new Worker()}),log};
 }
 function reply(log,request,result=answer(request.payload)) {
   log.splice(log.indexOf(request),1);request.worker.emit({id:request.id,result});
@@ -60,6 +60,37 @@ test('policy states use terminal batches of at most16 and aggregate complete cov
     assert.equal(starts,1);
     assert.deepEqual(await pool.run('evaluatePolicyState',payload),result);
     assert.equal(log.length,0);
+  }finally{pool.stop();}
+});
+test('full policy uses the matching saved 64-trial result',async()=>{
+  const {pool,log}=fixture();
+  const prefix=answer({...payload,iterations:64,offset:0,count:64});
+  try {
+    const {result,offsets}=await drain(pool.run('evaluatePolicyState',{...payload,iterations:82,prefix}),log);
+    assert.deepEqual(offsets,[[64,16],[80,2]]);
+    assert.equal(P.validResult(result,state,82,policy),true);
+    assert.equal(result.winSum,61.5);
+  }finally{pool.stop();}
+});
+test('full policy ignores a saved preview for a different policy',async()=>{
+  const {pool,log}=fixture();
+  const prefix=answer({...payload,iterations:64,offset:0,count:64});
+  const nextPolicy=P.makePolicy([{state,move:{action:'exchange',position:'',tiles:'AT',score:0}}]);
+  try {
+    const {offsets}=await drain(pool.run('evaluatePolicyState',
+      {...payload,policy:nextPolicy,seed:P.seed(state,nextPolicy),iterations:80,prefix}),log);
+    assert.deepEqual(offsets,[[0,16],[16,16],[32,16],[48,16],[64,16]]);
+  }finally{pool.stop();}
+});
+test('one position uses multiple workers and accepts out-of-order batches',async()=>{
+  const {pool,log}=fixture(3);
+  try {
+    const result=pool.run('evaluatePolicyState',payload);
+    await settle();
+    assert.deepEqual(log.map(request=>request.payload.offset),[0,16,32]);
+    assert.equal(new Set(log.map(request=>request.worker)).size,3);
+    for(const request of log.slice().reverse())reply(log,request);
+    assert.equal(P.validResult(await result,state,33,policy),true);
   }finally{pool.stop();}
 });
 test('wrong private policy identity and seed never reach a worker',async()=>{

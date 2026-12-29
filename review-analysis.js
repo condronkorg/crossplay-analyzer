@@ -326,7 +326,7 @@
           if (!this.loading.has(id)) return () => this.get(id);
           continue;
         }
-        if (context.paused) continue;
+        if (context.paused || context.hostedAnalysis) continue;
         if (this.runOpening && context.openingState === 'pending-preview') return this.openingJob(context, 'preview');
         const phase = this.preview && context.states.includes('pending-preview') ? 'preview' : 'review';
         if (this.runOpening && phase === 'review' && context.openingState === 'pending') return this.openingJob(context, 'review');

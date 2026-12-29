@@ -16,8 +16,8 @@ repository (SHA-256
 Artifact SHA-256 values:
 
 ```text
-quackle.js   cfd1a27790c0508bba26be11df56b4aae30f7e063040fecb23eb66e4364973f7
-quackle.wasm 47b137499b343f4d190f69f34ad6b75ac399647f18a7f6c3397f7bb57c512d41
+quackle.js   4f0dd34a45f78b8ff0857f2f6405ae7015d219691928f4d73d239f14e1a5a882
+quackle.wasm 6198a5773e52e7ea6c2e2a12474eab496494f15122e86b9b60c1a8a4e3d1e472
 quackle.data 0f7b4e8cdcf4cb743c5423d6befe23ea77691c588f7c7dfb603bf475c1fbf8f3
 ```
 
@@ -209,13 +209,13 @@ results, coverage, coalescing and resume checks, and
 `python3 -m unittest -v test_bag_emptying_simulation` for real browser/WASM
 coverage and sample-offset checks. The data artifact is unchanged.
 
-## Terminal review and draw batches
+## Bounded review and draw batches
 
-For a bag with zero through 21 tiles, `planReviewSimulation` returns the
-ordinary authoritative-equity shortlist and includes the recorded action when supplied. At
-zero tiles, the shortlist includes the exact final winner from the native
-search. Both plan exports include the native tie order as an array of candidate
-indices, starting with the highest-ranked candidate when win and equity tie.
+`planReviewSimulation` returns the ordinary authoritative-equity shortlist and
+includes the recorded action when supplied. At zero tiles, the shortlist
+includes the exact final winner from the native search. Both plan exports
+include the native tie order as an array of candidate indices, starting with
+the highest-ranked candidate when win and equity tie.
 
 `simulateReviewBatch` accepts one through eight explicit candidates, a
 zero-based sample offset, and one through 16 samples. The offset plus the
@@ -223,7 +223,11 @@ requested count cannot exceed 277. The engine shifts the base seed by the
 sample offset and uses the same paired sample schedule as the original review.
 Each result includes raw win and residual sums, terminal counts, and per-level,
 per-player score sums and sample counts. Combining these values preserves
-equity across variable-length games.
+equity across variable-length games. Above 21 bag tiles, the batch plays two
+future moves and also returns each trial's win and leave residual. Pass the
+complete, offset-ordered batches per candidate to `finishShortReview`. It
+combines the original values in native precision and returns the monolithic
+review result, including its metadata and tie order.
 
 `simulateDrawBatch` uses the same offset and sample limits for one recorded
 action. A supplied win estimate in the range zero through one reuses a
@@ -236,6 +240,9 @@ Both batch APIs return the offset and the number of complete samples. They
 check the eight-second budget between trials. The draw call completes both
 estimates for the current sample before checking the budget. One trial can
 exceed the budget. Legacy synchronous review and draw exports remain available.
+`simulateReviewDrawWithBaseline` also accepts a completed matching unconditional
+estimate as its last argument. Use it when the position, recorded move, seed and
+sample count match. The conditioned draw retains the same trial schedule.
 
 Run `python3 -m unittest -v test_terminal_batches` to check split and monolithic
 results, the native tie order, conditioned draws, batch limits, and the
