@@ -710,6 +710,7 @@ html:not([data-skin="classic"]):not([data-skin="deluxe"]) .grade-count-mark { fo
 /* A flex row, not inline: the Inaccuracy dot has no letters, so on a text baseline its column sat lower. */
 .grade-strip .grade-count { display: flex; justify-content: center; gap: 5px; }
 .grade-strip .grade-count b { min-width: 9px; }
+.grade-strip thead .grade-strip-rate { white-space: normal; }
 .grade-strip td.grade-strip-rate { font-weight: 700; }
 
 .summary-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
