@@ -3651,8 +3651,9 @@ function getReviewQueue() {
     concurrency: QuackleWorkerPool.browserSize(),
     load: async id => {
       const primary = id === (activeGameId || queue.activeId || queue.orderedIds()[0]);
+      // Hosted analysis takes a sampling profile from 1 to 3, not this device's worker count.
       const headers = persistenceEnabled && primary
-        ? {'X-Crosscheck-Workers': String(QuackleWorkerPool.browserSize())} : {};
+        ? {'X-Crosscheck-Workers': String(Math.min(3, QuackleWorkerPool.browserSize()))} : {};
       const review = await api('games/' + encodeURIComponent(id) + '/review',
         {headers, expectedOwner: owner, signal: queue.controller.signal});
       const context = makeReviewContext(review, owner);

@@ -1497,7 +1497,27 @@ class ReviewBrowserTest(unittest.TestCase):
                                     timeout=15000)
 
     def test_three_worker_budget_runs_three_independent_turns(self):
-        self.assert_turns_run_with_worker_budget(cores=8, memory=8, budget=3)
+        self.assert_turns_run_with_worker_budget(cores=7, memory=8, budget=3)
+
+    def test_eight_cores_run_six_independent_turns(self):
+        self.assert_turns_run_with_worker_budget(cores=8, memory=8, budget=6)
+
+    def test_hosted_profile_stays_within_the_three_the_server_accepts(self):
+        self.install_review_worker()
+        result = self.page.evaluate('''async () => {
+          Object.defineProperty(navigator,'hardwareConcurrency',{value:8});
+          Object.defineProperty(navigator,'deviceMemory',{value:8});
+          persistenceEnabled=true;
+          let profile;
+          api=async (path,options)=>{
+            profile=options.headers['X-Crosscheck-Workers'];
+            throw new Error('Only the request matters here.');
+          };
+          activeGameId='mockgame01';  // Only the open game asks for hosted analysis.
+          await getReviewQueue().load('mockgame01').catch(()=>{});
+          return {workers:QuackleWorkerPool.browserSize(),profile};
+        }''')
+        self.assertEqual(result, {'workers': 6, 'profile': '3'})
 
     def test_low_memory_worker_budget_runs_two_independent_turns(self):
         self.assert_turns_run_with_worker_budget(cores=8, memory=4, budget=2)
@@ -1506,16 +1526,17 @@ class ReviewBrowserTest(unittest.TestCase):
         self.assert_turns_run_with_worker_budget(cores=2, memory=8, budget=1)
 
     def assert_turns_run_with_worker_budget(self, *, cores, memory, budget):
+        turns = max(4, budget + 1)
         self.install_review_worker()
         self.page.evaluate('''({cores,memory}) => {
           Object.defineProperty(navigator,'hardwareConcurrency',{value:cores});
           Object.defineProperty(navigator,'deviceMemory',{value:memory});
         }''', {'cores': cores, 'memory': memory})
         self.open_game()
-        result = self.page.evaluate('''async budget => {
+        result = self.page.evaluate('''async ({budget,turns}) => {
           const context=contextFor(currentReview);
           const grid=Array(15).fill('.'.repeat(15));
-          currentReview.turns=Array.from({length:4},(_,index)=>({
+          currentReview.turns=Array.from({length:turns},(_,index)=>({
             index, mine:index%2===0, grid, grid_after:grid, rack:'CATERS?', rack_after:'CATERS?',
             action:'PASS 0', score:0, bag_count:86, final_turns_remaining:0,
             mover_score:index, other_score:0
@@ -1560,16 +1581,16 @@ class ReviewBrowserTest(unittest.TestCase):
           await analysisSaveQueue;
           return {initial,published,states:context.states,workers:workers.size,requests,
             summary:context.quality.state};
-        }''', budget)
+        }''', {'budget': budget, 'turns': turns})
         self.assertEqual(result['initial'], {'active': list(range(budget)), 'workers': budget, 'queue': budget})
-        expected_states = ['running'] * (budget - 1) + ['done', 'running'] + ['pending'] * (3 - budget)
+        expected_states = ['running'] * (budget - 1) + ['done', 'running'] + ['pending'] * (turns - budget - 1)
         self.assertEqual(result['published'], {
             'states': expected_states, 'points': [{'index': budget - 1, 'samples': 277}],
         })
-        self.assertEqual(result['states'], ['done'] * 4)
+        self.assertEqual(result['states'], ['done'] * turns)
         self.assertEqual(result['workers'], budget)
         self.assertEqual(sorted(result['requests'], key=lambda request: request['index']),
-                         [{'index': index, 'iterations': 277, 'numMoves': 15} for index in range(4)])
+                         [{'index': index, 'iterations': 277, 'numMoves': 15} for index in range(turns)])
         self.assertEqual(result['summary'], 'done')
 
     def test_retry_turn_saves_grade_without_completing_position_wp(self):

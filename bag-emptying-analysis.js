@@ -6,7 +6,8 @@
     if (typeof navigator === 'undefined' || typeof matchMedia !== 'function') return 3;
     const cores = navigator.hardwareConcurrency || 2;
     const constrained = matchMedia('(pointer: coarse)').matches || (navigator.deviceMemory || 8) <= 4;
-    return Math.max(1, Math.min(constrained ? 2 : 3, cores - 1));
+    // Each worker loads its own engine, so only computers with cores to spare run six.
+    return Math.max(1, Math.min(constrained ? 2 : cores >= 8 ? 6 : 3, cores - 1));
   }
   function fullIterations(bag, configured = 277, workers) {
     if (configured !== 277 || !Number.isInteger(bag) || bag < 1 || bag > 21) return configured;
