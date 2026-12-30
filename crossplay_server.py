@@ -1578,7 +1578,9 @@ class Handler(SimpleHTTPRequestHandler):
         if not job or job['state'] != 'running':
             return None
         if not job.get('dispatch'):
-            return 'running' if job.get('profile') == int(profile) else None
+            # Either player may have started it. One-worker devices use fewer late-game samples than all
+            # others, so those results would not answer each other's requests.
+            return 'running' if (job.get('profile') == 1) == (profile == '1') else None
         generation = job['generation']
         analysis_review = {name: review[name] for name in (
             'id', 'status', 'turns', 'my_score', 'opponent_score', 'turn_count', 'timestamp'
@@ -1617,17 +1619,11 @@ class Handler(SimpleHTTPRequestHandler):
         if (len(values) != 1 or not re.fullmatch(r'-1|[0-9]{1,10}', values[0])
                 or (generations and (len(generations) != 1 or not re.fullmatch(HOSTED_GENERATION_RE, generations[0])))):
             raise CrossplayError('Invalid analysis progress cursor', 400)
-        rows = self.supabase_data_request('GET', 'crosscheck_analysis_jobs', {
-            'select': 'state,sequence,expires_at,generation', 'user_id': 'eq.' + user_id,
-            'nyt_game_id': 'eq.' + game_id, 'limit': '1',
-        })
-        if not rows:
+        job = self.supabase_data_request('POST', 'rpc/read_crosscheck_hosted_job',
+                                         payload={'account_id': user_id, 'game_id': game_id})
+        if not job:
             return {'state': 'idle'}
-        job = rows[0]
-        state = job['state']
-        if state == 'running' and datetime.fromisoformat(job['expires_at'].replace('Z', '+00:00')) <= datetime.now(timezone.utc):
-            state = 'failed'
-        result = {'state': state, 'sequence': job['sequence'], 'generation': job['generation']}
+        result = {'state': job['state'], 'sequence': job['sequence'], 'generation': job['generation']}
         if job['sequence'] > int(values[0]) or (generations and generations[0] != job['generation']):
             result['stored_analysis'] = self.saved_game_analysis(user_id, game_id)
         return result

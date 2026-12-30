@@ -109,23 +109,40 @@ class HostedAnalysisTest(unittest.TestCase):
         handler = self.make_handler()
         handler.path = '/api/crossplay/games/mockgame01/analysis-job?after=3'
         handler.saved_game_analysis = Mock(return_value={'version': 'quackle-crossplay-v2'})
-        handler.supabase_data_request.return_value = [
-            {'state': 'running', 'sequence': 3, 'expires_at': '2099-01-01T00:00:00Z',
-             'generation': self.generation},
-        ]
+        handler.supabase_data_request.return_value = {
+            'state': 'running', 'sequence': 3, 'generation': self.generation}
         with patch.dict(os.environ, self.settings):
             self.assertEqual(handler.hosted_analysis_status(self.owner, 'mockgame01'),
                              {'state': 'running', 'sequence': 3, 'generation': self.generation})
             handler.saved_game_analysis.assert_not_called()
-            handler.supabase_data_request.return_value[0]['sequence'] = 4
+            handler.supabase_data_request.return_value['sequence'] = 4
             self.assertEqual(handler.hosted_analysis_status(self.owner, 'mockgame01'),
                              {'state': 'running', 'sequence': 4, 'generation': self.generation,
                               'stored_analysis': {'version': 'quackle-crossplay-v2'}})
             handler.path += '&generation=' + self.owner
-            handler.supabase_data_request.return_value[0]['sequence'] = 1
+            handler.supabase_data_request.return_value['sequence'] = 1
             self.assertEqual(handler.hosted_analysis_status(self.owner, 'mockgame01')['stored_analysis'],
                              {'version': 'quackle-crossplay-v2'})
         self.assertEqual(handler.saved_game_analysis.call_count, 2)
+
+    @patch('crossplay_server.urllib.request.urlopen')
+    def test_a_running_job_is_joined_when_its_sample_counts_match(self, urlopen):
+        handler = self.make_handler()
+        with patch.dict(os.environ, self.settings):
+            for started, mine, joins in ((3, 2, True), (2, 3, True), (1, 1, True), (1, 3, False), (2, 1, False)):
+                handler.headers['X-Crosscheck-Workers'] = str(mine)
+                handler.supabase_data_request.return_value = {'state': 'running', 'profile': started}
+                with self.subTest(started=started, mine=mine):
+                    self.assertEqual(handler.start_hosted_analysis(self.owner, {'id': 'mockgame01'}),
+                                     'running' if joins else None)
+        urlopen.assert_not_called()
+
+    def test_no_job_reads_as_idle(self):
+        handler = self.make_handler()
+        handler.path = '/api/crossplay/games/mockgame01/analysis-job'
+        handler.supabase_data_request.return_value = None
+        with patch.dict(os.environ, self.settings):
+            self.assertEqual(handler.hosted_analysis_status(self.owner, 'mockgame01'), {'state': 'idle'})
 
     def test_callback_requires_service_token(self):
         handler = self.make_handler()
