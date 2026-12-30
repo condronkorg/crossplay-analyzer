@@ -1448,6 +1448,19 @@ class ReviewBrowserTest(unittest.TestCase):
         expect(self.page.locator('#backgroundStatus')).to_contain_text('2/2 games', timeout=15_000)
         self.assertEqual(self.page.evaluate('engineCalls'), [])
 
+    def test_a_late_panel_refresh_is_ignored_while_games_switch(self):
+        self.install_review_worker()
+        self.open_game()
+        expect(self.page.locator('#reviewPanel .turn-meta')).to_have_count(1)
+        # Opening another game clears currentReview while the old panel is still on the page.
+        self.page.evaluate('''() => {
+          const open = currentReview;
+          currentReview = null;
+          try { refreshMoveQualityPanel(); refreshTrendPanel(); }
+          finally { currentReview = open; }
+        }''')
+        expect(self.page.locator('#reviewPanel .turn-meta')).to_have_count(1)
+
     def test_unopened_games_finish_in_the_background_one_at_a_time(self):
         self.install_review_worker()
         self.page.evaluate('''() => {
