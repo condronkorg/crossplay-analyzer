@@ -9741,7 +9741,7 @@ function refreshMoveQualityPanel() {
     refreshLayoutParts();
   }
   const meta = byId('reviewPanel').querySelector('.turn-meta');
-  if (meta) {
+  if (meta && currentReview) {
     meta.querySelector('.turn-wp-metrics')?.remove();
     meta.append(makeTurnWinMetrics(currentReview, currentTurnIndex));
     const turn = currentReview.turns[currentTurnIndex];
