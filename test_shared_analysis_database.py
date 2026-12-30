@@ -1,5 +1,6 @@
 """Run the checked-in migrations in a temporary Postgres and share one game between two accounts."""
 
+from concurrent.futures import ThreadPoolExecutor
 import glob
 import json
 import os
@@ -12,6 +13,7 @@ import unittest
 
 MIGRATIONS = sorted((Path(__file__).parent / 'supabase/migrations').glob('*.sql'))
 SHARED = '20261230000000_shared_game_analysis.sql'
+JOB_PER_GAME = '20261231000000_hosted_job_per_game.sql'
 ALICE = '00000000-0000-0000-0000-000000000001'
 BOB = '00000000-0000-0000-0000-000000000002'
 CAROL = '00000000-0000-0000-0000-000000000003'
@@ -66,9 +68,9 @@ class SharedAnalysisDatabaseTest(unittest.TestCase):
             self.sql(f"""insert into crossplay_games (user_id, nyt_game_id, summary, review)
                          values ('{user}', 'game0001', '{{}}', '{{"status":"completed"}}')""")
 
-    def migrate(self):
+    def migrate(self, start=SHARED, before='~'):
         for migration in MIGRATIONS:
-            if migration.name >= SHARED:
+            if start <= migration.name < before:
                 self.run_sql(migration.read_text(), self.database)
 
     def sql(self, statement, role='service_role', check=True):
@@ -130,6 +132,78 @@ class SharedAnalysisDatabaseTest(unittest.TestCase):
                              '{{"turn_analyses":{{"hosted":{{}}}}}}')""")
         self.assertEqual(saved, 't')
         self.assertEqual(self.load(BOB)['turn_analyses'], {'b': {}, 'hosted': {}})
+
+    def claim(self, user, allow_start=True):
+        value = self.sql(f"select claim_crosscheck_hosted_analysis('{user}', 'game0001', 2, '{VERSION}', {allow_start})")
+        return json.loads(value) if value else None
+
+    def job(self, user):
+        value = self.sql(f"select read_crosscheck_hosted_job('{user}', 'game0001')")
+        return json.loads(value) if value else None
+
+    def checkpoint(self, generation, sequence, status='running', **snapshot):
+        return self.sql(f"""select save_crosscheck_hosted_analysis('{generation}', {sequence}, '{status}', '{VERSION}',
+                            $json${json.dumps(snapshot)}$json$)""") == 't'
+
+    def test_both_players_follow_one_hosted_job(self):
+        self.migrate()
+        generation = self.claim(ALICE)['generation']
+        self.assertEqual(self.claim(BOB), {'state': 'running', 'profile': 2})
+        self.assertTrue(self.checkpoint(generation, 1, 'complete', turn_analyses={'a': {}}, move_quality={'state': 'done'}))
+        done = {'state': 'complete', 'sequence': 1, 'generation': generation}
+        self.assertEqual([self.job(ALICE), self.job(BOB), self.job(CAROL)], [done, done, None])
+        self.assertEqual(self.load(BOB)['turn_analyses'], {'a': {}})
+        # The run's summary is from Alice's side.
+        self.assertEqual(self.load(ALICE)['move_quality'], {'state': 'done'})
+        self.assertIsNone(self.load(BOB)['move_quality'])
+        self.assertIsNone(self.claim(CAROL))
+
+    def test_simultaneous_claims_start_one_job(self):
+        self.migrate()
+        with ThreadPoolExecutor(8) as threads:
+            claims = list(threads.map(self.claim, [ALICE, BOB] * 4))
+        self.assertEqual(sum('dispatch' in claim for claim in claims), 1)
+        self.assertEqual({claim['state'] for claim in claims}, {'running'})
+
+    def test_the_other_player_can_take_over_an_expired_job(self):
+        self.migrate()
+        old = self.claim(ALICE)['generation']
+        self.sql("update crosscheck_analysis_jobs set expires_at = now() - interval '1 second'")
+        self.assertEqual(self.job(BOB)['state'], 'failed')
+        self.assertIsNone(self.claim(BOB, allow_start=False))
+        new = self.claim(BOB)['generation']
+        self.assertNotEqual(new, old)
+        self.assertFalse(self.checkpoint(old, 1, turn_analyses={'late': {}}))
+        self.assertTrue(self.checkpoint(new, 1, move_quality={'state': 'done'}))
+        self.assertEqual(self.load(BOB)['move_quality'], {'state': 'done'})
+
+    def test_either_player_clearing_stops_the_job(self):
+        self.migrate()
+        generation = self.claim(ALICE)['generation']
+        self.sql(f"select reset_crosscheck_hosted_analysis('{CAROL}', 'game0001')")
+        self.assertIsNotNone(self.job(ALICE))
+        self.sql(f"select reset_crosscheck_hosted_analysis('{BOB}', 'game0001')")
+        self.assertIsNone(self.job(ALICE))
+        self.assertFalse(self.checkpoint(generation, 1, turn_analyses={'late': {}}))
+        self.assertEqual(self.shared_rows(), 0)
+
+    def test_a_rejected_dispatch_fails_the_job_only_before_its_first_save(self):
+        self.migrate()
+        generation = self.claim(ALICE)['generation']
+        self.checkpoint(generation, 1)
+        self.sql(f"select release_crosscheck_hosted_analysis('{generation}')")
+        self.assertEqual(self.job(BOB)['state'], 'running')
+        self.sql('update crosscheck_analysis_jobs set sequence = 0')
+        self.sql(f"select release_crosscheck_hosted_analysis('{generation}')")
+        self.assertEqual(self.job(BOB)['state'], 'failed')
+
+    def test_the_migration_keeps_the_live_job(self):
+        self.migrate(before=JOB_PER_GAME)
+        self.claim(ALICE)
+        self.sql("update crosscheck_analysis_jobs set state = 'complete', expires_at = now() + interval '1 day'")
+        live = self.claim(BOB)['generation']
+        self.migrate(start=JOB_PER_GAME)
+        self.assertEqual(self.job(ALICE), {'state': 'running', 'sequence': 0, 'generation': live})
 
     def test_clearing_removes_shared_results_and_only_own_summaries(self):
         self.migrate()
