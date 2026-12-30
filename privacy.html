@@ -54,7 +54,7 @@
 
     <h2>Storage and retention</h2>
     <ul>
-      <li>The hosted App stores account information, imported game data, and completed analyses in Supabase, associated with your Supabase account. These records are kept while the account remains active, unless you request deletion sooner.</li>
+      <li>The hosted App stores account information, imported game data, and completed analyses in Supabase, associated with your Supabase account. These records are kept while the account remains active, unless you request deletion sooner. Engine results for a game are shared with the other player if they also use the App and imported that game, and are kept until neither account has the game.</li>
       <li>If you choose “Remember this NYT cookie encrypted on my account,” the hosted App encrypts the cookie on its server before storing it in Supabase. It remains saved until you replace it, choose “Forget cookie,” or request deletion. If you leave that option unchecked, the cookie is kept in page memory and sent to the App API only as needed.</li>
       <li>When you run the App locally, the local server keeps the NYT cookie in memory for that session; it is cleared when the server stops. Local use does not save game history to the hosted App account.</li>
       <li>The browser stores your Supabase sign-in session in local storage so you can remain signed in. Signing out clears that local session. The temporary sign-in verifier is kept in session storage and removed after the sign-in callback.</li>

@@ -20,9 +20,16 @@ test('after draw and next before share identity, independent of future actions',
   const prior=H.turnStates({turns:[first]},0);
   const next={...first,grid:prior.draw.grid,rack:'DEFINOU',opponent_rack:'ERS?ING',
     mine:false,mover_score:0,other_score:10,bag_count:83,score:0,action:'PASS 0',rack_after:'DEFINOU'};
-  assert.equal(H.stateId(prior.draw),H.stateId(H.turnStates({turns:[next]},0).before));
-  assert.equal(H.seed(prior.draw),H.seed(H.turnStates({turns:[{...next,action:'swap -- 0',swapped_tiles:'DE'}]},0).before));
-  assert.equal(H.stateId(H.turnStates({turns:[next]},0).move),H.stateId(H.turnStates({turns:[next]},0).draw));
+  assert.equal(H.stateId(prior.draw),H.stateId(H.turnStates({turns:[first,next]},1).before));
+  assert.equal(H.seed(prior.draw),H.seed(H.turnStates({turns:[first,{...next,action:'swap -- 0',swapped_tiles:'DE'}]},1).before));
+  assert.equal(H.stateId(H.turnStates({turns:[first,next]},1).move),H.stateId(H.turnStates({turns:[first,next]},1).draw));
+});
+test('both players of a game get the same states',()=>{
+  const next={...first,grid:H.turnStates({turns:[first]},0).draw.grid,rack:'DEFINOU',opponent_rack:'ERS?ING',
+    mine:false,mover_score:0,other_score:10,bag_count:83,score:0,action:'PASS 0',rack_after:'DEFINOU'};
+  const review={turns:[first,next]},other={turns:review.turns.map(turn=>({...turn,mine:!turn.mine}))};
+  assert.deepEqual([H.viewerIndex(review),H.viewerIndex(other)],[0,1]);
+  for(const index of [0,1])assert.deepEqual(H.turnStates(other,index),H.turnStates(review,index));
 });
 test('unknown actual refill does not erase the known pending-move state',()=>{
   const states=H.turnStates({turns:[{...first,rack_after:null}]},0);

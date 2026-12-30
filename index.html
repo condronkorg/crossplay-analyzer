@@ -10839,6 +10839,8 @@ function hindsightTimeline(context) {
   const H=CrossplayHindsight, P=CrossplayPolicy, input=timelinePolicyInput(context);
   const graph=input?policyStateGraph(context.review,input.policy):null;
   const dependencyFailure=timelinePolicyFailure(context);
+  // States and their results are player 0's, whoever is looking.
+  const viewer=H.viewerIndex(context.review), viewerWin=win=>(viewer===0?win:1-win)*100;
   // Once every turn has its full grade, the chart is worked out again with the final Best moves. Until a
   // position has its new value it keeps the early one, so the chart never empties in between.
   let early;
@@ -10860,7 +10862,7 @@ function hindsightTimeline(context) {
     const representative=graph?.representative(state) || state;
     const identity={stateId:H.stateId(state),sourceStateId:H.stateId(representative),informationModel:P.MODEL};
     if (representative.bagCount === 0 && representative.finalTurnsRemaining === 0) {
-      const mine=representative.scores[0]===representative.scores[1]?50:representative.scores[0]>representative.scores[1]?100:0;
+      const [own,other]=[representative.scores[viewer],representative.scores[1-viewer]],mine=own===other?50:own>other?100:0;
       return {...identity,mine,theirs:100-mine,terminal:true};
     }
     if(graph?.unavailable(state))return {...identity,mine:null,unavailable:true,reason:'Private best move unavailable.'};
@@ -10871,11 +10873,11 @@ function hindsightTimeline(context) {
     if (!result || !P.validResult(result,representative,result.iterationsRequested,policy)) {
       const reason=context.cache?.errors.get(fullKey) || context.cache?.errors.get(previewKey);
       const kept=earlyResult(state);
-      if(kept)return {...identity,mine:kept.win*100,theirs:(1-kept.win)*100,provisional:true,oldPolicy:true,retryable:Boolean(reason),reason,samples:kept.samples};
+      if(kept)return {...identity,mine:viewerWin(kept.win),theirs:100-viewerWin(kept.win),provisional:true,oldPolicy:true,retryable:Boolean(reason),reason,samples:kept.samples};
       return {...identity,mine:null,retryable:Boolean(reason),reason};
     }
     const reason=(!input.full && dependencyFailure) || (result.samples<iterations?context.cache?.errors.get(fullKey):null);
-    return {...identity,mine:result.win*100,theirs:(1-result.win)*100,
+    return {...identity,mine:viewerWin(result.win),theirs:100-viewerWin(result.win),
       provisional:!input.full || result.samples<iterations,...(input.full?{}:{oldPolicy:true}),retryable:Boolean(reason),reason,samples:result.samples};
   };
   const turns=(graph?.turns || context.review.turns.map((_,index)=>H.turnStates(context.review,index))).map(states=>

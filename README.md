@@ -40,7 +40,7 @@ Opening racks count as one draw event per player in **Rack Draws WPA**, in addit
 
 Both original seven-tile racks must be available and physically possible. Missing opening data remains unavailable; a later rack is not used as a substitute. The joint opening estimate knows both racks, while move/refill estimates use the mover's information. Changes in the chart therefore do not form an exact decomposition of gameplay and draw WPA. Opening results use a separate versioned cache, so existing move and refill analyses are retained.
 
-Saved per-turn results are reused across navigation and later visits. Partial runs resume missing results. Old equity-based grades are rebuilt automatically, and never shown as win-probability loss. Saved history is read in pages, so processing is not limited to the first database page. A saved game with no imported review needs a connected NYT session; the app reports the missing review and can retry after connection. Shared visitors can analyze only the shared game and cannot save results or list an owner's other games. Signing out or changing accounts cancels account work.
+Saved per-turn results are reused across navigation and later visits. On the hosted site, both players of a game share one set of engine results, so whoever opens it second gets the first player's work. Only accounts that have imported the finished game can read or add to them, and a saved result is never replaced. Each player keeps their own summaries. **Clear and rerun analysis** clears the shared results for both players. Partial runs resume missing results. Old equity-based grades are rebuilt automatically, and never shown as win-probability loss. Saved history is read in pages, so processing is not limited to the first database page. A saved game with no imported review needs a connected NYT session; the app reports the missing review and can retry after connection. Shared visitors can analyze only the shared game and cannot save results or list an owner's other games. Signing out or changing accounts cancels account work.
 
 **Luck & performance** estimates how favorable your racks were compared with
 2,048 reproducible samples of the same size from Crossplay tiles not on the
@@ -187,7 +187,7 @@ Vercel serves the HTML and analyzer assets as static files and runs the game-rev
 3. Deploy a preview with `vercel`, then deploy production with `vercel --prod`. With GitHub connected, pushes can deploy automatically.
 4. Configure Supabase and Google sign-in before using the production deployment:
 
-   - Apply the checked-in migration with the Supabase CLI from the repository root:
+   - Apply the checked-in migrations before deploying the matching code, with the Supabase CLI from the repository root:
 
      ```bash
      supabase link --project-ref xxqskwsnnfnpghatcbds
