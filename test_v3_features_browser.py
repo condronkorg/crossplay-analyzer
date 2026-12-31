@@ -288,6 +288,50 @@ class V3FeaturesBrowserTest(unittest.TestCase):
         self.page.wait_for_function('window.sharedPng')
         self.assertEqual(self.page.evaluate('window.sharedPng'), [137, 80, 78, 71, 13, 10, 26, 10])
 
+    def test_the_opponents_name_can_be_left_off_the_game_image(self):
+        self.use_saved_analysis()
+        self.open_game()
+        # Every text the image draws, so the name can be checked for without reading pixels.
+        self.page.evaluate('''() => {
+          const draw = CanvasRenderingContext2D.prototype.fillText;
+          window.drawn = [];
+          CanvasRenderingContext2D.prototype.fillText = function (text, ...rest) { drawn.push(text); return draw.call(this, text, ...rest); };
+        }''')
+        name, mine = self.page.evaluate('[currentReview.opponent, currentReview.my_name || "Player"]')
+        read = 'async src => Array.from(new Uint8Array(await (await fetch(src)).arrayBuffer()))'
+
+        def drawn():
+            return self.page.evaluate('drawn.splice(0).join("|")')
+
+        self.page.get_by_role('button', name='Share image').click()
+        image = self.page.get_by_role('dialog', name='Share game image')
+        preview = image.get_by_role('img', name='Game summary image')
+        hide = image.get_by_role('checkbox', name='Hide opponent’s name')
+        expect(hide).not_to_be_checked()
+        self.assertIn(name, drawn())
+        shown = preview.get_attribute('src')
+
+        # The actions are off from the tap until the new image is there.
+        self.assertTrue(hide.evaluate('box => { box.click(); return document.querySelector(".game-image-actions").inert; }'))
+        expect(preview).not_to_have_attribute('src', shown)
+        self.assertFalse(image.locator('.game-image-actions').evaluate('node => node.inert'))
+        text = drawn()
+        self.assertNotIn(name, text)
+        self.assertIn('Opponent', text)
+        self.assertIn(mine, text)
+        with self.page.expect_download() as download:
+            image.get_by_role('link', name='Download PNG').click()
+        self.assertEqual(download.value.path().read_bytes(), bytes(self.page.evaluate(read, preview.get_attribute('src'))))
+
+        # The choice is kept for the next image, also after a reload.
+        self.page.keyboard.press('Escape')
+        self.page.get_by_role('button', name='Share image').click()
+        expect(hide).to_be_checked()
+        self.assertNotIn(name, drawn())
+        self.assertEqual(self.page.evaluate('localStorage.getItem("crossplay.hideOpponentInImage")'), 'true')
+        hide.uncheck()
+        self.page.wait_for_function('name => drawn.join("|").includes(name)', arg=name)
+
     def test_highlights_name_the_rarest_word_and_the_most_strategic_play(self):
         self.use_saved_analysis()
         self.open_game()

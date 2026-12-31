@@ -6875,7 +6875,7 @@ function makeSummary(review) {
 }
 
 // Paint a fixed-size image from the same timeline data and tables as the Game view.
-function gameImageCanvas(review, summary) {
+function gameImageCanvas(review, summary, hideOpponent = false) {
   const canvas = document.createElement('canvas');
   const width = 720, margin = 36, edge = width - margin;
   const gradeRows = [...summary.querySelectorAll('.grade-strip tr')];
@@ -6900,7 +6900,7 @@ function gameImageCanvas(review, summary) {
     ctx.fillStyle = rule;
     ctx.fillRect(margin, y, edge - margin, 1);
   };
-  const names = [review.my_name || 'Player', review.opponent || 'Opponent'];
+  const names = [review.my_name || 'Player', !hideOpponent && review.opponent || 'Opponent'];
   const scores = [review.my_score, review.opponent_score];
   text('Crossplay game review', margin, 34, { size: 19, weight: 750, color: green });
   text(summary.querySelector('.score-head-meta').textContent, edge, 34, { size: 13, color: muted, align: 'right', max: 320 });
@@ -6973,6 +6973,10 @@ function gameImageCanvas(review, summary) {
   return canvas;
 }
 
+const HIDE_OPPONENT_KEY = 'crossplay.hideOpponentInImage';
+let hideOpponentInImage = false;
+try { hideOpponentInImage = localStorage.getItem(HIDE_OPPONENT_KEY) === 'true'; } catch (_) { /* names shown */ }
+
 function openGameImage(review, summary, opener) {
   const dialog = makeElement('dialog', 'game-image-dialog');
   dialog.setAttribute('aria-label', 'Share game image');
@@ -6983,8 +6987,15 @@ function openGameImage(review, summary, opener) {
   head.append(makeElement('h2', '', 'Share game image'), close);
   const status = makeElement('p', '', 'Preparing image…');
   status.setAttribute('role', 'status');
+  const preview = makeElement('img', 'game-image-preview');
+  preview.alt = 'Game summary image';
+  const hide = makeElement('label', 'game-image-hide'), hideBox = makeElement('input');
+  hideBox.type = 'checkbox';
+  hideBox.checked = hideOpponentInImage;
+  hide.append(hideBox, 'Hide opponent’s name');
+  const actions = makeElement('div', 'game-image-actions');
   dialog.append(head, status);
-  let url;
+  let file, url, drawing = 0;
   close.addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => {
     if (url) URL.revokeObjectURL(url);
@@ -6994,42 +7005,58 @@ function openGameImage(review, summary, opener) {
   dialog.addEventListener('keydown', event => event.stopPropagation());
   document.body.append(dialog);
   dialog.showModal();
-  gameImageCanvas(review, summary).toBlob(blob => {
-    if (!dialog.open) return;
-    if (!blob) { status.textContent = 'Could not prepare image.'; return; }
-    const file = new File([blob], 'crossplay-game.png', { type: 'image/png' });
-    url = URL.createObjectURL(file);
-    const preview = makeElement('img', 'game-image-preview');
-    preview.src = url;
-    preview.alt = 'Game summary image';
-    const actions = makeElement('div', 'game-image-actions');
-    const action = (label, run, complete, failure) => {
-      const button = makeElement('button', '', label);
-      button.type = 'button';
-      button.addEventListener('click', async () => {
-        button.disabled = true;
-        try { await run(); status.textContent = complete; }
-        catch (error) { if (error.name !== 'AbortError') status.textContent = failure; }
-        finally { button.disabled = false; }
-      });
-      actions.append(button);
-    };
+
+  const action = (label, run, complete, failure) => {
+    const button = makeElement('button', '', label);
+    button.type = 'button';
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      try { await run(); status.textContent = complete; }
+      catch (error) { if (error.name !== 'AbortError') status.textContent = failure; }
+      finally { button.disabled = false; }
+    });
+    actions.append(button);
+  };
+  const download = makeElement('a', '', 'Download PNG');
+  const fillActions = () => {
     if (navigator.clipboard?.write && typeof ClipboardItem === 'function') {
       action('Copy image', () => navigator.clipboard.write([new ClipboardItem({ [file.type]: file })]),
         'Image copied.', 'Could not copy. Use Download PNG.');
     }
-    const share = { files: [file] };
-    if (navigator.share && navigator.canShare?.(share)) {
-      action('Share PNG', () => navigator.share(share), 'Image shared.', 'Could not share. Use Download PNG.');
+    if (navigator.share && navigator.canShare?.({ files: [file] })) {
+      action('Share PNG', () => navigator.share({ files: [file] }), 'Image shared.', 'Could not share. Use Download PNG.');
     }
-    const download = makeElement('a', '', 'Download PNG');
-    download.href = url;
-    download.download = file.name;
     actions.append(download);
-    dialog.insertBefore(preview, status);
-    dialog.insertBefore(actions, status);
+  };
+  // The buttons stay off until the new image is ready, so a name just hidden can't go out in the old one.
+  const draw = () => {
+    const mine = ++drawing;
+    actions.inert = true;
+    gameImageCanvas(review, summary, hideOpponentInImage).toBlob(blob => {
+      if (!dialog.open || mine !== drawing) return;
+      if (!blob) {
+        for (const node of [preview, actions]) node.remove();
+        status.textContent = 'Could not prepare image.';
+        return;
+      }
+      if (url) URL.revokeObjectURL(url);
+      file = new File([blob], 'crossplay-game.png', { type: 'image/png' });
+      url = URL.createObjectURL(file);
+      preview.src = download.href = url;
+      download.download = file.name;
+      if (!actions.childElementCount) fillActions();
+      if (!preview.isConnected) status.before(preview, hide, actions);
+      actions.inert = false;
+      status.textContent = '';
+    }, 'image/png');
+  };
+  hideBox.addEventListener('change', () => {
+    hideOpponentInImage = hideBox.checked;
+    try { localStorage.setItem(HIDE_OPPONENT_KEY, String(hideOpponentInImage)); } catch (_) { /* this visit only */ }
     status.textContent = '';
-  }, 'image/png');
+    draw();
+  });
+  draw();
 }
 
 // ---------- Moves page: every play in two columns, like a chess score sheet ----------

@@ -727,7 +727,12 @@ html:not([data-skin="classic"]):not([data-skin="deluxe"]) .grade-count-mark { fo
   display: block; width: 100%; max-height: min(62dvh, 570px); object-fit: contain;
   border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2);
 }
-.game-image-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.game-image-hide {
+  display: flex; align-items: center; gap: 9px; width: fit-content; min-height: 40px; margin-top: 6px;
+  font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.game-image-hide input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--ink); }
+.game-image-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .game-image-actions :is(button, a) { padding: 6px 8px; font-size: 13px; }
 .game-image-actions a { color: var(--ink); font-weight: 650; }
 .game-image-dialog [role="status"] { margin: 0; color: var(--muted); font-size: 13px; }
