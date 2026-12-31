@@ -40,6 +40,7 @@ window.CrossplayAuth = (() => {
     const response = await fetch(config.url.replace(/\/$/, '') + '/auth/v1/' + path, {
       method: 'POST',
       cache: 'no-store',
+      signal: AbortSignal.timeout?.(30000),  // every request waits for a renewed sign-in
       headers: {
         apikey: config.publishableKey,
         'Content-Type': 'application/json',

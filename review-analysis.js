@@ -265,17 +265,28 @@
       this.loading = new Map();
       this.errors = new Map();
       this.ids = [];
+      this.ahead = [];  // opened or newly finished games, the latest first: they are finished before the rest
       this.activeId = null;
       this.running = 0;
       this.reading = false;
       this.closed = false;
       this.controller = new AbortController();
     }
+    // Games that finished after every known one go ahead, also of games that were opened.
+    noteArrivals(games) {
+      if (!this.ids.length) return;
+      const time = game => Number(game.timestamp || 0), finished = games.filter(game => game.status === 'completed');
+      const newest = Math.max(...finished.filter(game => this.ids.includes(game.id)).map(time));
+      const arrived = finished.filter(game => !this.ids.includes(game.id) && time(game) > newest);
+      for (const game of arrived.sort((a, b) => time(a) - time(b))) this.putAhead(game.id);
+    }
     add(games) {
+      this.noteArrivals(games);
       for (const game of games) if (game.status === 'completed' && !this.ids.includes(game.id)) this.ids.push(game.id);
       this.pump();
     }
-    select(id) { this.activeId = id; this.pump(); }
+    select(id) { this.activeId = id; this.putAhead(id); this.pump(); }
+    putAhead(id) { this.ahead = [id, ...this.ahead.filter(other => other !== id)]; }
     async get(id) {
       if (this.contexts.has(id)) return this.contexts.get(id);
       if (this.loading.has(id)) return this.loading.get(id);
@@ -294,7 +305,7 @@
       this.loading.set(id, promise);
       return promise;
     }
-    orderedIds() { return [...new Set([this.activeId, ...this.ids, ...this.contexts.keys()].filter(Boolean))]; }
+    orderedIds() { return [...new Set([this.activeId, ...this.ahead, ...this.ids, ...this.contexts.keys()].filter(Boolean))]; }
     openingPending(context) {
       return Boolean(this.runOpening && ['pending-preview', 'running-preview', 'pending', 'running'].includes(context.openingState));
     }
