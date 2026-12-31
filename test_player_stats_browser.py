@@ -387,6 +387,10 @@ class PlayerStatsBrowserTest(unittest.TestCase):
         you = self.page.locator('.ps-box-pane.shown .ps-box-row').first
         expect(you.locator('.ps-box-numbers > b')).to_have_text(['28.6', '23.5', '24.6'])
         expect(you).to_have_attribute('aria-label', re.compile('middle half 16–31, from 0 to 95, 60 moves'))
+        # A cloud, and a drop for every move with the sweeps marked.
+        self.assertGreater(you.locator('.ps-cloud').bounding_box()['height'], 20)
+        drops = you.locator('.ps-drops').evaluate("node => ['path', '.ps-drop-sweep'].map(cls => [...node.querySelectorAll(cls)].reduce((sum, path) => sum + path.getAttribute('d').split('M').length - 1, 0))")
+        self.assertEqual(drops, [60, 6])
         # The bars under the chart split the same rows; a sweep counts only as a sweep.
         bars = self.page.locator('.ps-shares .ps-box-pane.shown .ps-share-row')
         expect(bars.first).to_have_attribute('aria-label', 'You: Under 15 20%, 15–39 60%, 40+ 10%, Sweep 10%')

@@ -3084,12 +3084,13 @@ function makeMatchups({ strength, pace }, signed) {
 }
 const stageNames = { opening: ['Opening', 'more than 60 tiles in the bag'], middle: ['Middle game', '22 to 60 in the bag'],
   late: ['Late game', '1 to 21 in the bag'], empty: ['Endgame', 'bag empty'] };
-// How many points a move brings, as boxes and whiskers on one scale. The three comparisons lie on top of each
+// How many points a move brings, as rainclouds on one scale: a cloud of how common each score is, a box and whiskers
+// under it, and a drop for every move. The three comparisons lie on top of each
 // other over one axis, so switching only fades and nothing moves.
 let pointsView = 'players';
 function makePointsPerMove({ points }, rival) {
   if (!points.you) return null;
-  const { BIG_MOVE, SMALL_MOVE } = CrossplayPlayerStats;
+  const { cloudOf } = CrossplayPlayerStats;
   const views = {
     players: ['Players', [['You', points.you, 'you'], [rival || 'Opponents', points.opponents, 'opp'], ['Best option', points.best, 'best']]],
     results: ['Won / lost', [['When you won', points.win, 'won'], ['When you lost', points.loss, 'lost']]],
@@ -3104,7 +3105,7 @@ function makePointsPerMove({ points }, rival) {
   const chart = makeElement('div', 'ps-box-chart'), head = makeElement('div', 'ps-box-numbers ps-box-head'), axis = makeElement('div', 'ps-box-axis'), panes = makeElement('div', 'ps-box-panes');
   head.setAttribute('aria-hidden', 'true');  // each row's label says its numbers
   axis.setAttribute('aria-hidden', 'true');
-  head.append(...['', 'Average', 'Median', 'Std dev'].map(name => makeElement('span', '', name)));
+  head.append(...['', 'Middle half', 'Average', 'Median', 'Std dev'].map(name => makeElement('span', '', name)));
   chart.style.setProperty('--step', place(step));
   for (let score = 0; score <= end; score += step) {
     const line = makeElement('i', '', String(score));
@@ -3113,24 +3114,24 @@ function makePointsPerMove({ points }, rival) {
   }
   const whole = value => String(Math.round(value));
   const makeRow = ([name, box, kind]) => {
-    const row = makeElement('div', 'ps-box-row'), numbers = makeElement('div', 'ps-box-numbers'), label = makeElement('span', 'ps-box-label'), plot = makeElement('div', 'ps-box ps-box-' + kind);
+    const row = makeElement('div', 'ps-box-row'), numbers = makeElement('div', 'ps-box-numbers'), label = makeElement('span', 'ps-box-label'), plot = makeElement('div', 'ps-rain ps-box-' + kind), strip = makeElement('div', 'ps-box');
     const half = whole(box.low) + '–' + whole(box.high);
-    label.append(makeElement('b', '', name), makeElement('small', '', 'middle half ' + half));
-    numbers.append(label, makeElement('b', '', box.average.toFixed(1)), makeElement('b', '', String(+box.median.toFixed(1))), makeElement('b', '', box.deviation.toFixed(1)));
+    label.append(makeElement('b', '', name));
+    numbers.append(label, makeElement('small', '', half), makeElement('b', '', box.average.toFixed(1)), makeElement('b', '', String(+box.median.toFixed(1))), makeElement('b', '', box.deviation.toFixed(1)));
     const part = (cls, from, to = null) => {
       const node = makeElement('i', cls);
       node.style.left = place(from);
       if (to !== null) node.style.width = place(to - from);
-      plot.append(node);
+      strip.append(node);
     };
     part('ps-box-reach', box.from, box.to);
-    for (const score of box.far) part('ps-box-far', score);
     part('ps-box-half', box.low, box.high);
     part('ps-box-median', box.median);
     part('ps-box-average', box.average);
     row.setAttribute('role', 'img');
     row.setAttribute('aria-label', name + ': average ' + box.average.toFixed(1) + ' points, median ' + +box.median.toFixed(1) + ', standard deviation ' + box.deviation.toFixed(1)
       + ', middle half ' + half + ', from ' + Math.min(box.from, ...box.far) + ' to ' + Math.max(box.to, ...box.far) + ', ' + plural(box.count, 'move'));
+    plot.append(makeCloud(cloudOf(box.moves.map(move => move.score), end), end), strip, makeRain(box.moves, end));
     row.append(numbers, plot);
     return row;
   };
@@ -3145,7 +3146,7 @@ function makePointsPerMove({ points }, rival) {
     panes.append(pane);
   }
   const key = makeElement('div', 'ps-box-key');
-  for (const [cls, name] of [['median', 'Median'], ['average', 'Average'], ['far', 'Outliers']]) {
+  for (const [cls, name] of [['median', 'Median'], ['average', 'Average'], ['drop', 'One move']]) {
     const item = makeElement('span', '');
     item.append(makeElement('i', 'ps-box-' + cls), document.createTextNode(name));
     key.append(item);
@@ -3155,6 +3156,32 @@ function makePointsPerMove({ points }, rival) {
   section.append(explainable(heading, 'points-move'), makeChoice('Compare points per move by', shown.map(([id, [name]]) => [id, name]), pointsView, show), chart, key, makeShareBars(shown));
   show(pointsView);
   return section;
+}
+// The drawings stretch to the row, so x is a score and y a share of the height; lines and drops keep their size.
+const cloudSvg = (cls, end) => svgElement('svg', { class: cls, viewBox: '0 0 ' + end + ' 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' });
+function makeCloud(points, end) {
+  const svg = cloudSvg('ps-cloud', end), line = points.map(([score, height]) => score.toFixed(2) + ' ' + (100 - height * 100).toFixed(1)).join('L');
+  svg.append(svgElement('path', { class: 'ps-cloud-fill', d: 'M' + points[0][0].toFixed(2) + ' 100L' + line + 'L' + points.at(-1)[0].toFixed(2) + ' 100Z' }),
+    svgElement('path', { class: 'ps-cloud-edge', d: 'M' + line }));
+  return svg;
+}
+// Every move as a drop under its score. The golden ratio spreads drops of close scores evenly over the height, always
+// in the same places. They come in three showers, which fall one after another when the view is picked.
+function makeRain(moves, end) {
+  const svg = cloudSvg('ps-drops', end), showers = [0, 1, 2].map(() => ({ drop: '', sweep: '' }));
+  moves.forEach(({ score, sweep }, index) => {
+    const x = Math.max(0, score + (index * .7549 % 1 - .5) * .7), y = index * .618034 % 1 * 100;
+    showers[index % 3][sweep ? 'sweep' : 'drop'] += 'M' + x.toFixed(2) + ' ' + y.toFixed(1) + 'h0';
+  });
+  // Many moves get smaller drops, so they still read as rain and not as a block.
+  svg.style.setProperty('--drop', Math.max(2, Math.min(3.6, 3.6 * Math.sqrt(220 / moves.length))).toFixed(2) + 'px');
+  for (const shower of showers) {
+    const group = svgElement('g', { class: 'ps-shower' });
+    if (shower.drop) group.append(svgElement('path', { d: shower.drop }));
+    if (shower.sweep) group.append(svgElement('path', { class: 'ps-drop-sweep', d: shower.sweep }));
+    svg.append(group);
+  }
+  return svg;
 }
 const percentOf = part => part > 0 && part < .005 ? '<1%' : Math.round(part * 100) + '%';
 const shortRow = label => label.replace(/^When you (.)/, (_, first) => first.toUpperCase());
@@ -8252,8 +8279,9 @@ const EXPLAIN = {
   'best-played': ['Best-played game', ['The analyzed game where your moves gave up the least win chance on average, compared with the Best option each turn.']],
   'most-best': ['Most Best moves', ['The most moves you made in one game that were graded Best, the top option of the analysis. Only fully analyzed games count.']],
   'points-move': ['Points per move', [
-    'Each box holds the middle half of the moves. The line in it is the median: half the moves scored more, half less. The ring is the average.',
-    'The whiskers reach the lowest and highest usual scores. Dots are outliers: moves far from the rest, mostly sweeps.',
+    'The cloud shows how common each score is: the higher it is, the more moves scored about that much. Each cloud is as tall as its row, so compare their shapes, not their heights.',
+    'Every dot in the rain is one move, and the gold ones are sweeps.',
+    'The box between them holds the middle half of the moves. The line in it is the median: half the moves scored more, half less. The ring is the average. The thin line reaches the lowest and highest usual scores.',
     'Std dev is how much scores vary from move to move. A low one means steady scoring, a high one means big plays and small ones.',
     'Best option is what the top option of the analysis would have scored with your racks. It can be below your own score, since the best move isn’t always the highest scoring one.',
     'Share of moves splits the same moves by what they scored. A sweep counts only as a sweep, not as 40+, so each bar adds up to 100%.',

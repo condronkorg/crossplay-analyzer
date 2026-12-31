@@ -49,6 +49,21 @@
       deviation: Math.sqrt(list.reduce((sum, score) => sum + (score - average) ** 2, 0) / (count - 1)),
       far: [...new Set(list.filter(score => score < low - reach || score > high + reach))] };
   }
+  // How common each score from 0 to `end` is, smoothed, as [score, height] with the tallest at 1: the cloud over the
+  // box. What would spill below 0 is folded back, since no move scores less.
+  function cloudOf(scores, end, steps = 100) {
+    const box = boxOf(scores);
+    if (!box) return [];
+    const spread = Math.min(box.deviation, (box.high - box.low) / 1.34) || box.deviation, width = Math.max(1.5, .9 * spread * scores.length ** -.2);
+    const bell = gap => Math.exp(-.5 * (gap / width) ** 2);
+    const from = Math.max(0, Math.min(...scores) - 3 * width), to = Math.min(end, Math.max(...scores) + 3 * width);
+    const points = Array.from({ length: steps + 1 }, (_, step) => {
+      const at = from + (to - from) * step / steps;
+      return [at, scores.reduce((sum, score) => sum + bell(at - score) + bell(at + score), 0)];
+    });
+    const top = Math.max(...points.map(([, height]) => height));
+    return points.map(([at, height]) => [at, height / top]);
+  }
   const BIG_MOVE = 40, SMALL_MOVE = 15;
 
   const emptySide = () => ({ turns: 0, points: 0, rated: 0, lost: 0, drawTotal: 0, draws: 0, sweeps: 0, missed: 0,
@@ -247,10 +262,11 @@
     // Points per move, over the same analyzed games as the rest of the skill numbers.
     const everyMove = analyzed.flatMap(({ result, stats }) => (stats.scores || []).map(move => ({ ...move, result })));
     const mine = everyMove.filter(move => move.mine), theirs = everyMove.filter(move => !move.mine);
-    // The box of a list of moves, with the shares of them that were sweeps, others of 40 or more, and under 15.
+    // The box of a list of moves, with the moves themselves in order of score, and the shares of them that were sweeps, others of 40 or more, and under 15.
     const spread = list => {
       const box = boxOf(list.map(move => move.score)), share = fits => list.filter(fits).length / list.length;
-      return box && { ...box, sweeps: share(move => move.sweep), big: share(move => !move.sweep && move.score >= BIG_MOVE), small: share(move => !move.sweep && move.score < SMALL_MOVE) };
+      return box && { ...box, moves: list.map(({ score, sweep }) => ({ score, sweep: Boolean(sweep) })).sort((a, b) => a.score - b.score),
+        sweeps: share(move => move.sweep), big: share(move => !move.sweep && move.score >= BIG_MOVE), small: share(move => !move.sweep && move.score < SMALL_MOVE) };
     };
     const points = {
       you: spread(mine), opponents: spread(theirs), best: spread(mine.map(move => move.best).filter(Boolean)),
@@ -374,7 +390,7 @@
     return { mine, theirs, total: mine.total !== null && theirs.total !== null ? mine.total + theirs.total : null };
   }
 
-  const api = { BIG_MOVE, SMALL_MOVE, boxOf, gameTimes, gameStats, summarize, rolling, progress, ratingHistory, rate, chance, ratingStep };
+  const api = { BIG_MOVE, SMALL_MOVE, boxOf, cloudOf, gameTimes, gameStats, summarize, rolling, progress, ratingHistory, rate, chance, ratingStep };
   if (node) module.exports = api;
   else root.CrossplayPlayerStats = api;
 })(typeof window !== 'undefined' ? window : globalThis);

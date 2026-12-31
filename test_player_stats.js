@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { boxOf, gameTimes, gameStats, summarize, rolling, progress, ratingHistory, rate, chance, ratingStep } = require('./player-stats.js');
+const { boxOf, cloudOf, gameTimes, gameStats, summarize, rolling, progress, ratingHistory, rate, chance, ratingStep } = require('./player-stats.js');
 
 const grid = Array(15).fill('.'.repeat(15));
 const turn = (mine, action, score, extra = {}) => ({ mine, action, score, grid, rack: 'ABCDEFG', bag_count: 50, ...extra });
@@ -317,12 +317,25 @@ test('points per move are boxed up with quartiles, whiskers and the far scores',
   assert.equal(boxOf([1, 2, 3, 4]), null);
 });
 
+test('the cloud peaks at the most common score, stays on the scale and has none under five moves', () => {
+  const cloud = cloudOf([0, 18, 19, 20, 20, 21, 22, 80], 90);
+  const peak = cloud.reduce((top, point) => point[1] > top[1] ? point : top);
+  assert.equal(peak[1], 1);
+  assert.ok(Math.abs(peak[0] - 20) < 1.5, String(peak[0]));
+  assert.ok(cloud.every(([score, height]) => score >= 0 && score <= 90 && height >= 0 && height <= 1));
+  const near = at => cloud.reduce((best, point) => Math.abs(point[0] - at) < Math.abs(best[0] - at) ? point : best)[1];
+  assert.ok(near(80) > near(60) && near(0) > near(8), 'one far move is a hill of its own');
+  assert.deepEqual(cloudOf([1, 2, 3, 4], 20), []);
+  assert.ok(cloudOf([0, 0, 0, 0, 0], 20).every(([, height]) => Number.isFinite(height)));
+});
+
 test('points per move compare you, opponents, the Best option, results and stages', () => {
   const turns = [20, 0, 30, 50, 10].flatMap((score, i) => [turn(true, 'CAB 8H', score, { bag_count: 80 }), turn(false, 'FED 9H', 40 + i)]);
   const stats = gameStats({ turns }, { quality: { points: turns.map((_, turnIndex) => ({ turnIndex, category: 'best', loss: 0, bestMove: { score: 60 } })) },
     trend: { turns: [] }, movesFor: () => [], isTop: () => true });
   const { points } = summarize([{ ...entry('a', 1, 400, 300), stats }]);
   assert.deepEqual([points.you.average, points.opponents.average, points.best.average], [22, 42, 60]);
+  assert.deepEqual(points.you.moves.map(move => move.score), [0, 10, 20, 30, 50]);
   assert.deepEqual([points.win.count, points.loss], [5, null]);
   assert.deepEqual(points.stages.map(({ box }) => box?.count ?? 0), [5, 0, 0, 0]);
   assert.deepEqual([points.you.big, points.you.small, points.you.sweeps], [.2, .4, 0]);
