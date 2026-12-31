@@ -2052,7 +2052,7 @@ html[data-skin="pastel"] .ps-box-best { --mark: #17151d; }  /* white is too fain
 .ps-box-median { width: 3px; height: 11px; background: var(--mark, var(--ink)); }
 .ps-box-average { width: 9px; height: 9px; border: 2px solid var(--mark, var(--ink)); border-radius: 50%; background: var(--fill, var(--surface)); }
 /* Out of the flow, so a drawing's own proportions never stretch its row; each still fills its part of the grid. */
-.ps-cloud, .ps-drops { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.ps-cloud, .ps-drops, .ps-shower { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .ps-cloud { grid-area: 1 / 1 / 2 / 2; }
 .ps-drops { grid-area: 3 / 1 / 4 / 2; }
 .ps-cloud path, .ps-drops path { vector-effect: non-scaling-stroke; }
@@ -2063,7 +2063,7 @@ html[data-skin="pastel"] .ps-box-best { --mark: #17151d; }  /* white is too fain
 .ps-drops .ps-drop-sweep { stroke: var(--sweep); stroke-width: calc(var(--drop) * 1.35); stroke-opacity: 1; }
 html:is([data-skin="stpatrick"], [data-skin="newyear"]) :is(.ps-box-opp, .ps-box-you), html[data-skin="deluxe"] .ps-box-you { --rain: var(--muted); }
 /* The rain falls out of the cloud when its view is picked. */
-.ps-shower { opacity: 0; transform: translateY(-60%); transform-box: view-box; transition: opacity 0s .2s, transform 0s .2s; }  /* the old view keeps its rain while it fades */
+.ps-shower { opacity: 0; transform: translateY(-60%); transition: opacity 0s .2s, transform 0s .2s; }  /* the old view keeps its rain while it fades */
 .shown .ps-shower { opacity: 1; transform: none; transition: opacity .25s ease, transform .45s cubic-bezier(.4, 0, .6, 1); }
 .shown .ps-shower:nth-child(2) { transition-delay: .09s; }
 .shown .ps-shower:nth-child(3) { transition-delay: .18s; }

@@ -3168,20 +3168,20 @@ function makeCloud(points, end) {
 // Every move as a drop under its score. The golden ratio spreads drops of close scores evenly over the height, always
 // in the same places. They come in three showers, which fall one after another when the view is picked.
 function makeRain(moves, end) {
-  const svg = cloudSvg('ps-drops', end), showers = [0, 1, 2].map(() => ({ drop: '', sweep: '' }));
+  const rain = makeElement('div', 'ps-drops'), showers = [0, 1, 2].map(() => ({ drop: '', sweep: '' }));
   moves.forEach(({ score, sweep }, index) => {
     const x = Math.max(0, score + (index * .7549 % 1 - .5) * .7), y = index * .618034 % 1 * 100;
     showers[index % 3][sweep ? 'sweep' : 'drop'] += 'M' + x.toFixed(2) + ' ' + y.toFixed(1) + 'h0';
   });
   // Many moves get smaller drops, so they still read as rain and not as a block.
-  svg.style.setProperty('--drop', Math.max(2, Math.min(3.6, 3.6 * Math.sqrt(220 / moves.length))).toFixed(2) + 'px');
+  rain.style.setProperty('--drop', Math.max(2, Math.min(3.6, 3.6 * Math.sqrt(220 / moves.length))).toFixed(2) + 'px');
   for (const shower of showers) {
-    const group = svgElement('g', { class: 'ps-shower' });
-    if (shower.drop) group.append(svgElement('path', { d: shower.drop }));
-    if (shower.sweep) group.append(svgElement('path', { class: 'ps-drop-sweep', d: shower.sweep }));
-    svg.append(group);
+    const svg = cloudSvg('ps-shower', end);  // a drawing of its own: a moving part of a stretched one turns blurry
+    if (shower.drop) svg.append(svgElement('path', { d: shower.drop }));
+    if (shower.sweep) svg.append(svgElement('path', { class: 'ps-drop-sweep', d: shower.sweep }));
+    rain.append(svg);
   }
-  return svg;
+  return rain;
 }
 const percentOf = part => part > 0 && part < .005 ? '<1%' : Math.round(part * 100) + '%';
 const shortRow = label => label.replace(/^When you (.)/, (_, first) => first.toUpperCase());
