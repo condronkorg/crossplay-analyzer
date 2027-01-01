@@ -204,7 +204,7 @@ class PhoneAppBrowserTest(unittest.TestCase):
         self.context.add_init_script('''addEventListener('DOMContentLoaded', () => {
           if (!document.getElementById('gameList')) return;
           getReviewQueue().concurrency = 0;
-          gameAnalysisProgress = id => window.ready ? {kind: 'done', label: 'Analyzed', fraction: 1} : {kind: 'queued', label: 'Waiting to analyze', fraction: 0};
+          gameAnalysisProgress = id => window.ready ? {kind: 'done', label: 'Graded', fraction: 1} : {kind: 'queued', label: 'Waiting to analyze', fraction: 0};
         })''')
         return late['id']
 

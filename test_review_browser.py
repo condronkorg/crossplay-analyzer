@@ -1488,7 +1488,7 @@ class ReviewBrowserTest(unittest.TestCase):
         self.assertEqual({game for game, _, _ in runs[2:]}, {'mockgame01', 'mockgame02'})
         self.assertTrue(runs[2][2], 'every game is analyzed before any is refined')
         self.assertEqual(self.page.evaluate('mostAtOnce'), 1)
-        expect(self.page.locator('.game-progress-label', has_text=re.compile('^Analyzed$'))).to_have_count(2)
+        expect(self.page.locator('.game-progress-label', has_text=re.compile('^(Graded|Final)$'))).to_have_count(2)
         expect(self.page.locator('#backgroundStatus')).to_contain_text('Analysis pass finished')
 
     def analyze_games_in_the_background(self, prepare=''):
@@ -1587,7 +1587,7 @@ class ReviewBrowserTest(unittest.TestCase):
           await analysisSaveQueue;
         }""")
         self.assertTrue(self.page.evaluate(self.ALL_ANALYZED))
-        expect(self.page.locator('.game-progress-label', has_text=re.compile('^Analyzed$'))).to_have_count(2)
+        expect(self.page.locator('.game-progress-label', has_text=re.compile('^(Graded|Final)$'))).to_have_count(2)
 
     def test_a_game_that_could_not_load_is_loaded_when_the_connection_is_back(self):
         self.install_review_worker()

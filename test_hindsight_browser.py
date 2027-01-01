@@ -184,7 +184,7 @@ class HindsightBrowserTest(unittest.TestCase):
             seen.push({pass:policies.size,known:trend.points.filter(v=>Number.isFinite(v.mine)).length,
               provisional:trend.points.every(v=>!Number.isFinite(v.mine)||v.provisional||v.terminal),
               early:turnIsEarly(0,{provisional:false}),done:progress.done,percent:progress.percent,
-              text:analysisStatusText(currentReview),card:gameAnalysisProgress(currentReview.id)?.label});
+              text:analysisMark(c).label+'. '+analysisLead(c),card:gameAnalysisProgress(currentReview.id)?.label});
             return request(type,p,options);
           };
           await runHindsightTimeline(c);
@@ -195,9 +195,11 @@ class HindsightBrowserTest(unittest.TestCase):
             const input=perfectInfoInput(turn,c.cache.get(turn,'review'),currentReview);
             if(input)c.cache.errors.delete(input.key),c.cache.results[input.key]={};
           }
-          const opening=analysisStatusText(currentReview);c.openingState='done';
-          return {seen,opening,points:c.trend.points.length,between,refining,after:turnIsRefining(0,{provisional:false}),
-            text:analysisStatusText(currentReview),card:gameAnalysisProgress(currentReview.id)?.label};
+          const opening=analysisLead(c);c.openingState='done';
+          const waiting=gameAnalysisProgress(currentReview.id)?.label;  // for the deeper play search
+          c.cache.widerFailed=new Set(turns.filter(validAnalysisTurn).map(turn=>c.cache.widerKey(turn)));
+          return {seen,opening,waiting,points:c.trend.points.length,between,refining,after:turnIsRefining(0,{provisional:false}),
+            text:analysisMark(c).label+'. '+analysisLead(c),card:gameAnalysisProgress(currentReview.id)?.label};
         }""")
         last=[step for step in result['seen'] if step['pass']==2]
         self.assertTrue(last)
@@ -212,9 +214,9 @@ class HindsightBrowserTest(unittest.TestCase):
         self.assertFalse(result['between'])
         self.assertTrue(result['refining'])
         self.assertFalse(result['after'])
-        self.assertIn('opening draw is still being finalized',result['opening'])
-        self.assertEqual(result['text'],'Analysis complete. All moves are final.')
-        self.assertEqual(result['card'],'Analyzed')
+        self.assertEqual(result['opening'],'Grades are set. Win chances are still being worked out.')
+        self.assertEqual(result['text'],'Final. Everything is done. Nothing will change.')
+        self.assertEqual((result['waiting'],result['card']),('Graded','Final'))
 
     def test_known_racks_chart_is_independent_of_grades_and_deduplicates_states(self):
         self.install_review()

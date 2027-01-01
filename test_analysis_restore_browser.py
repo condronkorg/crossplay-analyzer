@@ -280,6 +280,48 @@ class AnalysisRestoreBrowserTest(unittest.TestCase):
         self.assertEqual(result['after'], result['found'])
         self.assertEqual((result['best'], result['left'], result['saved']), ('QUIZ', False, 6))
 
+    def test_the_mark_and_the_changed_grades_of_a_game_searched_again(self):
+        result = self.widen("""
+          localStorage.removeItem('crossplay.changedGrades');
+          const progress = {done: true, refined: true, failed: false, percent: 100, fraction: 1, graded: true};
+          analysisProgress = () => (context.finished ||= {}, progress);
+          runHindsightTimeline = async () => {};
+          const played = gradesOf(context).get(1).grade, mark = () => analysisMark(context).kind, during = [];
+          const waiting = mark();
+          workerRequest = async (type, payload) => {
+            const turn = turns.find(turn => JSON.stringify(turn.grid) === payload.gridJson && turn.rack === payload.rack);
+            during.push(mark());
+            return look(turn, turn === turns[1] ? [found] : []);
+          };
+          const complete = markAnalysisComplete;  // called with the new grades, when the chart is to be worked out again
+          markAnalysisComplete = (...args) => { progress.done = progress.refined = false; return complete(...args); };
+          openAnalysisSheet();
+          await widenGame(context, -7);
+          const chart = mark(), early = changedGradesOf(context).length;
+          progress.done = progress.refined = true;
+          const after = mark(), changes = changedGradesOf(context).map(item => [item.index, item.was === played, item.now === gradesOf(context).get(1).grade, item.found.word]);
+          const card = document.createElement('div');
+          card.dataset.gameId = currentReview.id;
+          card.innerHTML = '<span class="game-tag"></span><span class="game-progress"><span class="game-progress-label"></span></span>';
+          card.querySelector('.game-progress').prepend(makeAnalysisMark());
+          const text = () => (paintGameProgress(card), card.querySelector('.game-progress-label').textContent);
+          const told = text();
+          paintOpenMark();
+          const sheet = document.querySelector('.analysis-sheet').innerText, opened = text();
+          renderReview();
+          changedGrades = null;  // as after a reload
+          return {waiting, during: [...new Set(during)], chart, early, after, changes, told, opened, sheet,
+            kept: changedGradesOf(context).length, marked: [...document.querySelectorAll('.move-cell.grade-changed')].map(cell => cell.dataset.turnIndex),
+            note: document.querySelector('.summary-changes')?.textContent};
+        """)
+        self.assertEqual((result['waiting'], result['during'], result['chart'], result['after']), ('graded', ['updating'], 'updating', 'final'))
+        self.assertEqual(result['early'], 0)  # nothing is said before the update is over
+        self.assertEqual([change[:3] for change in result['changes']], [[1, True, True]])
+        self.assertEqual((result['told'], result['opened']), ('1 grade changed', 'Final'))
+        self.assertIn('1 grade changed', result['sheet'])
+        self.assertIn('Nothing will change', result['sheet'])
+        self.assertEqual((result['kept'], result['marked'], result['note']), (1, ['1'], '1 grade changed'))
+
     def test_the_open_game_gets_its_wider_look_without_waiting_for_the_one_open_before(self):
         result = self.widen("""
           const first = currentReview, asked = [], held = [];

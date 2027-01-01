@@ -77,6 +77,8 @@
       title.textContent = page.title;
       if (page.explain && typeof window.explainable === 'function') window.explainable(title, page.explain);
       head.append(eyebrow, title);
+      // On phones each page says how far the analysis is; wider screens have it in the top bar.
+      if (layout() === 'phone' && typeof window.makeAnalysisChip === 'function' && reviewNow()) eyebrow.before(makeAnalysisChip());
       // On phones the favorite heart sits beside the Summary title; wider screens have it in the top bar.
       if (page.key === 'summary' && layout() === 'phone' && !viewingSharedGame && reviewNow()) title.after(makeFavoriteButton(reviewNow()));
       card.append(head);

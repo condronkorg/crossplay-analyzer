@@ -116,9 +116,9 @@
   .game-card { width: 100%; padding: 15px 12px; border: 1px solid transparent; border-radius: 10px; background: transparent; text-align: left; }
   .game-card:hover:not(:disabled) { background: var(--hover); }
   .game-card.selected { border-color: var(--line-strong); background: var(--selected); }
-  .game-card-top, .game-card-bottom { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .game-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .game-card-top { font-size: 12px; font-weight: 650; }
-  .game-card-bottom { margin-top: 10px; color: var(--muted); font-size: 10px; font-weight: 400; }
+  .game-card-bottom { display: flex; align-items: center; gap: 9px; margin-top: 8px; color: var(--muted); font-size: 11px; }
   .game-result { padding: 2px 6px; border-radius: 4px; font-size: 9px; font-weight: 750; letter-spacing: .6px; text-transform: uppercase; }
   .game-tag { flex: none; margin-right: auto; padding: 1px 6px; border: 1px solid var(--green); border-radius: 999px; color: var(--green); font-size: 9.5px; font-weight: 750; letter-spacing: .04em; }
   .game-tag[hidden] { display: none; }
@@ -126,22 +126,10 @@
   .result-win { color: var(--up-ink); background: var(--up-soft); }
   .result-loss { color: var(--down-ink); background: var(--down-soft); }
   .result-draw, .result-complete { color: var(--muted); background: var(--surface-3); }
-  .game-card-score { margin-top: 9px; display: flex; gap: 7px; align-items: baseline; font-size: 20px; font-variant-numeric: tabular-nums; }
-  .game-card-score small { margin-left: auto; color: var(--muted); font-size: 10px; font-weight: 400; }
-  /* Analysis progress on each game card: a label and a thin bar that fills as moves and the chart finish. */
-  .game-progress { display: grid; gap: 4px; margin-top: 9px; color: var(--muted); font-size: 10px; font-weight: 650; }
+  .game-card-score { margin-top: 9px; font-size: 20px; font-variant-numeric: tabular-nums; white-space: pre; }
+  .game-card-score .lower { color: var(--muted); }
+  .game-progress { display: inline-flex; align-items: center; gap: 4px; font-weight: 650; font-variant-numeric: tabular-nums; }
   .game-progress[hidden] { display: none; }
-  .game-progress-bar { position: relative; height: 3px; border-radius: 999px; background: var(--line); overflow: hidden; }
-  .game-progress-bar::after { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--progress, 0%); border-radius: inherit;
-    background: var(--green); transition: width .6s ease; }
-  .game-progress.progress-running .game-progress-bar::after { background: linear-gradient(90deg, var(--green), color-mix(in srgb, var(--green) 55%, var(--surface)), var(--green));
-    background-size: 200% 100%; animation: game-progress-sheen 1.6s linear infinite; }
-  @keyframes game-progress-sheen { to { background-position: -200% 0; } }
-  .game-progress.progress-done { color: var(--green); }
-  .game-progress.progress-done .game-progress-label::before { content: '✓ '; }
-  .game-progress.progress-error { color: var(--alert); }
-  .game-progress.progress-error .game-progress-bar::after { background: var(--alert); }
-  @media (prefers-reduced-motion: reduce) { .game-progress-bar::after { transition: none; animation: none !important; } }
   .empty-state { padding: 20px 8px; color: var(--muted); font-size: 12px; }
   .review { min-width: 0; padding: 0; border: 0; background: transparent; }
   .review-placeholder { min-height: 300px; display: grid; place-items: center; padding: 30px; border: 1px dashed var(--line-strong); border-radius: 14px; text-align: center; color: var(--muted); }
@@ -1418,6 +1406,13 @@ function formatDate(timestamp) {
     date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
+// The year is left out for games of the last eleven months, where the month can't be mistaken.
+function cardDate(timestamp) {
+  const value = Number(timestamp), date = new Date(value < 100000000000 ? value * 1000 : value);
+  return !timestamp || Number.isNaN(date.getTime()) || Date.now() - date > 335 * 24 * 60 * 60 * 1000 ? formatDate(timestamp)
+    : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
 function setGameMessage(message) {
   byId('gameList').replaceChildren(makeElement('div', 'empty-state', message));
 }
@@ -1922,18 +1917,20 @@ function renderGames() {
     top.append(makeElement('span', '', game.opponent || 'Opponent'), makeElement('span', 'game-tag'));
     const result = gameResult(game);
     top.append(makeElement('span', 'game-result result-' + result.kind, result.label));
+    // As on the Summary, the lower score is quieter.
+    const mine = game.my_score, theirs = game.opponent_score, lower = (one, other) => Number(one) < Number(other) ? 'lower' : '';
+    const score = makeElement('span', 'game-card-score');
+    score.append(makeElement('span', lower(mine, theirs), String(mine ?? '—')), makeElement('span', 'lower', ' – '), makeElement('span', lower(theirs, mine), String(theirs ?? '—')));
+    // Their Elo when the game started takes the date's place while it sets the order.
     const bottom = makeElement('span', 'game-card-bottom');
-    bottom.append(makeElement('span', '', formatDate(game.timestamp)));
-    // Their Elo when the game started, shown only while it sets the order.
-    if (gamesView.sort === 'elo') bottom.append(makeElement('span', 'game-card-elo', Number.isFinite(game.opponent_elo) ? 'Elo ' + Math.round(game.opponent_elo) : 'No Elo'));
-    bottom.append(makeElement('span', '', (game.turn_count ?? '?') + ' turns'));
-    const score = makeElement('span', 'game-card-score', String(game.my_score ?? '—') + ' – ' + String(game.opponent_score ?? '—'));
-    score.append(makeElement('small', '', 'Your score first'));
+    bottom.append(gamesView.sort === 'elo' ? makeElement('span', 'game-card-elo', Number.isFinite(game.opponent_elo) ? 'Elo ' + Math.round(game.opponent_elo) : 'No Elo')
+      : makeElement('span', 'game-card-date', cardDate(game.timestamp)));
     button.setAttribute('aria-pressed', String(game.id === activeGameId));
     button.dataset.gameId = game.id;
     const progress = makeElement('span', 'game-progress');
-    progress.append(makeElement('span', 'game-progress-label'), makeElement('span', 'game-progress-bar'));
-    button.append(avatar, top, score, bottom, progress);
+    progress.append(makeAnalysisMark(), makeElement('span', 'game-progress-label'));
+    bottom.append(progress);
+    button.append(avatar, top, score, bottom);
     paintGameProgress(button);
     button.addEventListener('click', () => openGame(game.id, { from: button }));
     const item = makeElement('div', 'game-item');
@@ -2380,8 +2377,8 @@ function turnSteps(context, index) {
   else if (full.iterationsCompleted === CrossplayBagEmptying.fullIterations(full.bagCount)) {
     known = perfectInfoInputs(turn, full, review).every(input => Boolean(cache.results[input.key]) || cache.errors.has(input.key));
   }
-  const final = steps.every(step => step === 1);
-  return {graded, steps, final, refined: final && known && !states.some(value => value?.provisional)};
+  const final = steps.every(step => step === 1), sharp = !states.some(value => value?.provisional);
+  return {graded, steps, final, charted: steps.slice(1).every(step => step === 1), sharp, known, refined: final && known && sharp};
 }
 const EARLY_STEP = .25;  // an early value counts for a quarter of its step
 function analysisProgress(context) {
@@ -2431,33 +2428,243 @@ function turnIsRefining(index, point = qualityPointForTurn(index)) {
   const context = point && currentReview && contextFor(currentReview);
   return turnIsEarly(index, point) || Boolean(context) && !turnSteps(context, index).refined;
 }
-// The Summary's status line, from the same count as the marks and the game card's percentage.
-function analysisStatusText(review) {
-  const context = contextFor(review);
-  if (!context) return '';
-  const progress = analysisProgress(context);
-  if (progress.refined) return 'Analysis complete. All moves are final.';
-  if (progress.done) return 'Analysis complete. ' + (context.paused ? 'Refining win chances is paused.' : 'Still refining win chances; grades won’t change.');
-  const count = progress.percent + '% · ' + progress.final + ' of ' + progress.total + ' moves final. ';
-  if (progress.failed) return 'Some analysis needs a retry · ' + count;
-  return (context.paused ? 'Analysis paused · ' : 'Analyzing · ') + count +
-    (progress.final === progress.total ? 'The opening draw is still being finalized.' : progress.graded ? 'Grades are set; win chances are still being finalized.' : 'Half-filled marks are early estimates and can change.');
-}
-
 function gameAnalysisProgress(id) {
   const queue = reviewQueue;
   if (!queue || viewingSharedGame) return null;
   if (queue.errors.has(id)) return {kind: 'error', label: 'Needs recalculating', fraction: 0};
   const context = queue.contexts.get(id);
   if (!context) return queue.orderedIds().includes(id) ? {kind: 'queued', label: 'Loading…', fraction: 0} : null;
-  const {done, failed, busy, graded, percent, fraction} = analysisProgress(context);
-  if (failed) return {kind: 'error', label: 'Needs recalculating', fraction};
-  if (done) return {kind: 'done', label: 'Analyzed', fraction: 1};
-  if (context.paused) return {kind: 'paused', label: 'Paused · ' + percent + '%', fraction};
-  if (busy) return {kind: 'running', label: 'Analyzing · ' + percent + '%', fraction};
-  if (!fraction) return {kind: 'queued', label: 'Waiting to analyze', fraction};
-  return {kind: 'queued', label: (graded ? 'Moves graded · ' : 'Analyzed · ') + percent + '%', fraction};
+  const {done, failed, busy, fraction} = analysisProgress(context), mark = analysisMark(context), {label} = mark;
+  if (failed) return {kind: 'error', label, fraction, mark};
+  if (done) return {kind: 'done', label, fraction: 1, mark};
+  return {kind: context.paused ? 'paused' : busy ? 'running' : 'queued', label, fraction, mark};
 }
+
+// ---------- Analysis marks ----------
+// One mark says whether what a game shows can still change, on its card and in its review:
+// a filling ring (the grades aren't ready), an outlined check (ready, but something can still shift), a solid check
+// (nothing will change) and a check in a turning ring (an older game is being searched again for missed plays).
+const MARK_NAMES = { analyzing: 'Analyzing', graded: 'Graded', final: 'Final', updating: 'Updating' };
+const MARK_MEANINGS = { analyzing: 'Grades aren’t ready', graded: 'Win chances may still shift', final: 'Nothing will change', updating: 'Grades may change' };
+// An older game still waits for the deeper play search, so its grades can change.
+function stillToSearch(context) {
+  return !context.shared && !context.hostedAnalysis && context.states.every(state => state === 'done') &&
+    Boolean(context.cache.widerWaiting?.size || turnsToWiden(context).length);
+}
+function analysisMark(context) {
+  const {failed, done, refined, busy, percent, fraction} = analysisProgress(context);
+  if (failed) return {kind: 'failed', label: 'Needs recalculating', fraction};
+  // Its new grades are in, and the chart follows them.
+  if (done) context.updatingChart = false;
+  if (context.searchingAgain || context.updatingChart) return {kind: 'updating', label: MARK_NAMES.updating, fraction: 1};
+  if (!done && context.paused) return {kind: 'paused', label: 'Paused ' + percent + '%', fraction};
+  if (!done && !busy && !fraction) return {kind: 'waiting', label: 'Waiting to analyze', fraction};
+  if (!done) return {kind: 'analyzing', label: MARK_NAMES.analyzing + ' ' + percent + '%', fraction};
+  // Once a finished game has nothing left to search it stays final, as its progress does.
+  if (refined && context.finished && context.searched !== context.finished && !stillToSearch(context)) context.searched = context.finished;
+  const kind = refined && context.finished && context.searched === context.finished ? 'final' : 'graded';
+  return {kind, label: MARK_NAMES[kind], fraction: 1};
+}
+function makeAnalysisMark() {
+  const svg = svgElement('svg', { class: 'analysis-mark', viewBox: '0 0 20 20', 'aria-hidden': 'true' }), turner = svgElement('g', { class: 'mark-turner' });
+  turner.append(svgElement('circle', { class: 'mark-arc', cx: 10, cy: 10, r: 8, pathLength: 100 }));
+  svg.append(svgElement('circle', { class: 'mark-track', cx: 10, cy: 10, r: 8 }), turner, svgElement('circle', { class: 'mark-disc', cx: 10, cy: 10, r: 9.2 }),
+    svgElement('path', { class: 'mark-tick', d: 'M6.3 10.3l2.6 2.6 4.9-5.5', pathLength: 1 }), svgElement('path', { class: 'mark-bang', d: 'M10 5.9v4.9M10 13.9v.1' }));
+  return svg;
+}
+const markStops = new WeakMap();
+function setAnalysisMark(svg, kind, fraction = 1) {
+  const share = { waiting: 0, updating: 30, analyzing: Math.round(fraction * 100), paused: Math.round(fraction * 100) }[kind] ?? 100;
+  if (svg.dataset.kind === kind && svg.dataset.share === String(share)) return svg;
+  const before = svg.dataset.kind;
+  svg.dataset.kind = kind;
+  svg.dataset.share = share;
+  svg.style.setProperty('--share', share);
+  // The ring turns on until it has closed, so it never jumps. Every turning ring is at the same point of its turn.
+  clearTimeout(markStops.get(svg));
+  if (kind === 'updating') {
+    svg.style.setProperty('--turned', -Math.round(performance.now() % 1500) + 'ms');
+    svg.classList.add('turning');
+  } else if (before === 'updating') markStops.set(svg, setTimeout(() => svg.classList.remove('turning'), 520));
+  return svg;
+}
+const setText = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+
+// ---- Grades that changed ----
+// When the deeper search of an older game changes grades, this device keeps what they were. The game's card says so
+// until the game is opened, and its review goes on marking those turns for a week.
+const CHANGED_GRADES_KEY = 'crossplay.changedGrades', CHANGED_GRADES_MS = 7 * 24 * 60 * 60 * 1000;
+let changedGrades = null;
+function changedGradesRecord() {
+  const owner = usernameOwner();
+  if (changedGrades?.owner === owner) return changedGrades;
+  changedGrades = { owner, games: {} };
+  try {
+    const saved = JSON.parse(localStorage.getItem(CHANGED_GRADES_KEY));
+    if (saved?.owner === owner && saved.games && typeof saved.games === 'object') changedGrades = saved;
+  } catch (_) { /* none kept */ }
+  for (const [id, game] of Object.entries(changedGrades.games)) {
+    if (!game?.turns || game.seen && Date.now() - game.seen > CHANGED_GRADES_MS) delete changedGrades.games[id];
+  }
+  return changedGrades;
+}
+function saveChangedGrades() {
+  try { localStorage.setItem(CHANGED_GRADES_KEY, JSON.stringify(changedGrades)); } catch (_) { /* for this visit only */ }
+}
+const tuningMark = () => customTuning() ? JSON.stringify(tuning) : '';  // grades made by other settings don't compare
+function gradesOf(context) {
+  const grades = new Map();
+  for (const point of gradedQuality(context)?.points || []) {
+    const turn = context.review.turns[point.turnIndex];
+    if (!turn || !['best', 'inaccuracy', 'mistake', 'blunder'].includes(point.category)) continue;
+    const top = isTopMoveOf(point, turn, context.cache.get(turn, 'review')?.moves);
+    grades.set(point.turnIndex, { grade: point.category === 'best' && !top ? 'excellent' : point.category, best: point.bestMove });
+  }
+  return grades;
+}
+const samePlay = (a, b) => a?.position === b?.position && a?.tiles === b?.tiles;
+function noteChangedGrades(context, before) {
+  const turns = {};
+  for (const [index, now] of gradesOf(context)) {
+    const was = before.get(index);
+    if (was && was.grade !== now.grade) turns[index] = { was: was.grade, found: !samePlay(was.best, now.best) };
+  }
+  if (!Object.keys(turns).length) return;
+  changedGradesRecord().games[context.review.id] = { tuning: tuningMark(), turns };
+  saveChangedGrades();
+}
+// The turns whose grade is not what it was, once the update is over: [{ index, was, now, found }], found being the better play.
+function changedGradesOf(context) {
+  const kept = context && !context.shared && changedGradesRecord().games[context.review.id];
+  if (!kept || kept.tuning !== tuningMark() || !['graded', 'final'].includes(analysisMark(context).kind)) return [];
+  const now = gradesOf(context);
+  return Object.entries(kept.turns).map(([index, { was, found }]) => ({ index: Number(index), was, now: now.get(Number(index))?.grade, found: found ? now.get(Number(index))?.best : null }))
+    .filter(item => item.now && item.now !== item.was);
+}
+const changedGradesText = count => count + (count === 1 ? ' grade changed' : ' grades changed');
+const gradeName = grade => grade === 'excellent' ? 'Excellent' : qualityLabel(grade);
+function makeGradeChip(grade) {
+  return makeElement('span', 'chart-pick-grade grade-final grade-' + (grade === 'excellent' ? 'best' : grade) + (grade === 'best' ? ' grade-top' : ''), gradeName(grade));
+}
+
+// ---- In a review ----
+// The mark stands in every page's heading on phones and in the top bar on wider screens. It opens the steps.
+function makeAnalysisChip() {
+  const chip = makeElement('button', 'analysis-chip');
+  chip.type = 'button';
+  chip.append(makeAnalysisMark(), makeElement('span', 'analysis-chip-label'));
+  chip.addEventListener('click', openAnalysisSheet);
+  paintAnalysisChip(chip);
+  clearTimeout(openMarkTimer);
+  openMarkTimer = setTimeout(paintOpenMark, 0);
+  return chip;
+}
+function paintAnalysisChip(chip) {
+  const context = currentReview && contextFor(currentReview);
+  chip.hidden = !context;
+  if (!context) return;
+  const {kind, label, fraction} = analysisMark(context);
+  setAnalysisMark(chip.firstChild, kind, fraction);
+  if (chip.lastChild.textContent === label && chip.dataset.fitted) return;
+  setText(chip.lastChild, label);
+  chip.setAttribute('aria-label', 'Analysis: ' + label);
+  // Where the heading is tight, "Game · 1 of 5" becomes "1 of 5": the switch above already says Game.
+  const head = chip.closest('.reel-page-head'), count = head?.querySelector('.reel-eyebrow');
+  if (!head?.clientWidth) return;
+  chip.dataset.fitted = 'true';
+  if (document.body.dataset.reviewLayout === 'phone' && count.textContent.includes(' · ') && head.scrollWidth > head.clientWidth) count.textContent = count.textContent.split(' · ')[1];
+}
+let openMarkTimer = 0;
+function paintOpenMark() {
+  clearTimeout(openMarkTimer);
+  const context = currentReview && contextFor(currentReview);
+  if (!context) return;
+  for (const chip of byId('reviewPanel').querySelectorAll('.analysis-chip')) paintAnalysisChip(chip);
+  const sheet = document.querySelector('.analysis-sheet:not(.closing)'), kept = changedGradesRecord().games[context.review.id];
+  if (sheet) fillAnalysisSheet(sheet, context);
+  // Its card has said so, and now the review does.
+  if (kept && !kept.seen && changedGradesOf(context).length) { kept.seen = Date.now(); saveChangedGrades(); }
+  // Results fill in outside the panels' own redraws, so look again until nothing can change.
+  if (analysisMark(context).kind !== 'final') openMarkTimer = setTimeout(paintOpenMark, 1500);
+}
+function analysisLead(context) {
+  const {graded} = analysisProgress(context), {kind} = analysisMark(context);
+  if (kind === 'failed') return 'Some analysis failed. Recalculate on the games page tries it again.';
+  if (kind === 'paused') return 'Analysis is paused.';
+  if (kind === 'final') return 'Everything is done. Nothing will change.';
+  if (kind === 'updating') return context.searchingAgain ? 'Ready to read. This older game is being searched again for missed plays, so some grades may change.'
+    : 'Ready to read. The grades are updated, and the win chances are catching up.';
+  if (kind === 'graded') return stillToSearch(context) ? 'Ready to read. A deeper search for missed plays comes next, so some grades may change.'
+    : 'Ready to read. Grades are set; win chances may still shift a little.';
+  return graded ? 'Grades are set. Win chances are still being worked out.' : 'Grades aren’t ready yet. Half-filled marks can still change.';
+}
+// The steps behind the mark: [name, mark, share done, what it says].
+function analysisSteps(context) {
+  const { review, cache } = context, total = review.turns.length, turns = review.turns.map((_, index) => turnSteps(context, index));
+  const again = analysisMark(context).kind === 'updating' || stillToSearch(context), look = widerProgress(context);
+  const step = (name, count, of = total, state = '') => [name, ...(count >= of ? state ? ['graded', 1, state] : ['final', 1, 'Done'] : ['analyzing', of ? count / of : 0, count ? count + ' of ' + of : 'Waiting'])];
+  // A new game's turns are searched deeper on the way to their grades.
+  const searched = review.turns.filter((turn, index) => {
+    if (!turns[index].graded) return false;
+    const base = cache.results?.[cache.key(turn, 'review')], key = base && CrosscheckWider.applies(turn, base.iterationsCompleted) && cache.widerKey(turn);
+    return !key || Boolean(cache.results[key] || cache.widerWaiting?.has(key) || cache.widerFailed?.has(key));
+  }).length;
+  const graded = turns.filter(turn => turn.graded).length, charted = turns.filter(turn => turn.charted).length, known = turns.filter(turn => turn.known).length;
+  const change = again && !context.updatingChart ? 'May change' : '';
+  return [look ? step('Deeper play search', look.checked, look.total) : step('Deeper play search', searched), step('Move grades', graded, total, change),
+    step('Win chance chart', charted, total, change || (turns.every(turn => turn.sharp) ? '' : 'Refining')), step('Both-racks win chances', known, total, change)];
+}
+function makeAnalysisStep([name, kind, share, text]) {
+  const row = makeElement('li', '');
+  row.append(setAnalysisMark(makeAnalysisMark(), kind, share), makeElement('span', '', name), makeElement('span', 'analysis-step-state', text));
+  return row;
+}
+function openAnalysisSheet() {
+  const context = currentReview && contextFor(currentReview);
+  if (!context) return;
+  const steps = makeElement('ul', 'analysis-steps analysis-steps-live'), key = makeElement('details', 'analysis-key'), marks = makeElement('ul', 'analysis-steps');
+  steps.append(...analysisSteps(context).map(makeAnalysisStep));
+  marks.append(...Object.keys(MARK_NAMES).map(kind => makeAnalysisStep([MARK_NAMES[kind], kind, .4, MARK_MEANINGS[kind]])));
+  key.append(makeElement('summary', '', 'What the marks mean'), marks);
+  openSheet('Analysis', makeElement('p', 'analysis-lead'), steps, makeElement('div', 'analysis-changes'), key);
+  const sheet = document.querySelector('.pick-sheet:not(.closing)'), title = makeElement('span', 'analysis-title');
+  title.append(makeAnalysisMark(), makeElement('b', ''));
+  sheet.classList.add('analysis-sheet');
+  sheet.querySelector('.explain-title').replaceChildren(title);
+  fillAnalysisSheet(sheet, context, true);
+}
+function fillAnalysisSheet(sheet, context, opening = false) {
+  const {kind, label, fraction} = analysisMark(context), title = sheet.querySelector('.analysis-title');
+  setAnalysisMark(title.firstChild, kind, fraction);
+  setText(title.lastChild, label);
+  setText(sheet.querySelector('.analysis-lead'), analysisLead(context));
+  const rows = sheet.querySelectorAll('.analysis-steps-live li');
+  analysisSteps(context).forEach(([, mark, share, text], at) => { setAnalysisMark(rows[at].firstChild, mark, share); setText(rows[at].lastChild, text); });
+  const box = sheet.querySelector('.analysis-changes'), changes = changedGradesOf(context), shown = JSON.stringify(changes.map(item => [item.index, item.was, item.now]));
+  if (box.dataset.shown === shown || !changes.length && !box.childElementCount) return;
+  const from = box.offsetHeight;
+  box.dataset.shown = shown;
+  box.replaceChildren(...(changes.length ? [makeElement('p', 'analysis-changes-title', changedGradesText(changes.length)), ...changes.map(makeChangedGrade)] : []));
+  // A list that comes in while the sheet is open makes it grow smoothly.
+  if (!opening && !stillMotion()) box.animate([{ height: from + 'px' }, { height: box.scrollHeight + 'px' }], { duration: 280, easing: 'cubic-bezier(.3, .7, .3, 1)' });
+}
+function makeChangedGrade({ index, was, now, found }) {
+  const row = makeElement('button', 'analysis-change'), turn = currentReview.turns[index];
+  const name = makeElement('span', 'analysis-change-word', actionWord(turn.action) || (/^(EXCH|SWAP)/i.test(turn.action || '') ? 'Swap' : 'Pass'));
+  row.type = 'button';
+  if (found?.word) name.append(makeElement('small', '', 'Found ' + found.word + (Number.isFinite(found.score) ? ' for ' + found.score : '')));
+  const before = makeGradeChip(was);
+  before.classList.add('was');
+  row.append(makeElement('span', 'analysis-change-no', String(index + 1)), name, before, makeElement('span', '', '→'), makeGradeChip(now));
+  row.addEventListener('click', () => {
+    closeSheet();
+    const pages = [...byId('reviewPanel').querySelectorAll('.reel-pane[data-pane="game"] > .reel-page')], moves = pages.findIndex(page => page.dataset.page === 'moves');
+    if (document.body.dataset.reviewLayout === 'phone' && moves >= 0) window.CrossplayLayouts?.showPage(moves, 'game');
+    pickTurn(index);
+  });
+  return row;
+}
+
 function paintGameProgress(card) {
   const node = card.querySelector('.game-progress');
   if (!node) return;
@@ -2465,9 +2672,14 @@ function paintGameProgress(card) {
   paintGameTag(card, progress);
   node.hidden = !progress;
   if (!progress) return;
-  node.className = 'game-progress progress-' + progress.kind;
-  node.querySelector('.game-progress-label').textContent = progress.label;
-  node.style.setProperty('--progress', (progress.fraction * 100).toFixed(1) + '%');
+  const { kind, fraction } = progress.mark || { kind: { done: 'graded', error: 'failed', running: 'analyzing' }[progress.kind] || 'waiting', fraction: progress.fraction };
+  node.classList.toggle('progress-error', progress.kind === 'error');
+  setAnalysisMark(node.querySelector('.analysis-mark'), kind, fraction);
+  // "2 grades changed" stands in for the word beside the check until the game is opened.
+  const id = card.dataset.gameId, kept = changedGradesRecord().games[id];
+  const changed = kept && !kept.seen ? changedGradesOf(reviewQueue?.contexts.get(id)).length : 0;
+  node.classList.toggle('grades-changed', changed > 0);
+  setText(node.querySelector('.game-progress-label'), changed ? changedGradesText(changed) : progress.label);
 }
 let gameProgressTimer = 0;
 function refreshGameProgress() {
@@ -4493,6 +4705,7 @@ async function takeOverAnalysis(id, stored) {
   const { review, cache } = context, before = review.stored_analysis;
   review.stored_analysis = { ...stored, turn_analyses: { ...stored.turn_analyses, ...cache.results, ...Object.fromEntries(cache.widerWaiting || []) } };
   const next = makeReviewContext(review, context.owner);
+  const again = stillToSearch(context), grades = again ? gradesOf(context) : null;
   const held = cache => Object.keys(cache.results).length + (cache.widerWaiting?.size || 0);
   if (held(next.cache) <= held(cache)) {
     next.cancelled = true;
@@ -4509,6 +4722,8 @@ async function takeOverAnalysis(id, stored) {
   context.cancelled = true;
   context.hindsightController?.abort();
   queue.contexts.set(id, next);
+  // Another device has searched this older game: its new grades are in.
+  if (again && !stillToSearch(next)) { next.updatingChart = true; noteChangedGrades(next, grades); }
   void flushAnalysisSave(review, next.cache);
   if (currentReview === review) {
     syncVisibleContext(next);
@@ -5116,7 +5331,7 @@ function makeGameOverview(review) {
   if (pending) status.push(pending + ' moves waiting for estimates.');
   else if (!failed && !early) {
     const context = contextFor(review);
-    status.push(!context || analysisProgress(context).refined ? 'All moves are final.' : 'Grades are final; win chances are still being refined.');
+    status.push(!context || analysisMark(context).kind === 'final' ? 'All moves are final.' : 'Grades are in; win chances are still being refined.');
   }
   if (early) status.push(early + ' early estimates; grades can change.');
   if (unrated) status.push(unrated + ' moves could not be rated.');
@@ -5492,6 +5707,7 @@ function makeReviewTopbar(review) {
   shareTools.append(shareNote, shareUrl, copyButton);
   const shareDetails = makeReviewDetails('share', 'share-details', 'Share ↗');
   shareDetails.append(shareTools);
+  bar.append(makeAnalysisChip());
   if (!viewingSharedGame) bar.append(makeFavoriteButton(review));
   if (window.CrossplaySkins) bar.append(CrossplaySkins.fillPicker(makeReviewDetails('skin', 'skin-menu', '')));
   bar.append(shareDetails);
@@ -7040,7 +7256,14 @@ function makeSummary(review) {
   const image = makeElement('button', 'summary-image-button', 'Share image');
   image.type = 'button';
   image.addEventListener('click', () => openGameImage(review, panel, image));
-  foot.append(makeElement('p', 'summary-status', analysisStatusText(review)), image);
+  const changes = changedGradesOf(contextFor(review)).length;
+  if (changes) {
+    const note = makeElement('button', 'summary-changes', changedGradesText(changes));
+    note.type = 'button';
+    note.addEventListener('click', openAnalysisSheet);
+    foot.append(note);
+  }
+  foot.append(image);
   panel.append(foot);
   return panel;
 }
@@ -7143,7 +7366,8 @@ function gameImageCanvas(review, summary) {
       text(theirs.textContent, edge, y, { size: 15, align: 'right', max: 136 });
     }
   }
-  text(summary.querySelector('.summary-status').textContent, margin, y + 30, { size: 13, color: muted });
+  const imageContext = contextFor(review);
+  text(imageContext ? 'Analysis: ' + analysisMark(imageContext).label : '', margin, y + 30, { size: 13, color: muted });
   return canvas;
 }
 
@@ -7229,6 +7453,7 @@ function makeMoveList(review) {
     if (!row || row[column] !== undefined || (column === 0 && row[1] !== undefined)) { row = []; rows.push(row); }
     row[column] = index;
   }
+  const changed = new Map(changedGradesOf(contextFor(review)).map(item => [item.index, item]));
   const list = makeElement('ol', 'move-list');
   list.style.setProperty('--rows', rows.length);
   rows.forEach((row, at) => {
@@ -7238,7 +7463,7 @@ function makeMoveList(review) {
       if (index === undefined) { item.append(makeElement('span', 'move-cell move-cell-empty')); continue; }
       const turn = review.turns[index], point = qualityPointForTurn(index);
       const graded = point && Number.isFinite(point.loss) && ['best', 'inaccuracy', 'mistake', 'blunder'].includes(point.category);
-      const cell = makeElement('button', 'move-cell ' + (turn.mine ? 'mine ' : 'theirs ') + turnGradeClass(index) + (index === moveListPickIndex(review) ? ' current' : ''));
+      const cell = makeElement('button', 'move-cell ' + (turn.mine ? 'mine ' : 'theirs ') + turnGradeClass(index) + (index === moveListPickIndex(review) ? ' current' : '') + (changed.has(index) ? ' grade-changed' : ''));
       cell.type = 'button';
       cell.dataset.turnIndex = index;
       const token = String(turn.action || '').trim().split(/\s+/);
@@ -7267,7 +7492,7 @@ function makeMoveList(review) {
       }
       cell.append(lost);
       cell.setAttribute('aria-label', 'Turn ' + (index + 1) + ', ' + (turn.mine ? you : opponent) + ', ' + word + ' for ' + (turn.score ?? 0)
-        + (graded ? ', ' + gradeLabel(point) + ', ' + lossWords(point) : ''));
+        + (graded ? ', ' + gradeLabel(point) + ', ' + lossWords(point) : '') + (changed.has(index) ? ', was ' + gradeName(changed.get(index).was) : ''));
       cell.setAttribute('aria-pressed', String(index === moveListPickIndex(review)));
       cell.addEventListener('click', () => pickTurn(index));
       item.append(cell);
@@ -7338,7 +7563,8 @@ function makeMoveListPick(review, index) {
   else if (graded) parts.push('The best move');
   if (point?.pointsRole && point.pointsRole !== 'none' && point.given >= .5) parts.push(aboutPoints(point) + ' given up');
   detail.textContent = parts.join(' · ') || 'Analysis is still filling in.';
-  card.append(top, detail, makeOpenOnBoard(index));
+  const changed = changedGradesOf(contextFor(review)).find(item => item.index === index);
+  card.append(top, detail, ...(changed ? [makeElement('p', 'move-pick-was', 'Was ' + gradeName(changed.was) + ' before the deeper search')] : []), makeOpenOnBoard(index));
   return card;
 }
 
@@ -11522,14 +11748,25 @@ async function widenGame(context, priority, whileOpen = false) {
       const value = await lookWider(context, turn, cache.results[cache.key(turn, 'review')],
         { priority: currentReview === review ? 3 : priority, signal, taskKey: owner + ':' + review.id + ':' + key });
       if (value) waiting.set(key, value);
+      paintSearch(context);
     } catch (_) { return; }
   }};
-  await Promise.all(Array.from({ length: QuackleWorkerPool.browserSize() }, lane));
+  context.searchingAgain = (context.searchingAgain || 0) + 1;  // a game can be opened while its last run is still ending
+  if (remaining.length) paintSearch(context);
+  try { await Promise.all(Array.from({ length: QuackleWorkerPool.browserSize() }, lane)); }
+  finally { context.searchingAgain--; }
   if (!signal?.aborted && !context.cancelled && context.states.every(state => state === 'done') && !turnsToWiden(context).length) useWiderLook(context);
+  paintSearch(context);
+}
+// How far it has come, on the game's card or in its review.
+function paintSearch(context) {
+  if (currentReview === context.review) paintOpenMark();
+  else for (const card of byId('gameList')?.querySelectorAll('.game-card[data-game-id]') || []) if (card.dataset.gameId === context.review.id) paintGameProgress(card);
 }
 function useWiderLook(context) {
   const { cache, review } = context;
   if (!cache.widerWaiting?.size) return;
+  const before = gradesOf(context);
   for (const [key, value] of cache.widerWaiting) cache.results[key] = value;
   cache.widerWaiting.clear();
   const points = (context.quality?.points || []).map(point => {
@@ -11541,6 +11778,8 @@ function useWiderLook(context) {
   context.quality = { ...context.quality, points };
   context.states = [...context.states];  // the chart and both-racks win chances get another go
   context.trend = deriveWinTrend(context);
+  context.updatingChart = true;  // until the chart is back (analysisMark)
+  noteChangedGrades(context, before);
   markAnalysisComplete('move_quality', context.quality, cache);
   syncVisibleContext(context);
   void flushAnalysisSave(review, cache);
