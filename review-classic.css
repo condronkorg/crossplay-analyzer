@@ -657,7 +657,7 @@ html[data-skin="times"] body:not([data-review-layout="classic"]) {
   :is(.reel-body, .player-stats) :is(h2, h3), .ps-heading { font-family: var(--head); font-size: 19px; line-height: 1.1; }
 
   /* Small headings: condensed capitals on a hairline. */
-  :is(.summary-stats .summary-group th, .luck-stats-table tr.luck-group th, .fun-label, .grade-strip caption, .ps-label) {
+  :is(.summary-stats .summary-group th, .luck-stats-table tr.luck-group th, .fun-label, .ps-label) {
     color: var(--ink); font-family: var(--head); font-size: 12px; letter-spacing: .07em;
   }
 

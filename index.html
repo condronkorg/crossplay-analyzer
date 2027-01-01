@@ -6756,56 +6756,6 @@ function headToHead(review) {
   return { text: tally.win + '–' + tally.loss + (tally.draw ? '–' + tally.draw : ''), games: played.length };
 }
 
-// Move grades: one row per player, one column per grade, then the best-move rate.
-function makeGradeStrip(players, you, opponent) {
-  const strip = makeElement('table', 'grade-strip');
-  strip.setAttribute('aria-label', 'Move grades');
-  const graded = players.some(player => player.rated.length);
-  const symbols = { best: '!!', excellent: '!', inaccuracy: '●', mistake: '?', blunder: '??' };
-  const caption = makeElement('caption');
-  const tune = makeElement('button', 'tuning-open' + (customTuning() ? ' tuning-custom' : ''), customTuning() ? 'Custom tuning' : 'Tune');
-  tune.type = 'button';
-  tune.setAttribute('aria-label', customTuning() ? 'Graded with your custom tuning. Open analysis tuning' : 'Open analysis tuning');
-  tune.addEventListener('click', openTuning);
-  caption.append(explainable(makeElement('span', '', 'Move grades'), 'grades'), tune);
-  const labels = makeElement('tr'), body = makeElement('tbody'), head = makeElement('thead');
-  labels.append(makeElement('td'));
-  for (const category of Object.keys(symbols)) {
-    const th = makeElement('th', '', category === 'excellent' ? 'Excellent' : qualityLabel(category));
-    th.scope = 'col';
-    labels.append(th);
-  }
-  const rate = makeElement('th', 'grade-strip-rate');
-  rate.scope = 'col';
-  rate.append(explainable(makeElement('span', '', 'Best rate'), 'best-rate'));
-  labels.append(rate);
-  head.append(labels);
-  players.forEach((player, playerIndex) => {
-    const row = makeElement('tr'), who = makeElement('th', 'grade-strip-who');
-    who.scope = 'row';
-    who.setAttribute('aria-label', player.mine ? you : opponent);
-    who.append(makePlayerMark(player.mine));
-    row.append(who);
-    for (const category of Object.keys(symbols)) {
-      // Best and Excellent share the green band; Best is the top option itself.
-      const count = category === 'best' ? player.rated.filter(isTopMove).length
-        : category === 'excellent' ? player.counts.best - player.rated.filter(isTopMove).length : player.counts[category];
-      const chip = makeElement('span', 'grade-count grade-' + (category === 'excellent' ? 'best grade-excellent' : category === 'best' ? 'best grade-top' : category) + (count ? '' : ' grade-zero'));
-      // Same shapes as the player marks everywhere else: round = you, square = opponent.
-      chip.append(makeGradeMark(playerIndex === 0 ? 'mark-mine' : 'mark-theirs', symbols[category]), makeElement('b', 'cap-center', graded ? String(count) : '—'));
-      const cell = makeElement('td');
-      cell.append(chip);
-      row.append(cell);
-    }
-    const best = makeElement('td', 'grade-strip-rate');
-    best.append(makeElement('span', 'cap-center', player.rated.length ? Math.round(player.counts.best / player.rated.length * 100) + '%' : '—'));
-    row.append(best);
-    body.append(row);
-  });
-  strip.append(caption, head, body);
-  return strip;
-}
-
 // Both ratings going into the game, and what it did to yours. Only for your own games: share links don't carry them.
 function makeGameRating(review, mine) {
   const game = !viewingSharedGame && games.find(item => item.id === review.id);
@@ -6845,14 +6795,8 @@ function makeSummary(review) {
   verdict.style.setProperty('--headline-part', Math.max(...parts.map(part => part.length)));
   const record = headToHead(review);
   const times = gameTimes(review);
-  const meta = makeElement('div', 'summary-meta');
-  meta.append(makeElement('p', 'score-head-meta', formatDate(review.timestamp) + ' · ' + review.turns.length + ' turns'
+  head.append(makeElement('p', 'score-head-meta', formatDate(review.timestamp) + ' · ' + review.turns.length + ' turns'
     + (times?.total ? ' · ' + formatPace(times.total) : '')));
-  const image = makeElement('button', 'summary-image-button', 'Share image');
-  image.type = 'button';
-  image.addEventListener('click', () => openGameImage(review, panel, image));
-  meta.append(image);
-  head.append(meta);
   const row = makeElement('div', 'score-head-row');
   const side = mine => {
     const winner = result.kind === (mine ? 'win' : 'loss');
@@ -6928,9 +6872,38 @@ function makeSummary(review) {
     span.append(document.createTextNode(signed(value.average)), makeElement('small', '', ' (' + signed(value.total) + ')'));
     return span;
   };
-  panel.append(makeGradeStrip(players, you, opponent));
+  // Move grades: a row per grade, your count and the opponent's, then how often each played a top move.
+  group('Move grades', 'grades');
+  const tune = makeElement('button', 'tuning-open' + (customTuning() ? ' tuning-custom' : ''), customTuning() ? 'Custom tuning' : 'Tune');
+  tune.type = 'button';
+  tune.setAttribute('aria-label', customTuning() ? 'Graded with your custom tuning. Open analysis tuning' : 'Open analysis tuning');
+  tune.addEventListener('click', openTuning);
+  body.lastChild.classList.add('summary-grades-head');
+  body.lastChild.firstChild.append(tune);
+  const graded = players.some(player => player.rated.length);
+  const symbols = { best: '!!', excellent: '!', inaccuracy: '●', mistake: '?', blunder: '??' };
+  for (const category of Object.keys(symbols)) {
+    line(category === 'excellent' ? 'Excellent' : qualityLabel(category), players.map((player, playerIndex) => {
+      // Best and Excellent share the green band; Best is the top option itself.
+      const top = player.rated.filter(isTopMove).length;
+      const count = category === 'best' ? top : category === 'excellent' ? player.counts.best - top : player.counts[category];
+      const chip = makeElement('span', 'grade-count grade-' + (category === 'excellent' ? 'best grade-excellent' : category === 'best' ? 'best grade-top' : category) + (count ? '' : ' grade-zero'));
+      // Same shapes as the player marks everywhere else: round = you, square = opponent.
+      chip.append(makeGradeMark(playerIndex === 0 ? 'mark-mine' : 'mark-theirs', symbols[category]), makeElement('b', 'cap-center', graded ? String(count) : '—'));
+      return chip;
+    }));
+    body.lastChild.classList.add('summary-grade-row');
+  }
+  line('Best-move rate', players.map(player => player.rated.length ? Math.round(player.counts.best / player.rated.length * 100) + '%' : '—'), '', 'best-rate');
+  body.lastChild.classList.add('summary-rate-row');
   const key = makeTuningKey(players.flatMap(player => player.rated));
-  if (key) panel.append(key);
+  if (key) {
+    const row = makeElement('tr', 'summary-key-row'), cell = makeElement('td');
+    cell.colSpan = 3;
+    cell.append(key);
+    row.append(cell);
+    body.append(row);
+  }
   group('Win chance · pp per move (total)', 'pp');
   line('Decision quality', players.map(player => wpa(player.decision === null ? null : { average: player.decision, total: -player.lost })), '', 'decision');
   line('Draw luck', players.map(player => wpa(player.drawWpa)), '', 'draw-luck');
@@ -6946,7 +6919,12 @@ function makeSummary(review) {
   line('Sweeps', players.map(player => player.sweeps + (player.missed ? ' · ' + player.missed + ' missed' : '')), '', 'sweeps');
   table.append(thead, body);
   panel.append(table);
-  panel.append(makeElement('p', 'summary-status', analysisStatusText(review)));
+  const foot = makeElement('div', 'summary-foot');
+  const image = makeElement('button', 'summary-image-button', 'Share image');
+  image.type = 'button';
+  image.addEventListener('click', () => openGameImage(review, panel, image));
+  foot.append(makeElement('p', 'summary-status', analysisStatusText(review)), image);
+  panel.append(foot);
   return panel;
 }
 
@@ -6954,9 +6932,9 @@ function makeSummary(review) {
 function gameImageCanvas(review, summary) {
   const canvas = document.createElement('canvas');
   const width = 720, margin = 36, edge = width - margin;
-  const gradeRows = [...summary.querySelectorAll('.grade-strip tr')];
-  const statRows = [...summary.querySelectorAll('.summary-stats tbody tr')];
-  const height = 459 + 27 * (gradeRows.length + statRows.length);
+  const gradeRows = [...summary.querySelectorAll(':is(.summary-grade-row, .summary-rate-row)')];
+  const statRows = [...summary.querySelectorAll('.summary-stats tbody tr:not(.summary-grades-head, .summary-grade-row, .summary-rate-row, .summary-key-row)')];
+  const height = 459 + 27 * (3 + statRows.length);
   canvas.width = width * 2;
   canvas.height = height * 2;
   const ctx = canvas.getContext('2d');
@@ -7022,11 +7000,14 @@ function gameImageCanvas(review, summary) {
 
   let y = 375;
   text('Move grades', margin, y, { weight: 750 });
-  for (const [index, row] of gradeRows.entries()) {
+  // The image is wide, so its grades run across: the labels, then a row for each player.
+  for (const index of [0, 1, 2]) {
     y += 27;
     if (index > 0) text(names[index - 1], margin, y, { size: 14, weight: 650, max: 125 });
-    [...row.cells].slice(1).forEach((cell, column) => {
-      text(cell.querySelector('b')?.textContent ?? cell.textContent, margin + 140 + 86 * column, y, {
+    gradeRows.forEach((row, column) => {
+      const cell = row.cells[index];
+      const label = row.matches('.summary-rate-row') ? 'Best rate' : cell.textContent;
+      text(index === 0 ? label : cell.querySelector('b')?.textContent ?? cell.textContent, margin + 140 + 86 * column, y, {
         size: 14, align: 'center', weight: index === 0 ? 600 : 700, color: index === 0 ? muted : ink, max: 82
       });
     });
