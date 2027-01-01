@@ -594,6 +594,25 @@ class PhoneAppBrowserTest(unittest.TestCase):
         stored = self.page.evaluate("async id => (await api('games/' + id + '/review')).stored_analysis", game)
         self.assertIn('webTurn', stored['turn_analyses'])
 
+    def test_a_finished_game_can_still_take_what_the_website_added(self):
+        self.connected = True
+        self.use_website_account()
+        self.context.add_init_script("addEventListener('DOMContentLoaded', () => { getReviewQueue().concurrency = 0; })")
+        self.open()
+        expect(self.page.locator('.game-card')).to_have_count(2)
+        game = self.page.evaluate("games.find(game => game.status === 'completed').id")
+        done = {'version': self.page.evaluate('ANALYSIS_VERSION'), 'win_trend': {'state': 'done'}, 'move_quality': {'state': 'done'}}
+        self.web['stored'][game] = {**done, 'turn_analyses': {'turn': {'from': 'web'}}}
+        self.page.evaluate("id => api('games/' + id + '/review')", game)
+        self.web['stored'][game] = {**done, 'turn_analyses': {'turn': {'from': 'web'}, 'wider': {'from': 'web'}}}
+        result = self.page.evaluate("""async id => {
+          const taken = new Promise(resolve => { takeOverAnalysis = async (game, stored) => resolve([game, Object.keys(stored.turn_analyses)]); });
+          const saved = Object.keys((await api('games/' + id + '/review')).stored_analysis.turn_analyses);
+          await takeWebsitesLook({review: {id}, owner: analysisOwner()});
+          return {saved, taken: await taken};
+        }""", game)
+        self.assertEqual(result, {'saved': ['turn'], 'taken': [game, ['turn', 'wider']]})
+
     def test_a_hosted_checkpoint_remains_available_offline(self):
         self.connected = True
         self.use_website_account()

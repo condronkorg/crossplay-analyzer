@@ -350,6 +350,9 @@
       }
       return clears.get(id) === cleared ? result : {state:'idle'};
     }
+    // What the website has now, for a game this phone would otherwise open from storage.
+    const latest = method === 'GET' && route.match(/^games\/([a-z0-9]{6,32})\/latest$/);
+    if (latest) return webReview(user, latest[1], headers);
     const match = route.match(/^games\/([a-z0-9]{6,32})\/(review|analysis)$/);
     const analysisKey = match && prefix + 'analysis/' + match[1];
     if (match?.[2] === 'analysis' && method === 'PUT') {
