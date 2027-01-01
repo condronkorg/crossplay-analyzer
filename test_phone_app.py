@@ -344,7 +344,7 @@ class PhoneAppBrowserTest(unittest.TestCase):
         lines = [line.split(' · ')[1] for line in self.page.locator('#appNoticesRecord li').all_inner_texts()]
         self.assertEqual(lines, ['12 finished games, none new', 'notified about 1 game', '12 finished games, 1 new', 'no connection',
                                  'NYT sign-in on this phone ended', 'asked the website'])
-        self.page.get_by_role('button', name='Send a test').click()
+        self.page.get_by_role('button', name='Test notification').click()
         self.page.wait_for_timeout(200)
         self.assertEqual(self.named('app.notices')[-1], {'test': True})
 
