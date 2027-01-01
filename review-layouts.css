@@ -787,6 +787,7 @@ body[data-review-layout="phone"] .move-list { grid-template-rows: repeat(var(--r
 .move-cell-lost { --g: var(--surface-3); flex: none; align-self: stretch; display: grid; place-items: center; min-width: 30px; padding: 0 3px; border-radius: 5px; line-height: 1; background: var(--g); color: var(--muted); font-size: 11px; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
 :is(.move-cell-lost, .grade-value).grade-best { --g: var(--cp-best); } :is(.move-cell-lost, .grade-value).grade-inaccuracy { --g: var(--cp-inaccuracy); }
 :is(.move-cell-lost, .grade-value).grade-mistake { --g: var(--cp-mistake); } :is(.move-cell-lost, .grade-value).grade-blunder { --g: var(--cp-blunder); }
+.move-cell-lost small { margin-left: 1px; font-size: 8px; }
 .grade-value { background: var(--g); }
 :is(.move-cell-lost, .grade-value):is(.grade-best, .grade-inaccuracy, .grade-mistake, .grade-blunder) { color: var(--on-grade); text-shadow: var(--on-grade-edge); }
 :is(.move-cell-lost, .grade-value).grade-early { background: linear-gradient(to top, var(--g) 0 50%, var(--surface) 50%); color: var(--ink); text-shadow: none; box-shadow: inset 0 0 0 1px var(--g); }

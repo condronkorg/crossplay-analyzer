@@ -6229,7 +6229,7 @@ function makeKeyMoments(review) {
     item.value = { text: (change > 0 ? '+' : '−') + Math.abs(change).toFixed(0), kind: change > 0 ? 'change-up' : 'change-down', title: 'Percentage points of win chance' };
   }
   const misses = review.turns.map((turn, index) => ({ turn, index, point: qualityPointForTurn(index) }))
-    .filter(item => graded(item.point)).sort((a, b) => b.point.loss - a.point.loss);
+    .filter(item => graded(item.point)).sort((a, b) => costlierFirst(a.point, b.point));
   const add = (item, label) => {
     const entry = moment(item.index);
     entry.tags.push({ text: label, kind: item.point.category });
@@ -6509,7 +6509,7 @@ function makeMoveDetails(review) {
     const r = makeElement('tr'); r.append(makeElement('th', '', label), makeElement('td', '', played));
     if (showBest) {
       const cell = makeElement('td', 'md-diff');
-      cell.append(valueBox(label === 'Win chance' ? pp(diff) : Number.isFinite(diff) ? signedPoints(diff) : '—', kind && kind + (d.own.early && kind.startsWith('grade-') ? ' grade-early' : '')));
+      cell.append(valueBox(label === 'Win chance' ? pp(diff) : !Number.isFinite(diff) ? '—' : label === 'Move score' ? String(diff).replace('-', '−') : signedPoints(diff), kind && kind + (d.own.early && kind.startsWith('grade-') ? ' grade-early' : '')));
       r.append(makeElement('td', '', best), cell);
     }
     return r;
@@ -6530,7 +6530,7 @@ function makeMoveDetails(review) {
   // With one column there is nothing to tell apart, so no column heads.
   table.append(...(showBest ? [thead] : []), tbody);
   parts.push(section('The decision', 'own', 'decision',
-    byScore ? 'Blowout · graded by points scored' : Number.isFinite(d.own.samples) ? d.own.samples + ' games × ' + (d.own.moves ?? '—') + ' options' : '', table));
+    byScore ? 'Blowout · by points' : Number.isFinite(d.own.samples) ? d.own.samples + ' games × ' + (d.own.moves ?? '—') + ' options' : '', table));
 
   // With a custom tuning: the sum that made the grade, a line per part.
   if (d.graded && d.point.tuned && !byScore && !d.own.early) parts.push(makeGradeSum(d.point, section));
@@ -7198,7 +7198,10 @@ function makeMoveList(review) {
       }
       cell.append(makeElement('span', 'move-cell-pts', String(turn.score ?? 0)));
       const lost = makeElement('span', 'move-cell-lost ' + turnGradeClass(index));
-      lost.append(makeElement('span', 'cap-center', graded ? String(point.scoreLoss ?? (point.loss < .05 ? '0' : point.loss.toFixed(point.loss >= 10 ? 0 : 1))) : '·'));
+      const lostText = makeElement('span', 'cap-center', graded ? String(point.scoreLoss ?? (point.loss < .05 ? '0' : point.loss.toFixed(point.loss >= 10 ? 0 : 1))) : '·');
+      // The column is in pp, so a loss in points says so.
+      if (graded && point.scoreLoss) lostText.append(makeElement('small', '', 'pt'));
+      lost.append(lostText);
       // The diamond has its own narrow column, so the numbers stay lined up.
       if (customTuning()) {
         const slot = makeElement('span', 'move-cell-pip');
@@ -8308,16 +8311,17 @@ const EXPLAIN = {
     'Every move, yours and your opponent’s, is compared with the best of Quackle’s analyzed options. Each option’s win chance is simulated from the mover’s point of view: they know their own rack, and the opponent’s rack and the bag are drawn at random from the unseen tiles.',
     'The gap between the best option and the move played, in percentage points (pp), sets the grade: under 2 is green, then Inaccuracy 2 to 5, Mistake 5 to 10, Blunder 10 or more.',
     'Under 2 pp, Best (purple) means the move played was the top option; Excellent (green) means it was within 2 pp of it. Gaps that small are often sampling noise.',
-    'Once a game is decided (the top option is at 99% or more, or 1% or less), win chance can’t tell the options apart, so among options within half a point of the top win chance the highest-scoring one counts as the top option.',
+    'In a blowout, both players’ moves are graded by points scored instead. That is when the player ahead leads by more than 80 points and has a 100% win chance on the chart before the move. Under 5 points behind the highest-scoring option is green, then Inaccuracy 5 to 12, Mistake 13 to 24, Blunder 25 or more.',
+    'Blowout grades count in the grade totals, but not as win chance lost: Decision quality, skill and luck use win chance alone in every game.',
     'With the bag empty the review is exact and leftover tiles cost nothing, so among options with the same win chance the top one has the best final net: its points minus the opponent’s best reply, ahead of raw score. Options that tie on win chance, score and that net are all Best, since nothing in the game tells them apart.',
     'Early estimates compare the top 5 options with 64 samples each. Full estimates compare the top 15 plus the move played, with up to 277 samples each, so a grade can still change until the full estimate is in.',
     'A mark stays half filled until everything shown for its turn is final: the grade, then the win chance chart, then the other options with both racks known. The Summary’s count and the percentage in the games list follow the same three steps.']],
   'surprise': ['Biggest surprise', ['For each move played, its win chance from the mover’s view (their own rack known, the opponent’s rack drawn at random from the unseen tiles) against its win chance with both actual racks known. The move with the biggest gap, either way, is the surprise: the opponent’s real tiles made it much better or worse than the mover could expect.', 'Win chances are for the player who made the move.']],
   'strategic': ['Most strategic play', ['Each turn’s Best option compared with that turn’s highest-scoring option. The pick is the turn where Best gave up at least 5 points to the top scorer and gained the most win chance over it, at least 1 percentage point (smaller gains can be simulation noise). It can be a move played or one missed.']],
   'per-word': ['Points per word', ['Each player’s average score per word played: total points from placements divided by the number of placements. Passes and swaps are left out.']],
-  'best-rate': ['Best-move rate', ['The share of a player’s graded moves that were Best or Excellent: within 2 percentage points of the top analyzed option.']],
+  'best-rate': ['Best-move rate', ['The share of a player’s graded moves that were Best or Excellent: within 2 percentage points of the top analyzed option, or under 5 points behind the top score in a blowout.']],
   'decision': ['Decision quality', [
-    'How much win chance a move gave up against the best analyzed option, judged only on what the mover could know (their own rack). This is the same gap that sets the grade.',
+    'How much win chance a move gave up against the best analyzed option, judged only on what the mover could know (their own rack). This is the same gap that sets the grade, except in a blowout, where points scored set it.',
     '0 is perfect. On the Summary, −3.0 means the average move cost 3 percentage points; the number in brackets is the total for the game.',
     'In Move details, a loss is filled with the color of the grade it would earn, by the limits in use, and 0.0 is Best purple. Points and equity use the same scale, turned into win chance at the tuning’s rate. A points gap too close to call stays gray.']],
   'draw-luck': ['Draw luck', [
@@ -8346,7 +8350,7 @@ const EXPLAIN = {
     'The endgame is in points instead. Once the bag is empty the rest of the game is known, so a move costs win chance only if it changes the winner. Points left is how much better your final margin could have been with the best analyzed move, after the opponent’s best reply. If endgame moves did cost you win chance, that is shown in pp too.']],
   'causes': ['What you missed', [
     'Every move of yours graded Inaccuracy, Mistake or Blunder is compared with the Best option and counted once, in this order: Best was a sweep you didn’t play; Best was a swap; Best scored at least 5 points more; Best scored at least 5 points less, so it won on tiles kept or board position; or the scores were within 5 points.',
-    'The percentage is that group’s share of all the win chance those moves lost. Tap a row to open its worst move.']],
+    'The percentage is that group’s share of all the win chance those moves lost. Moves graded by points in a blowout are left out. Tap a row to open its worst move.']],
   'game-luck': ['Luckiest and unluckiest games', [
     'The total draw luck in your row of that game\u2019s Summary: the win chance your opening rack and every refill added or cost you, in percentage points. The opponent\u2019s draws are not counted.',
     'Only fully analyzed games are compared.']],
@@ -8412,7 +8416,7 @@ const EXPLAIN = {
   'rarest': ['Rarest word played', ['Each word a player made (the main word of each move) is looked up in English word-frequency lists from wordfreq: first the 25,000 most common words, then a larger list of about 260,000 more. Two- and three-letter words are left out, since they are everyday Scrabble words. An inflected word counts as common as its base form when that is more common: plurals (S, ES, IES), -MEN, -ED, -ING, -ER, -EST and -LY are checked, and the base must itself be a listed word. The word with the fewest uses per billion words wins. Words in neither list count as rarest; among those, the longest wins.', 'This is everyday English usage, not how well Scrabble players know a word.']],
   'words-formed': ['Words formed', ['Every word a player\u2019s moves made: the main word plus each crossing word through a new tile, then how many of those were two-letter words. Parallel plays form many at once.']],
   'power': ['Power tiles', ['How many of the J, Q, X and Z a player put on the board, and the total points of the moves that used them. Blanks standing in for these letters don\u2019t count.']],
-  'streak': ['Excellent streak', ['The longest run of a player\u2019s consecutive moves graded Excellent (within 2 percentage points of the top analyzed option).']],
+  'streak': ['Excellent streak', ['The longest run of a player\u2019s consecutive moves graded Excellent or Best (within 2 percentage points of the top analyzed option, or under 5 points behind the top score in a blowout).']],
   'swing': ['Luckiest draw', ['The most win chance a single refill added for the player who drew, on the win chance chart (both racks known): the position after the move against the position after the new tiles arrived. The opening rack isn\u2019t included.']],
   'low-point': ['Low / high point', ['For the winner, their lowest win chance anywhere on the win chance chart, before or after a move or a refill, and the turn it happened: how far they came back. For the loser, their highest: how close they came. In a draw, each player\u2019s range from lowest to highest.']],
   'score-race': ['Score', ['Both players’ running scores after every move. Tap or drag across the chart to read both scores at any turn.', 'Biggest lead is the largest margin each player held after a move, and the turn it happened. Lead changes count how often the player ahead switched (ties don’t count as a change).']]
@@ -9063,6 +9067,9 @@ function gameResult(game) {
     : { kind: 'loss', label: 'Loss', headline: 'A game to learn from · Lost by ' + Math.abs(margin) + (margin === -1 ? ' point' : ' points') };
 }
 
+// The costliest moves first. Moves graded by points in a blowout come after the ones that lost win chance.
+const costlierFirst = (a, b) => (a.scoreLoss !== undefined) - (b.scoreLoss !== undefined) || b.loss - a.loss;
+
 function personalQualityPoints(review) {
   return (moveQualityResults && moveQualityResults.points || []).filter(point => review.turns[point.turnIndex]?.mine);
 }
@@ -9229,7 +9236,7 @@ function makeReviewLesson(review) {
   const panel = makeElement('section', 'review-lesson');
   panel.setAttribute('aria-label', 'Main review lesson');
   const rated = personalQualityPoints(review).filter(point => Number.isFinite(point.loss));
-  const opportunity = rated.filter(point => point.loss >= 2).sort((a, b) => b.loss - a.loss)[0];
+  const opportunity = rated.filter(point => point.loss >= 2).sort(costlierFirst)[0];
   if (opportunity) {
     const button = makeElement('button', '', 'Start with turn ' + (opportunity.turnIndex + 1) +
       ' · ' + lossWords(opportunity));
@@ -9252,7 +9259,7 @@ function makeInsightsPanel(review) {
   panel.append(makeElement('h3', '', 'Your next step'));
   const points = personalQualityPoints(review);
   const rated = points.filter(point => Number.isFinite(point.loss));
-  const opportunities = rated.filter(point => point.loss >= 2).sort((a, b) => b.loss - a.loss).slice(0, 3);
+  const opportunities = rated.filter(point => point.loss >= 2).sort(costlierFirst).slice(0, 3);
   if (!opportunities.length) {
     const text = !moveQualityResults ? 'Not analyzed' : !rated.length ? 'No rated turns' : 'No flagged moves';
     panel.append(makeElement('p', 'panel-subtitle', text));
@@ -11442,8 +11449,9 @@ function perfectWinOf(turn, move) {
   } catch (_) { return null; }
 }
 // The option that does best once both racks are known, when it beats the top option's full-information
-// win chance: its index in moves, or -1. Ties go to the higher-ranked option.
+// win chance: its index in moves, or -1. Ties go to the higher-ranked option. A blowout has none: there points decide.
 function fullInfoTopIndex(turn, moves, topIndex) {
+  if (judgeOptions(moves, turn)?.scoreBased) return -1;
   const topWin = perfectWinOf(turn, moves[topIndex]);
   if (topWin === null) return -1;
   let pick = -1, pickWin = topWin;
@@ -11605,9 +11613,11 @@ function refreshPositionPanel() {
     .find(button => button.dataset.moveKey === focusedKey)?.focus({ preventScroll: true });
 }
 
-// Where an option stands in its list, from 1. On the last move of a game only the score counts, so equal scores share a place.
+// Where an option stands in its list, from 1. On the last move of a game and in a blowout only the score counts, so equal
+// scores share a place.
 function optionRank(turn, moves, index) {
-  if (Number(turn.bag_count) !== 0 || Number(turn.final_turns_remaining) !== 1) return index + 1;
+  const lastMove = Number(turn.bag_count) === 0 && Number(turn.final_turns_remaining) === 1;
+  if (!lastMove && !judgeOptions(moves, turn)?.scoreBased) return index + 1;
   return 1 + moves.filter(move => !move.easter && move.score > moves[index].score).length;
 }
 let latestOptionPick = () => null;

@@ -21,6 +21,7 @@
     return Math.max(0, ...margins.map(margin => margin - played));
   }
   // What the Best option had that the move played didn't, for moves graded below Excellent. Each move counts once.
+  // Moves graded by points in a blowout are left out: these patterns are about win chance lost.
   const CAUSES = ['sweep', 'swap', 'score', 'position', 'similar'];
   const POINTS_APART = 5;
   function causeOf(turn, point) {
@@ -109,7 +110,7 @@
           stage.leftMoves++;
           stage.left += left;
         }
-        const cause = turn.mine && point.category !== 'best' && causeOf(turn, point);
+        const cause = turn.mine && point.category !== 'best' && point.scoreLoss === undefined && causeOf(turn, point);
         if (cause) {
           const entry = causes[cause] ||= { moves: 0, lost: 0, worst: null };
           entry.moves++;
