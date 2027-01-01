@@ -152,3 +152,14 @@ check_glide()
 result = evaluate('(async () => {' + SCRIPT + '})()')
 print('APP CHECK', result)
 screenshot('android-start.png')
+
+# Turning the phone must not turn the app.
+adb('shell', 'settings', 'put', 'system', 'accelerometer_rotation', '0')
+adb('shell', 'settings', 'put', 'system', 'user_rotation', '1')
+time.sleep(3)
+turned = evaluate('[innerWidth, innerHeight]')
+screenshot('android-turned.png')
+adb('shell', 'settings', 'put', 'system', 'user_rotation', '0')
+print('TURNED SIDEWAYS (width, height)', turned)
+if turned[0] >= turned[1]:
+    raise SystemExit('The app turned sideways with the phone')

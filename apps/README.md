@@ -12,6 +12,7 @@ All three exist so that nobody has to copy an NYT cookie.
 
 - `build_web.py` copies the website into the app, Quackle included, so nothing is downloaded at start and saved games open offline. **A change to the website reaches the apps only in a new build.**
 - **Sign in to NYT** opens NYT's own page inside the app. The session stays in the app's cookie store; native code adds it to requests, and no script can read it. When it expires, NYT's page opens again.
+- The apps stay upright when the phone is turned. An iPad still turns.
 - Without a website account, games and analysis are stored on the phone only, and older games stay after NYT stops listing them.
 - **Sync with website** signs in with Google and shares games and analysis with the website. The app also gives the website the NYT session, which it stores encrypted like a remembered cookie. This needs `app-sign-in.html` on the website.
 

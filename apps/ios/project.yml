@@ -41,7 +41,7 @@ targets:
         NSCameraUsageDescription: Take a picture of a board to analyze it on this phone.
         UILaunchScreen:
           UIColorName: Paper
-        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
   CrosscheckTests:
     type: bundle.unit-test
