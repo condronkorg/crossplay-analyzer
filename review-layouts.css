@@ -699,23 +699,20 @@ html:not([data-skin="classic"]):not([data-skin="deluxe"]) .grade-count-mark { fo
 .grade-count.grade-zero { opacity: .45; }
 .summary-status { margin: 0; padding-bottom: 8px; color: var(--muted); font-size: 11px; }
 
-/* Move grades on two rows, one per player. */
-.grade-strip { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13px; font-variant-numeric: tabular-nums; }
-.grade-strip caption { padding: 0 4px 2px; color: var(--muted); font-size: 10px; font-weight: 750; letter-spacing: .08em; text-align: left; text-transform: uppercase; }
-.grade-strip :is(th, td) { padding: 0; text-align: center; }
-.grade-strip thead th { height: 17px; color: var(--muted); font-size: 9.5px; font-weight: 650; letter-spacing: -.01em; white-space: nowrap; }
-.grade-strip tbody :is(th, td) { height: 28px; border-bottom: 1px solid var(--line-soft); }
-.grade-strip tr > :first-child { width: 26px; }
-.grade-strip .player-mark { margin: 0; }
-/* A flex row, not inline: the Inaccuracy dot has no letters, so on a text baseline its column sat lower. */
-.grade-strip .grade-count { display: flex; justify-content: center; gap: 5px; }
-.grade-strip .grade-count b { min-width: 9px; }
-.grade-strip thead .grade-strip-rate { white-space: normal; }
-.grade-strip td.grade-strip-rate { font-weight: 700; }
+/* Space between the score box, the numbers and the end of the page. */
+.summary-panel > .summary-stats { margin-top: 8px; }
+/* Move grades: the Tune button shares the heading's line, and the marks line up in a column for each player. */
+.summary-stats .summary-grades-head th { height: 26px; padding-top: 0; overflow: visible; vertical-align: middle; }
+.summary-stats .summary-grades-head .tuning-open { float: right; }
+.summary-stats .summary-grade-row .grade-count { display: flex; }
+.summary-stats .summary-grade-row .grade-count b { text-align: right; }
+.summary-stats .summary-key-row td { height: auto !important; padding: 2px 0 4px; border-bottom: 0; text-align: left; white-space: normal; }
+.summary-key-row .tuning-key { margin: 4px 4px 0; font-weight: 500; letter-spacing: 0; }
 
-.summary-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
-.summary-meta .score-head-meta { margin: 0; text-align: left; }
-.summary-image-button { flex: none; min-height: 28px; padding: 2px 9px; font-size: 12px; }
+/* The end of the page: how far the analysis is, and the game as an image to share. */
+.summary-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
+.summary-foot .summary-status { min-width: 0; padding: 0; }
+.summary-image-button { flex: none; min-height: 30px; padding: 2px 11px; font-size: 12px; }
 .game-image-dialog {
   width: min(540px, calc(100% - 24px)); max-height: calc(100dvh - 24px); overflow: auto;
   padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink);
@@ -1064,11 +1061,15 @@ body.review-unified .luck-page { display: flex; flex-direction: column; gap: 12p
 .score-head-row.score-head-stacked { grid-template-columns: 1fr 1fr; row-gap: 6px; }
 .score-head-row.score-head-stacked .score-verdict { grid-column: 1 / -1; grid-row: 2; justify-self: center; }
 .score-head-row.score-head-stacked .score-record { grid-column: 1 / -1; grid-row: 3; }
-}
 /* Labels with an i can run long: let them wrap rather than cut off. */
 .summary-stats tbody th:has(.explain) { white-space: normal; line-height: 1.15; overflow-wrap: anywhere; }
 .summary-panel .summary-stats td { overflow-wrap: anywhere; }
-@media (max-width: 380px) { .summary-panel .summary-stats td { white-space: normal; line-height: 1.15; } }
+.summary-panel .summary-stats td { padding-left: 0; white-space: normal; line-height: 1.15; }
+/* Just enough for the longest label, so a long top play has room beside it. */
+@media (min-width: 381px) { .summary-panel .summary-stats tbody th { width: 45.5%; } .summary-panel .summary-stats thead th:first-child { width: 45.5%; } }
+@media (max-width: 380px) { .summary-panel .summary-stats tbody tr:not(.summary-group) th { font-size: 12.5px; } }
+/* The rows open up on a tall phone instead of leaving the end of the page empty, and close up on a short one. */
+body[data-review-layout="phone"] .summary-panel .summary-stats tr:not(.summary-group) :is(th, td) { height: clamp(24px, calc(28px + (100svh - 760px) * .06), 33px); }
 .analysis-panel thead th { white-space: normal; line-height: 1.15; vertical-align: bottom; }
 .explain-mark::after { content: 'i'; }
 /* Phones: All options fits the card width (no sideways scroll); long headers wrap. */
@@ -2155,11 +2156,11 @@ html[data-skin="pastel"] .ps-box-best { --mark: #17151d; }  /* white is too fain
 .tuning-key span { display: inline-flex; align-items: center; gap: 7px; }
 .move-list-panel .tuning-key { margin: 6px 4px; }
 
-.grade-strip caption .tuning-open { float: right; margin: -5px 0 0; padding: 3px 10px; border-radius: 999px; color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: 0; text-transform: none; }
-.grade-strip caption .tuning-open::before { content: ''; display: inline-block; width: 12px; height: 9px; margin-right: 6px; background: currentColor;
+.tuning-open { padding: 3px 10px; border-radius: 999px; color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: 0; text-transform: none; }
+.tuning-open::before { content: ''; display: inline-block; width: 12px; height: 9px; margin-right: 6px; background: currentColor;
   -webkit-mask: var(--sliders) center / contain no-repeat; mask: var(--sliders) center / contain no-repeat;
   --sliders: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 9' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round'%3E%3Cpath d='M1 2.2h3.4M8 2.2h3M1 6.8h1.6M6.2 6.8H11'/%3E%3Ccircle cx='6.1' cy='2.2' r='1.4'/%3E%3Ccircle cx='4.4' cy='6.8' r='1.4'/%3E%3C/svg%3E"); }
-.grade-strip caption .tuning-custom { border-color: var(--points); color: var(--points); }
+.tuning-custom { border-color: var(--points); color: var(--points); }
 .account-tuning { margin-right: 14px; padding: 0; border: 0; background: none !important; color: var(--green); font-size: 12px; font-weight: 400; text-decoration: underline; }
 
 .md-row.md-part { grid-template-columns: 1fr auto; }

@@ -245,6 +245,26 @@ class V3FeaturesBrowserTest(unittest.TestCase):
         expect(rows.nth(1)).to_contain_text('HIARNETS')
         expect(rows.nth(3)).to_contain_text('HAIRNETS')
 
+    def test_summary_lists_move_grades_one_above_the_other_with_share_image_at_the_end(self):
+        self.use_saved_analysis()
+        self.open_game()
+        summary = self.page.locator('.summary-panel')
+        rows = summary.locator('.summary-grade-row')
+        self.assertEqual(rows.locator('th').all_text_contents(), ['Best', 'Excellent', 'Inaccuracy', 'Mistake', 'Blunder'])
+        expect(rows.first.locator('.grade-count')).to_have_count(2)
+        boxes = self.page.evaluate('''() => {
+          const box = node => { const {left, right, top, bottom} = node.getBoundingClientRect(); return {left, right, top, bottom}; };
+          const all = selector => [...document.querySelectorAll('.summary-panel ' + selector)].map(box);
+          return {marks: all('.summary-grade-row td:nth-child(2) .grade-count-mark'), score: all('.score-head')[0], tune: all('.tuning-open')[0],
+            table: all('.summary-stats')[0], image: all('.summary-image-button')[0], card: box(document.querySelector('.summary-panel').closest('.reel-card'))};
+        }''')
+        for above, below in zip(boxes['marks'], boxes['marks'][1:]):
+            self.assertLess(above['bottom'], below['top'] + .5)
+            self.assertAlmostEqual(above['left'], below['left'], delta=.5)
+        self.assertGreaterEqual(boxes['tune']['top'], boxes['score']['bottom'])
+        self.assertGreaterEqual(boxes['image']['top'], boxes['table']['bottom'])
+        self.assertLessEqual(boxes['image']['bottom'], boxes['card']['bottom'])
+
     def test_game_image_download_contains_the_same_snapshot_as_the_preview(self):
         self.use_saved_analysis()
         self.open_game()
