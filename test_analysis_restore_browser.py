@@ -68,6 +68,8 @@ class AnalysisRestoreBrowserTest(unittest.TestCase):
           };
           window.restoreMoveFailure = (review, index, {keyed=true, preview=true, removeFull=true, executionPolicy}={}) => {
             const cache = new AnalysisCache({}, POSITION_PARAMETERS), turn = review.turns[index];
+            // Without a name for how the engine's work was split, the failure is from before the split (null).
+            if (executionPolicy === undefined && keyed) executionPolicy = turnFailure(cache, turn, 'review').executionPolicy;
             const key = cache.key(turn, 'review');
             if (preview) restorePreview(review, index);
             if (removeFull) delete review.stored_analysis.turn_analyses[key];
@@ -152,6 +154,23 @@ class AnalysisRestoreBrowserTest(unittest.TestCase):
         self.assertEqual(result['states'], ['done'] * 4 + ['error', 'error'])
         self.assertEqual(result['failed'], [4, 5])
 
+    def test_a_move_that_timed_out_in_an_older_app_finishes_by_itself(self):
+        # Build 35 of the app asked the engine for a whole move at once. On a phone that could take over two minutes.
+        self.prepare_saved_review()
+        result = self.page.evaluate('''async () => {
+          const review=structuredClone(restoreSaved);
+          restoreMoveFailure(review,4,{executionPolicy:null});
+          const context=restoreInstall(review), before=[...context.states];
+          reviewQueue.concurrency=1;
+          await window.automaticAnalysis(review); await restoreDrain();
+          return {before, calls:restoreCalls.filter(call=>call.type==='simulateReview'), states:context.states,
+            failed:context.quality.points.filter(point=>point.retryable).length};
+        }''')
+        self.assertEqual(result['before'], ['done'] * 4 + ['pending-preview', 'done'])
+        self.assertEqual(result['calls'], [{'type': 'simulateReview', 'index': 4, 'iterations': 277}])
+        self.assertEqual(result['states'], ['done'] * 6)
+        self.assertEqual(result['failed'], 0)
+
     def test_reset_preserves_current_terminal_failure_in_another_game(self):
         self.prepare_saved_review()
         result = self.page.evaluate('''async () => {
@@ -226,12 +245,12 @@ class AnalysisRestoreBrowserTest(unittest.TestCase):
             {'type': 'simulateReview', 'index': 5, 'iterations': 277},
         ])
 
-    def test_failure_identity_and_valid_preview_gate_legacy_failures(self):
+    def test_only_failures_of_the_current_engine_work_wait_for_retry(self):
         self.prepare_saved_review()
         result = self.page.evaluate('''() => {
           const states=[];
           for (const options of [
-            {keyed:false,preview:true}, {keyed:false,preview:false}, {keyed:true,preview:false}
+            {keyed:false,preview:true}, {keyed:false,preview:false}, {keyed:true,preview:false}, {keyed:true,executionPolicy:null}
           ]) {
             const review=structuredClone(restoreSaved); restoreMoveFailure(review,4,options);
             states.push(restoreInstall(review).states[4]);
@@ -241,7 +260,8 @@ class AnalysisRestoreBrowserTest(unittest.TestCase):
           states.push(restoreInstall(stale).states[4]);
           return states;
         }''')
-        self.assertEqual(result, ['error', 'pending-preview', 'error', 'pending-preview'])
+        # A failure from before the engine's work came in short parts is tried again by itself.
+        self.assertEqual(result, ['pending-preview', 'pending-preview', 'error', 'pending-preview', 'pending-preview'])
 
     def test_endgame_failure_requires_current_policy_identity(self):
         self.prepare_saved_review()
@@ -509,7 +529,7 @@ class AnalysisRestoreBrowserTest(unittest.TestCase):
           const key=restorePreview(review,0,'draw');
           delete review.stored_analysis.turn_analyses[key];
           const point=review.stored_analysis.move_quality.points.find(value=>value.turnIndex===0);
-          point.draw={retryable:true,provisional:false,reason:'Synthetic full draw timeout.',analysisKey:key};
+          point.draw={...turnFailure(new AnalysisCache({},POSITION_PARAMETERS),turn,'draw'),provisional:false,reason:'Synthetic full draw timeout.'};
           const context=restoreInstall(review);
           const before={states:[...context.states],draw:{...context.quality.points[0].draw}};
           reviewQueue.concurrency=1; await window.automaticAnalysis(review); await restoreDrain();
