@@ -748,6 +748,10 @@ class PhoneAppBrowserTest(unittest.TestCase):
         self.assertTrue(self.page.evaluate('CrosscheckBridge.back()'))
         expect(self.page.locator('body.game-open')).to_have_count(0)
         self.assertFalse(self.page.evaluate('CrosscheckBridge.back()'))
+        # A puzzle closes first.
+        self.page.evaluate('CrossplayPuzzlePage.back = () => window.closedPuzzle = true')
+        self.assertTrue(self.page.evaluate('CrosscheckBridge.back()'))
+        self.assertTrue(self.page.evaluate('closedPuzzle'))
 
     def test_expired_session_shows_nyt_sign_in_and_continues(self):
         self.sign_in()

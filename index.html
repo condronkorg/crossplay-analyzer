@@ -2512,6 +2512,7 @@ function renderPlayerStats() {
   const appearing = page.hidden && finished.length;
   page.hidden = !finished.length;
   byId('puzzlesPage').hidden = !finished.length;
+  window.CrossplayPuzzlePage?.refresh();
   if (!finished.length) {
     playerStatsShown = '';
     page.replaceChildren();
@@ -3396,7 +3397,7 @@ const gamesPager = (() => {
     if (changed) {
       window.scrollTo({ top: place, behavior: 'instant' });
       try { sessionStorage.setItem(KEY, page); } catch (_) { /* storage can be off */ }
-      if (page === 'stats') void loadGamesForStats();
+      if (page !== 'games') void loadGamesForStats();
     }
   }
   function show(name) {
@@ -3427,8 +3428,7 @@ const gamesPager = (() => {
     track.scrollTo({ left: leftOf(page), behavior: 'instant' });
     paint();
     resize();
-    if (page !== 'stats') return;
-    void loadGamesForStats();
+    if (page !== 'games') void loadGamesForStats();
   }
   // A finger on the track takes over from a tab's scroll.
   track.addEventListener('touchstart', () => { held = true; target = null; }, { passive: true });
@@ -3469,8 +3469,8 @@ const gamesPager = (() => {
   paint();
   return api;
 })();
-// The background queue opens games one at a time as it analyzes them. Stats wants every game's
-// plays and saved analysis, so opening it loads the rest, two at a time.
+// The background queue opens games one at a time as it analyzes them. Stats and Puzzles want every game's
+// plays and saved analysis, so opening either loads the rest, two at a time.
 let statsLoading = null;
 function loadGamesForStats() {
   const queue = reviewQueue;
@@ -3478,7 +3478,7 @@ function loadGamesForStats() {
   const next = () => games.find(game => game.status === 'completed' && !queue.contexts.has(game.id) &&
     !queue.loading.has(game.id) && !queue.errors.has(game.id));
   const worker = async () => {
-    for (let game; gamesPager.page === 'stats' && !queue.closed && (game = next());) {
+    for (let game; gamesPager.page !== 'games' && !queue.closed && (game = next());) {
       await queue.get(game.id).catch(() => {});
       renderPlayerStats();
     }
@@ -4163,6 +4163,7 @@ function setScreenOrigin(node) {
 // turn: open on the board at this play.
 async function openGame(gameId, { shareToken = null, preloadedReview = null, from = null, turn = null } = {}) {
   rememberReviewDetails();
+  window.CrossplayPuzzlePage?.leave();
   customMoveController?.dispose();
   customMoveController = null;
   const requestToken = ++reviewRequestToken;

@@ -1,6 +1,7 @@
-/* Puzzles: your own mistakes as positions to solve again. The rules below (words, points, legal squares) have no DOM;
-   the page beside Games and Stats and the full-screen board follow. A puzzle comes with every option the engine
-   simulated: { key, word, position, score, equity, win, leave, swap }, win being blind to the opponent's rack. */
+/* Puzzles: your own mistakes as positions to solve again. The rules below (words, points, legal squares, which turns
+   become puzzles) have no DOM; the page beside Games and Stats and the full-screen board follow. A puzzle's options are
+   the review's own: { key, word, position, score, keep, win, leave, swap }, win (in %) being blind to the opponent's
+   rack. Any other play you try is simulated on the review's draws, so the win chances compare exactly. */
 const CrossplayPuzzles = (() => {
   const B = CrossplayBoard, SWEEP = 40;
   const at = (row, col) => B.COLUMNS[col] + (row + 1);
@@ -42,19 +43,54 @@ const CrossplayPuzzles = (() => {
     return { words, word: words[0], position: down ? at(...main[0]) : main[0][0] + 1 + B.COLUMNS[main[0][1]], score: lines.reduce((sum, cells) => sum + points(cells), 0) + (tiles.length === 7 ? SWEEP : 0), key: keyOf(tiles) };
   }
   const gradeOf = loss => loss < 2 ? 'best' : loss < 5 ? 'inaccuracy' : loss < 10 ? 'mistake' : 'blunder';
-  return { play, keyOf, swapKey, spot, at, gradeOf };
+  // An engine move as an option. null for a pass.
+  function optionOf(move, grid) {
+    const base = { score: move.score, keep: (Number.isFinite(move.staticEquity) ? move.staticEquity : move.equity) - move.score, win: move.win * 100, leave: [...(move.leave || '')].sort().join('') };
+    if (move.action === 'exchange') return { ...base, key: swapKey(move.tiles), word: move.tiles, position: '', swap: true };
+    const across = /^(\d{1,2})([A-O])$/.exec(move.position), down = /^([A-O])(\d{1,2})$/.exec(move.position);
+    if (move.action !== 'place' || !across && !down) return null;
+    const row = Number(across ? across[1] : down[2]) - 1, col = B.COLUMNS.indexOf(across ? across[2] : down[1]), tiles = [];
+    [...move.tiles].forEach((letter, index) => {
+      const [r, c] = across ? [row, col + index] : [row + index, col];
+      if (letter !== '.' && grid[r]?.[c] === '.') tiles.push({ coord: at(r, c), letter });
+    });
+    const made = play(grid, tiles);
+    return made && { ...base, key: made.key, word: made.word, position: made.position, swap: false };
+  }
+  // Best first. A one-tile play can be listed in both directions: it counts once.
+  function ranked(options) {
+    const seen = new Set();
+    return options.filter(item => item && !seen.has(item.key) && seen.add(item.key)).sort((a, b) => b.win - a.win || b.keep + b.score - a.keep - a.score);
+  }
+  const COST = 5;  // what a mistake costs at least, in points of win chance
+  // The turns of an analyzed game that cost you at least that much. resultOf: a turn's review result; tried: the plays
+  // tried in a puzzle before, by puzzle id. With an empty bag everything is known, so those turns are left out.
+  function fromGame(review, resultOf, tried = {}) {
+    const puzzles = [];
+    review.turns.forEach((turn, index) => {
+      if (!turn.mine || !(Number(turn.bag_count) > 0) || !Array.isArray(turn.grid)) return;
+      const result = resultOf(turn), at = result?.moves ? playedAt(turn, result.moves) : -1;
+      if (at < 0) return;
+      const played = optionOf(result.moves[at], turn.grid), id = review.id + '-' + index;
+      if (!played || Math.max(...result.moves.map(move => move.win)) * 100 - played.win < COST) return;
+      const more = tried[id]?.seed === result.seed ? tried[id].more || [] : [];
+      const puzzle = { id, game: review.id, turn: index, grid: turn.grid, rack: turn.rack, me: Number(turn.mover_score) || 0, opp: Number(turn.other_score) || 0,
+        bag: Number(turn.bag_count), seed: result.seed, iterations: result.iterationsCompleted, playedKey: played.key };
+      puzzles.push(rate(puzzle, [...result.moves.map(move => optionOf(move, turn.grid)), ...more]));
+    });
+    return puzzles;
+  }
+  function rate(puzzle, options) {
+    const list = ranked(options), played = list.find(item => item.key === puzzle.playedKey), best = list[0];
+    return Object.assign(puzzle, { options: list, played, best, loss: best.win - played.win, good: list.filter(item => best.win - item.win < 2).length });
+  }
+  const playedAt = (turn, moves) => (typeof module === 'object' && module.exports ? require('./review-analysis.js') : window.CrossplayReview).playedCandidateIndex(turn, moves);
+  return { play, keyOf, swapKey, spot, at, gradeOf, optionOf, fromGame, rate };
 })();
 if (typeof module === 'object' && module.exports) module.exports = CrossplayPuzzles;
 
 if (typeof window !== 'undefined' && typeof gamesPager !== 'undefined') (() => {
   const P = CrossplayPuzzles, KEY = 'crossplay.puzzles', page = byId('puzzlesPage');
-  const data = window.CROSSPLAY_PUZZLES || { words: '', puzzles: [] };
-  const dictionary = new Set(data.words.split(' '));
-  const puzzles = data.puzzles.map(raw => {
-    const options = raw.options.map(([key, word, position, score, equity, win, leave]) => ({ key, word, position, score, equity, win: win / 10, leave, swap: key.startsWith('x:') }));
-    const played = options.find(item => item.key === raw.played), best = options[0];
-    return { ...raw, options, played, best, loss: best.win - played.win, good: options.filter(item => best.win - item.win < 2).length };
-  }).filter(puzzle => puzzle.loss >= 5);
   let marks = {}, view = { sort: 'cost', show: 'all' };
   try { marks = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (_) { /* storage can be off */ }
   const mark = puzzle => marks[puzzle.id] ||= { tries: 0, hints: 0 };
@@ -81,6 +117,35 @@ if (typeof window !== 'undefined' && typeof gamesPager !== 'undefined') (() => {
     else for (const letter of option.word) node.append(letter === letter.toLowerCase() ? makeElement('i', '', letter.toUpperCase()) : letter);
     return node;
   };
+
+  /* ---------- Your mistakes, from the games analyzed on this device ---------- */
+  const made = new WeakMap();  // game's analysis → its puzzles
+  function puzzlesOf(game) {
+    const context = reviewQueue?.contexts.get(game.id);
+    if (!context || context.shared) return [];
+    const known = made.get(context), quality = context.quality?.points, trend = context.trend?.turns;
+    // While a game is analyzed again its puzzles stay as they were.
+    if (known && known.quality === quality && known.trend === trend || gameAnalysisProgress(game.id)?.kind !== 'done') return known?.list || [];
+    const list = P.fromGame(context.review, turn => context.cache.get(turn, 'review'), marks);
+    for (const puzzle of list) Object.assign(puzzle, { opponent: opponentOf(game), timestamp: Number(game.timestamp) || 0 });
+    made.set(context, { quality, trend, list });
+    return list;
+  }
+  let puzzles = [], waiting = 0, painted = '';
+  const finishedGames = () => viewingSharedGame ? [] : games.filter(game => game.status === 'completed');
+  // Called whenever the games or their analysis may have changed. Redraws only for a real change, and never under a finger.
+  function refresh(force = false) {
+    const list = finishedGames();
+    if (now && !list.length) leave();  // signed out
+    if (now || document.body.classList.contains('game-open')) return;
+    puzzles = list.flatMap(puzzlesOf);
+    waiting = list.filter(game => (!gamesView.opponent || opponentOf(game) === gamesView.opponent) && !['done', 'error'].includes(gameAnalysisProgress(game.id)?.kind)).length;
+    const signature = JSON.stringify([gamesView.opponent, waiting, list.length, puzzles.map(puzzle => [puzzle.id, puzzle.loss, puzzle.best.key, puzzle.opponent, marks[puzzle.id]?.tries])]);
+    if (!force && (signature === painted || painted && pressing())) return;
+    painted = signature;
+    paintPage();
+    gamesPager.resize();
+  }
 
   /* ---------- The page beside Games and Stats ---------- */
   const ORDERS = { cost: 'Costliest', newest: 'Newest' };
@@ -120,7 +185,8 @@ if (typeof window !== 'undefined' && typeof gamesPager !== 'undefined') (() => {
     const next = list.find(puzzle => stateOf(puzzle) !== 'solved' && stateOf(puzzle) !== 'shown');
     const rows = makeElement('div', 'pz-rows');
     rows.append(...list.map(makeRow));
-    if (!list.length) rows.append(makeElement('div', 'empty-state', all.length ? 'Nothing here.' : 'No mistakes against ' + gamesView.opponent + ' yet.'));
+    if (!list.length) rows.append(makeElement('div', 'empty-state', all.length ? 'Nothing here.' : waiting ? 'Your mistakes turn into puzzles as your games are analyzed.' : 'No mistakes' + (gamesView.opponent ? ' against ' + gamesView.opponent : '') + ' yet.'));
+    if (waiting) rows.append(makeElement('small', 'pz-waiting', plural(waiting, 'game') + ' still to analyze'));
     const parts = [hero];
     if (next) {
       const go = button('pz-go', null, () => open(next, go));
@@ -134,11 +200,12 @@ if (typeof window !== 'undefined' && typeof gamesPager !== 'undefined') (() => {
     for (const line of ['Every mistake and blunder in your analyzed games becomes a puzzle: same board, same rack, same score.',
       'You see what you could see then, so the opponent’s rack stays hidden and the win chances don’t know it either.',
       'Solved means within 2 points of win chance of the best play. Best is the top one.',
+      'Any legal play you try is simulated on the same draws as the review, so the win chances compare. A play the review missed can take over as Best.',
       'The number in color is the win chance your move cost. Under Keep is what Quackle thinks the tiles you hold on to are worth, in points.']) text.append(makeElement('p', '', line));
     openSheet('Puzzles', text);
   }
   function chooseOrder() {
-    const set = change => { view = { ...view, ...change }; closeSheet(); paintPage(); };
+    const set = change => { view = { ...view, ...change }; closeSheet(); refresh(true); };
     openSheet('Sort and filter', makeElement('small', 'fun-label', 'Show'), makeChoice('Puzzles', [['all', 'All'], ['open', 'Unsolved'], ['solved', 'Solved']], view.show, show => set({ show })),
       makeElement('small', 'fun-label', 'Order'), makeChoice('Order', Object.entries(ORDERS), view.sort, sort => set({ sort })));
   }
@@ -149,6 +216,7 @@ if (typeof window !== 'undefined' && typeof gamesPager !== 'undefined') (() => {
   screen.setAttribute('aria-label', 'Puzzle');
   document.body.append(screen);
   let now = null;  // { puzzle, tiles, cursor, swapping, result, hint, note }
+  const indexIn = (list, puzzle) => list.findIndex(item => item.id === puzzle.id);
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const parts = {};
   function build() {
@@ -167,8 +235,9 @@ if (typeof window !== 'undefined' && typeof gamesPager !== 'undefined') (() => {
     parts.board.addEventListener('click', tapBoard);
   }
   function start(puzzle) {
+    now?.checking?.abort();
     now = { puzzle, tiles: [...puzzle.rack].map((letter, id) => ({ id, letter, as: '', coord: null })), order: [...puzzle.rack].map((_, i) => i), cursor: null, swapping: null, result: null, looking: null, hint: 0, note: '' };
-    const list = shown(), index = list.indexOf(puzzle);
+    const list = shown(), index = indexIn(list, puzzle);
     const title = makeElement('strong', '', index < 0 ? 'Puzzle' : 'Puzzle ' + (index + 1) + ' of ' + list.length);
     parts.title.replaceChildren(title, makeElement('small', '', shortDate(puzzle.timestamp) + ' · turn ' + (puzzle.turn + 1)));
     parts.before.disabled = index <= 0;
@@ -195,15 +264,22 @@ if (typeof window !== 'undefined' && typeof gamesPager !== 'undefined') (() => {
   }
   function close() {
     closeSheet();
-    void changeScreen('close', () => { screen.hidden = true; document.body.classList.remove('puzzle-open'); now = null; paintPage(); gamesPager.resize(); });
+    void changeScreen('close', () => { leave(); refresh(true); });
+  }
+  // Off the screen at once: a game opens over it, or the account is gone.
+  function leave() {
+    now?.checking?.abort();
+    now = null;
+    screen.hidden = true;
+    document.body.classList.remove('puzzle-open');
   }
   function step(by) {
-    const list = shown(), index = list.indexOf(now.puzzle), next = list[index + by];
+    const list = shown(), index = indexIn(list, now.puzzle), next = list[index + by];
     if (next) swapTo(next);
   }
   function swapTo(next) { void changeScreen('switch', () => start(next)); }
   const following = () => {
-    const list = shown(), from = list.indexOf(now.puzzle);
+    const list = shown(), from = indexIn(list, now.puzzle);
     return [...list.slice(from + 1), ...list.slice(0, Math.max(0, from))].find(puzzle => puzzle !== now.puzzle && !['solved', 'shown'].includes(stateOf(puzzle)));
   };
 
@@ -232,7 +308,7 @@ if (typeof window !== 'undefined' && typeof gamesPager !== 'undefined') (() => {
     } else {
       const play = attempt();
       for (const tile of placed()) {
-        const node = loose(tile.coord, tile.letter === '?' ? tile.as.toLowerCase() : tile.letter, done && result.option ? 'pz-graded ' + result.look : 'pz-mine-tile');
+        const node = loose(tile.coord, tile.letter === '?' ? tile.as.toLowerCase() : tile.letter, done ? 'pz-graded ' + result.look : 'pz-mine-tile');
         node.dataset.tile = tile.id;
         if (!done) grab(node, tile);
       }
@@ -252,7 +328,7 @@ if (typeof window !== 'undefined' && typeof gamesPager !== 'undefined') (() => {
     paintHand();
     if (done) paintResult();
     screen.classList.toggle('pz-done', done);
-    parts.hand.inert = done;
+    parts.hand.inert = done || Boolean(now.checking);
     parts.result.inert = !done;
     if (!glide || still()) return;
     for (const node of screen.querySelectorAll('[data-tile]')) {
@@ -286,7 +362,8 @@ if (typeof window !== 'undefined' && typeof gamesPager !== 'undefined') (() => {
     const play = attempt(), out = placed().length;
     const key = (name, label, run, disabled) => { const node = button('pz-key', null, run); node.append(icon(name), makeElement('span', '', label)); node.disabled = Boolean(disabled); return node; };
     const go = swapping ? button('pz-play', swapping.size ? 'Swap ' + swapping.size : 'Swap', submitSwap) : button('pz-play', play ? 'Play · ' + play.score : 'Play', submit);
-    go.disabled = swapping ? !swapping.size : !play;
+    go.disabled = swapping ? !swapping.size || swapping.size > puzzle.bag : !play;
+    if (now.checking) { go.textContent = 'Checking…'; go.classList.add('pz-checking'); go.style.setProperty('--checked', now.checked); }
     parts.keys.replaceChildren(key('hint', hint ? 'Hint ' + hint + '/3' : 'Hint', giveHint, hint >= 3 || swapping), swapping ? key('recall', 'Cancel', () => { now.swapping = null; paint(); })
       : out ? key('recall', 'Recall', () => { for (const tile of now.tiles) { tile.coord = null; tile.as = ''; } now.note = ''; now.cursor = null; paint(); }) : key('shuffle', 'Shuffle', shuffle),
     key('swap', 'Swap', () => { for (const tile of now.tiles) { tile.coord = null; tile.as = ''; } now.swapping = new Set(); now.cursor = null; now.note = ''; paint(); }, swapping || !puzzle.bag), go);
@@ -328,7 +405,7 @@ if (typeof window !== 'undefined' && typeof gamesPager !== 'undefined') (() => {
   }
   function tapBoard(event) {
     const coord = event.target.closest('[data-coord]')?.dataset.coord || (event.target.closest('.pz-cursor') && now.cursor?.coord);
-    if (!now || now.result || now.swapping || !coord || !free(coord)) return;
+    if (!now || now.result || now.swapping || now.checking || !coord || !free(coord)) return;
     now.note = '';
     if (Number.isInteger(now.picked)) return place(now.tiles[now.picked], coord);
     now.cursor = now.cursor?.coord !== coord ? { coord, down: false } : now.cursor.down ? null : { coord, down: true };
@@ -337,7 +414,7 @@ if (typeof window !== 'undefined' && typeof gamesPager !== 'undefined') (() => {
   function grab(node, tile) {
     node.addEventListener('click', event => event.stopPropagation());
     node.addEventListener('pointerdown', event => {
-      if (event.button || now.result) return;
+      if (event.button || now.result || now.checking) return;
       event.preventDefault();
       const box = node.getBoundingClientRect(), x0 = event.clientX, y0 = event.clientY, touch = event.pointerType !== 'mouse';
       let ghost = null, target = null, light = null;
@@ -391,7 +468,7 @@ if (typeof window !== 'undefined' && typeof gamesPager !== 'undefined') (() => {
   document.addEventListener('keydown', event => {
     if (!now || event.ctrlKey || event.metaKey || event.altKey || document.querySelector('.pick-sheet:not(.closing)')) return;
     if (event.key === 'Escape') { event.preventDefault(); return now.cursor ? (now.cursor = null, paint()) : close(); }
-    if (now.result || now.swapping) return;
+    if (now.result || now.swapping || now.checking) return;
     if (event.key === 'Enter' && !event.target.closest?.('button')) { event.preventDefault(); return attempt() && submit(); }
     if (!now.cursor) return;
     const { coord, down } = now.cursor, [row, col] = P.spot(coord), arrows = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[event.key];
@@ -420,24 +497,82 @@ if (typeof window !== 'undefined' && typeof gamesPager !== 'undefined') (() => {
   /* ---------- Checking a play ---------- */
   function submit() {
     const play = attempt();
-    if (!play) return;
-    const wrong = [...new Set(play.words.map(word => word.toUpperCase()).filter(word => !dictionary.has(word)))];
-    if (wrong.length) { now.note = wrong.join(', ') + (wrong.length > 1 ? ' aren’t words' : ' isn’t a word'); paint(); if (!still()) parts.beat.animate([0, -6, 6, -4, 4, 0].map(x => ({ transform: 'translateX(' + x + 'px)' })), { duration: 320 }); return; }
-    grade(option(play.key), { word: play.word, position: play.position, score: play.score, key: play.key });
+    if (play) void check({ word: play.word, position: play.position, score: play.score, key: play.key, swap: false }, play.words);
   }
   function submitSwap() {
     const letters = [...now.swapping].map(id => now.tiles[id].letter).join('');
-    now.swapped = letters;
-    grade(option(P.swapKey(letters)), { word: letters, position: '', score: 0, key: P.swapKey(letters), swap: true });
+    void check({ word: letters, position: '', score: 0, key: P.swapKey(letters), swap: true }, []);
   }
-  function grade(found, play) {
-    const { puzzle } = now, saved = mark(puzzle), loss = found ? puzzle.best.win - found.win : null, top = found && loss < .05;
+  async function check(play, words) {
+    const known = option(play.key), turn = now;
+    if (known) return grade(known);
+    const stop = turn.checking = new AbortController();
+    turn.checked = 0;
+    paint({ glide: false });
+    try {
+      const found = await valueOf(turn.puzzle, play, words, stop.signal, done => {
+        turn.checked = done;
+        if (now === turn) parts.keys.querySelector('.pz-checking')?.style.setProperty('--checked', done);
+      });
+      if (now !== turn) return;
+      turn.checking = null;
+      const saved = mark(turn.puzzle);
+      if (saved.seed !== turn.puzzle.seed) { saved.seed = turn.puzzle.seed; saved.more = []; }
+      saved.more = [...(saved.more || []), found];
+      P.rate(turn.puzzle, [...turn.puzzle.options, found]);
+      grade(found);
+    } catch (error) {
+      if (now !== turn) return;
+      turn.checking = null;
+      turn.note = error.words ? error.words.join(', ') + (error.words.length > 1 ? ' aren’t words' : ' isn’t a word') : 'That couldn’t be checked. Try again.';
+      paint({ glide: false });
+      if (!still()) parts.beat.animate([0, -6, 6, -4, 4, 0].map(x => ({ transform: 'translateX(' + x + 'px)' })), { duration: 320 });
+    }
+  }
+  // The engine's word list, asked one word at a time: with all but its last letter on a board, can that letter end it?
+  const words = new Map();
+  async function isWord(word, ask) {
+    if (!words.has(word)) {
+      const gridJson = JSON.stringify(Array.from({ length: 15 }, (_, row) => (row === 7 ? word.slice(0, -1) : '').padEnd(15, '.')));
+      const result = await ask('kibitz', { gridJson, rack: word.at(-1), playerScore: 0, opponentScore: 0, numMoves: 1000 });
+      if (result.error) throw new Error(result.error);
+      const grid = JSON.parse(gridJson), key = P.at(7, word.length - 1) + word.at(-1);
+      words.set(word, result.moves.some(move => move.action === 'place' && P.optionOf(move, grid)?.key === key));
+    }
+    return words.get(word);
+  }
+  // A play the review did not simulate: first whether it is legal, then its win chance on the review's own draws.
+  async function valueOf(puzzle, play, formed, signal, progress) {
+    const ask = (type, payload) => workerRequest(type, payload, { signal, priority: ANALYSIS_PRIORITY.view + ++viewRequestSequence });
+    const wrong = [];
+    for (const word of new Set(formed.map(item => item.toUpperCase()))) if (!await isWord(word, ask)) wrong.push(word);
+    if (wrong.length) throw Object.assign(new Error('Not a word'), { words: wrong });
+    const position = { gridJson: JSON.stringify(puzzle.grid), rack: puzzle.rack, playerScore: puzzle.me, opponentScore: puzzle.opp, bagCount: puzzle.bag, finalTurnsRemaining: 0 };
+    const down = /^[A-O]/.test(play.position), [, col, row] = /([A-O])(\d+)/.exec(down ? play.position : play.position.replace(/(\d+)(.)/, '$2$1')) || [];
+    const { selected: move } = await ask('evaluateMove', { ...position, customMove: play.swap ? { action: 'exchange', tiles: play.word } : { action: 'place', word: play.word, square: col + row, direction: down ? 'down' : 'across' } });
+    const starts = [];
+    for (let from = 0; from < puzzle.iterations; from += 16) starts.push(from);
+    let wins = 0, done = 0;
+    await Promise.all(starts.map(async from => {
+      const end = Math.min(puzzle.iterations, from + 16);
+      for (let offset = from; offset < end;) {
+        const batch = await ask('simulateReviewBatch', { ...position, candidates: [move], seed: puzzle.seed, offset, count: end - offset });
+        const [value] = batch.moves;
+        wins += value.shortTrials ? value.shortTrials.reduce((sum, trial) => sum + trial[0], 0) : value.winSum ?? value.win * batch.completed;
+        offset += batch.completed;
+        done += batch.completed;
+        progress(done / puzzle.iterations);
+      }
+    }));
+    return P.optionOf({ ...move, staticEquity: move.equity, win: wins / puzzle.iterations }, puzzle.grid);
+  }
+  function grade(found) {
+    const { puzzle } = now, saved = mark(puzzle), loss = puzzle.best.win - found.win, top = loss < .05, solved = loss < 2;
     saved.tries++;
-    const solved = found && loss < 2;
     if (solved) { if (!saved.solved && !saved.shown) { saved.solved = true; saved.solvedOn = saved.tries; } saved.win = Math.max(saved.win || 0, found.win); }
     if (top) saved.best = true;
     keep();
-    now.result = { play: found || play, option: found, loss, top, solved, look: found ? lookOf(loss) : '' };
+    now.result = { option: found, loss, top, solved, look: lookOf(loss) };
     now.cursor = null; now.swapping = null;
     paint({ glide: false });
     if (top && !still()) burst();
@@ -451,7 +586,7 @@ if (typeof window !== 'undefined' && typeof gamesPager !== 'undefined') (() => {
   const gradeChip = (loss, top) => makeElement('span', 'chart-pick-grade grade-' + P.gradeOf(loss) + ' grade-final' + (top ? ' grade-top' : ''), top ? 'Best' : NAMES[P.gradeOf(loss)]);
   function makeStrip() {
     const { puzzle, result } = now, open = mark(puzzle).best || mark(puzzle).shown, mine = result.option;
-    const low = Math.min(puzzle.played.win, mine ? mine.win : 100), span = Math.max(8, puzzle.best.win - low), from = Math.max(0, low - span * .08), to = puzzle.best.win + span * .06;
+    const low = Math.min(puzzle.played.win, mine.win), span = Math.max(8, puzzle.best.win - low), from = Math.max(0, low - span * .08), to = puzzle.best.win + span * .06;
     const x = win => (win - from) / (to - from) * 100;
     const strip = makeElement('div', 'pz-strip'), line = makeElement('div', 'pz-line');
     for (const item of puzzle.options) if (item.win >= from) { const dot = makeElement('i', 'pz-dot'); dot.style.left = x(item.win) + '%'; line.append(dot); }
@@ -465,23 +600,22 @@ if (typeof window !== 'undefined' && typeof gamesPager !== 'undefined') (() => {
     };
     point(puzzle.played.win, 'pz-was grade-' + P.gradeOf(puzzle.loss), 'In game', false);
     if (!result.top) point(puzzle.best.win, 'pz-top' + (open ? ' grade-top' : ' pz-hidden'), 'Best', false);
-    if (mine && mine !== puzzle.played) point(mine.win, 'pz-you ' + result.look, 'You', true);
+    if (mine.key !== puzzle.played.key) point(mine.win, 'pz-you ' + result.look, 'You', true);
     strip.append(line);
     strip.setAttribute('role', 'img');
-    strip.setAttribute('aria-label', 'Win chance: in the game ' + pct(puzzle.played.win) + (mine ? ', yours ' + pct(mine.win) : '') + ', best ' + pct(puzzle.best.win));
+    strip.setAttribute('aria-label', 'Win chance: in the game ' + pct(puzzle.played.win) + ', yours ' + pct(mine.win) + ', best ' + pct(puzzle.best.win));
     return strip;
   }
   function makeOptions() {
     const { puzzle, result } = now, list = makeElement('div', 'pz-options');
     const rows = puzzle.options.slice(0, 8);
-    for (const extra of [puzzle.played, result.option]) if (extra && !rows.includes(extra)) rows.push(extra);
+    for (const extra of [puzzle.played, result.option]) if (!rows.includes(extra)) rows.push(extra);
     for (const item of rows) {
       const loss = puzzle.best.win - item.win, row = button('pz-option', null, () => { now.looking = item; paint({ glide: false }); }), name = makeElement('span', 'pz-option-name');
       row.setAttribute('aria-pressed', String(now.looking === item));
       name.append(wordNode(item), makeElement('small', '', [item.position, item === puzzle.played && 'in game', item === result.option && 'you'].filter(Boolean).join(' · ')));
-      const worth = item.equity - item.score;
       row.append(makeElement('span', 'pz-rank grade-' + P.gradeOf(loss) + (loss < .05 ? ' grade-top' : ''), puzzle.options.indexOf(item) + 1), name,
-        makeElement('span', 'pz-num', item.swap ? '–' : item.score), leaveNode(item.leave, worth), makeElement('span', 'pz-num', pct(item.win)));
+        makeElement('span', 'pz-num', item.swap ? '–' : item.score), leaveNode(item.leave, item.keep), makeElement('span', 'pz-num', pct(item.win)));
       list.append(row);
     }
     const head = makeElement('div', 'pz-option pz-option-head');
@@ -496,15 +630,14 @@ if (typeof window !== 'undefined' && typeof gamesPager !== 'undefined') (() => {
     return node;
   }
   function paintResult() {
-    const { puzzle, result } = now, saved = mark(puzzle), open = saved.best || saved.shown, better = result.option ? puzzle.options.filter(item => item.win > result.option.win + .05).length : null;
+    const { puzzle, result } = now, saved = mark(puzzle), open = saved.best || saved.shown, better = puzzle.options.filter(item => item.win > result.option.win + .05).length;
     const old = parts.result.querySelector('.pz-options')?.scrollTop || 0;
     const head = makeElement('div', 'pz-result-head'), name = makeElement('span', 'pz-result-name');
     if (result.gave) name.append(makeElement('span', 'pz-answer', 'Answer'), wordNode(puzzle.best), makeElement('small', '', [puzzle.best.position, !puzzle.best.swap && puzzle.best.score + ' pts'].filter(Boolean).join(' · ')));
-    else name.append(wordNode(result.play), makeElement('small', '', [result.play.position, !result.play.swap && result.play.score + ' pts'].filter(Boolean).join(' · ')));
-    head.append(name, result.gave ? '' : result.option ? gradeChip(result.loss, result.top) : makeElement('span', 'chart-pick-grade grade-none', 'Off the list'));
+    else name.append(wordNode(result.option), makeElement('small', '', [result.option.position, !result.option.swap && result.option.score + ' pts'].filter(Boolean).join(' · ')));
+    head.append(name, result.gave ? '' : gradeChip(result.loss, result.top));
     const line = makeElement('p', 'pz-verdict');
     if (result.gave) line.textContent = puzzle.good > 1 ? plural(puzzle.good, 'play') + ' within 2 pp of each other' : 'The only play within 2 pp';
-    else if (!result.option) line.textContent = 'Too far down to simulate. Look for more.';
     else {
       const gain = result.option.win - puzzle.played.win;
       const change = result.option === puzzle.played ? 'That’s the one from the game' : signed(gain) + ' pp on ' + (puzzle.played.swap ? 'the swap' : puzzle.played.word.toUpperCase());
@@ -513,7 +646,7 @@ if (typeof window !== 'undefined' && typeof gamesPager !== 'undefined') (() => {
     const actions = makeElement('div', 'pz-actions'), next = following();
     const again = button('pz-key', 'Try again', () => { now.result = null; now.looking = null; now.note = ''; for (const tile of now.tiles) lift(tile); paint(); });
     const show = button('pz-key', 'Show answer', () => { if (!saved.solved) saved.shown = true; else saved.best = true; keep(); now.result = { ...result, gave: true }; now.looking = puzzle.best; paint({ glide: false }); });
-    const game = button('pz-key', 'Open game', () => { const from = game; screen.hidden = true; document.body.classList.remove('puzzle-open'); const { game: id, turn } = now.puzzle; now = null; paintPage(); void openGameAtTurn(id, turn, from); });
+    const game = button('pz-key', 'Open game', () => { const from = game, { game: id, turn } = now.puzzle; leave(); refresh(true); void openGameAtTurn(id, turn, from); });
     const forward = button('pz-play', next ? 'Next' : 'Done', () => next ? swapTo(next) : close());
     if (open) actions.append(game, forward); else if (result.solved) actions.append(again, show, forward); else actions.append(show, again);
     if (!open && !result.solved) again.className = 'pz-play';
@@ -522,8 +655,8 @@ if (typeof window !== 'undefined' && typeof gamesPager !== 'undefined') (() => {
     if (list) list.scrollTop = old;
   }
 
-  const real = window.renderGames;
-  window.renderGames = (...args) => { const out = real(...args); if (!now) paintPage(); return out; };
-  paintPage();
-  window.CrossplayPuzzlePage = { puzzles, open, paint: paintPage };
+  refresh(true);
+  // back: the phone's Back button. False when no puzzle is open.
+  const back = () => { if (!now) return false; if (document.querySelector('.pick-sheet:not(.closing)')) closeSheet(); else close(); return true; };
+  window.CrossplayPuzzlePage = { refresh, leave, back, open, get puzzles() { return puzzles; } };
 })();

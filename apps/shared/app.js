@@ -28,6 +28,7 @@
     },
     // The Android back button. Returns false when there is nothing left to go back to.
     back() {
+      if (window.CrossplayPuzzlePage?.back()) return true;
       if (document.body.classList.contains('game-open')) { window.closeGame(); return true; }
       if (!/\/(index\.html)?$/.test(location.pathname)) { location.href = './'; return true; }
       return false;
