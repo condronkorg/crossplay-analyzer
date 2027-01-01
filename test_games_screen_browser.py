@@ -48,6 +48,39 @@ class GamesScreenBrowserTest(unittest.TestCase):
         self.page.evaluate("setGamesView({ sort: 'oldest' })")
         self.page.wait_for_function('expected => (%s)() === expected' % edges, arg='0px,28px')
 
+    def test_a_game_card_is_three_short_lines_with_nothing_over_the_heart(self):
+        self.open_list()
+        self.page.evaluate(MANY_GAMES)
+        for width in (390, 360, 1280):
+            self.page.set_viewport_size({'width': width, 'height': 800})
+            result = self.page.evaluate("""() => {
+              const card = document.querySelector('.game-card'), label = card.querySelector('.game-progress-label');
+              card.querySelector('.game-progress').hidden = false;
+              label.textContent = '9 grades changed';
+              const box = node => node.getBoundingClientRect(), heart = box(card.parentElement.querySelector('.favorite-mark'));
+              return {height: box(card).height, gap: heart.left - box(label).right, below: heart.top - box(card.querySelector('.game-result')).bottom, text: card.textContent};
+            }""")
+            self.assertLess(result['height'], 105)
+            self.assertGreater(result['gap'], 0)
+            self.assertGreater(result['below'], 0)
+            self.assertNotIn('turns', result['text'])
+            self.assertNotIn('Your score', result['text'])
+
+    def test_the_analysis_mark_is_in_every_game_page_heading_and_opens_the_steps(self):
+        self.open_list()
+        self.page.locator('.game-card').first.click()
+        chips = self.page.locator('.reel-pane[data-pane="game"] .analysis-chip')
+        expect(chips.first).to_be_visible()
+        self.assertEqual(chips.count(), self.page.locator('.reel-pane[data-pane="game"] .reel-page-head').count())
+        self.assertEqual(self.page.evaluate("[...document.querySelectorAll('.reel-page-head')].filter(head => head.scrollWidth > head.clientWidth).length"), 0)
+        expect(self.page.locator('.review-topbar .analysis-chip')).to_be_hidden()
+        chips.first.click()
+        expect(self.page.locator('.analysis-steps-live li')).to_have_count(4)
+        self.page.locator('.analysis-sheet .define-close').click()
+        expect(self.page.locator('.analysis-sheet')).to_have_count(0)
+        self.page.set_viewport_size({'width': 1280, 'height': 800})
+        expect(self.page.locator('.review-topbar .analysis-chip')).to_be_visible()
+
     def sort_games(self):
         """Four games with known results: Ash twice, Birch, Cedar."""
         self.open_list()

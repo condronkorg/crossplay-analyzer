@@ -699,7 +699,6 @@ html[data-skin="times"] body:not([data-review-layout="classic"]) {
   .score-race-value { stroke: var(--paper); }
   .game-card-avatar { filter: grayscale(1) contrast(1.15); }
   .game-card-score { font-family: var(--head); font-size: 27px; line-height: 1; }
-  .game-card-score small { font-family: 'Times Text', serif; }
   .game-card { border-width: 0 0 1px !important; border-color: var(--line-strong) !important; background: none; box-shadow: none; }
 
   /* ---------- Board: a crossword grid. Premium squares are halftone, darker as they are worth more ---------- */

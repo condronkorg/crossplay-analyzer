@@ -19,21 +19,22 @@ body.review-unified:not(.game-open) .game-list {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; max-height: none; overflow: visible; margin-top: 8px;
 }
 body.review-unified .game-card {
-  display: grid; grid-template-columns: 42px minmax(0, 1fr); grid-template-areas: "avatar top" "avatar score" "avatar bottom" ". progress";
-  column-gap: 12px; min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface);
+  display: grid; grid-template-columns: 42px minmax(0, 1fr); grid-template-areas: "avatar top" "avatar score" "avatar bottom";
+  column-gap: 12px; min-width: 0; padding: 10px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface);
 }
 body.review-unified .game-card:hover:not(:disabled) { border-color: var(--line-strong); background: var(--hover); }
 body.review-unified .game-card-avatar {
-  display: grid; grid-area: avatar; align-self: start; width: 42px; height: 42px; border-color: var(--opp-border); background: var(--opp-fill); color: var(--opp-ink); font-size: 16px;
+  display: grid; grid-area: avatar; align-self: center; width: 42px; height: 42px; border-color: var(--opp-border); background: var(--opp-fill); color: var(--opp-ink); font-size: 16px;
 }
 body.review-unified .game-card-top { grid-area: top; font-size: 14px; }
 /* A long name gives way, so the result stays on the card. */
 body.review-unified .game-card-top > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 body.review-unified .game-card-top .game-result { flex: none; }
-body.review-unified .game-card-score { grid-area: score; margin-top: 4px; font-size: 24px; font-weight: 750; white-space: nowrap; }
-body.review-unified .game-card-score small { white-space: normal; text-align: right; line-height: 1.2; }
-body.review-unified .game-card-bottom { grid-area: bottom; margin-top: 6px; font-size: 11px; }
-.game-card-elo { color: var(--ink); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+body.review-unified .game-card-score { grid-area: score; margin-top: 2px; font-size: 24px; font-weight: 750; line-height: 1.15; }
+body.review-unified .game-card-score .lower { font-weight: 650; }
+/* One line: the date, then how far the analysis is. It ends before the heart. */
+body.review-unified .game-card-bottom { grid-area: bottom; gap: 7px; min-height: 18px; margin: 4px 26px 0 0; font-size: 12px; white-space: nowrap; }
+.game-card-elo { color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }
 body.review-unified .game-result { padding: 2px 8px; border-radius: 999px; font-size: 10.5px; letter-spacing: .06em; }
 @media (max-width: 820px) {
   body.review-unified:not(.game-open) .games-panel { padding: 14px; }
@@ -699,7 +700,6 @@ html:not([data-skin="classic"]):not([data-skin="deluxe"]) .grade-count-mark { fo
 .grade-count.grade-mistake { --g: var(--cp-mistake); } .grade-count.grade-blunder { --g: var(--cp-blunder); }
 .grade-count b { min-width: 16px; font-size: 15px; }
 .grade-count.grade-zero { opacity: .45; }
-.summary-status { margin: 0; padding-bottom: 8px; color: var(--muted); font-size: 11px; }
 
 /* Space between the score box, the numbers and the end of the page. */
 .summary-panel > .summary-stats { margin-top: 8px; }
@@ -713,7 +713,6 @@ html:not([data-skin="classic"]):not([data-skin="deluxe"]) .grade-count-mark { fo
 
 /* The end of the page: how far the analysis is, and the game as an image to share. */
 .summary-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
-.summary-foot .summary-status { min-width: 0; padding: 0; }
 .summary-image-button { flex: none; min-height: 30px; padding: 2px 11px; font-size: 12px; }
 .game-image-dialog {
   width: min(540px, calc(100% - 24px)); max-height: calc(100dvh - 24px); overflow: auto;
@@ -1422,11 +1421,72 @@ body[data-review-layout="phone"] .moves-table th:nth-child(6) { width: 13%; }
 /* Desktop rows are packed 1px and 3px tighter, so the header follows. */
 body[data-review-layout="desktop"] .reel-col-log .move-list-who { gap: 4px; padding-left: 22px; }
 body[data-review-layout="desktop"] .reel-col-log .move-list-cols { gap: 4px; }
-/* Games list: analysis progress under each card's details. */
-body.review-unified .game-card .game-progress { grid-area: progress; display: flex; align-items: center; gap: 8px; margin-top: 8px; }
-body.review-unified .game-card .game-progress[hidden] { display: none; }
-body.review-unified .game-card .game-progress-label { flex: none; white-space: nowrap; }
-body.review-unified .game-card .game-progress-bar { flex: 1 1 auto; }
+/* ---------- Analysis marks: a filling ring, an outlined check, a solid check, and a check in a turning ring ---------- */
+.analysis-mark { --tone: var(--green); flex: none; width: 15px; height: 15px; overflow: visible; fill: none; }
+.mark-track { stroke: var(--line-strong); stroke-width: 2.2; opacity: .55; transition: opacity .35s; }
+.mark-arc { stroke: var(--tone); stroke-width: 2.2; stroke-dasharray: 100; stroke-dashoffset: calc(100 - var(--share, 0)); transform: rotate(-90deg); transform-origin: 10px 10px; transition: stroke-dashoffset .5s ease, stroke .35s; }
+.mark-disc { fill: var(--tone); transform: scale(0); transform-origin: 10px 10px; transition: transform .38s cubic-bezier(.3, .8, .3, 1); }
+.mark-tick { stroke: var(--green); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; transition: stroke-dashoffset .35s .12s ease, opacity .1s .12s, stroke .3s; }
+.mark-bang { stroke: var(--tone); stroke-width: 2.3; stroke-linecap: round; opacity: 0; }
+.mark-turner { transform-origin: 10px 10px; }
+.analysis-mark:is([data-kind="graded"], [data-kind="final"], [data-kind="updating"]) .mark-tick { stroke-dashoffset: 0; opacity: 1; }
+.analysis-mark:is([data-kind="graded"], [data-kind="final"], [data-kind="failed"]) .mark-track { opacity: 0; }
+.analysis-mark[data-kind="final"] .mark-disc { transform: none; }
+.analysis-mark[data-kind="final"] .mark-tick { stroke: var(--on-accent); }
+.analysis-mark[data-kind="updating"] { --tone: var(--points); }
+.analysis-mark[data-kind="paused"] { --tone: var(--muted); }
+.analysis-mark[data-kind="failed"] { --tone: var(--alert); }
+.analysis-mark[data-kind="failed"] .mark-bang { opacity: 1; }
+.analysis-mark.turning .mark-turner { animation: analysis-turn 1.5s var(--turned, 0ms) linear infinite; }
+@keyframes analysis-turn { to { transform: rotate(360deg); } }
+.game-progress { min-width: 0; }
+.game-progress-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.game-progress.progress-error { color: var(--alert); }
+.game-progress.grades-changed { color: var(--points); font-weight: 700; }
+/* In a review: every page's heading on phones, the top bar on wider screens. */
+body.review-unified .analysis-chip, body.review-unified .analysis-chip:hover:not(:disabled) {
+  position: relative; display: inline-flex; align-items: center; justify-content: flex-end; gap: 5px; align-self: center; min-height: 0; padding: 3px 2px; border: 0; background: none; color: var(--muted);
+  font: inherit; font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; letter-spacing: 0; text-transform: none; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.analysis-chip[hidden], body.review-unified .analysis-chip[hidden] { display: none; }
+body.review-unified .reel-page-head .analysis-chip { margin: -4px 10px -4px auto; }
+body.review-unified .reel-page-head:has(> .favorite-button) .analysis-chip { margin-left: 0; }
+.analysis-chip::after { content: ''; position: absolute; inset: -12px -6px; }
+.analysis-chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
+body[data-review-layout="phone"] .reel-page-head > * { flex: none; white-space: nowrap; }
+.review-topbar .analysis-chip { display: none; }
+body[data-review-layout="desktop"].review-unified .review-topbar .analysis-chip:not([hidden]) { min-width: 116px; font-size: 13px; }
+body[data-review-layout="phone"].review-unified .review-topbar .analysis-chip { display: none; }
+.review-topbar .analysis-mark { width: 18px; height: 18px; }
+/* Turns whose grade changed when an older game was searched again. */
+body.review-unified .summary-changes, body.review-unified .summary-changes:hover:not(:disabled) {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 2px 11px; border: 1px solid color-mix(in srgb, var(--points) 55%, transparent); border-radius: 999px; background: none; color: var(--points); font-size: 12px; font-weight: 700; }
+.summary-changes::after { content: '\203A'; font-size: 15px; line-height: 1; }
+.summary-foot .summary-image-button { margin-left: auto; }
+.grade-changed .move-cell-lost { position: relative; }
+.grade-changed .move-cell-lost::after { content: ''; position: absolute; top: -3px; right: -3px; width: 7px; height: 7px; border-radius: 50%; background: var(--points); box-shadow: 0 0 0 1.5px var(--surface); }
+.move-pick-was { margin: 4px 0 0; color: var(--points); font-size: 12px; font-weight: 700; }
+/* The sheet with the steps. */
+.analysis-title { display: inline-flex; align-items: center; gap: 8px; }
+.analysis-title .analysis-mark { width: 21px; height: 21px; }
+.analysis-lead { min-height: 2.8em; margin: 0 0 10px; color: var(--muted); font-size: 14px; line-height: 1.4; }
+.analysis-steps { display: grid; margin: 0; padding: 0; border-top: 1px solid var(--line); list-style: none; }
+.analysis-steps li { display: flex; align-items: center; gap: 10px; min-height: 42px; border-bottom: 1px solid var(--line-soft); color: var(--ink); font-size: 14.5px; font-weight: 600; }
+.analysis-steps .analysis-mark { width: 17px; height: 17px; }
+.analysis-step-state { margin-left: auto; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.analysis-changes { overflow: hidden; }
+.analysis-changes-title { margin: 16px 0 2px; color: var(--muted); font-size: 12px; font-weight: 700; }
+body.review-unified .analysis-change, body.review-unified .analysis-change:hover:not(:disabled) {
+  display: flex; align-items: center; gap: 7px; width: 100%; min-height: 48px; padding: 4px 0; border: 0; border-top: 1px solid var(--line-soft); border-radius: 0; background: none; color: var(--ink); font-size: 14px; font-weight: 650; text-align: left; }
+.analysis-change-no { min-width: 18px; color: var(--muted); font-size: 12px; text-align: right; }
+.analysis-change-word { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.analysis-change-word small { display: block; color: var(--muted); font-size: 11.5px; font-weight: 500; }
+.analysis-change .chart-pick-grade { padding: 3px 8px; font-size: 11px; }
+.analysis-change .was { opacity: .55; }
+.analysis-key { margin-top: 12px; }
+.analysis-key summary { padding: 6px 0; color: var(--muted); font-size: 13px; font-weight: 650; cursor: pointer; }
+.analysis-key li { min-height: 36px; font-size: 13.5px; }
+@media (prefers-reduced-motion: reduce) { .analysis-mark * { transition: none; animation: none !important; } }
 /* Games list: each opponent's avatar in a muted color of its own from the skin's palette (same shape as before). */
 body.review-unified .game-card-avatar.opponent-tile { --pc0: #6f8f7c; --pc1: #8e9c74; --pc2: #728f98; --pc3: #a08c69; --pc4: #8a7d97; --pc5: #9a7a70; --pc-ink: #fff; }
 :root[data-skin="pastel"] body.review-unified .game-card-avatar.opponent-tile { --pc0: #c9b8e2; --pc1: #b4d3e6; --pc2: #efc5cd; --pc3: #c4dfc1; --pc4: #efd9b0; --pc5: #d8c7b9; --pc-ink: #2b2838; }
@@ -1736,11 +1796,11 @@ html:is([data-skin="holiday"], [data-skin="fourth"], [data-skin="valentine"], [d
    The outline is the card's own border, 1px thicker with 1px less padding: even all around, and nothing shifts. */
 .game-item { transition: transform .12s ease-out; }
 .game-item:has(> .game-card:active) { transform: scale(.98); }
-body.review-unified .game-card:is(.selected, .opening) { padding: 13px; border: 2px solid var(--green) !important; }
+body.review-unified .game-card:is(.selected, .opening) { padding: 9px 13px; border: 2px solid var(--green) !important; }
 .game-card.opening { animation: game-opening 1s .15s ease-in-out infinite alternate; }
 @keyframes game-opening { to { opacity: .55; } }
 
-/* ---------- Favorites: a heart, or a special theme's own mark (FAVORITE_MARKS in index.html), under the opponent on each card, beside the Summary's title, and in the top bar on wide screens ---------- */
+/* ---------- Favorites: a heart, or a special theme's own mark (FAVORITE_MARKS in index.html), under the result on each card, beside the Summary's title, and in the top bar on wide screens ---------- */
 .game-item { position: relative; display: grid; min-width: 0; }
 .favorite-button { display: none; }
 body.review-unified .favorite-button, body.review-unified .favorite-button:hover:not(:disabled) {
@@ -1765,7 +1825,7 @@ body.review-unified .favorite-button, body.review-unified .favorite-button:hover
 .favorite-button:active svg { transform: scale(.86); }
 .favorite-button.beat svg { animation: favorite-beat .42s cubic-bezier(.3, .7, .3, 1); }
 @keyframes favorite-beat { 0% { transform: scale(.86); } 45% { transform: scale(1.28); } 75% { transform: scale(.96); } }
-body.review-unified .game-item > .favorite-button { position: absolute; top: 62px; left: 14px; }
+body.review-unified .game-item > .favorite-button { position: absolute; right: 3px; bottom: 1px; }
 /* Taller than its line for the tap, without making the line taller. */
 body.review-unified .reel-page-head > .favorite-button { order: -1; align-self: center; margin: -12px auto -12px -4px; }
 body[data-review-layout="phone"] .review-topbar > .favorite-button { display: none !important; }
