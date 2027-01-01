@@ -36,7 +36,7 @@
     async open(id) {
       if (onReviewPage()) {
         while (entryStarting) await pause(100);
-        void openGame(id);
+        void openGameBehindEntry(id);
       } else location.href = './?review=' + encodeURIComponent(id);
     },
     check: ask => void checkForGames(ask),

@@ -19,7 +19,9 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-import websocket  # pip install websocket-client
+import imageio_ffmpeg  # pip install websocket-client numpy imageio-ffmpeg
+import numpy
+import websocket
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from crossplay_server import game_review, summarize_game  # noqa: E402
@@ -206,7 +208,7 @@ def finish_a_game(name):
     wait('the check to end', analysis_ended)
 
 
-def tap_the_notice(name):
+def tap_the_notice(name, running=False):
     shell('cmd', 'statusbar', 'expand-notifications')
     time.sleep(3)
     screenshot(f'android-notification-{name}.png')
@@ -215,13 +217,40 @@ def tap_the_notice(name):
     if not place:
         raise SystemExit('The notification is not on the screen')
     left, top, right, bottom = map(int, place.groups())
+    recording = subprocess.Popen(['adb', 'shell', 'screenrecord', '--time-limit', '12', '/sdcard/tap.mp4'])
+    time.sleep(2)
     shell('input', 'tap', str((left + right) // 2), str((top + bottom) // 2))
     opened = wait('the tapped game', lambda: evaluate("document.querySelector('#reviewPanel.reel-shell') && activeGameId"))
     print('The notification of', name, 'opened', opened)
     if opened != name:
         raise SystemExit('That is another game')
-    time.sleep(2)
+    recording.wait(timeout=60)
     screenshot(f'android-opened-{name}.png')
+    check_the_intro(name, running)
+
+
+def check_the_intro(name, running):
+    """The loading screen must come before the game, and the screen that was left open must not show at all."""
+    video = Path(sys.argv[1]) / f'android-tap-{name}.mp4'
+    adb('pull', '/sdcard/tap.mp4', str(video))
+    width, height = (int(side) for side in shell('wm', 'size').split()[-1].split('x'))
+    frames = subprocess.Popen([imageio_ffmpeg.get_ffmpeg_exe(), '-v', 'error', '-i', str(video), '-r', '30', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
+                              stdout=subprocess.PIPE)
+    tile, old, number = [], [], -1
+    while len(raw := frames.stdout.read(height * width * 3)) == height * width * 3:
+        number += 1
+        frame = numpy.frombuffer(raw, numpy.uint8).reshape(height, width, 3).astype(numpy.int16)
+        cream = (numpy.abs(frame - (243, 236, 216)).max(axis=2) < 7).sum()
+        # The games screen was painted in this color before the app was left.
+        marked = ((frame[..., 0] > 200) & (frame[..., 1] < 90) & (frame[..., 2] > 200)).sum()
+        if cream > (width * .15) ** 2: tile.append(number)
+        if marked > width * height * .02: old.append(number)
+    frames.wait()
+    print('  frames with the tile', tile[:1], tile[-1:], len(tile), 'with the old screen', old, 'of', number + 1)
+    if running and old:
+        raise SystemExit('The old screen shows before the loading screen')
+    if len(tile) < 15:
+        raise SystemExit('The loading screen does not show')
 
 
 def leave(close=False):
@@ -247,9 +276,11 @@ wait('the regular check to be planned', lambda: 'waiting' in job_state(REGULAR_C
 if notices()[0]:
     raise SystemExit('A game that was already there was announced')
 
+# The games screen in a color of its own, to see whether it shows when the notification brings the app back.
+evaluate("document.querySelector('.games-panel').style.background = '#ff00ff'")
 leave()
 finish_a_game('late1game')
-tap_the_notice('late1game')
+tap_the_notice('late1game', running=True)
 leave(close=True)
 finish_a_game('late2game')
 tap_the_notice('late2game')

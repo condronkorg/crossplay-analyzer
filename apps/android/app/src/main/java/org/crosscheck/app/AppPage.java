@@ -92,10 +92,24 @@ final class AppPage {
         handler.postDelayed(this::close, SAVE_MS);
     }
 
-    /** Opens a game, also when Android has only just started the app again and the page isn't there yet. */
-    void open(String game, String hash) {
-        web.evaluateJavascript("Boolean(window.CrosscheckBridge && (CrosscheckBridge.open('" + game + "'), true))", opened -> {
-            if (!closed && !"true".equals(opened)) web.loadUrl("https://" + HOST + "/?review=" + game + hash);
+    /**
+     * Opens a game, also when Android has only just started the app again and the page isn't there yet. `ready` runs
+     * when the page shows its loading screen. It doesn't when another page has to load first (Owner.shown follows).
+     */
+    void open(String game, String hash, Runnable ready) {
+        web.evaluateJavascript("window.CrosscheckBridge ? (CrosscheckBridge.open('" + game + "'), " +
+            "document.documentElement.dataset.entry ? 'shown' : 'loading') : 'none'", opened -> {
+            if (closed) return;
+            if ("\"none\"".equals(opened)) web.loadUrl("https://" + HOST + "/?review=" + game + hash);
+            else if ("\"shown\"".equals(opened)) afterDrawing(ready);
+        });
+    }
+
+    /** Runs `next` once what the page shows now is on the screen. */
+    void afterDrawing(Runnable next) {
+        web.postVisualStateCallback(0, new WebView.VisualStateCallback() {
+            @Override
+            public void onComplete(long id) { next.run(); }
         });
     }
 

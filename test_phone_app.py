@@ -481,8 +481,30 @@ class PhoneAppBrowserTest(unittest.TestCase):
     def test_a_tapped_notification_opens_its_game(self):
         self.sign_in()
         game = self.page.evaluate("games.find(game => game.status === 'completed').id")
-        self.page.evaluate('id => CrosscheckBridge.open(id)', game)
+        # The loading screen covers what was open at once, and the game is drawn behind it.
+        seen = self.page.evaluate('''async id => {
+          const root = document.documentElement, panel = document.getElementById('reviewPanel'), entry = document.getElementById('entry');
+          const frame = () => new Promise(requestAnimationFrame), bare = [];
+          openSheet('Sort and filter', document.createElement('p'));
+          openTuning();
+          CrosscheckBridge.open(id);
+          const covered = root.dataset.entry, words = document.getElementById('entryStatus').textContent, began = performance.now();
+          while (root.dataset.entry || entryLeaving) {
+            if (panel.textContent.startsWith('Loading') && getComputedStyle(entry).opacity !== '1') bare.push(performance.now() - began);
+            await frame();
+          }
+          return {covered, words, bare, time: performance.now() - began, drawn: panel.classList.contains('reel-shell'),
+            left: document.querySelectorAll('.define-sheet, .tuning-screen:not([hidden])').length};
+        }''', game)
+        self.assertEqual([seen['covered'], seen['words'], seen['bare'], seen['drawn'], seen['left']], ['loading', 'Loading game review', [], True, 0])
+        self.assertGreater(seen['time'], 1600)
         expect(self.page.locator('#reviewPanel.reel-shell')).to_be_visible()
+        # A game that can't be opened still says so, and the loading screen goes.
+        self.offline = True
+        self.page.evaluate("CrosscheckBridge.open('unknowngame')")
+        expect(self.page.locator('.review-placeholder .back-to-games')).to_be_visible()
+        expect(self.page.locator('html:not([data-entry])')).to_have_count(1)
+        self.offline = False
         self.page.goto('about:blank')
         # Android can hand over the tap while the page is still starting.
         self.context.add_init_script("if (location.hash === '#tapped') addEventListener('DOMContentLoaded', () => CrosscheckBridge.open('%s'))" % game)

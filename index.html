@@ -841,7 +841,10 @@
   </div>
 </section>
 <script>
-  if (new URLSearchParams(location.search).has('game')) document.getElementById('entryStatus').textContent = 'Loading the game';
+  {
+    const address = new URLSearchParams(location.search), opening = address.has('review') ? 'Loading game review' : address.has('game') && 'Loading the game';
+    if (opening) document.getElementById('entryStatus').textContent = opening;
+  }
   // New Year's, from review-skins.js: the tile wears a party hat, and confetti opens the games (leaveEntry).
   if (document.documentElement.dataset.occasion === 'newyear' && document.documentElement.dataset.entry) {
     const entry = document.getElementById('entry'), party = document.createElement('div'), hat = document.createElement('span');
@@ -1309,6 +1312,32 @@ function stopLeavingEntry() {
   putEntryControlsBack();
   byId('entry').classList.remove('leaving', 'holding');
   for (const animation of animations) animation.cancel();
+}
+// A tapped notification, when the app is already running: the loading screen comes back over whatever was open, and
+// the game loads and is drawn behind it. Then it leaves the way it does after a start. The app fades it in
+// (Cover in MainActivity.java), so here it is up at once.
+async function openGameBehindEntry(gameId) {
+  const entry = byId('entry');
+  entryStarting = true;  // syncEntry leaves the screen up until the game is there
+  byId('entryStatus').textContent = 'Loading game review';
+  entry.classList.remove('settled');
+  quickEntry = false;
+  entrySeenAt = performance.now();
+  // A glide that is still running right after signing in would make showEntry wait.
+  for (const animation of entry.querySelector('.entry-logo').getAnimations()) animation.cancel();
+  showEntry('loading');
+  // Nothing that was open on the old screen may be left on top of the game.
+  for (const sheet of document.querySelectorAll('.define-sheet')) sheet.remove();
+  for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+  closeTuning();
+  try {
+    // Drawing a game keeps a phone busy, so the fade goes first.
+    await new Promise(done => setTimeout(done, 250));
+    await openGame(gameId);
+  } finally {
+    entryStarting = false;
+    syncEntry();
+  }
 }
 function watchSlowEntry() {
   if (new URL(location.href).searchParams.has('game')) return;  // behind a shared game there is nothing to open

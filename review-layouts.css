@@ -1853,7 +1853,7 @@ body[data-review-layout="classic"] .explore-continuation { display: inline-block
 html[data-entry] { overflow: hidden; }
 html:has(.entry.leaving) { overflow: hidden; }
 .entry {
-  position: fixed; inset: 0; z-index: 50; visibility: hidden; display: flex; flex-direction: column; box-sizing: border-box;
+  position: fixed; inset: 0; z-index: 70; visibility: hidden; display: flex; flex-direction: column; box-sizing: border-box;
   padding: max(20px, env(safe-area-inset-top)) 26px max(20px, env(safe-area-inset-bottom)); overflow-y: auto; background: var(--paper); color: var(--ink);
   pointer-events: none;
 }
@@ -1916,7 +1916,7 @@ html[data-launch] :is(.entry-name, .entry-status) { opacity: 0; }
 .entry-hat { position: absolute; top: -61px; left: -14px; width: 72px; transform: rotate(-19deg); transform-origin: 50% 92%; }
 .entry-hat svg { display: block; width: 100%; overflow: visible; }
 html[data-launch] .entry-hat { opacity: 0; }  /* Android's launch screen shows a bare tile */
-.entry-party { position: fixed; inset: 0; z-index: 51; display: none; overflow: hidden; pointer-events: none; }
+.entry-party { position: fixed; inset: 0; z-index: 71; display: none; overflow: hidden; pointer-events: none; }
 .entry-party.go { display: block; }
 .entry-party i {
   position: absolute; top: var(--from-y); left: var(--from-x); width: var(--w); height: var(--h); margin: calc(var(--h) / -2) calc(var(--w) / -2);

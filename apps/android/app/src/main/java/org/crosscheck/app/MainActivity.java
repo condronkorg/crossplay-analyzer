@@ -8,6 +8,7 @@ import android.content.ClipboardManager;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Insets;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -36,6 +37,8 @@ public final class MainActivity extends Activity implements AppPage.Owner {
     private static final int NOTICES = 3;
     private static final int LONGEST_LAUNCH_MS = 6000;
     private static final int NO_LAUNCH_SCREEN_MS = 600;
+    private static final int LONGEST_COVER_MS = 3000;
+    private static final int COVER_MS = 200;
     private static MainActivity current;  // main thread only
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -51,6 +54,9 @@ public final class MainActivity extends Activity implements AppPage.Owner {
     private View launchScreen;
     private boolean pageShown;
     private boolean launching;
+    private View cover;
+    private boolean seen;  // since it was last in the background
+    private final Runnable uncover = this::uncover;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -106,6 +112,7 @@ public final class MainActivity extends Activity implements AppPage.Owner {
     protected void onStop() {
         super.onStop();
         onScreen = false;
+        seen = false;
         if (analyzing) Background.carryOn(this);
         Notices.updateProgress(getApplicationContext());
     }
@@ -153,10 +160,7 @@ public final class MainActivity extends Activity implements AppPage.Owner {
         float pixels = shift / getResources().getDisplayMetrics().density;
         view.evaluateJavascript(String.format(Locale.ROOT,
             "document.documentElement.style.setProperty('--entry-shift', '%.2fpx')", pixels),
-            done -> view.postVisualStateCallback(0, new WebView.VisualStateCallback() {
-                @Override
-                public void onComplete(long id) { pageIsShown(); }
-            }));
+            done -> page.afterDrawing(this::pageIsShown));
     }
 
     private void showWeb(String address) {
@@ -166,9 +170,32 @@ public final class MainActivity extends Activity implements AppPage.Owner {
         root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
+    // A tapped notification brings the app back with whatever was open. An empty screen in the page's color hides
+    // that until the page shows its loading screen, and then fades. If the app is being looked at, it fades in too.
+    private void coverPage(boolean atOnce) {
+        handler.removeCallbacks(uncover);
+        if (cover != null) root.removeView(cover);
+        cover = new View(this);
+        cover.setBackgroundColor(((ColorDrawable) root.getBackground()).getColor());
+        root.addView(cover, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (!atOnce) {
+            cover.setAlpha(0);
+            cover.animate().alpha(1).setDuration(COVER_MS);
+        }
+        handler.postDelayed(uncover, LONGEST_COVER_MS);
+    }
+
+    private void uncover() {
+        handler.removeCallbacks(uncover);
+        View old = cover;
+        cover = null;
+        if (old != null) old.animate().alpha(0).setDuration(COVER_MS).withEndAction(() -> root.removeView(old));
+    }
+
     @Override
     public void shown(WebView view) {
         if (launching) lineUpLoadingScreen(view);
+        else if (cover != null) page.afterDrawing(this::uncover);
     }
 
     // Start the page again instead of closing the app.
@@ -288,7 +315,7 @@ public final class MainActivity extends Activity implements AppPage.Owner {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         String game = tappedGame(intent);
-        if (game != null) page.open(game, launching ? "#launch" : "");
+        if (game != null) openTapped(game);
         Uri url = intent.getData();
         if (authCall == null || url == null || !"crosscheck".equals(url.getScheme())) return;
         try {
@@ -299,9 +326,19 @@ public final class MainActivity extends Activity implements AppPage.Owner {
         authCall = null;
     }
 
+    private void openTapped(String game) {
+        if (launching) { page.open(game, "#launch", () -> {}); return; }
+        // Android pauses the app for a moment to hand over the tap, also when it is on the screen.
+        boolean away = !seen;
+        coverPage(away);
+        AppPage asked = page;
+        handler.postDelayed(() -> { if (page == asked) page.open(game, "", this::uncover); }, away ? 0 : COVER_MS);
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
+        seen = true;
         // Coming back without an answer means the browser was closed. onNewIntent runs before this.
         if (authCall != null) {
             fail(authCall, "cancelled", "Google sign-in was closed before it finished.");
