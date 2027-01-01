@@ -103,7 +103,8 @@ if (typeof window !== 'undefined' && typeof gamesPager !== 'undefined') (() => {
     shuffle: ['M4 7h3.500c5 0 4.500 10 9.500 10h3', 'M4 17h3.500c1.700 0 2.700-1.200 3.500-2.700', 'M13 9.700C13.800 8.200 14.800 7 17 7h3', 'M17.500 4.500 20 7l-2.500 2.500', 'M17.500 14.500 20 17l-2.500 2.500'],
     recall: ['M5 9h9a5 5 0 0 1 0 10H8', 'M9 5 5 9l4 4'], swap: ['M4 8h14', 'M15 5l3 3-3 3', 'M20 16H6', 'M9 13l-3 3 3 3'],
     hint: ['M9.500 17.500h5', 'M10.500 20.500h3', 'M12 3.500a5.700 5.700 0 0 0-3.400 10.300c.6.500.9 1.200.9 1.900v.3h5v-.3c0-.7.3-1.400.9-1.900A5.700 5.700 0 0 0 12 3.500z'],
-    check: ['M5 12.500l4.500 4.500L19 7.500'], eye: ['M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z', 'M12 9.300a2.700 2.700 0 1 0 0 5.400 2.700 2.700 0 0 0 0-5.400z'], back: ['M19 12H5', 'M11 6l-6 6 6 6'], next: ['M9 6l6 6-6 6']
+    check: ['M5 12.500l4.500 4.500L19 7.500'], eye: ['M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z', 'M12 9.300a2.700 2.700 0 1 0 0 5.400 2.700 2.700 0 0 0 0-5.400z'], back: ['M19 12H5', 'M11 6l-6 6 6 6'], next: ['M9 6l6 6-6 6'],
+    dice: ['M7.500 4h9A3.500 3.500 0 0 1 20 7.500v9a3.500 3.500 0 0 1-3.500 3.500h-9A3.500 3.500 0 0 1 4 16.500v-9A3.500 3.500 0 0 1 7.500 4z', 'M8.700 8.700h.01', 'M15.300 8.700h.01', 'M12 12h.01', 'M8.700 15.300h.01', 'M15.300 15.300h.01']
   };
   const icon = name => filterIcon(ICONS[name], 'pz-icon');
   const rackTile = letter => {
@@ -154,6 +155,11 @@ if (typeof window !== 'undefined' && typeof gamesPager !== 'undefined') (() => {
     const list = ofOpponent().filter(puzzle => view.show === 'all' || (stateOf(puzzle) === 'solved') === (view.show === 'solved'));
     return list.sort(view.sort === 'newest' ? (a, b) => b.timestamp - a.timestamp || a.turn - b.turn : (a, b) => b.loss - a.loss);
   }
+  // Any listed puzzle still to solve but the open one; once they are all done, any of them.
+  function randomPuzzle() {
+    const others = shown().filter(puzzle => puzzle.id !== now?.puzzle.id), fresh = others.filter(puzzle => !['solved', 'shown'].includes(stateOf(puzzle))), from = fresh.length ? fresh : others;
+    return from[Math.floor(Math.random() * from.length)];
+  }
   const lossChip = puzzle => makeElement('span', 'pz-loss grade-' + P.gradeOf(puzzle.loss), '−' + puzzle.loss.toFixed(1));
   function makeRow(puzzle) {
     const state = stateOf(puzzle), row = button('pz-row pz-' + state, null, () => open(puzzle, row));
@@ -193,6 +199,13 @@ if (typeof window !== 'undefined' && typeof gamesPager !== 'undefined') (() => {
       go.append(makeElement('span', '', solved.length ? 'Next puzzle' : 'Start'), icon('next'));
       parts.push(go);
     }
+    if (list.length > 1) {
+      const any = button('pz-key pz-random', null, () => open(randomPuzzle(), any)), row = makeElement('div', 'pz-start');
+      any.append(icon('dice'), makeElement('span', '', 'Random'));
+      any.setAttribute('aria-label', 'Random puzzle');
+      row.append(...parts.splice(1), any);
+      parts.push(row);
+    }
     page.replaceChildren(...parts, head, rows);
   }
   function explain() {
@@ -220,15 +233,16 @@ if (typeof window !== 'undefined' && typeof gamesPager !== 'undefined') (() => {
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const parts = {};
   function build() {
-    const top = makeElement('header', 'pz-top'), back = button('pz-round', null, close), skip = button('pz-round', null, () => step(1)), before = button('pz-round', null, () => step(-1));
+    const top = makeElement('header', 'pz-top'), back = button('pz-round', null, close), skip = button('pz-round', null, () => step(1)), before = button('pz-round', null, () => step(-1)), any = button('pz-round', null, () => { const next = randomPuzzle(); if (next) swapTo(next); });
     back.append(icon('back')); back.setAttribute('aria-label', 'Back to puzzles');
     skip.append(icon('next')); skip.setAttribute('aria-label', 'Next puzzle');
     before.append(icon('next')); before.classList.add('pz-flip'); before.setAttribute('aria-label', 'Previous puzzle');
-    Object.assign(parts, { title: makeElement('div', 'pz-title'), scores: makeElement('div', 'pz-scores'), board: makeElement('div', 'pz-board'), beat: makeElement('div', 'pz-beat'), rack: makeElement('div', 'pz-rack'), keys: makeElement('div', 'pz-keys'), result: makeElement('div', 'pz-result'), hand: makeElement('div', 'pz-hand'), foot: makeElement('div', 'pz-foot'), before, skip });
+    any.append(icon('dice')); any.setAttribute('aria-label', 'Random puzzle');
+    Object.assign(parts, { title: makeElement('div', 'pz-title'), scores: makeElement('div', 'pz-scores'), board: makeElement('div', 'pz-board'), beat: makeElement('div', 'pz-beat'), rack: makeElement('div', 'pz-rack'), keys: makeElement('div', 'pz-keys'), result: makeElement('div', 'pz-result'), hand: makeElement('div', 'pz-hand'), foot: makeElement('div', 'pz-foot'), before, skip, any });
     parts.beat.setAttribute('role', 'status');
     parts.hand.append(parts.beat, parts.rack, parts.keys);
     parts.foot.append(parts.hand, parts.result);
-    top.append(back, parts.title, before, skip);
+    top.append(back, parts.title, any, before, skip);
     const side = makeElement('div', 'pz-side');
     side.append(parts.scores, parts.foot);
     screen.replaceChildren(top, parts.board, side);
@@ -241,6 +255,7 @@ if (typeof window !== 'undefined' && typeof gamesPager !== 'undefined') (() => {
     const title = makeElement('strong', '', index < 0 ? 'Puzzle' : 'Puzzle ' + (index + 1) + ' of ' + list.length);
     parts.title.replaceChildren(title, makeElement('small', '', shortDate(puzzle.timestamp) + ' · turn ' + (puzzle.turn + 1)));
     parts.before.disabled = index <= 0;
+    parts.any.disabled = !list.some(item => item.id !== puzzle.id);
     parts.skip.disabled = index < 0 || index >= list.length - 1;
     const side = (name, score, mine) => {
       const node = makeElement('div', 'pz-score ' + (mine ? 'pz-mine' : 'pz-theirs')), who = makeElement('span', 'pz-avatar', mine ? 'You'[0] : name[0].toUpperCase());

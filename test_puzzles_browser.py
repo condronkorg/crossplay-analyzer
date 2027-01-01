@@ -1,4 +1,5 @@
 """Puzzles, the page beside Games and Stats. The rules have node tests in test_puzzles.js."""
+import re
 import unittest
 
 from playwright.sync_api import expect
@@ -99,6 +100,34 @@ class PuzzlesBrowserTest(unittest.TestCase):
         self.page.locator('.pz-rack [data-tile]', has_text='U').click()
         self.page.locator('.pz-keys .pz-play').click()
         expect(self.page.locator('.pz-result')).to_contain_text('Swap U', timeout=60000)
+
+    def test_random_opens_another_puzzle_still_to_solve(self):
+        self.open_puzzles()
+        # Three puzzles, the middle one solved.
+        self.page.evaluate("localStorage['crossplay.puzzles'] = JSON.stringify({two: {tries: 1, hints: 0, solved: true, solvedOn: 1, win: 60}})")
+        self.page.reload()
+        expect(self.page.locator('.game-card').first).to_be_visible()
+        self.page.evaluate('''() => {
+          const made = CrossplayPuzzles.fromGame;
+          CrossplayPuzzles.fromGame = (...args) => made(...args).flatMap(puzzle => ['one', 'two', 'three'].map(id => ({...puzzle, id})));
+        }''')
+        self.page.evaluate(ANALYZED)
+        self.page.locator('#puzzlesTab').click()
+        expect(self.page.locator('.pz-row')).to_have_count(3)
+        self.page.locator('.pz-random').click()
+        title = self.page.locator('.pz-title strong')
+        expect(title).to_have_text(re.compile('Puzzle [13] of 3'))
+        for _ in range(4):
+            other = 'Puzzle 3 of 3' if title.inner_text() == 'Puzzle 1 of 3' else 'Puzzle 1 of 3'
+            self.page.locator('.pz-top [aria-label="Random puzzle"]').click()
+            expect(title).to_have_text(other)
+
+    def test_one_puzzle_has_no_random_button(self):
+        self.open_puzzle()
+        expect(self.page.locator('.pz-top [aria-label="Random puzzle"]')).to_be_disabled()
+        self.page.evaluate('CrossplayPuzzlePage.back()')
+        expect(self.page.locator('.pz-go')).to_be_visible()
+        expect(self.page.locator('.pz-random')).to_have_count(0)
 
     def test_opening_a_game_closes_the_puzzle(self):
         self.open_puzzle()

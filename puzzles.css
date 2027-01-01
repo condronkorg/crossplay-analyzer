@@ -11,6 +11,10 @@
   display: flex; align-items: center; justify-content: center; gap: 6px; height: 46px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--green); color: var(--on-accent);
   font-size: 16px; font-weight: 750; white-space: nowrap; font-variant-numeric: tabular-nums; -webkit-tap-highlight-color: transparent;
 }
+.pz-start { display: flex; gap: 8px; }
+.pz-start .pz-go { flex: 1 1 auto; }
+.pz-start .pz-random, .pz-start .pz-random:hover:not(:disabled) { flex: none; grid-auto-flow: column; gap: 7px; height: 46px; padding: 0 16px; font-size: 15px; }
+.pz-start .pz-random:only-child { flex: 1 1 auto; }
 .pz-head { display: flex; align-items: center; gap: 7px; margin-top: 2px; }
 .pz-head .ps-heading { margin: 0; font-size: 16px; }
 .pz-sort { margin-left: auto; height: 32px !important; }
@@ -54,6 +58,7 @@ body.puzzle-open { overflow: hidden; }
 .pz-flip .pz-icon { transform: scaleX(-1); }
 .pz-title { flex: 1 1 auto; display: grid; min-width: 0; padding-left: 4px; line-height: 1.2; }
 .pz-title strong { font-size: 16px; }
+.pz-title > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pz-title small { color: var(--muted); font-size: 12px; }
 .pz-side { display: contents; }
 .pz-scores { order: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 6px; width: 100%; max-width: 620px; }
