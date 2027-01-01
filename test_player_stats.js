@@ -52,7 +52,7 @@ test('blowout grades do not inflate win chance lost in player statistics', () =>
   }] }, movesFor: () => [] });
   assert.equal(stats.sides[0].grades.blunder, 1);
   assert.equal(stats.sides[0].lost, 0);
-  assert.equal(Object.values(stats.causes)[0].worst.value, 0);
+  assert.deepEqual(stats.causes, {}, 'not a way of losing win chance');
 });
 
 test('luck, skill and comebacks use analyzed games; sums run over all their moves', () => {

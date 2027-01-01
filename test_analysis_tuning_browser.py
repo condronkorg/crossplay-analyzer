@@ -83,6 +83,41 @@ class AnalysisTuningTest(unittest.TestCase):
         self.page.locator('#tuningReset').click()
         self.assertEqual(self.grade(), ['Inaccuracy', 4])
 
+    def test_blowout_grades_leave_win_chance_displays_alone(self):
+        self.use_saved_analysis()
+        self.open_game()
+        self.page.evaluate('index => { Object.assign(currentReview.turns[index], {mover_score: 301, other_score: 220}); }', TURN)
+        # Yours, 81 ahead. TEA scores 30, the move played and EAT 10 each, and a pass 0.
+        self.page.evaluate(DECIDED.replace("score: 5", "score: move.tiles === 'TEA' ? 30 : move.action === 'pass' ? 0 : 10")
+                           .replace("option({action: 'place', position: 'A1', tiles: 'TEA'}, .99, 40)]",
+                                    "option({action: 'place', position: 'A1', tiles: 'TEA'}, .97, 40), option({action: 'place', position: 'A1', tiles: 'EAT'}, .98, 20)]"), TURN)
+        # With both racks known EAT does best.
+        self.page.evaluate("""() => { window.perfectWinOf = (turn, move) => !move ? null : move.tiles === 'EAT' ? 1 : .98; renderReview(); }""")
+        shown = """index => {
+          const turn = currentReview.turns[index], {moves} = altCandidates(turn), name = move => move.tiles || move.action;
+          return {ranks: Object.fromEntries(moves.map((move, at) => [name(move), optionRank(turn, moves, at)])),
+            fullInfo: fullInfoTopIndex(turn, moves, topOptionIndex(moves, turn)) >= 0,
+            tags: document.querySelectorAll('.alt-fullinfo, .fullinfo-label').length > 0,
+            unit: document.querySelector('.move-cell[data-turn-index="' + index + '"] .move-cell-lost small')?.textContent ?? '',
+            lost: gameStatsFor(games.find(game => game.id === currentReview.id))?.stages?.[0],
+            decision: summaryPlayers(currentReview)[0].lost};
+        }"""
+        before = self.page.evaluate(shown, TURN)
+        self.assertEqual((before['fullInfo'], before['tags'], before['unit']), (True, True, ''))
+        self.page.evaluate("""index => {
+          const context = contextFor(currentReview), turns = [...context.trend.turns];  // and now certain to win
+          turns[index] = {...turns[index], before: {mine: 100}};
+          context.trend = {...context.trend, turns};
+          syncVisibleContext(context); renderReview();
+        }""", TURN)
+        self.assertEqual(self.grade(), ['Mistake', 8])
+        after = self.page.evaluate(shown, TURN)
+        played = self.page.evaluate('index => CrossplayReview.playedMove(currentReview.turns[index]).tiles', TURN)
+        self.assertEqual(after['ranks'], {'TEA': 1, played: 2, 'EAT': 2, 'pass': 4})
+        self.assertEqual((after['fullInfo'], after['tags'], after['unit']), (False, False, 'pt'))
+        self.assertEqual((after['lost'], after['decision']), (before['lost'], before['decision']))
+        expect(self.page.locator('.md-compare')).to_contain_text('−20')
+
     def test_a_saved_tuning_regrades_the_review_and_reset_brings_the_defaults_back(self):
         self.open_decided()
         start = self.grade()
