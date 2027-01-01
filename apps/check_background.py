@@ -4,7 +4,8 @@
 Usage: python3 apps/check_background.py SCREENSHOT_FOLDER
 
 Needs the debug app built with CROSSCHECK_TEST_NYT=http://127.0.0.1:8130. This script answers there with synthetic
-games instead of NYT. Games finish while Android still has the app and after it has closed the app.
+games instead of NYT, and as the website for a synced account. Games finish while Android still has the app and after it
+has closed the app, and once while only the website's NYT session still works.
 """
 
 import copy
@@ -21,6 +22,7 @@ from pathlib import Path
 import websocket  # pip install websocket-client
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from crossplay_server import game_review, summarize_game  # noqa: E402
 from tools.mock_nyt import MOCK_COOKIE, MockCrossplayClient  # noqa: E402
 
 APP = 'org.crosscheck.app.debug'
@@ -35,18 +37,45 @@ for player in first['game_data']['players']:
 listed = [first['id']]
 requests = []
 failing = []  # answers to the next requests for the list: True fails
+session_ended = False  # NYT then answers the phone as it answers a stranger: no error, no player and no games
+GOOGLE_USER = {'id': '00000000-0000-4000-8000-000000000001', 'email': 'player@example.com'}
 
 
 def with_id(game, name):
     return {**copy.deepcopy(game), 'id': name, 'timestamp': first['timestamp'] if name == first['id'] else int(time.time())}
 
 
+def website(path):
+    """What the website answers for a synced account. Its own NYT session keeps working."""
+    me, games = nyt.me(), [with_id(first, name) for name in listed]
+    if path == 'status':
+        return {'configured': True, 'auth_required': True, 'authenticated': True, 'email': GOOGLE_USER['email']}
+    if path == 'me':
+        return me
+    if path in ('games', 'games/refresh'):
+        return {'games': [summarize_game(game, me['user_id']) for game in games], 'refresh': {'status': 'refreshed'}}
+    if path.endswith('/review'):
+        game = next(game for game in games if game['id'] == path.split('/')[1])
+        return {**game_review(game, me['user_id']), 'share_token': 'x' * 43, 'stored_analysis': None}
+    return {'saved': True}
+
+
 class Nyt(BaseHTTPRequestHandler):
+    def do_PUT(self):
+        self.rfile.read(int(self.headers.get('Content-Length') or 0))
+        self.do_GET()
+
+    do_POST = do_PUT
+
     def do_GET(self):
         path = self.path.split('?')[0]
         requests.append((round(time.time()), path))
         if path == '/login':
             body, kind = b'<h1>Signed in</h1>', 'text/html'
+        elif path.startswith('/api/crossplay/'):
+            body, kind = json.dumps(website(path.removeprefix('/api/crossplay/'))).encode(), 'application/json'
+        elif session_ended and path.endswith(('/fallback', '/player')):
+            body, kind = json.dumps({'msgs': [{'recent-games': {'games': []}}], 'player': {}}).encode(), 'application/json'
         elif path.endswith('/fallback') and failing and failing.pop(0):
             return self.send_error(503)
         elif path.endswith('/fallback'):
@@ -262,4 +291,29 @@ time.sleep(3)
 if analysis_ended() or notices()[0]:
     raise SystemExit('The analysis of late5game ended too early to check this')
 print('Announced', wait('both notifications', lambda: len(notices()[0]) == 2 and notices(), 400))
+wait('the check to end', analysis_ended)
+
+# The phone is synced and only the website's NYT session still works. The phone must not take NYT's empty list as no news.
+shell('am', 'start', '-W', '-n', f'{APP}/org.crosscheck.app.MainActivity')
+session = {'access_token': 'synthetic', 'refresh_token': 'synthetic', 'expires_at': 4102444800, 'user': GOOGLE_USER}
+wait('the page', lambda: evaluate("!entryStarting && games.length > 0"))
+evaluate(f"localStorage.setItem('crossplay.supabase.session', {json.dumps(json.dumps(session))}); location.reload()")
+wait('the synced games', lambda: evaluate(f"!entryStarting && signedInUser?.id === '{GOOGLE_USER['id']}' && games.length === {len(listed)} && arrivalRecord()?.owner === signedInUser.id"))
+session_ended = True
+leave(close=True)
+wait('earlier work to end', analysis_ended, 400)
+listed.append('late7game')
+began = time.time()
+print('late7game found through the website:', wait('word that late7game finished', finished_notices, 400), 'after', round(time.time() - began), 's')
+titles, texts = wait('the notification of late7game', lambda: notices()[0] and notices(), 400)
+print('late7game announced after', round(time.time() - began), 's:', titles, texts)
+channels = shell('dumpsys', 'notification', '--noredact')
+print('CHANNELS', sorted(set(re.findall(r"mId='(ready|finished\w*)'.*?mImportance=(\d)", channels))))
+print('RECORD', shell('run-as', APP, 'cat', f'/data/data/{APP}/shared_prefs/background.xml'))
+shell('am', 'start', '-W', '-n', f'{APP}/org.crosscheck.app.MainActivity')
+wait('the page', lambda: evaluate("!entryStarting && games.length > 0"))
+evaluate("document.getElementById('accountSettingsButton').click(); document.querySelector('#appNoticesRecord summary').click(); document.getElementById('appNoticesTest').click()")
+wait('the test notification', lambda: any('test' in text for _, text in finished_notices()))
+time.sleep(2)
+screenshot('android-recent-checks.png')
 print('BACKGROUND CHECK passed')

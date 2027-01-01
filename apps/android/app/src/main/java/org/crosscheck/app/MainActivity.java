@@ -237,6 +237,7 @@ public final class MainActivity extends Activity implements AppPage.Owner {
     private void notices(int id, JSONObject args) {
         boolean turnOn = args.optBoolean("on"), ask = args.optBoolean("ask") && !Notices.asked(this);
         if (args.has("on")) Notices.setOn(this, turnOn);
+        if (args.optBoolean("test")) Notices.test(this);
         if ((turnOn || ask) && !Notices.allowed(this) && noticesCall == null) {
             boolean canAsk = Build.VERSION.SDK_INT >= 33 &&
                 (!Notices.asked(this) || shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS));
