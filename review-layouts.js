@@ -39,7 +39,7 @@
   };
   // Choosing a move on the Game tab, or an alternative to preview on the Board tab, shows it on the board.
   const JUMPS = [
-    { from: 'game', selector: '.key-moment, .luck-table button, .review-lesson button' },
+    { from: 'game', selector: '.chart-pick-open, .key-moment, .luck-table button, .review-lesson button' },
     { from: 'move', selector: '.option-pick-open, .preview-best-move' },
     // Desktop shows the board beside the list, so a row there previews it at once.
     { from: 'desk', selector: '.previewable-move' }];
@@ -202,7 +202,7 @@
         }
         element.append(section);
       });
-      element.addEventListener('scroll', () => { markSliding(element); if (element.dataset.pane === tab) renderDots(); }, { passive: true });
+      element.addEventListener('scroll', () => { markSliding(element); if (element.dataset.pane === tab) renderDots(); pageMoved(element); }, { passive: true });
       track.append(element);
     }
     track.addEventListener('scroll', onTrackScroll, { passive: true });
@@ -270,18 +270,8 @@
   }
 
   // ---------- Tabs ----------
-  function setTab(key, dots = true, land = true) {
-    // Heading from the Game tab to the Board tab keeps whichever Board page was open, and the board
-    // then shows the turn picked on Win chance or Moves (once the swipe has settled, see boardEntry).
-    if (land && key === 'move' && tab === 'game' && layout() === 'phone') {
-      const node = root();
-      const game = node?.querySelector('.reel-pane[data-pane="game"]');
-      const pages = game ? [...game.querySelectorAll(':scope > .reel-page')] : [];
-      boardEntry = { from: pages[currentPage(game)]?.dataset.page || null };
-    } else if (key !== tab) boardEntry = null;
-    const changed = key !== tab;
+  function setTab(key, dots = true) {
     tab = key;
-    if (changed) document.dispatchEvent(new CustomEvent('crossplay:tab-shown', { detail: { tab: key } }));
     const node = root();
     node?.querySelectorAll('.reel-tabs [role="tab"]').forEach(button => {
       const selected = button.dataset.tab === key;
@@ -292,12 +282,12 @@
     if (dots) renderDots();
   }
 
-  // land = false when the caller picks the page itself (a jump or showPage), so the Board landing stays out of its way.
-  function goTab(key, smooth, land = true) {
+  function goTab(key, smooth) {
     const track = root()?.querySelector('.reel-track');
     if (!track) return;
     const index = paneIndex(key);
-    setTab(panesNow()[index].key, true, land);
+    if (key !== tab) announce('tab-leaving');
+    setTab(panesNow()[index].key);
     animate(track, 'scrollLeft', index * track.clientWidth, smooth ? TAB_SWITCH_MS : 0);
   }
 
@@ -311,23 +301,26 @@
   function onTrackScroll(event) {
     const track = event.currentTarget;
     const progress = moveIndicator(track);
+    const away = Math.abs(progress - Math.round(progress)) * track.clientWidth > 2;
+    if (away && !trackAway && !animating.has(track) && !restoring) announce('tab-leaving');
+    trackAway = away;
     const key = panesNow()[Math.round(progress)]?.key;
     if (key && key !== tab && !animating.has(track) && !restoring) setTab(key);
     // Browsers without scrollend: treat a short pause in scrolling as the swipe settling.
     clearTimeout(settleTimer);
     settleTimer = setTimeout(() => settled(track), 140);
   }
-  // Once the track rests on the Board tab after coming from Game, tell the review which Game page we
-  // left, so it can move the board to the turn picked there. Waiting for the swipe to settle keeps the
-  // re-render from interrupting the finger or the snap.
-  let boardEntry = null, settleTimer = 0, restoring = false, restoreFrame = 0;
+  // The review keeps the other tab's pages on the turn that is picked. It is told when a tab starts to slide away, so
+  // that what slides in is up to date, and when a Game page has come to rest (Win chance opens on a turn of its own).
+  let settleTimer = 0, pageTimer = 0, trackAway = false, restoring = false, restoreFrame = 0;
+  const announce = name => document.dispatchEvent(new CustomEvent('crossplay:' + name));
   function settled(track) {
     clearTimeout(settleTimer);
-    if (!boardEntry || tab !== 'move' || animating.has(track)) return;
-    if (Math.abs(track.scrollLeft - paneIndex('move') * track.clientWidth) > 2) return;
-    const entry = boardEntry;
-    boardEntry = null;
-    document.dispatchEvent(new CustomEvent('crossplay:board-entered', { detail: entry }));
+    if (!animating.has(track) && tab === 'game') announce('page-shown');
+  }
+  function pageMoved(pane) {
+    clearTimeout(pageTimer);
+    if (pane.dataset.pane === 'game') pageTimer = setTimeout(() => announce('page-shown'), 140);
   }
 
   // ---------- Page positions ----------
@@ -489,7 +482,7 @@
   }
 
   // ---------- Smooth movement for taps on tabs, dots and page hints ----------
-  // Every tab switch made by a tap or a jump (the timeline, Key moments, the move table) takes the
+  // Every tab switch made by a tap or a jump (Open on board, Key moments) takes the
   // same time as a swipe settling.
   const TAB_SWITCH_MS = 380;
   const animating = new Map();
@@ -600,7 +593,7 @@
     if (!pane) return;
     if (target !== tab) {
       goPage(pane, 0, false);
-      goTab(target, true, false);
+      goTab(target, true);
     } else if (currentPage(pane) !== 0) goPage(pane, 0, true);
   }
 
@@ -653,6 +646,11 @@
   window.CrossplayLayouts = {
     get current() { return layout(); },
     get tab() { return tab; },
+    // The Game page on screen, by its key; null on the Board tab and outside the phone layout.
+    get gamePage() {
+      const pane = layout() === 'phone' && tab === 'game' ? root()?.querySelector('.reel-pane[data-pane="game"]') : null;
+      return pane?.querySelectorAll(':scope > .reel-page')[currentPage(pane)]?.dataset.page || null;
+    },
     // Whether the board is the page on screen (always, outside the phone layout).
     get boardInView() {
       if (layout() !== 'phone') return true;
@@ -668,11 +666,10 @@
       reRender();
     },
     showTab(key) { goTab(key, false); },
-    openBoard: jump,
     // Content that fills in later (the rarest word) can push a page past the screen: fit it again.
     refit() { fitPages(); },
     showPage(index, key = tab) {
-      if (key !== tab) goTab(key, false, false);
+      if (key !== tab) goTab(key, false);
       goPage(root()?.querySelector('.reel-pane[data-pane="' + key + '"]'), index, false);
     }
   };

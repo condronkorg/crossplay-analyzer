@@ -522,6 +522,8 @@ body[data-review-layout="desktop"] .reel-dots { right: 6px; }
 body[data-review-layout="desktop"] .reel-page-bare .reel-card { padding: 14px; }
 body[data-review-layout="desktop"] .chart-pick { min-height: 0; }
 body[data-review-layout="desktop"] .chart-pick-open { align-self: flex-end; width: auto; padding: 0 18px; }
+/* The board is right beside the moves list there. */
+body[data-review-layout="desktop"] .move-pick .chart-pick-open { display: none; }
 body[data-review-layout="desktop"] .reel-page .reel-body { display: grid; gap: 18px; align-items: start; }
 body[data-review-layout="desktop"] .reel-page[data-page="review"] .reel-body { grid-template-columns: 300px minmax(0, 1fr) 380px; grid-template-areas: "log center side"; }
 body[data-review-layout="desktop"] .reel-page[data-page="review"] .reel-col-log {

@@ -221,9 +221,15 @@ class ReviewLayoutsTest(unittest.TestCase):
         pick = self.page.locator('.move-list-panel .move-pick')
         expect(pick).to_have_attribute('data-turn-index', '2')
         expect(cells.nth(2)).to_have_attribute('aria-pressed', 'true')
+        # The tap stays on the page while the board follows out of sight.
+        expect(self.page.get_by_role('combobox', name='Select game turn')).to_have_value('2')
+        time.sleep(.5)
+        self.wait_for({'tab': 'game', 'panes': {'game': 2, 'move': 0}})
+        # Open on board goes there.
+        pick.get_by_role('button', name='Open turn 3 on the board').click()
         self.wait_for({'tab': 'move', 'panes': {'game': 2, 'move': 0}})
         expect(self.page.get_by_role('combobox', name='Select game turn')).to_have_value('2')
-        expect(pick.get_by_text('Open on board', exact=True)).to_have_count(0)
+
     def test_board_tab_and_game_picks_follow_each_other(self):
         self.use_saved_analysis()
         self.open_game()
@@ -231,10 +237,11 @@ class ReviewLayoutsTest(unittest.TestCase):
         self.page.evaluate('selectTurn(0)')
         self.page.evaluate('CrossplayLayouts.showPage(1, "move")')
         self.wait_for({'tab': 'move', 'panes': {'game': 0, 'move': 1}})
-        # A direct pick on the Moves page returns to the board from its side page.
+        # Pick a move on the Moves page, then tap the Board tab: the same Board page, at that turn.
         self.page.evaluate('CrossplayLayouts.showPage(2, "game")')
         self.page.locator('.move-list .move-cell').nth(3).click()
-        self.wait_for({'tab': 'move', 'panes': {'game': 2, 'move': 0}})
+        self.page.locator('.reel-tabs [role="tab"][data-tab="move"]').click()
+        self.wait_for({'tab': 'move', 'panes': {'game': 2, 'move': 1}})
         expect(self.page.get_by_role('combobox', name='Select game turn')).to_have_value('3')
         # Swiping from the chart keeps the last Board page and follows the chart selection.
         self.page.evaluate('CrossplayLayouts.showPage(1, "move")')
@@ -255,6 +262,59 @@ class ReviewLayoutsTest(unittest.TestCase):
         time.sleep(.4)
         expect(self.page.get_by_role('combobox', name='Select game turn')).to_have_value('5')
 
+    # The turn each synchronized page shows.
+    SHOWN = '''() => {
+      const turn = (selector, read) => Number(read(document.querySelector(selector)));
+      return {chart: turn('.game-chart .chart-pick', node => node.dataset.turnIndex),
+        chartMark: turn('.game-chart .mt-point.current', node => node.dataset.turnIndex),
+        moves: turn('.move-list .move-cell.current', node => node.dataset.turnIndex),
+        movesCard: turn('.move-list-panel .move-pick', node => node.dataset.turnIndex),
+        board: turn('.cp-board', node => /turn (\\d+)$/.exec(node.getAttribute('aria-label'))[1] - 1),
+        slider: turn('.turn-scrubber .scrub-notch.current', node => node.dataset.turnIndex),
+        options: turn('.alt-card', node => node.dataset.turnIndex),
+        details: turn('.turn-meta .turn-action', node => /Turn (\\d+)/.exec(node.textContent)[1] - 1)};
+    }'''
+
+    def test_the_page_sliding_in_already_shows_the_picked_turn(self):
+        self.use_saved_analysis()
+        self.open_game()
+        every = lambda turn: dict.fromkeys(['chart', 'chartMark', 'moves', 'movesCard', 'board', 'slider', 'options', 'details'], turn)
+        # Read every page in the first frame in which the tabs have moved, straight after the pick.
+        slide = '''([pick, to]) => new Promise(resolve => {
+          const track = document.querySelector('.reel-track');
+          eval(pick);
+          track.classList.add('reel-moving');
+          track.scrollLeft += to * 12;
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            const shown = (%s)(), moved = CrossplayLayouts.tab;
+            track.scrollLeft -= to * 12;
+            track.classList.remove('reel-moving');
+            setTimeout(() => resolve([moved, shown]), 250);
+          }));
+        })''' % self.SHOWN
+        for page, pick in ((1, "document.querySelector('.game-chart .mt-point[data-turn-index=\"2\"][data-phase=\"before-draw\"]').click()"),
+                           (2, "document.querySelectorAll('.move-list .move-cell')[3].click()")):
+            self.page.evaluate('page => CrossplayLayouts.showPage(page, "game")', page)
+            with self.subTest(page=page):
+                self.assertEqual(self.page.evaluate(slide, [pick, 1]), ['game', every(page + 1)])
+        self.page.evaluate('CrossplayLayouts.showTab("move")')
+        for pick, turn in (("document.querySelector('.turn-controls .previous-turn').click()", 2),
+                           ("document.querySelector('.turn-scrubber .scrub-notch[data-turn-index=\"5\"]').click()", 5)):
+            with self.subTest(turn=turn):
+                self.assertEqual(self.page.evaluate(slide, [pick, -1]), ['move', every(turn)])
+
+    def test_the_board_waits_on_the_turn_win_chance_opens_on(self):
+        self.open_game()
+        self.set_points([self.point(0, 0.4, 'best'), self.point(1, 12.4, 'blunder'), self.point(2, 5.6, 'mistake'), self.point(3, 3.0, 'inaccuracy')])
+        swing = self.page.evaluate('biggestSwing(currentReview).index')
+        self.assertNotEqual(swing, self.page.evaluate('currentTurnIndex'))
+        self.page.evaluate('CrossplayLayouts.showPage(1, "game")')
+        self.page.wait_for_function('swing => currentTurnIndex === swing && !boardPagesBehind', arg=swing)
+        self.assertEqual(set(self.page.evaluate(self.SHOWN).values()), {swing})
+        # Nothing was picked, so a later estimate can still change the turn it opens on.
+        self.assertIsNone(self.page.evaluate('pickedTurn(currentReview)'))
+        self.wait_for({'tab': 'game', 'panes': {'game': 1, 'move': 0}})
+
     def test_win_chance_page_describes_the_move_you_pick(self):
         self.open_game()
         mistake = self.point(2, 5.6, 'mistake')
@@ -271,7 +331,7 @@ class ReviewLayoutsTest(unittest.TestCase):
         expect(card).to_have_attribute('data-turn-index', str(swing))
         expect(chart.locator('.mt-point.current')).to_have_attribute('data-turn-index', str(swing))
         height = card.bounding_box()['height']
-        # Tapping a move updates the chart card and opens that turn on the Board.
+        # Tapping a move describes it under the chart without leaving the page; the board quietly follows.
         chart.locator('.mt-point[data-turn-index="2"][data-phase="before-draw"]').click()
         expect(card).to_have_attribute('data-turn-index', '2')
         expect(card).to_contain_text('Turn 3 · You')
@@ -280,21 +340,23 @@ class ReviewLayoutsTest(unittest.TestCase):
         expect(card.locator('.chart-pick-win-values').first).to_contain_text('→')
         expect(card.locator('.player-mark')).to_have_class(re.compile(r'\bmine\b'))
         expect(chart.locator('.mt-point.current')).to_have_attribute('data-turn-index', '2')
-        self.wait_for({'tab': 'move', 'panes': {'game': 1, 'move': 0}})
         expect(self.page.get_by_role('combobox', name='Select game turn')).to_have_value('2')
+        time.sleep(.5)
+        self.wait_for({'tab': 'game', 'panes': {'game': 1, 'move': 0}})
         expect(card).to_have_attribute('data-turn-index', '2')
         self.assertAlmostEqual(card.bounding_box()['height'], height, delta=.5)
-        # Dragging across the chart opens the final move when the finger lifts.
-        self.page.evaluate('CrossplayLayouts.showPage(1, "game")')
+        # Dragging across the chart moves the card along, and letting go stays there too.
         box = chart.locator('.mt-plot').bounding_box()
         y = box['y'] + box['height'] / 2
         self.swipe((box['x'] + 4, y), (box['x'] + box['width'] - 4, y), steps=12)
         expect(card).to_have_attribute('data-turn-index', '5')
-        self.wait_for({'tab': 'move', 'panes': {'game': 1, 'move': 0}})
         expect(self.page.get_by_role('combobox', name='Select game turn')).to_have_value('5')
-        self.page.evaluate('CrossplayLayouts.showPage(1, "game")')
+        time.sleep(.5)
+        self.wait_for({'tab': 'game', 'panes': {'game': 1, 'move': 0}})
+        # Open on board takes you to it.
         chart.locator('.mt-point[data-turn-index="3"][data-phase="before-draw"]').click()
         expect(card.locator('.player-mark')).to_have_class(re.compile(r'\btheirs\b'))
+        card.get_by_role('button', name='Open turn 4 on the board').click()
         self.wait_for({'tab': 'move', 'panes': {'game': 1, 'move': 0}})
         self.assert_tab_lit('Board')
         expect(self.page.get_by_role('combobox', name='Select game turn')).to_have_value('3')
