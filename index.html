@@ -996,6 +996,7 @@ const PREVIEW_MOVE_COUNT = 5;
 const PREVIEW_ITERATIONS = 64;
 const TERMINAL_BAG_LIMIT = 21;
 const TERMINAL_EXECUTION_POLICY = 'bounded-terminal-v1';
+const SHORT_EXECUTION_POLICY = 'short-batches-v1';  // over 21 tiles in the bag
 const REVIEW_RETRY_MESSAGE = 'Some analysis failed. Retry to finish the review.';
 // Legacy cache settings remain distinct from the full recorded-move simulations.
 const TREND_MOVE_COUNT = 1;
@@ -3495,14 +3496,13 @@ function terminalAnalysisTurn(turn) {
 }
 function savedTurnFailureMatches(failure, cache, turn, kind) {
   const key = cache.key(turn, kind);
-  if (terminalAnalysisTurn(turn)) {
-    return failure.executionPolicy === TERMINAL_EXECUTION_POLICY && failure.analysisKey === key;
-  }
-  return savedFailureMatches(failure, key, cache.get(turn, kind === 'draw' ? 'draw-preview' : 'preview'));
+  // A turn that failed before the engine's work was split into short parts likely ran into the time limit, most of
+  // all on phones. It is tried once more by itself; a failure since then waits for Retry.
+  return failure.executionPolicy === executionPolicy(turn) && failure.analysisKey === key;
 }
+const executionPolicy = turn => terminalAnalysisTurn(turn) ? TERMINAL_EXECUTION_POLICY : SHORT_EXECUTION_POLICY;
 function turnFailure(cache, turn, kind) {
-  return {retryable: true, analysisKey: cache.key(turn, kind),
-    ...(terminalAnalysisTurn(turn) ? {executionPolicy: TERMINAL_EXECUTION_POLICY} : {})};
+  return {retryable: true, analysisKey: cache.key(turn, kind), executionPolicy: executionPolicy(turn)};
 }
 function retryableTurn(point) {
   return Boolean(point?.retryable || point?.draw?.retryable);
