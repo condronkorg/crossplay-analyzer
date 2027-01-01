@@ -280,6 +280,40 @@ class AnalysisRestoreBrowserTest(unittest.TestCase):
         self.assertEqual(result['after'], result['found'])
         self.assertEqual((result['best'], result['left'], result['saved']), ('QUIZ', False, 6))
 
+    def test_the_open_game_gets_its_wider_look_without_waiting_for_the_one_open_before(self):
+        result = self.widen("""
+          const first = currentReview, asked = [], held = [];
+          const second = makeReviewContext({...structuredClone(first), id:'secondgame', stored_analysis:{version:ANALYSIS_VERSION,
+            turn_analyses:structuredClone(cache.results), win_trend:structuredClone(context.trend),
+            move_quality:{...structuredClone(context.quality), state:'done'}}}, context.owner);
+          second.states.fill('done');
+          reviewQueue.contexts.set('secondgame', second);
+          reviewQueue.running = 1;  // other games still have work, so games that aren't open wait
+          analysisProgress = () => ({done: true, refined: true, percent: 100, fraction: 1});
+          workerRequest = (type, payload, options) => {
+            if (type !== 'simulateWider') return Promise.reject(new Error('Unexpected ' + type));
+            const second = options.taskKey.includes('secondgame'), turn = turns.find(turn => JSON.stringify(turn.grid) === payload.gridJson && turn.rack === payload.rack);
+            asked.push(second ? 'second' : 'first');
+            return second ? Promise.resolve(look(turn, [])) : new Promise(resolve => held.push(() => resolve(look(turn, []))));
+          };
+          const settle = () => new Promise(resolve => setTimeout(resolve, 50));
+          finishBackgroundGames();
+          await settle();
+          const before = {asked: [...new Set(asked)], progress: widerProgress(second)};
+          currentReview = second.review;
+          finishBackgroundGames();
+          await settle();
+          const done = {asked: asked.filter(name => name === 'second').length, progress: widerProgress(second), first: widerProgress(context).checked};
+          // Opened again while its last turn from before is still running, the first game goes on.
+          currentReview = first;
+          while (held.length) { held.shift()(); await settle(); }
+          return {before, done, first: widerProgress(context), total: asked.filter(name => name === 'first').length};
+        """)
+        self.assertEqual(result['before'], {'asked': ['first'], 'progress': {'total': 6, 'checked': 0}})
+        self.assertEqual(result['done'], {'asked': 6, 'progress': None, 'first': 0})
+        self.assertIsNone(result['first'])
+        self.assertEqual(result['total'], 6)
+
     def test_a_game_left_halfway_through_the_wider_look_keeps_its_grades(self):
         result = self.widen("""
           const open = count => {

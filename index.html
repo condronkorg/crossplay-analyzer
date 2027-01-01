@@ -4480,21 +4480,24 @@ function startBackgroundAnalysis(review = null) {
 async function takeOverAnalysis(id, stored) {
   const queue = reviewQueue, context = queue?.contexts.get(id) || await queue?.loading.get(id)?.catch(() => null);
   const ready = () => queue === reviewQueue && !queue.closed && queue.contexts.get(id) === context && !analysisResetState?.busy &&
-    !context.cancelled && !context.paused && !context.shared && !context.cache.saveError && !analysisProgress(context).refined;
+    !context.cancelled && !context.paused && !context.shared && !context.cache.saveError &&
+    (!analysisProgress(context).refined || needsWiderLook(context));
   if (!context || stored?.version !== ANALYSIS_VERSION || !ready() ||
-      Object.keys(stored.turn_analyses || {}).every(key => context.cache.results[key])) return false;
+      Object.keys(stored.turn_analyses || {}).every(key => context.cache.results[key] || context.cache.widerWaiting?.has(key))) return false;
   await analysisSaveQueue;  // a save that fails puts its results back into the cache that sent them
   if (!ready()) return false;
   const { review, cache } = context, before = review.stored_analysis;
   review.stored_analysis = { ...stored, turn_analyses: { ...stored.turn_analyses, ...cache.results, ...Object.fromEntries(cache.widerWaiting || []) } };
   const next = makeReviewContext(review, context.owner);
-  if (Object.keys(next.cache.results).length <= Object.keys(cache.results).length) {
+  const held = cache => Object.keys(cache.results).length + (cache.widerWaiting?.size || 0);
+  if (held(next.cache) <= held(cache)) {
     next.cancelled = true;
     review.stored_analysis = before;
     return false;
   }
   next.paused = false;
   next.hostedAnalysis = context.hostedAnalysis;
+  next.askedWebsite = context.askedWebsite;
   next.cache.unsaved = cache.unsaved;
   next.cache.completed = Object.fromEntries(Object.entries(cache.completed || {}).filter(([, value]) => value.state === 'done'));
   clearTimeout(cache.saveTimer);
@@ -11172,24 +11175,28 @@ function finishBackgroundGames() {
   // Refining starts when every game has its first results. A game that arrives later doesn't wait for it to end.
   void finishGames('refine', () => reviewQueue.running || finishingGames.has('chart') ? null
     : nextGameToFinish(reviewQueue, finishedOnce, progress => !progress.refined));
-  // Then the wider look for games analyzed before it existed. The open game doesn't wait for the others.
+  // Then the wider look for games analyzed before it existed. The open game doesn't wait for the others, nor for
+  // one that was open before it.
   const open = currentReview && contextFor(currentReview), look = context => needsWiderLook(context) && analysisProgress(context).done;
-  void widenGames('open', () => look(open) ? open : null);
+  if (open && look(open)) void widenGames('open:' + open.review.id, () => currentReview === open.review && look(open) ? open : null, true);
   void widenGames('widen', () => reviewQueue.running || finishingGames.has('chart') || finishingGames.has('refine') ? null
     : reviewQueue.orderedIds().map(id => reviewQueue.contexts.get(id)).find(context => context && context.review !== currentReview && look(context)) || null);
 }
-async function widenGames(step, nextGame) {
+async function widenGames(step, nextGame, whileOpen = false) {
   const queue = reviewQueue;
   if (finishingGames.get(step) === queue) return;
   finishingGames.set(step, queue);
   const tried = new Set();
+  let stopped = false;
   try {
     for (let context; reviewQueue === queue && !queue.closed && (context = nextGame()) && !tried.has(context); ) {
       tried.add(context);
-      await widenGame(context, -7);
+      await widenGame(context, -7, whileOpen);
+      stopped ||= context.cancelled || (whileOpen && currentReview !== context.review);
     }
   } catch (_) { /* The first options stand. */ }
   finally { if (finishingGames.get(step) === queue) finishingGames.delete(step); }
+  if (stopped) finishBackgroundGames();  // it may be open again, or hold newer results from the website
 }
 async function finishGames(step, nextGame) {
   const queue = reviewQueue, quick = step === 'chart';
@@ -11476,13 +11483,37 @@ function needsWiderLook(context) {
   return Boolean(context && !context.shared && !context.hostedAnalysis && !context.cancelled && !context.paused && !calculationFailed(context) &&
     !context.cache.saveError && context.states.every(state => state === 'done') && (context.cache.widerWaiting?.size || turnsToWiden(context).length));
 }
-async function widenGame(context, priority) {
+// How far the wider look of a game analyzed before it existed has come, or null when there is nothing left to do.
+function widerProgress(context) {
+  if (!needsWiderLook(context)) return null;
+  const { cache, review } = context;
+  const total = review.turns.filter(turn => {
+    if (!validAnalysisTurn(turn)) return false;
+    const base = cache.results[cache.key(turn, 'review')];
+    return Boolean(base) && CrosscheckWider.applies(turn, base.iterationsCompleted);
+  }).length;
+  return { total, checked: total - turnsToWiden(context).length };
+}
+// The website may have looked already. The phone app asks it once for each game, because the look takes a phone minutes.
+async function takeWebsitesLook(context) {
+  if (!window.CROSSCHECK_APP_CONFIG || !persistenceEnabled || !signedInUser || context.askedWebsite) return;
+  context.askedWebsite = true;
+  try {
+    const { stored_analysis: stored } = await api('games/' + encodeURIComponent(context.review.id) + '/latest', { expectedOwner: context.owner, limit: 20000 });
+    await takeOverAnalysis(context.review.id, stored);
+  } catch (_) { /* The phone does it itself. */ }
+}
+// whileOpen: stops when another game is opened. What it has is saved, and the rest is done later.
+async function widenGame(context, priority, whileOpen = false) {
+  await takeWebsitesLook(context);
   const { cache, review, owner } = context, signal = reviewQueue?.controller.signal, remaining = turnsToWiden(context);
-  const active = () => !signal?.aborted && !context.cancelled && !context.paused && owner === analysisOwner();
+  const active = () => !signal?.aborted && !context.cancelled && !context.paused && owner === analysisOwner() &&
+    (!whileOpen || currentReview === review);
   const waiting = cache.widerWaiting ||= new Map();
   const lane = async () => { while (active() && remaining.length) {
     const visible = currentReview === review ? remaining.indexOf(review.turns[currentTurnIndex]) : -1;
     const turn = remaining.splice(Math.max(0, visible), 1)[0], key = cache.widerKey(turn);
+    if (waiting.has(key) || cache.results[key]) continue;
     try {
       const value = await lookWider(context, turn, cache.results[cache.key(turn, 'review')],
         { priority: currentReview === review ? 3 : priority, signal, taskKey: owner + ':' + review.id + ':' + key });
@@ -11490,7 +11521,7 @@ async function widenGame(context, priority) {
     } catch (_) { return; }
   }};
   await Promise.all(Array.from({ length: QuackleWorkerPool.browserSize() }, lane));
-  if (active() && !context.states.some(state => state !== 'done')) useWiderLook(context);
+  if (!signal?.aborted && !context.cancelled && context.states.every(state => state === 'done') && !turnsToWiden(context).length) useWiderLook(context);
 }
 function useWiderLook(context) {
   const { cache, review } = context;
