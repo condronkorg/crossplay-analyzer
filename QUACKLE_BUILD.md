@@ -273,7 +273,7 @@ The result is saved beside the review result under its own key (`wider-search-v1
 Full analysis selects a fixed paired-sample profile from the starting bag and
 existing browser worker budget. With1–7 bag tiles, all devices use192
 samples. With8–21 bag tiles, one-worker
-devices use128 and two- or three-worker devices use192. Empty bags and bags above21
+devices use128 and devices with two or more workers use192. Empty bags and bags above21
 retain277. Previews retain64 on all devices. Every chosen move and its draw
 comparison uses the actual profile count and must reach the official terminal
 state in every terminal trial. A smaller full result is complete for its

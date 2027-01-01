@@ -275,6 +275,18 @@ test('device worker budgets select matching full profiles and preserve paired wo
 });
 
 
+test('only computers with eight or more cores get six workers', () => {
+  const fs=require('fs'),vm=require('vm');
+  for(const [cores,memory,touch,workers] of [[2,8,false,1],[4,8,false,3],[7,8,false,3],[8,8,false,6],
+      [10,undefined,false,6],[16,8,false,6],[8,4,false,2],[8,8,true,2],[2,8,true,1]]){
+    const context={navigator:{hardwareConcurrency:cores,deviceMemory:memory},matchMedia:()=>({matches:touch})};
+    vm.createContext(context);
+    vm.runInContext(fs.readFileSync('bag-emptying-analysis.js','utf8'),context);
+    assert.equal(vm.runInContext('CrossplayBagEmptying.browserWorkerBudget()',context),workers,cores+':'+memory+':'+touch);
+  }
+});
+
+
 test('authoritative lowbag equity invalidates ordinary static caches only in its phase', () => {
  const cache=new AnalysisCache();
  for(const bag of [0,1,7,8,21,22]){

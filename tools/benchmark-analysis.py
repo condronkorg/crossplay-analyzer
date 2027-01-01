@@ -192,7 +192,7 @@ def mock_server(site, state):
 
 TRACE = """
 (() => {
-  Object.defineProperty(navigator, 'hardwareConcurrency', {value: WORKERS + 1});
+  Object.defineProperty(navigator, 'hardwareConcurrency', {value: WORKERS === 6 ? 8 : WORKERS + 1});
   Object.defineProperty(navigator, 'deviceMemory', {value: MEMORY});
   const trace = window.benchmarkTrace = {
     started: 0, wallStarted: performance.timeOrigin, marks: {}, workers: 0,
@@ -441,7 +441,8 @@ def run_cases(browser, base_url, cookie, state, args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--revision', help='Read a Git commit without changing the worktree.')
-    parser.add_argument('--workers', type=int, choices=(1, 2, 3))
+    parser.add_argument('--workers', type=int, choices=(1, 2, 3, 6),
+                        help='Six needs a revision that allows it on computers with eight cores.')
     parser.add_argument('--mobile', action='store_true', help='Use a constrained mobile browser profile.')
     parser.add_argument('--backlog', type=int, default=0, metavar='GAMES',
                         help='Measure a reopen with this many older saved games.')
@@ -450,7 +451,7 @@ def main():
     args = parser.parse_args()
     if not 0 <= args.backlog <= 200:
         parser.error('--backlog must be between 0 and 200 games')
-    if args.mobile and args.workers == 3:
+    if args.mobile and (args.workers or 0) > 2:
         parser.error('The mobile profile permits at most two engine workers')
     if args.backlog and args.stop_after == 'preview':
         parser.error('--backlog requires full analysis')
