@@ -1514,7 +1514,7 @@ class ReviewBrowserTest(unittest.TestCase):
         self.analyze_games_in_the_background("""() => {
           const request = workerRequest;
           window.held = [];
-          workerRequest = (type, payload, options) => type === 'evaluatePolicyState' && window.holding !== false
+          workerRequest = (type, payload, options) => type === 'evaluatePolicyState' && options.taskKey.includes(':mockgame01:') && window.holding !== false
             ? new Promise((resolve, reject) => {
                 held.push(() => request(type, payload, options).then(resolve, reject));
                 options.signal.addEventListener('abort', () => reject(accountChanged()));
@@ -1524,6 +1524,7 @@ class ReviewBrowserTest(unittest.TestCase):
         self.page.wait_for_function("currentReview?.id === 'mockgame01' && held.length && contextFor(currentReview).states.every(s => s === 'done')",
                                     timeout=30_000)
         self.assertIn('mockgame01 full', self.page.evaluate('chartRuns'))
+        self.page.wait_for_function("analysisProgress(reviewQueue.contexts.get('mockgame02')).done", timeout=30_000)
         # Leaving and coming straight back starts the open game's chart again.
         self.page.evaluate("async () => { chartRuns.length = 0; leaveGame('mockgame01'); await openGame('mockgame01'); }")
         self.page.wait_for_function("chartRuns.at(-1) === 'mockgame01 full' && contextFor(currentReview).hindsightRunning")
