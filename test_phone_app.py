@@ -263,6 +263,40 @@ class PhoneAppBrowserTest(unittest.TestCase):
         self.assertEqual(len(self.named('app.notify')), 1)
         self.assertFalse(any(game['fresh'] for game in self.named('app.listed')[-1]['games']))
 
+    def test_a_game_found_while_the_app_is_open_is_announced(self):
+        late = self.hold_back_a_game()
+        self.sign_in(1)
+        self.page.wait_for_timeout(5500)
+        self.assertEqual([game['fresh'] for game in self.named('app.listed')[-1]['games']], [False])
+        self.finished = True
+        self.page.get_by_role('button', name='Refresh', exact=True).click()
+        self.page.evaluate('ready = true')
+        for _ in range(200):
+            if self.named('app.notify'):
+                break
+            self.page.wait_for_timeout(100)
+        listed = {game['id']: game for game in self.named('app.listed')[-1]['games']}
+        self.assertEqual([listed[late]['fresh'], listed[late]['analyzed']], [True, True])
+        self.assertEqual(sum(game['fresh'] for game in listed.values()), 1)
+        self.assertEqual([notice['id'] for notice in self.named('app.notify')], [late])
+        # Opening it takes the notification away.
+        self.page.locator(f'.game-card[data-game-id="{late}"]').click()
+        expect(self.page.locator('#reviewPanel.reel-shell')).to_be_visible()
+        self.assertEqual(self.named('app.opened')[-1], {'id': late})
+
+    def test_open_app_looks_for_games_every_15_minutes(self):
+        self.page.clock.install()
+        self.sign_in()
+        asked = lambda: sum(args['path'].endswith('/fallback') for args in self.named('nyt.get'))
+        self.page.clock.run_for(6 * 60 * 1000)
+        self.page.wait_for_timeout(300)
+        before = asked()
+        self.page.clock.run_for(10 * 60 * 1000)
+        self.assertEqual(asked(), before)
+        self.page.clock.run_for(11 * 60 * 1000)
+        self.page.wait_for_timeout(300)
+        self.assertEqual(asked(), before + 1)
+
     def test_background_check_stops_when_nothing_moves_or_the_session_ended(self):
         self.hold_back_a_game()
         self.sign_in(1)

@@ -71,10 +71,16 @@ final class Notices {
         return id != null && id.matches("[a-z0-9]{6,32}");
     }
 
-    /** The analysis of a game is ready. */
+    /** The analysis of a game is ready. While the app is open, only a game that turned up since then is news. */
     static void ready(Context context, String game, String title, String text) {
+        boolean waited = waits(context, game, false);
+        if (on(context) && (waited || !MainActivity.onScreen()) && isGame(game)) show(context, READY, game, title, text);
+    }
+
+    /** The person opened the game in the app. */
+    static void opened(Context context, String game) {
         waits(context, game, false);
-        if (on(context) && !MainActivity.onScreen() && isGame(game)) show(context, READY, game, title, text);
+        context.getSystemService(NotificationManager.class).cancel(game, 1);
     }
 
     /** Which of these finished games neither a check nor the page has reported yet. None before the first report. */
@@ -91,18 +97,22 @@ final class Notices {
         return seen == null ? Background.known(context) : seen;
     }
 
-    /** Announces the `fresh` games (with their opponents) that were not reported before. `all` is every finished game. */
-    static void finished(Context context, Map<String, String> fresh, Collection<String> all) {
+    /**
+     * Announces the `fresh` games (with their opponents) that were not reported before. `all` is every finished game.
+     * The `analyzed` ones go straight to "Analysis ready", which the page sends next.
+     */
+    static void finished(Context context, Map<String, String> fresh, Collection<String> all, Set<String> analyzed) {
         Set<String> seen = seen(context), now = new HashSet<>(all);
         if (seen != null) now.addAll(seen);
         now.addAll(fresh.keySet());
         if (!now.equals(state(context).getStringSet("seen", null))) state(context).edit().putStringSet("seen", now).apply();
-        if (!on(context) || MainActivity.onScreen()) return;
+        if (!on(context)) return;
         int told = 0;
         for (Map.Entry<String, String> game : fresh.entrySet()) {
             if (!isGame(game.getKey()) || (seen != null && seen.contains(game.getKey()))) continue;
             String title = context.getString(R.string.finished);
             waits(context, game.getKey(), true);
+            if (analyzed.contains(game.getKey())) continue;
             show(context, FINISHED, game.getKey(), game.getValue().isEmpty() ? title : title + ": " + game.getValue(), progress(context));
             told++;
         }
@@ -119,13 +129,16 @@ final class Notices {
         return state(context).getStringSet("waiting", Set.of());
     }
 
-    private static void waits(Context context, String game, boolean waits) {
+    // Returns whether that changed anything.
+    private static boolean waits(Context context, String game, boolean waits) {
         Set<String> games = new HashSet<>(waiting(context));
-        if (waits ? games.add(game) : games.remove(game)) state(context).edit().putStringSet("waiting", games).apply();
+        boolean changed = waits ? games.add(game) : games.remove(game);
+        if (changed) state(context).edit().putStringSet("waiting", games).apply();
+        return changed;
     }
 
     private static String progress(Context context) {
-        return context.getString(Background.working() ? R.string.analyzing : R.string.waiting);
+        return context.getString(Background.working() || MainActivity.onScreen() ? R.string.analyzing : R.string.waiting);
     }
 
     /** The analysis started or stopped: "Game finished" notifications that are still there say so. */

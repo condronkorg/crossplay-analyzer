@@ -107,6 +107,7 @@ public final class MainActivity extends Activity implements AppPage.Owner {
         super.onStop();
         onScreen = false;
         if (analyzing) Background.carryOn(this);
+        Notices.updateProgress(getApplicationContext());
     }
 
     // Android's launch screen stays until the page has drawn its own tile in the same place. Then it fades, and

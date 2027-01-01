@@ -4517,7 +4517,8 @@ async function pickUpSavedAnalysis() {
 
 // The phone app asks NYT whenever it opens. The website saves NYT the repeated visits.
 async function refreshGamesIfDue({ opened = false } = {}) {
-  const app = Boolean(window.CROSSCHECK_APP_CONFIG), minutes = app && opened ? 1 : persistenceEnabled || app ? 60 : 24 * 60;
+  const app = Boolean(window.CROSSCHECK_APP_CONFIG);
+  const minutes = app && opened ? 1 : app && !document.hidden ? 15 : persistenceEnabled || app ? 60 : 24 * 60;
   if (viewingSharedGame || !nytConfigured || manualRefreshState || dailyRefreshRunning ||
       Date.now() - lastDailyRefreshCheck < minutes * 60 * 1000) return;
   dailyRefreshRunning = true;
@@ -12309,7 +12310,7 @@ async function start() {
   }
 }
 
-setInterval(() => void refreshGamesIfDue(), 60 * 60 * 1000);
+setInterval(() => void refreshGamesIfDue(), (window.CROSSCHECK_APP_CONFIG ? 5 : 60) * 60 * 1000);
 const AWAY_LONG_ENOUGH = 60 * 1000;
 let hiddenAt = Date.now();
 document.addEventListener('visibilitychange', () => {
