@@ -3936,6 +3936,7 @@ function refreshVisiblePanels() {
   } finally {
     panelRefreshBatch = null;
   }
+  if (currentReview && turnToFollow(currentReview) !== null) followPick();  // the biggest swing may be another turn now
 }
 // In a batch, true the first time a part is asked for and false after that.
 function firstInPanelBatch(part) {
@@ -4187,8 +4188,7 @@ async function openGame(gameId, { shareToken = null, preloadedReview = null, fro
       const atTurn = Number.isInteger(turn) && Boolean(currentReview.turns[turn]);
       if (atTurn) {
         currentTurnIndex = turn;
-        chartPicks.set(currentReview, { index: turn, phase: 'before-draw' });
-        moveListPicks.set(currentReview, turn);
+        turnPicks.set(currentReview, turn);
       }
       renderGames();
       renderReview();
@@ -5294,7 +5294,7 @@ function renderReview() {
   const root = byId('reviewPanel');
   root.replaceChildren();
   root.dataset.reviewId = String(review.id);
-  gamePagesStale = false;  // a full render brings every page up to date
+  boardPagesBehind = false;  // a full render brings every page up to date
   document.body.classList.add('game-open');
   reviewView = 'walkthrough';
   root.append(makeReviewTopbar(review));
@@ -5729,14 +5729,55 @@ function selectTimelineTurn(index, phase = 'before-draw', focus = '.move-timelin
   selectTurn(index, focus, true);
 }
 
-function openReviewTurn(index) {
+// One turn is picked for the whole review: Win chance, Moves and the Board's pages all show it. Picking one on a
+// Game page stays on that page. The Board is brought to it meanwhile, so it already shows that turn when it slides in.
+const turnPicks = new WeakMap();
+function pickedTurn(review) {
+  const index = turnPicks.get(review);
+  return Number.isInteger(index) && index >= 0 && index < review.turns.length ? index : null;
+}
+function pickTurn(index) {
   if (!currentReview?.turns[index]) return;
   pickChartTurn(index);
-  pickMoveListTurn(index);
-  selectTimelineTurn(index, 'before-draw', null);
-  window.CrossplayLayouts?.openBoard();
-  byId('reviewPanel').querySelector('.turn-controls')?.focus({preventScroll: true});
+  showMoveListTurn(index);
+  followPick();
 }
+// Until a turn is picked, the board follows the one that the Win chance page opens on while that page is showing.
+function turnToFollow(review) {
+  return pickedTurn(review) ?? (window.CrossplayLayouts?.gamePage === 'chart' ? chartPickIndex(review) : null);
+}
+// The Board catches up in two steps, so the picked mark moves without a hitch: first the board page, just after the
+// pick is drawn, then Move details and All options. Leaving the page finishes both at once.
+let boardPagesBehind = false, followTimer = 0;
+function followPick() {
+  if (document.body.dataset.reviewLayout !== 'phone') return finishFollowing();
+  requestAnimationFrame(() => setTimeout(bringBoardToPick, 0));
+  clearTimeout(followTimer);
+  followTimer = setTimeout(function finish() {
+    if (sliding || pointerHeld || pagesMoving()) followTimer = setTimeout(finish, 200);
+    else finishFollowing();
+  }, 420);
+}
+function bringBoardToPick() {
+  const review = currentReview, index = review?.turns.length && !sliding ? turnToFollow(review) : null;
+  if (index === null || index === currentTurnIndex) return;
+  reviewOpeningSelections.delete(review);
+  stopContinuation();
+  slideToTurn(index);
+  showMoveListTurn(index);
+  boardPagesBehind = true;
+}
+function finishFollowing() {
+  clearTimeout(followTimer);
+  bringBoardToPick();
+  if (!currentReview || !boardPagesBehind || sliding) return;
+  const review = currentReview, picked = pickedTurn(review);
+  selectTimelineTurn(turnToFollow(review) ?? currentTurnIndex, 'before-draw', null);
+  // Following the turn that Win chance opens on doesn't pick it: it can still change while the analysis runs.
+  if (picked === null) turnPicks.delete(review);
+}
+document.addEventListener('crossplay:page-shown', () => { if (currentReview) followPick(); });
+document.addEventListener('crossplay:tab-leaving', () => { if (currentReview) finishFollowing(); });
 
 const chartGlides = new Map();
 function makeMoveTimeline(review, variant = 'board') {
@@ -5839,7 +5880,7 @@ function makeMoveTimeline(review, variant = 'board') {
     button.setAttribute('aria-label', button.title);
     if (selected) button.setAttribute('aria-current', large ? 'true' : 'step');
     if (!passive) button.addEventListener('click', event => {
-      if (!timelineClickCancelled || event.detail === 0) large ? openReviewTurn(index) : selectTimelineTurn(index, phase);
+      if (!timelineClickCancelled || event.detail === 0) large ? pickTurn(index) : selectTimelineTurn(index, phase);
     });
     area.append(button);
     if (sweep) {
@@ -5884,7 +5925,7 @@ function makeMoveTimeline(review, variant = 'board') {
     event.preventDefault();
     event.stopPropagation();
     const index = Number(nearest.dataset.turnIndex), phase = nearest.dataset.phase;
-    if (large) openReviewTurn(index);
+    if (large) pickTurn(index);
     else selectTimelineTurn(index, phase);
   }, true);
   const axis = makeElement('div', 'mt-axis');
@@ -5911,11 +5952,8 @@ function makeMoveTimeline(review, variant = 'board') {
 
 // The Game tab's chart describes the selected move. Until you pick one, it shows the biggest swing,
 // or the last move while analysis is pending.
-const chartPicks = new WeakMap();
 function chartPickIndex(review) {
-  const picked = chartPicks.get(review)?.index;
-  if (Number.isInteger(picked) && picked >= 0 && picked < review.turns.length) return picked;
-  return biggestSwing(review)?.index ?? review.turns.length - 1;
+  return pickedTurn(review) ?? biggestSwing(review)?.index ?? review.turns.length - 1;
 }
 function chartPickPhase() {
   return 'before-draw';
@@ -5953,8 +5991,11 @@ function markChartNeighbors(chart, index) {
 function pickChartTurn(index) {
   const review = currentReview;
   if (!review || !Number.isInteger(index) || index < 0 || index >= review.turns.length) return;
-  const phase = 'before-draw';
-  chartPicks.set(review, {index, phase});
+  turnPicks.set(review, index);
+  showChartTurn(index);
+}
+function showChartTurn(index) {
+  const review = currentReview, phase = 'before-draw';
   const chart = byId('reviewPanel').querySelector('.game-chart');
   const card = chart?.querySelector('.chart-pick');
   if (!chart || (card?.dataset.turnIndex === String(index) && card?.dataset.phase === phase)) return;
@@ -5972,7 +6013,23 @@ function pickChartTurn(index) {
   card?.replaceWith(makeChartPick(review, index, phase));
 }
 
+// Under the picked move on Win chance and Moves: the one thing there that goes to the board.
+function makeOpenOnBoard(index) {
+  const open = makeElement('button', 'chart-pick-open', 'Open on board');
+  open.type = 'button';
+  open.dataset.turnIndex = index;
+  open.setAttribute('aria-label', 'Open turn ' + (index + 1) + ' on the board');
+  open.addEventListener('click', () => selectTimelineTurn(index, 'before-draw', '.turn-controls'));
+  return open;
+}
+
 function makeChartPhaseControls(review, index) {
+  // The card is redrawn for the new turn, so the control that was used gets the focus back.
+  const choose = (next, key) => {
+    pickTurn(next);
+    const control = name => byId('reviewPanel').querySelector('.game-chart [data-phase-control="' + name + '"]');
+    (control(key)?.disabled ? control('turn') : control(key))?.focus({preventScroll: true});
+  };
   const controls = makeElement('div', 'chart-phase-controls');
   controls.setAttribute('aria-label', 'Chart selection');
   for (const [step, key, label] of [[-1, 'previous', 'Previous chart turn'], [1, 'next', 'Next chart turn']]) {
@@ -5980,7 +6037,7 @@ function makeChartPhaseControls(review, index) {
     button.type = 'button'; button.dataset.phaseControl = key; button.setAttribute('aria-label', label);
     const nextIndex = index + step;
     button.disabled = step < 0 ? index === 0 : nextIndex >= review.turns.length;
-    button.addEventListener('click', () => openReviewTurn(nextIndex));
+    button.addEventListener('click', () => choose(nextIndex, key));
     controls.append(button);
   }
   const select = makeElement('select');
@@ -5989,7 +6046,7 @@ function makeChartPhaseControls(review, index) {
     const option = makeElement('option', '', label); option.value = value; select.append(option);
   }
   select.value = String(index);
-  select.addEventListener('change', () => openReviewTurn(Number(select.value)));
+  select.addEventListener('change', () => choose(Number(select.value), 'turn'));
   controls.insertBefore(select, controls.lastChild);
   return controls;
 }
@@ -6012,7 +6069,7 @@ function makeChartPick(review, index, phase = 'before-draw') {
 
   const head = makeElement('div', 'chart-pick-head');
   const label = opening ? 'Initial rack draw' : drawing ? 'Rack draw' : swing?.index === index ? (Math.abs(swing.after - swing.before) >= 10 ? 'Turning point' : 'Biggest swing') : 'Selected move';
-  head.append(makeElement('span', 'chart-pick-label', label), makeElement('span', 'chart-pick-hint', 'Tap or drag to open a move'));
+  head.append(makeElement('span', 'chart-pick-label', label), makeElement('span', 'chart-pick-hint', 'Tap or drag the chart to pick a move'));
 
   const play = makeElement('div', 'chart-pick-play');
   const token = String(turn.action || '').trim().split(/\s+/);
@@ -6111,7 +6168,7 @@ function makeChartPick(review, index, phase = 'before-draw') {
       Math.abs(change) < .5 ? '±0' : (change > 0 ? '+' : '−') + Math.abs(change).toFixed(0)));
   }
   drawRow.append(drawHead, makeInspectorDraw(turn));
-  card.append(head, play, win, bestLine, drawRow, makeChartPhaseControls(review, index));
+  card.append(head, play, win, bestLine, drawRow, makeChartPhaseControls(review, index), makeOpenOnBoard(index));
   return card;
 }
 
@@ -6225,7 +6282,7 @@ function makeKeyMoments(review) {
 }
 
 // Both charts are scrubbers: drag across one, or tap anywhere in a move's column. Under the board that
-// steps the board through the turns; on the Game tab it previews the move until the drag ends.
+// steps the board through the turns; on the Game tab it picks the move the card describes.
 let timelineClickCancelled = false;
 function timelineSelectionAt(chart, clientX) {
   const plot = byId('reviewPanel').querySelector(chart + ' .mt-plot');
@@ -6300,10 +6357,11 @@ followDrags('.move-timeline .mt-body, .game-chart .mt-body', body => {
       timelineClickCancelled = moved;
       if (x === null) {
         if (previewed) selectTimelineTurn(currentTurnIndex, boardTimelinePhase(currentReview));
+        else if (moved && chart === '.game-chart') pickTurn(chartPickIndex(currentReview));
       } else if (moved || !target.closest?.('.mt-point')) {
         const picked = timelineSelectionAt(chart, x);
         if (!picked) return;
-        if (chart === '.game-chart') openReviewTurn(picked.index);
+        if (chart === '.game-chart') pickTurn(picked.index);
         else selectTimelineTurn(picked.index, picked.phase);
       }
     }
@@ -7149,7 +7207,7 @@ function makeMoveList(review) {
       cell.setAttribute('aria-label', 'Turn ' + (index + 1) + ', ' + (turn.mine ? you : opponent) + ', ' + word + ' for ' + (turn.score ?? 0)
         + (graded ? ', ' + gradeLabel(point) + ', ' + lossWords(point) : ''));
       cell.setAttribute('aria-pressed', String(index === moveListPickIndex(review)));
-      cell.addEventListener('click', () => openReviewTurn(index));
+      cell.addEventListener('click', () => pickTurn(index));
       item.append(cell);
     }
     list.append(item);
@@ -7159,29 +7217,18 @@ function makeMoveList(review) {
   return panel;
 }
 
-const moveListPicks = new WeakMap();
+// A tap on the Moves page picks a move and describes it under the list.
 function moveListPickIndex(review) {
-  const picked = moveListPicks.get(review);
-  return Number.isInteger(picked) && picked >= 0 && picked < review.turns.length ? picked : currentTurnIndex;
+  return pickedTurn(review) ?? currentTurnIndex;
 }
-// Swiping from Win chance or Moves keeps the Board tab's current page and follows the Game selection.
-document.addEventListener('crossplay:board-entered', event => {
-  const review = currentReview;
-  if (!review?.turns.length) return;
-  const from = event.detail?.from;
-  const index = from === 'chart' ? chartPickIndex(review) : from === 'moves' ? moveListPicks.get(review) : null;
-  if (Number.isInteger(index) && index !== currentTurnIndex) selectTimelineTurn(index, 'before-draw', null);
-});
 let boardAnimatingUntil = 0, pointerHeld = false, lastPointerAt = 0;
 document.addEventListener('pointerdown', () => { pointerHeld = true; lastPointerAt = performance.now(); }, true);
 document.addEventListener('pointerup', () => { pointerHeld = false; }, true);
 document.addEventListener('pointercancel', () => { pointerHeld = false; }, true);
-function pickMoveListTurn(index) {
+function showMoveListTurn(index) {
   const review = currentReview;
-  if (!review) return;
-  moveListPicks.set(review, index);
   const panel = byId('reviewPanel').querySelector('.move-list-panel');
-  if (!panel) return;
+  if (!review || !panel || panel.querySelector('.move-pick')?.dataset.turnIndex === String(index)) return;
   for (const cell of panel.querySelectorAll('.move-cell[data-turn-index]')) {
     const on = cell.dataset.turnIndex === String(index);
     cell.classList.toggle('current', on);
@@ -7229,7 +7276,7 @@ function makeMoveListPick(review, index) {
   else if (graded) parts.push('The best move');
   if (point?.pointsRole && point.pointsRole !== 'none' && point.given >= .5) parts.push(aboutPoints(point) + ' given up');
   detail.textContent = parts.join(' · ') || 'Analysis is still filling in.';
-  card.append(top, detail);
+  card.append(top, detail, makeOpenOnBoard(index));
   return card;
 }
 
@@ -8695,15 +8742,14 @@ function leaveGame(id) {
   setScreenOrigin(target);
 }
 
-// A turn change on the phone pages swaps only the parts that show the turn (board panel, move card,
+// A turn change on the phone and desktop pages swaps only the parts that show the turn (board panel, move card,
 // analysis panel, option cards, move statistics, player header). Rebuilding the whole review and
-// laying out every page again took most of a second per tap on a phone. The Game tab's pages
-// (the Win chance and Moves picks follow Board turns) catch up once taps stop, or when you go there.
+// laying out every page again took most of a second per tap on a phone. selectTurn moves the picks on the
+// Win chance and Moves pages itself; nothing else on the Game tab depends on the turn.
 // Returns false, changing nothing, when the page isn't in that state; the caller then renders in full.
-let gamePagesStale = false, gamePagesTimer = 0;
 function renderTurn() {
   const root = byId('reviewPanel');
-  if (document.body.dataset.reviewLayout !== 'phone' || !root.classList.contains('reel-shell') || !currentReview ||
+  if (!root.classList.contains('reel-shell') || !currentReview ||
       reviewView !== 'walkthrough' || root.dataset.reviewId !== String(currentReview.id)) return false;
   const old = {};
   for (const [key, selector] of [['header', '.player-header'], ['turnPanel', '.turn-panel'], ['meta', '.turn-meta'],
@@ -8729,8 +8775,6 @@ function renderTurn() {
   old.moveStats.replaceWith(makeMoveStats(review));
   restoreReviewChartScroll();
   window.CrossplayLayouts?.refit();
-  gamePagesStale = true;
-  queueGamePagesCatchUp(1200);
   return true;
 }
 // Replace the board panel but keep the scrubber, and the board when it already shows this position, so
@@ -8759,23 +8803,6 @@ function replaceAround(parent, next, kept) {
     else parent.insertBefore(child, place);
   }
 }
-function queueGamePagesCatchUp(wait) {
-  clearTimeout(gamePagesTimer);
-  gamePagesTimer = setTimeout(catchUpGamePages, wait);
-}
-function catchUpGamePages(force = false) {
-  clearTimeout(gamePagesTimer);
-  if (!gamePagesStale || !currentReview) return;
-  const track = byId('reviewPanel').querySelector('.reel-track');
-  if (!force && (pointerHeld || performance.now() - lastPointerAt < 1000 || boardAnimatingUntil > performance.now() ||
-      (track && Math.abs(track.scrollLeft - Math.round(track.scrollLeft / Math.max(1, track.clientWidth)) * track.clientWidth) > 2))) {
-    queueGamePagesCatchUp(600);
-    return;
-  }
-  gamePagesStale = false;
-  refreshLayoutParts();
-}
-document.addEventListener('crossplay:tab-shown', event => { if (event.detail?.tab === 'game' && gamePagesStale) queueGamePagesCatchUp(300); });
 
 // preview: another play for this turn to lay out on the board instead of the one made.
 function selectTurn(index, focusSelector, keepChartPin = false, fromAutoplay = false, preview = null) {
@@ -8787,15 +8814,14 @@ function selectTurn(index, focusSelector, keepChartPin = false, fromAutoplay = f
   reviewView = 'walkthrough';
   animateNextBoard = index === currentTurnIndex + 1 && boardView === 'after';
   currentTurnIndex = index;
-  // Turns changed on the Board tab carry back to the Win chance and Moves picks, so the link works both ways.
-  if (window.CrossplayLayouts?.tab === 'move' && document.body.dataset.reviewLayout === 'phone') {
-    chartPicks.set(currentReview, {index, phase: 'before-draw'});
-    moveListPicks.set(currentReview, index);
-  }
+  boardPagesBehind = false;  // everything that shows the turn is redrawn below
   previewBestMove = false;
   previewCandidate = preview;
   stopContinuation();
   if (entering || !renderTurn()) renderReview();
+  // A turn changed on the Board shows on Win chance and Moves at once, before they slide in.
+  pickChartTurn(index);
+  showMoveListTurn(index);
   if (entering && !keepChartPin) {
     byId('reviewPanel').querySelector('.replay-heading')?.scrollIntoView({block: 'start', behavior: 'instant'});
     byId('reviewPanel').querySelector('.turn-controls')?.focus({preventScroll: true});

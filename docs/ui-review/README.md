@@ -28,7 +28,7 @@ biggest misses, and your opponent's biggest miss). Each moment opens its move on
 The win chance chart has separate opening, move, and refill markers. Draws use neutral markers and dashed links. Move markers are circles with a light ring for you and squares with a
 dark ring for your opponent (the same shapes as the avatars), colored by grade, with a star
 badge on each sweep's marker. The card under it describes the move you tap or drag to, starting
-on the biggest swing. Tap a move, drag and release on a move, or use the chart's turn controls to open it on the Board tab. The move card also shows the drawn and kept tiles and their effect on win chance.
+on the biggest swing. Tap a move, drag across the chart, or use its turn controls to pick one; **Open on board** shows it on the Board tab. The move card also shows the drawn and kept tiles and their effect on win chance.
 
 ![Phone win chance chart](mobile-chart.png)
 

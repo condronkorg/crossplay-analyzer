@@ -67,20 +67,24 @@ class TimelineDrawsBrowserTest(unittest.TestCase):
         self.page.evaluate('CrossplayLayouts.showPage(1, "game")')
         return self.page.locator('.game-chart')
 
+    def open_on_board(self, chart):
+        expect(self.page.get_by_role('tab', name='Game')).to_have_attribute('aria-selected', 'true')
+        chart.get_by_text('Open on board', exact=True).click()
+        expect(self.page.get_by_role('tab', name='Board')).to_have_attribute('aria-selected', 'true')
+
     def test_game_chart_opens_the_selected_move_with_its_starting_rack(self):
         self.open_draw_history()
         chart = self.show_chart()
         marker = self.marker(chart, 0, 'before-draw')
         marker.click()
-        expect(self.page.get_by_role('tab', name='Board')).to_have_attribute('aria-selected', 'true')
+        self.open_on_board(chart)
         expect(self.page.get_by_role('combobox', name='Select game turn')).to_have_value('0')
         expect(self.page.locator('.cp-board')).to_have_attribute('aria-label', 'Board after turn 1')
         expect(self.page.locator('.board-rack.rack-mine .rack-tile2 b')).to_have_text(list('CATERS') + [''])
-        expect(self.page.get_by_text('Open on board', exact=True)).to_have_count(0)
 
         chart = self.show_chart()
         self.marker(chart, 1, 'before-draw').press('Enter')
-        expect(self.page.get_by_role('tab', name='Board')).to_have_attribute('aria-selected', 'true')
+        self.open_on_board(chart)
         expect(self.page.get_by_role('combobox', name='Select game turn')).to_have_value('1')
         expect(self.page.locator('.board-rack.rack-theirs .rack-tile2 b')).to_have_text(list('AEIRST') + [''])
 
@@ -90,6 +94,7 @@ class TimelineDrawsBrowserTest(unittest.TestCase):
         rack = self.page.locator('.board-rack.rack-mine .rack-tile2 b')
         self.page.evaluate('CrossplayLayouts.showPage(1, "desk")')
         self.marker(self.page.locator('.game-chart'), 0, 'before-draw').click()
+        self.page.locator('.game-chart').get_by_text('Open on board', exact=True).click()
         self.page.wait_for_function("""document.querySelector('.reel-pane[data-pane="desk"]').scrollTop <= 1""")
         expect(rack).to_have_text(list('CATERS') + [''])
         self.marker(chart, 0, 'after-draw').click()
@@ -205,22 +210,20 @@ class TimelineDrawsBrowserTest(unittest.TestCase):
         chart = self.show_chart()
         selector = chart.get_by_role('combobox', name='Chart turn', exact=True)
         selector.select_option('0')
-        expect(self.page.get_by_role('tab', name='Board')).to_have_attribute('aria-selected', 'true')
+        expect(self.page.get_by_role('tab', name='Game')).to_have_attribute('aria-selected', 'true')
         expect(self.page.get_by_role('combobox', name='Select game turn')).to_have_value('0')
-        self.show_chart()
         expect(chart.get_by_role('button', name='Previous chart turn', exact=True)).to_be_disabled()
         chart.get_by_role('button', name='Next chart turn', exact=True).click()
         expect(selector).to_have_value('1')
         expect(chart.locator('.chart-pick')).to_have_attribute('data-phase', 'before-draw')
         expect(self.page.get_by_role('combobox', name='Select game turn')).to_have_value('1')
-        self.show_chart()
         chart.get_by_role('button', name='Previous chart turn', exact=True).click()
         expect(selector).to_have_value('0')
 
     def test_chart_control_focus_survives_an_analysis_update(self):
         self.open_draw_history()
         chart = self.show_chart()
-        self.page.evaluate('pickChartTurn(0)')
+        self.marker(chart, 0, 'before-draw').click()
         control = chart.get_by_role('button', name='Next chart turn', exact=True)
         control.focus()
         self.page.evaluate("moveQualityResults.points[0].category = 'inaccuracy'; refreshMoveQualityPanel()")
@@ -245,23 +248,20 @@ class TimelineDrawsBrowserTest(unittest.TestCase):
                     expect(chart.locator('.chart-pick')).to_have_attribute('data-turn-index', str(index))
                     expect(chart.locator('.chart-pick')).to_have_attribute('data-phase', phase)
 
-    def test_chart_arrows_move_keyboard_focus_to_the_board_controls(self):
+    def test_chart_arrows_keep_focus_on_the_turn_selector(self):
         self.open_draw_history()
         chart = self.show_chart()
         selector = chart.get_by_role('combobox', name='Chart turn', exact=True)
         selector.select_option('1')
-        self.show_chart()
         chart.get_by_role('button', name='Previous chart turn', exact=True).focus()
         self.page.keyboard.press('Enter')
         expect(selector).to_have_value('0')
-        expect(self.page.locator('.turn-controls')).to_be_focused()
-        self.show_chart()
+        expect(selector).to_be_focused()
         selector.select_option('4')
-        self.show_chart()
         chart.get_by_role('button', name='Next chart turn', exact=True).focus()
         self.page.keyboard.press('Enter')
         expect(selector).to_have_value('5')
-        expect(self.page.locator('.turn-controls')).to_be_focused()
+        expect(selector).to_be_focused()
 
 if __name__ == '__main__':
     unittest.main()
