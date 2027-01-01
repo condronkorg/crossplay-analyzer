@@ -258,6 +258,16 @@ Focused real-WASM checks include score changes, wins, ties, physical blank ident
 
 The final, preempty, and maximum-score caches use bounded LRU eviction with the existing 32,768-entry limits. A shared utility owns keys once in stable list nodes and uses string views for lookup. This preserves a new working set after earlier game positions fill the cache; arbitrary unordered-map iteration is not an eviction policy. A native C++ regression compiles the exact header from the source patch and checks working-set retention, hit promotion, bounded capacity, and physical binary keys.
 
+## Wider look
+
+The review compares the 15 best plays by static equity and the move played. Static equity can rank a good play far down, and with blanks one play spelled many ways can fill all 15 places. `wider-search.js` adds a second stage for every turn with tiles in the bag:
+
+- It takes the top 70 plays (250 with 7 or fewer bag tiles) and the 10 highest scores. Spellings of one blank play count once.
+- All of them get 16 samples. Those within 12 points of win chance of the best option go to 48, together with up to 16 other spellings of each of the three best plays. Those within 4 points, at most 8, get the full count. The three highest scores always do.
+- Every sample uses the review's seed and trial offsets, so values compare directly with the first options.
+
+The result is saved beside the review result under its own key (`wider-search-v1`), and `AnalysisCache.get(turn, 'review')` returns both as one list. The saved review result does not change, so older app versions keep working. Games analyzed before this stage get it in the background, and their grades change together when every turn has been looked at.
+
 ## Late-game sample profile
 
 Full analysis selects a fixed paired-sample profile from the starting bag and

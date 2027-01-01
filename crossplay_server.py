@@ -949,6 +949,9 @@ class Handler(SimpleHTTPRequestHandler):
             if is_draw or result.get('samplingVersion') == 'rack-draw-v1':
                 Handler.validate_draw_result(identity, result)
                 continue
+            if isinstance(identity, list) and identity and identity[0] == 'wider-search-v1' or result.get('model') == 'wider-search-v1':
+                Handler.validate_wider_result(identity, result)
+                continue
             if not isinstance(result.get('moves'), list):
                 raise CrossplayError('Invalid turn analysis result.', 400)
             is_review = isinstance(identity, list) and len(identity) > 1 and identity[1] in ('review', 'preview')
@@ -960,6 +963,33 @@ class Handler(SimpleHTTPRequestHandler):
                         or result.get('bagCount') != identity[6]):
                     raise CrossplayError('Invalid sampled position endgame policy.', 400)
         return {field: body[field] for field in ('win_trend', 'move_quality', 'turn_analyses') if field in body}
+
+    @staticmethod
+    def validate_wider_result(identity, result):
+        """Plays added to a review's options; the identity is the review's own, after the model name."""
+        def invalid():
+            raise CrossplayError('Invalid wider look result.', 400)
+
+        if (not isinstance(identity, list) or len(identity) < 16 or identity[:3] != ['wider-search-v1', 'quackle-review-v1', 'review']):
+            invalid()
+        rack, bag, iterations = identity[4], identity[7], identity[10]
+        moves = result.get('moves')
+        if (type(bag) is not int or not 1 <= bag <= 100 or iterations not in (128, 192, 277)
+                or not isinstance(rack, str) or not re.fullmatch(r'[A-Z?]{1,7}', rack)
+                or result.get('model') != identity[0] or result.get('simulated') is not True
+                or type(result.get('seed')) is not int or not 0 <= result['seed'] < 2 ** 32
+                or result.get('bagCount') != bag or result.get('iterationsRequested') != iterations
+                or result.get('iterationsCompleted') != iterations
+                or type(result.get('checked')) is not int or not 0 <= result['checked'] <= 1000
+                or not isinstance(moves, list) or len(moves) > min(16, result['checked'])):
+            invalid()
+        for move in moves:
+            if (not isinstance(move, dict) or move.get('action') not in ('place', 'pass', 'exchange')
+                    or not all(isinstance(move.get(field), str) for field in ('position', 'tiles'))
+                    or not all(Handler.finite_number(move.get(field)) for field in ('score', 'win', 'equity', 'staticEquity'))
+                    or not 0 <= move['win'] <= 1 or move.get('samples') != iterations
+                    or (bag <= 21 and move.get('terminalSamples') != iterations)):
+                invalid()
 
     @staticmethod
     def validate_hindsight_result(identity, result):

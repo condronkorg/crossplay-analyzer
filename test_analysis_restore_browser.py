@@ -225,8 +225,7 @@ class AnalysisRestoreBrowserTest(unittest.TestCase):
         self.assertEqual(result['before'], ['done'] * 4 + ['error', 'error'])
         self.assertEqual(result['states'], ['done'] * 6)
         self.assertEqual(sorted(result['calls'], key=lambda call: call['index']), [
-            {'type': 'simulateReview', 'index': 4, 'iterations': 277},
-            {'type': 'simulateReview', 'index': 5, 'iterations': 277},
+            {'type': kind, 'index': index, 'iterations': 277} for index in (4, 5) for kind in ('simulateReview', 'simulateWider')
         ])
 
     def test_explicit_rebuild_retries_failures_and_reuses_successful_engine_results(self):
@@ -241,9 +240,71 @@ class AnalysisRestoreBrowserTest(unittest.TestCase):
         }''')
         self.assertEqual(result['states'], ['done'] * 6)
         self.assertEqual(sorted(result['calls'], key=lambda call: call['index']), [
-            {'type': 'simulateReview', 'index': 4, 'iterations': 277},
-            {'type': 'simulateReview', 'index': 5, 'iterations': 277},
+            {'type': kind, 'index': index, 'iterations': 277} for index in (4, 5) for kind in ('simulateReview', 'simulateWider')
         ])
+
+    def widen(self, body):
+        """A saved game from before the wider look. `found` is a better play for turn 0 that the first options missed."""
+        self.prepare_saved_review()
+        return self.page.evaluate("""async () => {
+          const context = contextFor(currentReview), {cache} = context, turns = currentReview.turns;
+          context.states.fill('done');
+          for (const turn of turns) delete cache.results[cache.widerKey(turn)];
+          const base = cache.get(turns[0], 'review');
+          const found = {...base.best, action:'place', position:'1A', tiles:'QUIZ', score:90, win:Math.min(1, base.best.win + .1)};
+          const look = (turn, moves) => {
+            const base = cache.results[cache.key(turn, 'review')];
+            return {model:CrosscheckWider.MODEL, simulated:true, moves, checked:55, generated:300, seed:base.seed, bagCount:base.bagCount,
+              iterationsRequested:base.iterationsCompleted, iterationsCompleted:base.iterationsCompleted};
+          };
+          const grade = () => context.quality.points.find(point => point.turnIndex === 0).bestWin;
+          %s
+        }""" % body)
+
+    def test_a_game_from_before_the_wider_look_gets_its_new_grades_together(self):
+        result = self.widen("""
+          const before = grade(), during = [];
+          workerRequest = async (type, payload) => {
+            if (type !== 'simulateWider') throw new Error('Unexpected ' + type);
+            const turn = turns.find(turn => JSON.stringify(turn.grid) === payload.gridJson && turn.rack === payload.rack);
+            during.push(grade());
+            return look(turn, turn === turns[0] ? [found] : []);
+          };
+          const needed = needsWiderLook(context);
+          await widenGame(context, -7);
+          return {needed, before, during, after: grade(), found: found.win, left: needsWiderLook(context),
+            best: cache.get(turns[0], 'review').best.tiles, saved: Object.keys(cache.results).filter(key => key.includes('wider-search-v1')).length};
+        """)
+        self.assertTrue(result['needed'])
+        self.assertEqual(result['during'], [result['before']] * 6)
+        self.assertEqual(result['after'], result['found'])
+        self.assertEqual((result['best'], result['left'], result['saved']), ('QUIZ', False, 6))
+
+    def test_a_game_left_halfway_through_the_wider_look_keeps_its_grades(self):
+        result = self.widen("""
+          const open = count => {
+            const stored = structuredClone(cache.results);
+            for (const turn of turns.slice(0, count)) stored[cache.widerKey(turn)] = look(turn, turn === turns[0] ? [found] : []);
+            const next = makeReviewContext({...currentReview, stored_analysis:{version:ANALYSIS_VERSION, turn_analyses:stored,
+              move_quality:{...structuredClone(context.quality), state:'done'}}}, context.owner);
+            return {best: next.cache.get(turns[0], 'review').best.tiles, waiting: next.cache.widerWaiting?.size || 0, needed: turnsToWiden(next).length};
+          };
+          return {usual: base.best.tiles, half: open(3), whole: open(6)};
+        """)
+        self.assertEqual(result['half'], {'best': result['usual'], 'waiting': 1, 'needed': 3})
+        self.assertEqual(result['whole'], {'best': 'QUIZ', 'waiting': 0, 'needed': 0})
+
+    def test_the_highest_scoring_play_always_has_a_card(self):
+        labels = self.widen("""
+          const moves = Array.from({length: 9}, (_, at) => ({...found, position: 'ABCDEFGHI'[at] + '1', score: at === 8 ? 99 : 12, win: base.best.win - .01 * (at + 1)}));
+          cache.results[cache.widerKey(turns[0])] = look(turns[0], moves);
+          selectTurn(0);
+          renderReview();
+          return [...document.querySelectorAll('.alt-option')].map(card => card.textContent);
+        """)
+        top = [label for label in labels if 'Top score' in label]
+        self.assertEqual(len(top), 1, labels)
+        self.assertIn('99', top[0])
 
     def test_only_failures_of_the_current_engine_work_wait_for_retry(self):
         self.prepare_saved_review()

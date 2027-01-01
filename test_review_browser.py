@@ -786,6 +786,8 @@ class ReviewBrowserTest(unittest.TestCase):
                 simulationMode:end?'play-to-end':'2-ply'};
               return setTimeout(()=>self.postMessage({id,result}),DELAY);
             }
+            // The wider look: nothing more to find in the synthetic games.
+            if (type === 'planWider') return setTimeout(() => self.postMessage({id, result: {plays: [], best: {form: 0, others: []}, generated: 1}}), DELAY);
             if (type === 'simulateOpening') {
               const result = {simulated: true, samplingVersion: 'initial-deal-v1', policy: 'static-best-v1',
                 firstRack: p.firstRack, secondRack: p.secondRack, seed: p.seed,
@@ -875,7 +877,7 @@ class ReviewBrowserTest(unittest.TestCase):
                           if call['type'] == 'simulateReview'], [(64, 5), (277, 15)])
         self.assertEqual([(call['iterations'], call['type']) for call in result['calls']],
                          [(64, 'simulateReview'), (64, 'simulateDraw'),
-                          (277, 'simulateReview'), (277, 'simulateDraw')])
+                          (277, 'simulateReview'), (277, 'simulateWider'), (277, 'simulateDraw')])
         self.assertEqual([call['iterations'] for call in result['perfectCalls']], [64,277])
         self.assertEqual(result['perfectCalls'][0]['seed'],result['perfectCalls'][1]['seed'])
         self.assertEqual(result['early']['draw']['samples'], 64)
@@ -884,7 +886,7 @@ class ReviewBrowserTest(unittest.TestCase):
         self.assertEqual(result['calls'][0]['seed'], result['calls'][1]['seed'])
         self.assertTrue(result['complete']['complete'])
         self.assertTrue(result['resumed'])
-        self.assertCountEqual(result['keys'], ['preview', 'review', 'draw-preview', 'draw'])
+        self.assertCountEqual(result['keys'], ['preview', 'review', 'draw-preview', 'draw', 'quackle-review-v1'])
         expect(self.page.locator('.win-estimate-state')).to_have_text('Waiting for estimate')
 
     def test_late_preview_cannot_replace_a_full_result(self):
@@ -918,7 +920,7 @@ class ReviewBrowserTest(unittest.TestCase):
         choose_game(self.page, 'Demo Cedar')
         self.start_review()
         expect(self.page.locator('.quality-panel .trend-status')).to_contain_text('Your review is ready')
-        self.assertEqual(self.page.evaluate("resumeCalls.filter(call => !['simulateOpening','evaluateKnownState','evaluatePolicyState','simulatePerfectInfo'].includes(call.type)).map(call => call.iterations)"), [277] * 10)
+        self.assertEqual(self.page.evaluate("resumeCalls.filter(call => !['simulateOpening','simulateWider','evaluateKnownState','evaluatePolicyState','simulatePerfectInfo'].includes(call.type)).map(call => call.iterations)"), [277] * 10)
         self.assertEqual(self.page.evaluate('''() => {
           const input=perfectInfoInput(currentReview.turns[currentTurnIndex]);
           return resumeCalls.filter(call=>call.type==='simulatePerfectInfo'&&call.key.endsWith(input.key)).map(call=>call.iterations);
@@ -1103,7 +1105,7 @@ class ReviewBrowserTest(unittest.TestCase):
                                        route.fulfill(json={'saved': True})))
         self.page.evaluate("""window.exchangeCalls = []; const request = workerRequest;
           workerRequest = (type, payload, options) => {
-            if (options.taskKey.includes(':mockgame01:')) exchangeCalls.push({type, played: payload.played});
+            if (options.taskKey.includes(':mockgame01:') && type !== 'simulateWider') exchangeCalls.push({type, played: payload.played});
             return request(type, payload, options);
           }; startBackgroundAnalysis = window.automaticAnalysis; undefined""")
         self.open_game()
@@ -1187,7 +1189,7 @@ class ReviewBrowserTest(unittest.TestCase):
           window.exchangeCalls = []; let failFirst = true; const request = workerRequest;
           workerRequest = (type, payload, options) => {
             if (options.taskKey.includes(':mockgame01:')) {
-              exchangeCalls.push({type, played: payload.played, iterations: payload.iterations});
+              if (type !== 'simulateWider') exchangeCalls.push({type, played: payload.played, iterations: payload.iterations});
               if (failFirst) { failFirst = false; return Promise.reject(new Error('Synthetic temporary exchange failure')); }
             }
             return request(type, payload, options);
@@ -1253,7 +1255,7 @@ class ReviewBrowserTest(unittest.TestCase):
           turn.swapped_tiles = 'AE?';
           const calls = [], request = workerRequest;
           workerRequest = (type, payload, options) => {
-            calls.push({type, played: payload.played, iterations: payload.iterations});
+            if (type !== 'simulateWider') calls.push({type, played: payload.played, iterations: payload.iterations});
             return request(type, payload, options);
           };
           const preview = await analyzeReviewTurn(context, 0, 'preview');
@@ -1317,7 +1319,7 @@ class ReviewBrowserTest(unittest.TestCase):
         self.use_saved_unrated_exchange(None)
         self.page.evaluate("""window.exchangeCalls = []; const request = workerRequest;
           workerRequest = (type, payload, options) => {
-            if (options.taskKey.includes(':mockgame01:')) exchangeCalls.push({type, played: payload.played});
+            if (options.taskKey.includes(':mockgame01:') && type !== 'simulateWider') exchangeCalls.push({type, played: payload.played});
             return request(type, payload, options);
           }; startBackgroundAnalysis = window.automaticAnalysis; undefined""")
         self.open_game()
@@ -1434,7 +1436,7 @@ class ReviewBrowserTest(unittest.TestCase):
         expect(self.page.locator('#backgroundStatus')).to_contain_text('2/2 games', timeout=15_000)
         states = self.page.evaluate('Array.from(reviewQueue.contexts.values(), c => ({id:c.review.id, keys:Object.keys(c.cache.results).filter(k => ![CrossplayPolicy.MODEL, CrossplayPerfectInfo.MODEL].includes(JSON.parse(k)[0])).length, points:c.quality.points.length}))')
         self.assertEqual({state['id'] for state in states}, {'mockgame01', 'mockgame02'})
-        self.assertTrue(all(state['keys'] == 22 and state['points'] == 6 for state in states), states)
+        self.assertTrue(all(state['keys'] == 28 and state['points'] == 6 for state in states), states)
         self.page.evaluate('Promise.all(Array.from(reviewQueue.contexts.values(), c => flushAnalysisSave(c.review, c.cache)))')
         choose_game(self.page, 'Demo Cedar')
         self.start_review()
@@ -1818,8 +1820,8 @@ class ReviewBrowserTest(unittest.TestCase):
         choose_game(self.page, 'Demo Cedar')
         self.start_review()
         expect(self.page.locator('.quality-panel .trend-status')).to_contain_text('Your review is ready')
-        self.assertEqual(self.page.evaluate("resumeCalls.filter(call => call.key.includes(':mockgame01:') && !['evaluateKnownState','evaluatePolicyState','simulatePerfectInfo'].includes(call.type)).map(call => call.type)"), ['simulateReview'])
-        self.assertEqual(self.page.evaluate("Object.keys(positionCache.results).filter(key => !['hindsight-state-v1','private-best-state-v1','perfect-info-move-v1'].includes(JSON.parse(key)[0])).length"), 22)
+        self.assertEqual(self.page.evaluate("resumeCalls.filter(call => call.key.includes(':mockgame01:') && !['evaluateKnownState','evaluatePolicyState','simulatePerfectInfo'].includes(call.type)).map(call => call.type)"), ['simulateReview', 'simulateWider'])
+        self.assertEqual(self.page.evaluate("Object.keys(positionCache.results).filter(key => !['hindsight-state-v1','private-best-state-v1','perfect-info-move-v1'].includes(JSON.parse(key)[0])).length"), 28)
         self.page.wait_for_function("!contextFor(currentReview).hindsightRunning")
         self.assertEqual(self.page.evaluate("resumeCalls.filter(call => call.type === 'evaluatePolicyState').length"), 0)
 
@@ -1953,6 +1955,7 @@ class ReviewBrowserTest(unittest.TestCase):
             ('quackle-review-v1', 'preview'): 6, ('quackle-review-v1', 'review'): 6,
             ('quackle-rack-draw-v1', 'draw-preview'): 4, ('quackle-rack-draw-v1', 'draw'): 4,
             ('quackle-opening-draw-v1', 64): 1, ('quackle-opening-draw-v1', 277): 1,
+            ('wider-search-v1', 'quackle-review-v1'): 6,
         })
         self.page.evaluate('flushAnalysisSave()')
         results = self.page.evaluate('positionCache.results')

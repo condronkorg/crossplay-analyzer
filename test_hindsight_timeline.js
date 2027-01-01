@@ -82,10 +82,10 @@ test('known-drain policy replaces only hindsight keys, seeds and restored values
     const start=source.indexOf('function '+name+'('),end=source.indexOf('\nfunction ',start+1);
     assert.ok(start>=0&&end>start);return source.slice(start,end);
   };
-  const scope={CrossplayHindsight:H,CrossplayPolicy:require('./policy-timeline.js'),CrossplayStats:require('./review-stats.js'),CrossplayPerfectInfo:PI,AnalysisCache,
+  const scope={CrossplayHindsight:H,CrossplayPolicy:require('./policy-timeline.js'),CrossplayStats:require('./review-stats.js'),CrosscheckWider:require('./wider-search.js'),CrossplayPerfectInfo:PI,AnalysisCache,
     CrossplayOpening:{describe:()=>({unavailable:true})},POSITION_PARAMETERS:{},
     ANALYSIS_VERSION:'quackle-crossplay-v2',MOVE_QUALITY_EVALUATION:'win-probability-v1'};
-  vm.runInNewContext(['cachedOpeningPoint','makeReviewContext','hindsightSummarySignature',
+  vm.runInNewContext(['cachedOpeningPoint','restoreWiderLook','makeReviewContext','hindsightSummarySignature',
     'timelinePolicyInput','timelinePolicyFailure','policyStateGraph','hindsightTimeline','deriveWinTrend'].map(read).join('\n'),scope);
   const oldSummary={informationModel:H.MODEL,evaluation:legacy,state:'done',points:[{mine:100}]};
   const stored={version:scope.ANALYSIS_VERSION,win_trend:oldSummary,

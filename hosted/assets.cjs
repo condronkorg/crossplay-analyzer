@@ -14,6 +14,7 @@ const scripts = [
   'perfect-info-analysis.js',
   'policy-timeline.js',
   'move-continuation.js',
+  'wider-search.js',
 ];
 const binaries = {'quackle.wasm': 'application/wasm', 'quackle.data': 'application/octet-stream'};
 

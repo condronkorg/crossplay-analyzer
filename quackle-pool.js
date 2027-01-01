@@ -47,6 +47,7 @@
       if (type === 'evaluateKnownState') return this.runKnownState(payload, options);
       if (type === 'evaluatePolicyState') return this.runKnownState(payload, options, true);
       if (type === 'simulatePerfectInfo') return this.runPerfectInfo(payload, options);
+      if (type === 'simulateWider') return this.runBatched(type, payload, options);
       const terminal = Number.isInteger(payload.bagCount) &&
         payload.bagCount >= 0 && payload.bagCount <= 21;
       if (terminal && ['simulateReview', 'simulateKibitz', 'simulateMove', 'simulateDraw'].includes(type))
@@ -287,7 +288,8 @@
       const active = () => {
         if (options.signal?.aborted || generation !== this.generation) throw abortError();
       };
-      const compute = type === 'simulateDraw'
+      const compute = type === 'simulateWider' ? this.computeWider(key, payload, options, generation, active)
+        : type === 'simulateDraw'
         ? this.computeDraw(key, payload, options, generation, active)
         : this.computeReview(key, type, payload, options, generation, active);
       const promise = compute.finally(() => {
@@ -428,6 +430,85 @@
         : Bag.finish(state, iterations, expanded);
       active();
       if (iterations === 64) this.reviewPrefix(type, payload, state);
+      this.partial.delete(key);
+      return result;
+    }
+
+    // A quick look at plays outside the first options, in rounds; those that keep up with the best one get the
+    // full count (wider-search.js). payload.known holds the options already simulated, the best one first.
+    async computeWider(key, payload, options, generation, active) {
+      const Wider = typeof module !== 'undefined' && module.exports ? require('./wider-search.js') : root.CrosscheckWider;
+      const {known, iterations, seed, ...position} = payload, short = position.bagCount > 21;
+      const run = async (type, body) => {
+        active();
+        const result = await this.runSingle(type, {...position, ...body}, options);
+        if (generation !== this.generation) throw abortError();
+        if (!result || result.error) throw new Error(result?.error || 'The wider look failed.');
+        return result;
+      };
+      const entry = ({move, sure = false, form, others = []}) => ({move, sure, form, others, samples: 0, wins: 0, parts: [],
+        sum: short ? null : Bag.create({moves: [move], bagEmptyingIndices: [], actualIndex: -1, seed,
+          bagCount: position.bagCount, finalTurnsRemaining: 0})});
+      let state = this.partial.get(key);
+      if (!state) {
+        const {plays, best, generated} = await run('planWider', {known});
+        state = {best: entry({...best, move: known[0]}), plays: plays.map(entry), generated, round: 0};
+        state.checked = state.plays.length;
+        this.saveCheckpoint(key, state);
+      }
+      const simulate = async (entries, until) => {
+        const groups = [];
+        for (const entry of entries.filter(item => item.samples < until)) {
+          const last = groups.at(-1);
+          if (last && last.length < 8 && last[0].samples === entry.samples) last.push(entry); else groups.push([entry]);
+        }
+        let next = 0, failure = null;
+        const lane = async () => {
+          try {
+            for (let group; !failure && (group = groups[next++]); ) while (!failure && group[0].samples < until) {
+              const offset = group[0].samples, count = Math.min(16, until - offset);
+              const batch = await run('simulateReviewBatch', {candidates: group.map(item => item.move), finalTurnsRemaining: 0, seed, offset, count});
+              const {completed} = batch;
+              if (batch.offset !== offset || !Number.isInteger(completed) || completed < 1 || completed > count ||
+                  batch.moves?.length !== group.length || batch.moves.some(move => move.samples !== completed ||
+                    (short && move.shortTrials?.length !== completed))) throw new Error('Invalid candidate batch coverage.');
+              batch.moves.forEach((move, at) => {
+                const entry = group[at];
+                if (short) entry.parts.push({...move, offset});
+                else Bag.incorporate(entry.sum, {...batch, moves: [move], start: 0});
+                entry.wins += short ? move.shortTrials.reduce((sum, trial) => sum + trial[0], 0) : move.winSum ?? move.win * completed;
+                entry.samples += completed;
+              });
+              this.saveCheckpoint(key, state);
+            }
+          } catch (error) { failure ||= error; }
+        };
+        await Promise.all(Array.from({length: Math.min(this.size, groups.length)}, lane));
+        if (generation !== this.generation) throw abortError();
+        if (failure) throw failure;
+        active();
+      };
+      const {rounds, most, blanks} = Wider.LOOK, win = item => item.wins / item.samples;
+      for (; state.round < rounds.length && (state.plays.length || (!state.round && state.best.others.length)); state.round++) {
+        const [until, margin] = rounds[state.round], last = state.round === rounds.length - 1;
+        await simulate([state.best, ...state.plays], until);
+        const entries = state.plays.map(item => ({win: win(item), sure: item.sure, form: item.form}));
+        const ahead = [state.best, ...state.plays].sort((a, b) => win(b) - win(a));
+        state.plays = Wider.goOn(entries, win(state.best), margin, last ? most : Infinity).map(at => state.plays[at]);
+        if (last) state.plays = state.plays.filter(item => item.form !== state.best.form || win(item) > win(state.best));
+        if (state.round) continue;
+        // The other spellings of the best plays join after the first round and catch up in the next one. One of the
+        // best option's own is only worth adding when it does better.
+        const spellings = ahead.slice(0, blanks.plays).flatMap(({form, others}) => others.map(move => entry({move, form})));
+        state.plays.push(...spellings);
+        state.checked += spellings.length;
+      }
+      await simulate(state.plays, iterations);
+      const finished = !state.plays.length ? [] : short
+        ? (await run('finishShortCandidates', {moves: state.plays.map(item => item.move), parts: state.plays.map(item => item.parts), iterations, seed})).moves
+        : state.plays.map(item => Bag.finish(item.sum, iterations, false).moves[0]);
+      const result = {model: Wider.MODEL, simulated: true, moves: finished, checked: state.checked, generated: state.generated,
+        seed, bagCount: position.bagCount, iterationsRequested: iterations, iterationsCompleted: iterations};
       this.partial.delete(key);
       return result;
     }

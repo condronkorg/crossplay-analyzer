@@ -970,3 +970,58 @@ test('a cold single worker can return its first two-ply preview before batching 
     await stopped;
   } finally {pool.stop();}
 });
+
+// A wider look: every play asked for answers with its own win chance.
+function widerFixture(wins) {
+  const play=tiles=>({action:'place',position:'8H',tiles}), seen=[];
+  const answer=(log,request)=>{
+    const {candidates,offset,count}=request.payload;
+    seen.push([candidates.map(move=>move.tiles).join(' '),offset,count]);
+    reply(log,request,{offset,completed:count,moves:candidates.map(move=>({samples:count,
+      shortTrials:Array.from({length:count},()=>[wins[move.tiles],1])}))});
+  };
+  return {play,seen,answer,payload:{bagCount:30,iterations:64,seed:9,known:[play('BEST'),play('NEXT')]}};
+}
+
+test('a wider look drops weak plays early, tries other spellings and finishes the rest in full',async()=>{
+  const {pool,log}=makePool(1), {play,seen,answer,payload}=widerFixture({BEST:.5,WEAK:.2,TOP:.1,FAIR:.45,GOODs:.52,GOODd:.6,BESt:.5});
+  const result=pool.run('simulateWider',payload);
+  await settle();
+  assert.equal(log.requests[0].type,'planWider');
+  reply(log,log.requests[0],{generated:90,best:{form:0,others:[play('BESt')]},plays:[
+    {move:play('WEAK'),sure:false,form:1,others:[]},{move:play('TOP'),sure:true,form:2,others:[]},
+    {move:play('FAIR'),sure:false,form:3,others:[]},{move:play('GOODs'),sure:false,form:4,others:[play('GOODd')]}]});
+  await settle();
+  while(log.requests[0]?.type==='simulateReviewBatch'){answer(log,log.requests[0]);await settle();}
+  const last=log.requests[0];
+  assert.equal(last.type,'finishShortCandidates');
+  // FAIR falls out at 48, GOODs gives way to GOODd, and another spelling of Best that does no better isn't added.
+  assert.deepEqual(last.payload.moves.map(move=>move.tiles),['GOODd','TOP']);
+  assert.deepEqual(last.payload.parts.map(parts=>parts.reduce((sum,part)=>sum+part.samples,0)),[64,64]);
+  assert.ok(seen.every(([plays,offset])=>!plays.includes('WEAK')||offset===0));
+  reply(log,last,{moves:['GOODd','TOP'].map(tiles=>({...play(tiles),samples:64}))});
+  const value=await result;
+  assert.deepEqual([value.model,value.checked,value.generated,value.iterationsCompleted],['wider-search-v1',6,90,64]);
+  assert.equal(pool.partial.size,0);
+  pool.stop();
+});
+
+test('a wider look that failed goes on from its finished samples',async()=>{
+  const {pool,log}=makePool(1), {play,seen,answer,payload}=widerFixture({BEST:.5,GOOD:.5});
+  const first=pool.run('simulateWider',payload);
+  await settle();
+  reply(log,log.requests[0],{generated:3,best:{form:0,others:[]},plays:[{move:play('GOOD'),sure:false,form:1,others:[]}]});
+  await settle();
+  answer(log,log.requests[0]);
+  await settle();
+  const failure=log.requests.shift();
+  failure.worker.emit({id:failure.id,error:'Transient worker failure'});
+  await assert.rejects(first,/Transient/);
+  const retry=pool.run('simulateWider',payload);
+  await settle();
+  while(log.requests[0]?.type==='simulateReviewBatch'){answer(log,log.requests[0]);await settle();}
+  assert.deepEqual(seen.map(([,offset])=>offset),[0,16,32,48]);
+  reply(log,log.requests[0],{moves:[{...play('GOOD'),samples:64}]});
+  assert.equal((await retry).moves.length,1);
+  pool.stop();
+});

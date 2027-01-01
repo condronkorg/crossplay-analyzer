@@ -57,7 +57,7 @@ class RackDrawBrowserTest(unittest.TestCase):
         self.assertEqual(result['calls'], [64, 277])
         self.assertEqual(result['phases'], ['before-draw', 'after-draw'])
         self.assertEqual(result['restored'], result['full']['draw'])
-        self.assertCountEqual(result['keys'], ['preview', 'review', 'draw-preview', 'draw'])
+        self.assertCountEqual(result['keys'], ['preview', 'review', 'draw-preview', 'draw', 'quackle-review-v1'])
 
     def test_legacy_full_moves_get_draws_without_repeating_move_simulation(self):
         self.prepare_draw()

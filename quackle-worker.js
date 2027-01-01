@@ -4,6 +4,7 @@ importScripts('hindsight-timeline.js');
 importScripts('perfect-info-analysis.js');
 importScripts('policy-timeline.js');
 importScripts('move-continuation.js');
+importScripts('wider-search.js');
 
 const integerBetween = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
 const DEFAULT_REVIEW_SEED = 123456789;
@@ -289,6 +290,29 @@ function finishShortReview(module,payload) {
   return validateRecordedSimulation(module.finishShortReview(plan,parts,iterations),payload);
 }
 
+// The plays outside the first options that get a quick look (see wider-search.js).
+function planWider(module, payload) {
+  if (!validReviewPosition(payload) || payload.bagCount < 1 || !Array.isArray(payload.known) || !payload.known.length)
+    throw new Error('A wider look needs a valid position and its first options.');
+  const limit = 1000000, generated = module.kibitz(payload.gridJson, payload.rack, payload.playerScore, payload.opponentScore, limit);
+  if (generated.error) throw new Error(generated.error);
+  if (!Array.isArray(generated.moves) || generated.moves.length >= limit)
+    throw new Error('Quackle could not return the complete move list for this position.');
+  const legal = generated.moves.filter(move => move.action !== 'exchange' || (move.tiles.length > 0 && move.tiles.length <= payload.bagCount));
+  return {...CrosscheckWider.pick(legal, payload.known, JSON.parse(payload.gridJson), payload.bagCount), generated: legal.length};
+}
+
+// Two-ply values of any candidates, combined with the engine's own precision.
+function finishShortCandidates(module, payload) {
+  const {moves, parts, iterations, seed, bagCount} = payload;
+  if (!Array.isArray(moves) || !moves.length || moves.length > 16 || !Array.isArray(parts) || parts.length !== moves.length ||
+      !integerBetween(iterations, 1, 277) || !validReviewPosition(payload) || bagCount <= 21) throw new Error('Invalid two-ply candidates.');
+  const result = module.finishShortReview({moves, seed, bagCount, finalTurnsRemaining: 0, actualIndex: -1,
+    tieOrder: moves.map((_, index) => index)}, parts, iterations);
+  if (result.error) throw new Error(result.error);
+  return result;
+}
+
 function simulateRackDraw(module, payload, batched = false) {
   if (!integerBetween(payload.seed, 0, 0xffffffff) || !integerBetween(payload.iterations, 1, 277) ||
       !Number.isInteger(payload.playerScore) || !Number.isInteger(payload.opponentScore) ||
@@ -390,6 +414,10 @@ self.addEventListener('message', async event => {
       result = planTerminalReview(module, payload, type === 'planBagEmptying');
     } else if (type === 'simulateCandidateBatch' || type === 'simulateReviewBatch') {
       result = simulateTerminalReviewBatch(module, payload, type === 'simulateCandidateBatch');
+    } else if (type === 'planWider') {
+      result = planWider(module, payload);
+    } else if (type === 'finishShortCandidates') {
+      result = finishShortCandidates(module, payload);
     } else if (type === 'finishShortReview') {
       result = finishShortReview(module,payload);
     } else if (type === 'init') {

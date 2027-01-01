@@ -20,6 +20,7 @@ Contributor guide for Crossplay Board Analyzer. It can review finished NYT Cross
 - `vercel.json` — Vercel route, region, function duration, and bundle configuration.
 - `.vercelignore` — keeps local fixtures, private data, and development files out of deployments.
 - `quackle.js`, `quackle.wasm`, `quackle.data` — bundled Quackle engine and dictionary.
+- `wider-search.js` — picks plays outside the first 15 options for a quick look, so a strong or high-scoring play isn't missed, and merges the ones that keep up into the review (no DOM).
 - `quackle-worker.js` — runs Quackle move generation and simulation off the page thread.
 - `test_board.png` and `IMG_*.png` — screenshot fixtures.
 - `test_grid_detection.py`, `test_score_ocr.py`, and `test_browser_pipeline.py` — offline CV/OCR and browser regression tests.

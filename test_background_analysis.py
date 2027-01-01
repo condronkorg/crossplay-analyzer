@@ -142,6 +142,23 @@ class BackgroundAnalysisTest(unittest.TestCase):
             self.handler.validate_game_analysis({'analysis_version': ANALYSIS_VERSION,
                 'turn_analyses': {json.dumps(identity): result}})
 
+    def test_plays_added_by_the_wider_look_are_saved_only_when_complete(self):
+        key, review = review_analysis_entry()
+        identity = json.dumps(['wider-search-v1', *json.loads(key)])
+        result = {'model': 'wider-search-v1', 'simulated': True, 'moves': [review['moves'][1]], 'checked': 55, 'generated': 400,
+                  'seed': 123, 'bagCount': 86, 'iterationsRequested': 277, 'iterationsCompleted': 277}
+
+        def save(value, name=identity):
+            return self.handler.validate_game_analysis({'analysis_version': ANALYSIS_VERSION, 'turn_analyses': {name: value}})
+        self.assertEqual(save(result)['turn_analyses'], {identity: result})
+        save({**result, 'moves': []})
+        for wrong in ({'model': 'x'}, {'iterationsCompleted': 64}, {'bagCount': 85}, {'seed': -1}, {'checked': 0}, {'moves': None},
+                      {'moves': [{**review['moves'][1], 'samples': 64}]}, {'moves': [{**review['moves'][1], 'win': 2}]}):
+            with self.subTest(wrong=wrong), self.assertRaises(CrossplayError):
+                save({**result, **wrong})
+        with self.assertRaises(CrossplayError):
+            save(result, key)
+
     def test_low_bag_sampled_position_saves_require_matching_policy(self):
         for kind in ('simulation', 'trend'):
             identity = ['quackle-position-v1', kind, ['.' * 15] * 15, 'CATERS?',

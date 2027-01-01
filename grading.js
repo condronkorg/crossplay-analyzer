@@ -26,6 +26,8 @@ window.GradingLab = { ...(() => {
     // False when the engine lists other options now than the saved analysis has.
     keepMargins(turn, moves, fresh) {
       const values = Object.fromEntries(fresh.filter(move => Number.isFinite(move.margin)).map(move => [name(move), Math.round(move.margin * 100) / 100]));
+      // The plays the wider look added come with their own.
+      for (const move of moves) if (Number.isFinite(move.margin)) values[name(move)] ??= Math.round(move.margin * 100) / 100;
       if (!moves.every(move => name(move) in values)) return false;
       all()[id(turn)] = values;
       try { localStorage.setItem(KEY, JSON.stringify(known)); } catch (_) { /* this visit only */ }
@@ -131,7 +133,7 @@ window.GradingLab = { ...(() => {
       <li><b>1 to 7 tiles in the bag:</b> score + ½ × tiles kept + 10 if the play empties the bag.</li>
       <li><b>Bag empty:</b> score only. Crossplay has no penalty for leftover tiles.</li>
     </ul>
-    <p>The top 15, plus the move played, go on. The early estimate uses the top 5.</p>
+    <p>The top 15, plus the move played, go on. So do plays further down, or with a top score, that keep up with them in a quick look. The early estimate uses the top 5.</p>
 
     <h2>2. Win chance</h2>
     <p>Each move is played out many times, with the opponent’s rack and the bag drawn at random from the unseen tiles. Every move faces the same draws, so the comparison is fair.</p>
@@ -202,7 +204,7 @@ window.GradingLab = { ...(() => {
       <li>Reviews saved before this page existed have no average final margin for 1 to 21 tiles. Static equity stands in, marked ≈, until you tap “Work out exact points”. It is off by about 10 points, so it only counts past <b>20</b>.</li>
       <li>Simulated equity isn’t used there. It averages later turns over only the games that reached them, so it can be off by a whole turn’s score.</li>
       <li>The limits for ties come from a small test, so treat them as a starting point.</li>
-      <li>Only the listed options are compared, so a better play outside the top 15 would be missed.</li>
+      <li>About 70 plays are looked at for each turn, the highest scores among them, and up to 250 with 7 tiles or fewer in the bag. A better play beyond those would be missed.</li>
     </ul>
   </article>
 `;
@@ -553,7 +555,7 @@ window.GradingLab = { ...(() => {
     const game = { id: review.id || summary.id, opponent: summary.opponent, mine: summary.my_score, theirs: summary.opponent_score, source: [] };
     game.turns = (review.turns || []).map((turn, at) => {
       let result = null;
-      try { result = results[cache.key(turn, 'review')]; } catch (_) { /* unreadable turn */ }
+      try { result = CrosscheckWider.merge(results[cache.key(turn, 'review')], results[cache.widerKey(turn)]); } catch (_) { /* unreadable turn */ }
       if (!result) return null;
       game.source[at] = { turn, result };
       return G.fromReview(turn, result, GradingLab.margins(turn, result.moves), review.stored_analysis?.win_trend?.turns?.[at]?.before);

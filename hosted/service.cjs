@@ -12,6 +12,7 @@ const operations = new Set([
   'simulateCandidateBatch', 'simulateReviewBatch', 'finishShortReview', 'simulateReview', 'simulateDraw',
   'simulateDrawBatch', 'simulateOpening', 'evaluateKnownStateBatch',
   'evaluatePolicyStateBatch', 'simulateKnownCandidateBatch', 'simulateKibitz',
+  'planWider', 'finishShortCandidates',
 ]);
 
 class RequestError extends Error {

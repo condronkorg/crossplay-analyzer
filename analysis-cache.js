@@ -4,6 +4,7 @@
   const samples = (bag, configured) => (typeof module !== 'undefined' && module.exports
     ? require('./bag-emptying-analysis.js') : root.CrossplayBagEmptying).fullIterations(Number(bag), configured);
   const ENDGAME_POLICY = 'crossplay-endgame-v3';
+  const wider = () => typeof module !== 'undefined' && module.exports ? require('./wider-search.js') : root.CrosscheckWider;
   class AnalysisCache {
     constructor(saved = {}, parameters = {}) {
       this.results = { ...saved };
@@ -57,9 +58,13 @@
       return hash >>> 0;
     }
 
+    // A review comes with the plays the wider look added, once that look is in (wider-search.js).
     get(turn, kind) {
-      return this.results[this.key(turn, kind)] || null;
+      const result = this.results[this.key(turn, kind)] || null;
+      return result && kind === 'review' ? wider().merge(result, this.results[this.widerKey(turn)]) : result;
     }
+
+    widerKey(turn) { return wider().key(this.key(turn, 'review')); }
 
     // compute receives a callback to report that the engine has started the
     // work; a cancelled request that already started is still shared.

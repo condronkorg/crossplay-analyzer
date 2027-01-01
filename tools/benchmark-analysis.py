@@ -249,7 +249,8 @@ id => {
     chart_terminal_trials: 0, perfect_info_candidates: 0, perfect_info_trials: 0};
   const results = {};
   for (const [index, turn] of review.turns.entries()) {
-    const full = cache.get(turn, 'review'), point = points.find(value => value.turnIndex === index);
+    // The options as the engine returned them; the plays the wider look added are checked below.
+    const full = cache.results[cache.key(turn, 'review')], point = points.find(value => value.turnIndex === index);
     if (!point) errors.push('Missing grade ' + index);
     if (point?.provisional || point?.draw?.provisional) errors.push('Provisional turn ' + index);
     if (point?.category === 'unrated' && !point?.retryable) continue;
@@ -263,6 +264,11 @@ id => {
     results[cache.key(turn, 'review')] = full;
     coverage.full_move_candidates += full.searchedCandidateCount ?? full.candidateCount;
     coverage.full_move_trials += full.totalPlayaheads;
+    if (typeof CrosscheckWider !== 'undefined' && CrosscheckWider.applies(turn, full.iterationsCompleted)) {
+      const key = cache.widerKey(turn), wider = cache.results[key];
+      if (!CrosscheckWider.validResult(wider, turn, full)) errors.push('Incomplete wider look ' + index);
+      else results[key] = wider;
+    }
     const draw = cache.get(turn, 'draw');
     if (point?.draw && !point.draw.unavailable && point.draw.drawCount) {
       if (!CrossplayReview.validDrawResult(draw, turn, cache.seed(turn))) errors.push('Incomplete draw ' + index);
@@ -271,8 +277,9 @@ id => {
         coverage.rack_draw_trials += draw.iterationsCompleted;
       }
     }
-    const perfect = perfectInfoInput(turn, full, review);
-    if (perfect) {
+    const shown = cache.get(turn, 'review');
+    for (const perfect of typeof perfectInfoInputs === 'function' ? perfectInfoInputs(turn, shown, review) : [perfectInfoInput(turn, full, review)]) {
+      if (!perfect) continue;
       const {key, state, moves, iterations} = perfect, value = cache.results[key];
       if (!CrossplayPerfectInfo.validResult(value, state, moves, iterations)) {
         errors.push('Incomplete Perfect Info ' + index);

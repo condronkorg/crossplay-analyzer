@@ -970,6 +970,7 @@
 <script src="move-continuation.js"></script>
 <script src="analysis-cache.js"></script>
 <script src="bag-emptying-analysis.js"></script>
+<script src="wider-search.js"></script>
 <script src="hindsight-timeline.js"></script>
 <script src="perfect-info-analysis.js"></script>
 <script src="quackle-pool.js?v=bounded-terminal-v1"></script>
@@ -993,6 +994,7 @@ for (const [kind, coords] of Object.entries(PREMIUM_COORDS)) {
 }
 const COLUMNS = 'ABCDEFGHIJKLMNO';
 const MOVE_COUNT = 15;
+const OPTION_CARDS = 8;  // under the board
 const SIMULATION_PLIES = 2;
 const SIMULATION_ITERATIONS = 277;
 const PREVIEW_MOVE_COUNT = 5;
@@ -2373,8 +2375,7 @@ function turnSteps(context, index) {
   let known = false;
   if (!full) known = graded && point?.category === 'unrated';
   else if (full.iterationsCompleted === CrossplayBagEmptying.fullIterations(full.bagCount)) {
-    const input = perfectInfoInput(turn, full, review);
-    known = !input || Boolean(cache.results[input.key]) || cache.errors.has(input.key);
+    known = perfectInfoInputs(turn, full, review).every(input => Boolean(cache.results[input.key]) || cache.errors.has(input.key));
   }
   const final = steps.every(step => step === 1);
   return {graded, steps, final, refined: final && known && !states.some(value => value?.provisional)};
@@ -3568,6 +3569,24 @@ function cachedOpeningPoint(input, cache) {
   }
   return null;
 }
+// A game that was still being widened when it was left keeps its grades until the rest is in (useWiderLook).
+function restoreWiderLook(review, cache, stored) {
+  const found = [], graded = new Map((stored.move_quality?.points || []).map(point => [point?.turnIndex, point]));
+  let whole = true, complete = true;
+  for (const [index, turn] of review.turns.entries()) {
+    const base = cache.results[cache.key(turn, 'review')];
+    if (!base) { whole &&= graded.get(index)?.category === 'unrated'; continue; }
+    if (!CrosscheckWider.applies(turn, base.iterationsCompleted)) continue;
+    const key = cache.widerKey(turn), value = stored.turn_analyses?.[key];
+    if (CrosscheckWider.validResult(value, turn, base)) found.push({ index, base, key, value });
+    else complete = false;
+  }
+  for (const { index, base, key, value } of found) {
+    const inUse = complete || !whole || graded.get(index)?.bestWin === CrosscheckWider.merge(base, value).best.win;
+    if (inUse) cache.results[key] = value;
+    else (cache.widerWaiting ||= new Map()).set(key, value);
+  }
+}
 function makeReviewContext(review, owner, shared = false) {
   if (!shared && owner === analysisOwner()) learnUsername(review.my_name);
   const stored = review.stored_analysis?.version === ANALYSIS_VERSION ? review.stored_analysis : {};
@@ -3593,6 +3612,7 @@ function makeReviewContext(review, owner, shared = false) {
         kind === 'draw-preview' ? PREVIEW_ITERATIONS : CrossplayBagEmptying.fullIterations(Number(turn.bag_count)))) cache.results[key] = result;
     }
   }
+  restoreWiderLook(review, cache, stored);
   const openingInput = CrossplayOpening.describe(review);
   if (!openingInput.unavailable) for (const iterations of [PREVIEW_ITERATIONS, SIMULATION_ITERATIONS]) {
     const key = CrossplayOpening.key(openingInput, iterations), result = stored.turn_analyses?.[key];
@@ -4466,7 +4486,7 @@ async function takeOverAnalysis(id, stored) {
   await analysisSaveQueue;  // a save that fails puts its results back into the cache that sent them
   if (!ready()) return false;
   const { review, cache } = context, before = review.stored_analysis;
-  review.stored_analysis = { ...stored, turn_analyses: { ...stored.turn_analyses, ...cache.results } };
+  review.stored_analysis = { ...stored, turn_analyses: { ...stored.turn_analyses, ...cache.results, ...Object.fromEntries(cache.widerWaiting || []) } };
   const next = makeReviewContext(review, context.owner);
   if (Object.keys(next.cache.results).length <= Object.keys(cache.results).length) {
     next.cancelled = true;
@@ -5273,9 +5293,9 @@ function makeTurnParts(review) {
     try {
       const context = contextFor(review);
       if (!context) return;
-      const perfect = perfectInfoInput(turn);
-      if (perfect && context.cache.errors.has(perfect.key)) {
-        context.cache.errors.delete(perfect.key);
+      const failed = perfectInfoInputs(turn).filter(({key}) => context.cache.errors.has(key));
+      if (failed.length) {
+        for (const {key} of failed) context.cache.errors.delete(key);
         refreshPositionPanel();
         // A known-hand retry must preserve completed private analysis.
         if (!qualityPointForTurn(currentTurnIndex)?.retryable &&
@@ -7689,9 +7709,12 @@ function makeAltCard(review) {
   const moves = egg.moves;
   const playedIndex = egg.shift(CrossplayReview.playedCandidateIndex(turn, data.moves));
   const playedMove = playedIndex >= 0 ? moves[playedIndex] : null;
-  const shown = moves.slice(0, 5);
+  const shown = moves.slice(0, OPTION_CARDS);
   const topIndices = topOptionIndices(moves, turn).filter(index => !moves[index]?.easter), topIndex = topIndices[0] ?? 0;
-  if (topIndex >= 5) shown[4] = moves[topIndex];
+  if (topIndex >= OPTION_CARDS) shown[OPTION_CARDS - 1] = moves[topIndex];
+  // The play worth the most points always has a card, however far down it ranks.
+  const scorer = moves.reduce((top, move) => move.action === 'place' && !move.easter && (!top || move.score > top.score) ? move : top, null);
+  if (scorer && scorer !== playedMove && !shown.includes(scorer)) shown.push(scorer);
   const playedTop = playedIndex >= 0 && topIndices.includes(playedIndex);
   const options = [];
   options.push({ move: playedMove, played: true, rank: playedIndex >= 0 ? optionRank(turn, moves, playedIndex) : null });
@@ -7704,7 +7727,7 @@ function makeAltCard(review) {
     if (at === 0) options[0].fullTop = true;
     else {
       if (at > 0) options.splice(at, 1);
-      else if (options.length > 5) options.pop();
+      else if (options.length > OPTION_CARDS && options.at(-1).move !== scorer) options.pop();
       const after = Math.max(0, options.findIndex(option => option.top || (option.played && playedTop)));
       options.splice(after + 1, 0, { move: fullMove, played: false, rank: optionRank(turn, moves, fullTop), top: topIndices.includes(fullTop), fullTop: true });
     }
@@ -7723,7 +7746,8 @@ function makeAltCard(review) {
     button.type = 'button';
     button.setAttribute('aria-pressed', String(active));
     const label = played ? 'Played' + (playedTop ? ' · Best' : option.fullTop ? ' · Full-info best' : option.rank ? ' · #' + option.rank : '')
-      : option.top ? 'Best' + (option.fullTop ? ' · Full-info best' : '') : option.fullTop ? 'Full-info best · #' + option.rank : '#' + option.rank;
+      : option.top ? 'Best' + (option.fullTop ? ' · Full-info best' : '') : option.fullTop ? 'Full-info best · #' + option.rank
+      : '#' + option.rank + (option.move === scorer ? ' · Top score' : '');
     if (option.fullTop) button.title = 'The best play once both racks are known: it beats Best with the opponent’s actual tiles. Best is judged on what the mover could know.';
     button.append(makeElement('small', 'alt-rank', label));
     let name = word, where = token[1] || '', score = turn.score;
@@ -7744,7 +7768,8 @@ function makeAltCard(review) {
         const delta = win - playedWin;
         value.append(makeElement('em', delta > .05 ? 'change-up' : delta < -.05 ? 'change-down' : 'change-flat', (delta >= 0 ? '+' : '−') + Math.abs(delta).toFixed(1)));
       }
-    } else value.textContent = Number.isFinite(move?.equity) ? 'eq ' + move.equity.toFixed(1) : '—';
+    } else if (simulated && fullInfo && move) value.textContent = '…';  // both racks are still being worked out for it
+    else value.textContent = Number.isFinite(move?.equity) ? 'eq ' + move.equity.toFixed(1) : '—';
     button.append(value);
     if (move && !played && candidatePreview(turn, move)) {
       button.addEventListener('click', () => {
@@ -8344,7 +8369,7 @@ const EXPLAIN = {
     'In a blowout, both players’ moves are graded by points scored instead. That is when the player ahead leads by more than 80 points and has a 100% win chance on the chart before the move. Under 5 points behind the highest-scoring option is green, then Inaccuracy 5 to 12, Mistake 13 to 24, Blunder 25 or more.',
     'Blowout grades count in the grade totals, but not as win chance lost: Decision quality, skill and luck use win chance alone in every game.',
     'With the bag empty the review is exact and leftover tiles cost nothing, so among options with the same win chance the top one has the best final net: its points minus the opponent’s best reply, ahead of raw score. Options that tie on win chance, score and that net are all Best, since nothing in the game tells them apart.',
-    'Early estimates compare the top 5 options with 64 samples each. Full estimates compare the top 15 plus the move played, with up to 277 samples each, so a grade can still change until the full estimate is in.',
+    'Early estimates compare the top 5 options with 64 samples each. Full estimates compare the top 15 plus the move played, with up to 277 samples each. About 55 more plays, the highest scores among them, get a quick look (up to 250 with 7 tiles or fewer in the bag), and those that keep up are compared in full too. For the best plays with a blank, its other letters are tried as well. A grade can still change until the full estimate is in.',
     'A mark stays half filled until everything shown for its turn is final: the grade, then the win chance chart, then the other options with both racks known. The Summary’s count and the percentage in the games list follow the same three steps.']],
   'surprise': ['Biggest surprise', ['For each move played, its win chance from the mover’s view (their own rack known, the opponent’s rack drawn at random from the unseen tiles) against its win chance with both actual racks known. The move with the biggest gap, either way, is the surprise: the opponent’s real tiles made it much better or worse than the mover could expect.', 'Win chances are for the player who made the move.']],
   'strategic': ['Most strategic play', ['Each turn’s Best option compared with that turn’s highest-scoring option. The pick is the turn where Best gave up at least 5 points to the top scorer and gained the most win chance over it, at least 1 percentage point (smaller gains can be simulation noise). It can be a move played or one missed.']],
@@ -10874,7 +10899,7 @@ async function analyzeReviewTurn(context, index, phase = 'review', options = {})
   if (phase === 'review' && retryableTurn(point)) return {complete: false, failed: true};
   return { complete: fullTurnComplete(point) };
 }
-function timelinePolicyInput(context, fullOnly = false, earlyOnly = false) {
+function timelinePolicyInput(context, fullOnly = false, earlyOnly = false, firstOnly = false) {
   const policyMemo=timelinePolicyInput.memo ||= new WeakMap();
   const H=CrossplayHindsight, P=CrossplayPolicy;
   const build = full => {
@@ -10882,7 +10907,7 @@ function timelinePolicyInput(context, fullOnly = false, earlyOnly = false) {
     for (const [index,turn] of context.review.turns.entries()) {
       const state=H.turnStates(context.review,index).before;
       if (!state || (state.bagCount===0 && state.finalTurnsRemaining===0)) continue;
-      const result=full ? context.cache?.get(turn,'review') :
+      const result=firstOnly ? context.cache?.results[context.cache.key(turn,'review')] : full ? context.cache?.get(turn,'review') :
         context.cache?.get(turn,'preview') || context.cache?.get(turn,'review');
       if (!result?.best) {
         const point=context.quality?.points.find(p=>p.turnIndex===index);
@@ -10904,14 +10929,14 @@ function timelinePolicyInput(context, fullOnly = false, earlyOnly = false) {
       if(!seen.has(information)){seen.add(information);entries.push({state,move:choice});}
     }
     // The same states and choices make the same policy: reuse it (and its digest) until a choice changes.
-    const memo=policyMemo.get(context)?.[full?1:0];
+    const slot=firstOnly?2:full?1:0, memo=policyMemo.get(context)?.[slot];
     if(memo && memo.entries.length===entries.length && memo.entries.every((e,i)=>e.state===entries[i].state&&e.move===entries[i].move))return memo.value;
     const value={policy:P.makePolicy(entries),full};
     if(!policyMemo.has(context))policyMemo.set(context,[]);
-    policyMemo.get(context)[full?1:0]={entries,value};
+    policyMemo.get(context)[slot]={entries,value};
     return value;
   };
-  try { return earlyOnly ? build(false) : build(true) || (!fullOnly ? build(false) : null); }
+  try { return firstOnly ? build(true) : earlyOnly ? build(false) : build(true) || (!fullOnly ? build(false) : null); }
   catch (_) { return null; }
 }
 function timelinePolicyFailure(context) {
@@ -10969,14 +10994,17 @@ function hindsightTimeline(context) {
   let early;
   const earlyResult = state => {
     if(early===undefined){
-      const value=input?.full ? timelinePolicyInput(context,false,true) : null;
-      early=value && value.policy.id!==input.policy.id ? {policy:value.policy,graph:policyStateGraph(context.review,value.policy)} : null;
+      // The Best moves before the wider look, then the early ones.
+      const older=input?.full ? [timelinePolicyInput(context,false,false,true),timelinePolicyInput(context,false,true)] : [];
+      early=older.filter(value=>value && value.policy.id!==input.policy.id).map(value=>({policy:value.policy,graph:policyStateGraph(context.review,value.policy)}));
     }
-    if(!early || early.graph.unavailable(state))return null;
-    const at=early.graph.representative(state) || state;
-    for(const iterations of [P.fullIterations(at),64]){
-      const result=context.cache?.results[P.key(at,iterations,early.policy)];
-      if(result && P.validResult(result,at,iterations,early.policy))return result;
+    for(const {policy,graph} of early){
+      if(graph.unavailable(state))continue;
+      const at=graph.representative(state) || state;
+      for(const iterations of [P.fullIterations(at),64]){
+        const result=context.cache?.results[P.key(at,iterations,policy)];
+        if(result && P.validResult(result,at,iterations,policy))return result;
+      }
     }
     return null;
   };
@@ -11144,6 +11172,24 @@ function finishBackgroundGames() {
   // Refining starts when every game has its first results. A game that arrives later doesn't wait for it to end.
   void finishGames('refine', () => reviewQueue.running || finishingGames.has('chart') ? null
     : nextGameToFinish(reviewQueue, finishedOnce, progress => !progress.refined));
+  // Then the wider look for games analyzed before it existed. The open game doesn't wait for the others.
+  const open = currentReview && contextFor(currentReview), look = context => needsWiderLook(context) && analysisProgress(context).done;
+  void widenGames('open', () => look(open) ? open : null);
+  void widenGames('widen', () => reviewQueue.running || finishingGames.has('chart') || finishingGames.has('refine') ? null
+    : reviewQueue.orderedIds().map(id => reviewQueue.contexts.get(id)).find(context => context && context.review !== currentReview && look(context)) || null);
+}
+async function widenGames(step, nextGame) {
+  const queue = reviewQueue;
+  if (finishingGames.get(step) === queue) return;
+  finishingGames.set(step, queue);
+  const tried = new Set();
+  try {
+    for (let context; reviewQueue === queue && !queue.closed && (context = nextGame()) && !tried.has(context); ) {
+      tried.add(context);
+      await widenGame(context, -7);
+    }
+  } catch (_) { /* The first options stand. */ }
+  finally { if (finishingGames.get(step) === queue) finishingGames.delete(step); }
 }
 async function finishGames(step, nextGame) {
   const queue = reviewQueue, quick = step === 'chart';
@@ -11378,11 +11424,93 @@ async function ensurePositionAnalysis(review, turn, kind, options = {}) {
     if (kind !== 'candidates') {
       if (!CrossplayReview.validResult(result, turn, payload.seed, iterations, moveCount)) throw new Error('Quackle returned incomplete simulation results.');
     }
+    // The grade waits for the plays outside the first options, so it doesn't change afterwards.
+    if (kind === 'review') {
+      const wider = await lookWider(context, turn, result, { priority, signal, taskKey });
+      if (wider) cache.results[cache.widerKey(turn)] = wider;
+    }
     recordEngineResult(review, cache, key, result);
     return result;
   }, signal, { priority, onPromote: value => quacklePool?.promote(taskKey, value) });
   if (currentReview === review) refreshPositionPanel();
   return result;
+}
+
+// The plays outside the first options (wider-search.js), for a turn with its full result. Without an answer the
+// first options stand, so a failure here never costs a move its grade.
+async function lookWider(context, turn, base, options) {
+  const { cache, review, owner } = context, key = cache.widerKey(turn);
+  if (!CrosscheckWider.applies(turn, base.iterationsCompleted) || cache.widerFailed?.has(key)) return null;
+  try {
+    const value = await workerRequest('simulateWider', {
+      gridJson: JSON.stringify(turn.grid), rack: String(turn.rack),
+      playerScore: Number(turn.mover_score) || 0, opponentScore: Number(turn.other_score) || 0,
+      bagCount: Number(turn.bag_count), finalTurnsRemaining: 0, iterations: base.iterationsCompleted, seed: base.seed,
+      known: base.moves.map(({ action, position, tiles }) => ({ action, position, tiles }))
+    }, options);
+    if (context.cancelled || owner !== analysisOwner()) throw accountChanged();
+    if (!CrosscheckWider.validResult(value, turn, base)) throw new Error('Quackle returned an incomplete wider look.');
+    recordEngineResult(review, cache, key, value);
+    return value;
+  } catch (error) {
+    if (error?.name === 'AbortError' || context.cancelled || owner !== analysisOwner()) throw error;
+    (cache.widerFailed ||= new Set()).add(key);
+    return null;
+  }
+}
+
+// Games analyzed before the wider look existed get it afterwards. Their grades stay as they are until every turn has
+// been looked at; then they change together, and the win chance chart follows only if a Best move changed.
+function turnsToWiden(context) {
+  const { cache, review } = context;
+  return review.turns.filter(turn => {
+    if (!validAnalysisTurn(turn)) return false;
+    let base;
+    try { base = cache.results[cache.key(turn, 'review')]; } catch (_) { return false; }
+    if (!base || !CrosscheckWider.applies(turn, base.iterationsCompleted)) return false;
+    const key = cache.widerKey(turn);
+    return !cache.results[key] && !cache.widerWaiting?.has(key) && !cache.widerFailed?.has(key);
+  });
+}
+function needsWiderLook(context) {
+  return Boolean(context && !context.shared && !context.hostedAnalysis && !context.cancelled && !context.paused && !calculationFailed(context) &&
+    !context.cache.saveError && context.states.every(state => state === 'done') && (context.cache.widerWaiting?.size || turnsToWiden(context).length));
+}
+async function widenGame(context, priority) {
+  const { cache, review, owner } = context, signal = reviewQueue?.controller.signal, remaining = turnsToWiden(context);
+  const active = () => !signal?.aborted && !context.cancelled && !context.paused && owner === analysisOwner();
+  const waiting = cache.widerWaiting ||= new Map();
+  const lane = async () => { while (active() && remaining.length) {
+    const visible = currentReview === review ? remaining.indexOf(review.turns[currentTurnIndex]) : -1;
+    const turn = remaining.splice(Math.max(0, visible), 1)[0], key = cache.widerKey(turn);
+    try {
+      const value = await lookWider(context, turn, cache.results[cache.key(turn, 'review')],
+        { priority: currentReview === review ? 3 : priority, signal, taskKey: owner + ':' + review.id + ':' + key });
+      if (value) waiting.set(key, value);
+    } catch (_) { return; }
+  }};
+  await Promise.all(Array.from({ length: QuackleWorkerPool.browserSize() }, lane));
+  if (active() && !context.states.some(state => state !== 'done')) useWiderLook(context);
+}
+function useWiderLook(context) {
+  const { cache, review } = context;
+  if (!cache.widerWaiting?.size) return;
+  for (const [key, value] of cache.widerWaiting) cache.results[key] = value;
+  cache.widerWaiting.clear();
+  const points = (context.quality?.points || []).map(point => {
+    const turn = review.turns[point.turnIndex], result = Number.isFinite(point.playedWin) && !point.provisional && cache.get(turn, 'review');
+    if (!result || (result.best.win === point.bestWin && result.moves.length === point.candidateCount)) return point;
+    return { ...qualityPointFromResult(point.turnIndex, turn, result), ...(point.draw ? { draw: point.draw } : {}),
+      ...(point.opportunity ? { opportunity: point.opportunity } : {}) };
+  });
+  context.quality = { ...context.quality, points };
+  context.states = [...context.states];  // the chart and both-racks win chances get another go
+  context.trend = deriveWinTrend(context);
+  markAnalysisComplete('move_quality', context.quality, cache);
+  syncVisibleContext(context);
+  void flushAnalysisSave(review, cache);
+  if (currentReview === review) void runHindsightTimeline(context);
+  else finishBackgroundGames();
 }
 
 // A visible turn promotes shared work without cancelling the account's background queue.
@@ -11451,14 +11579,21 @@ function perfectInfoInput(turn, result = positionCache.get(turn, 'review') || po
   perfectInputs.set(result, {turn, review, turns: review?.turns, moves: result.moves, iterations: result.iterationsCompleted, simulated: result.simulated, value});
   return value;
 }
+// The first options and those the wider look added are worked out apart, so neither is done twice.
+function perfectInfoInputs(turn, result = positionCache.get(turn, 'review') || positionCache.get(turn, 'preview'), review = currentReview) {
+  return (result?.parts || [result]).map(part => perfectInfoInput(turn, part, review)).filter(Boolean);
+}
 // Full-information win chance: an analyzed option's win chance with both players' actual racks known
 // (0 to 1, from the mover's side), or null until it has been worked out. Every win chance the review
 // shows for an option uses it; rankings, grades and Best stay on the mover's own view (their rack only).
 const perfectWinMaps = new WeakMap();
 function perfectWinOf(turn, move) {
   if (!turn || !move) return null;
-  const input = perfectInfoInput(turn), result = input && positionCache.results[input.key];
-  if (!result || !CrossplayPerfectInfo.validResult(result, input.state, input.moves, input.iterations)) return null;
+  const results = perfectInfoInputs(turn).map(input => {
+    const result = positionCache.results[input.key];
+    return result && CrossplayPerfectInfo.validResult(result, input.state, input.moves, input.iterations) ? result : null;
+  }).filter(Boolean);
+  if (!results.length) return null;
   // The move played shows the win chance chart's final value for the position right after it, so that
   // move has one number everywhere; the other options keep their full-information values.
   const index = currentReview?.turns.indexOf(turn) ?? -1;
@@ -11468,15 +11603,18 @@ function perfectWinOf(turn, move) {
     try { played = CrossplayReview.playedCandidateIndex(turn, [move.real || move]) === 0; } catch (_) {}
     if (played && Number.isFinite(point?.mine) && !point.provisional) return Math.max(0, Math.min(100, turn.mine ? point.mine : 100 - point.mine)) / 100;
   }
-  let wins = perfectWinMaps.get(result);
-  if (!wins) {
-    wins = new Map((result.moves || []).map(entry => [CrossplayPerfectInfo.moveKey(entry.move), entry.win]));
-    perfectWinMaps.set(result, wins);
+  for (const result of results) {
+    let wins = perfectWinMaps.get(result);
+    if (!wins) {
+      wins = new Map((result.moves || []).map(entry => [CrossplayPerfectInfo.moveKey(entry.move), entry.win]));
+      perfectWinMaps.set(result, wins);
+    }
+    try {
+      const win = wins.get(CrossplayPerfectInfo.moveKey(move.real || move));
+      if (Number.isFinite(win)) return win;
+    } catch (_) { return null; }
   }
-  try {
-    const win = wins.get(CrossplayPerfectInfo.moveKey(move.real || move));
-    return Number.isFinite(win) ? win : null;
-  } catch (_) { return null; }
+  return null;
 }
 // The option that does best once both racks are known, when it beats the top option's full-information
 // win chance: its index in moves, or -1. Ties go to the higher-ranked option. A blowout has none: there points decide.
@@ -11521,8 +11659,8 @@ async function runPerfectInfoBacklog(context) {
       const index = remaining.splice(Math.max(0, visible), 1)[0], turn = review.turns[index];
       const full = cache.get(turn, 'review');
       if (!full || full.iterationsCompleted !== CrossplayBagEmptying.fullIterations(full.bagCount)) continue;
-      const input = perfectInfoInput(turn, full, review);
-      if (!input || cache.results[input.key] || cache.errors.has(input.key)) continue;
+      for (const input of perfectInfoInputs(turn, full, review)) {
+      if (cache.results[input.key] || cache.errors.has(input.key)) continue;
       const {state, moves, iterations, key} = input, taskKey = owner + ':' + review.id + ':' + key;
       const priority = currentReview === review ? 1 : -6;
       try {
@@ -11537,6 +11675,7 @@ async function runPerfectInfoBacklog(context) {
         }, controller.signal, {priority, onPromote: value => quacklePool?.promote(taskKey, value)});
       } catch (error) { if (error?.name === 'AbortError') return; }
       if (active()) syncVisibleContext(context);
+      }
     }};
     await Promise.all(Array.from({length: QuackleWorkerPool.browserSize()}, lane));
   } finally {
@@ -11546,7 +11685,8 @@ async function runPerfectInfoBacklog(context) {
   }
 }
 function preparePerfectInfo(turn, result) {
-  const input = perfectInfoInput(turn, result), context = currentReview && contextFor(currentReview);
+  const inputs = perfectInfoInputs(turn, result), context = currentReview && contextFor(currentReview);
+  const input = inputs.find(({key}) => !context?.cache.results[key] && !context?.cache.errors.has(key)) || inputs[0] || null;
   if (perfectInfoRequest && (perfectInfoRequest.context !== context || perfectInfoRequest.key !== input?.key)) stopPerfectInfo();
   if (!input || !context || context.cancelled || context.owner !== analysisOwner()) return null;
   const {cache, review, owner} = context, {state, moves, iterations, key} = input;
@@ -11597,13 +11737,15 @@ function renderPositionAnalysis(turn, button, status, output) {
     positionCache.errors.get(positionCache.key(turn, 'draw')) ||
     positionCache.errors.get(positionCache.key(turn, 'draw-preview'));
   const perfect = preparePerfectInfo(turn, simulation);
-  const perfectResult = perfect && positionCache.results[perfect.key];
-  const perfectError = perfect && positionCache.errors.get(perfect.key);
+  const perfectParts = perfect ? perfectInfoInputs(turn, simulation) : [];
+  const perfectResult = perfectParts.map(({key}) => positionCache.results[key]).find(Boolean);
+  const perfectError = perfectParts.map(({key}) => positionCache.errors.get(key)).find(Boolean);
+  const perfectMissing = perfectParts.some(({key}) => !positionCache.results[key]);
   // Results land often (other turns' background work included), so the list is updated in place when it
   // holds the same options in the same order: no flash, the scroll position and the header stay put.
   const next = output.cloneNode(false);
   if (simulation || candidates) renderMoves(rankOptions((simulation || candidates).moves, turn), simulation || candidates, next, turn,
-    perfectResult, Boolean(perfect && !perfectResult && !perfectError && !contextFor(currentReview)?.paused));
+    perfectResult, Boolean(perfectMissing && !perfectError && !contextFor(currentReview)?.paused));
   const oldScroll = output.querySelector('.moves-scroll'), scrollTop = oldScroll?.scrollTop || 0;
   const oldTable = output.querySelector('.moves-table'), newTable = next.querySelector('.moves-table');
   const sameTurn = output.dataset.turnIndex === String(currentTurnIndex);
@@ -11764,8 +11906,9 @@ function renderMoves(rawMoves, result, output, turn, perfectResult = null, perfe
   } else output.append(table);
   const early = result.provisional || result.iterationsCompleted < CrossplayBagEmptying.fullIterations(Number(turn.bag_count));
   const count = result.searchedCandidateCount ?? result.candidateCount ?? moves.length;
+  const looked = early || result.simulated !== true ? 0 : positionCache.results[positionCache.widerKey(turn)]?.checked || 0;
   const note = result.simulated !== true ? 'Static · ' + count + ' moves'
-    : (early ? 'Early · ' : '') + result.iterationsCompleted + ' samples · ' + count + ' moves';
+    : (early ? 'Early · ' : '') + result.iterationsCompleted + ' samples · ' + count + ' moves' + (looked ? ' · ' + looked + ' more looked at' : '');
   output.append(makeElement('p', 'analysis-counts', note));
   if (picking) {
     const at = pickedKey ? moves.findIndex(move => candidateKey(move) === pickedKey) : -1;
