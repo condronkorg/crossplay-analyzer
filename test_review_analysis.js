@@ -697,3 +697,20 @@ test('local review queue waits for a hosted job and can fall back after it stops
     assert.deepEqual(calls,['second','first']);
   } finally {queue.close();}
 });
+
+test('opened and newly finished games are finished before the rest', () => {
+  const queue = new ReviewQueue({load: () => new Promise(() => {}), run: async () => ({}), concurrency: 0});
+  const game = (id, timestamp) => ({id, timestamp, status: 'completed'});
+  queue.add([game('new', 30), game('middle', 20), game('old', 10)]);
+  assert.deepEqual(queue.orderedIds(), ['new', 'middle', 'old']);
+  queue.select('old');
+  queue.activeId = null;  // the game was closed again
+  assert.deepEqual(queue.orderedIds(), ['old', 'new', 'middle']);
+  queue.select('middle');
+  assert.deepEqual(queue.orderedIds(), ['middle', 'old', 'new']);
+  queue.activeId = null;
+  // Two games finished since. One that is older than the known ones takes its usual place.
+  queue.add([game('latest', 50), game('later', 40), game('new', 30), game('middle', 20), game('old', 10), game('oldest', 5),
+    {id: 'unfinished', timestamp: 60, status: 'active'}]);
+  assert.deepEqual(queue.orderedIds(), ['latest', 'later', 'middle', 'old', 'new', 'oldest']);
+});

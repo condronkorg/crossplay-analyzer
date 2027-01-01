@@ -1329,7 +1329,23 @@ function abortableRequest(promise, signal) {
   });
 }
 
+// A phone that changes networks or sleeps can leave a request without any answer. What the analysis waits for
+// gives up after this long, so that it fails and can be tried again. The app's own requests end within 75 seconds.
+const REQUEST_LIMIT_MS = 90 * 1000;
+function limitedSignal(signal, limit) {
+  const controller = new AbortController();
+  const stop = () => controller.abort(signal.reason);
+  const timer = setTimeout(() => controller.abort(Object.assign(new Error('The server did not answer in time.'), {name: 'TimeoutError'})), limit);
+  if (signal?.aborted) stop(); else signal?.addEventListener('abort', stop, {once: true});
+  return {signal: controller.signal, done() { clearTimeout(timer); signal?.removeEventListener('abort', stop); }};
+}
 async function api(path, options = {}) {
+  if (!options.limit) return apiRequest(path, options);
+  const { limit, ...rest } = options, limited = limitedSignal(rest.signal, limit);
+  try { return await apiRequest(path, {...rest, signal: limited.signal}); }
+  finally { limited.done(); }
+}
+async function apiRequest(path, options = {}) {
   const { publicRequest = false, expectedOwner, ...requestOptions } = options;
   if (expectedOwner !== undefined && expectedOwner !== analysisOwner()) throw accountChanged();
   const headers = { ...(requestOptions.headers || {}) };
@@ -2347,7 +2363,10 @@ function turnNeedsRetry(context, point) {
   return retryableTurn(point) && !['pending', 'pending-preview', 'running', 'running-preview'].includes(context.states[point.turnIndex]);
 }
 function analysisFailed(context) {
-  return Boolean(context.error || context.cache.saveError || context.states.includes('error') || context.openingState === 'error' ||
+  return Boolean(context.cache.saveError || calculationFailed(context));
+}
+function calculationFailed(context) {
+  return Boolean(context.error || context.states.includes('error') || context.openingState === 'error' ||
     (context.trend?.state === 'error' && context.states.every(state => state === 'done')) ||
     context.quality?.points?.some(point => turnNeedsRetry(context, point)));
 }
@@ -3681,7 +3700,10 @@ function getReviewQueue() {
       const headers = persistenceEnabled && primary
         ? {'X-Crosscheck-Workers': String(QuackleWorkerPool.browserSize())} : {};
       const review = await api('games/' + encodeURIComponent(id) + '/review',
-        {headers, expectedOwner: owner, signal: queue.controller.signal});
+        {headers, expectedOwner: owner, signal: queue.controller.signal, limit: REQUEST_LIMIT_MS}).catch(error => {
+        if (connectionProblem(error)) { (queue.unreachable ||= new Set()).add(id); retryConnectionLater(); }
+        throw error;
+      });
       const context = makeReviewContext(review, owner);
       if (review.hosted_analysis === 'running') {
         context.hostedAnalysis = true;
@@ -3702,7 +3724,7 @@ function getReviewQueue() {
 function suspendAnalysisForRefresh({ abortRequests = true } = {}) {
   const queue = reviewQueue;
   const snapshot = {owner: analysisOwner(), queue, games: [...games], ids: queue?.orderedIds() || [],
-    activeId: queue?.activeId, contexts: new Map()};
+    ahead: queue?.ahead || [], activeId: queue?.activeId, contexts: new Map()};
   const estimate = value => value ? {...value, points: [...(value.points || [])]} : value;
   catalogRequest++;
   catalogError = null;
@@ -3726,7 +3748,7 @@ function suspendAnalysisForRefresh({ abortRequests = true } = {}) {
       };
       // Failed turns run again after the refresh, so their old error must not outlive them.
       snapshot.contexts.set(id, {...context, cancelled: false, error: null,
-        hindsightRunning:false,hindsightController:null,hindsightRestart:false,hindsightResume:Boolean(context.hindsightRunning),
+        hindsightRunning:false,hindsightController:null,hindsightRestart:false,
         quality: estimate(context.quality), trend: estimate(context.trend),
         openingState: ['running', 'running-preview', 'error'].includes(context.openingState)
           ? 'pending-preview' : context.openingState,
@@ -3749,6 +3771,7 @@ function resumeAnalysisAfterRefresh(snapshot) {
   reviewQueue = null;
   const queue = getReviewQueue();
   queue.ids = snapshot.ids;
+  queue.ahead = snapshot.ahead;
   queue.activeId = activeGameId || snapshot.activeId;
   for (const [id, context] of snapshot.contexts) {
     queue.contexts.set(id, context);
@@ -3764,8 +3787,7 @@ function resumeAnalysisAfterRefresh(snapshot) {
   void loadAnalysisCatalog(queue);
   if (!currentReview && activeGameId) void openGame(activeGameId);
   for (const context of snapshot.contexts.values()) {
-    if (!context.paused && (context.hindsightResume || context.review === currentReview)) void runHindsightTimeline(context);
-    delete context.hindsightResume;
+    if (!context.paused && context.review === currentReview) void runHindsightTimeline(context);  // finishBackgroundGames takes the others
     if (Object.keys(context.cache.unsaved || {}).length || Object.keys(context.cache.completed || {}).length) {
       flushAnalysisSave(context.review, context.cache);
     }
@@ -4090,6 +4112,7 @@ async function openGame(gameId, { shareToken = null, preloadedReview = null, fro
   customMoveController?.dispose();
   customMoveController = null;
   const requestToken = ++reviewRequestToken;
+  const left = currentReview && contextFor(currentReview);
   if (currentReview) flushAnalysisSave(currentReview, positionCache);
   viewedTurnRequest = null;
   viewingSharedGame = shareToken !== null;
@@ -4117,6 +4140,7 @@ async function openGame(gameId, { shareToken = null, preloadedReview = null, fro
   openingGameId = from && !switching ? gameId : null;
   renderGames();
   currentReview = null;
+  if (left && left.review.id !== gameId) handBackChart(left);
   let loadingTimer = 0;
   if (!from) showLoading();
   else if (switching) {
@@ -4235,18 +4259,21 @@ function flushAnalysisSave(review = currentReview, cache = positionCache, { keep
     const body = JSON.stringify({ analysis_version: ANALYSIS_VERSION, turn_analyses: entries, ...completed });
     try {
       await api('games/' + encodeURIComponent(review.id) + '/analysis', {
-        expectedOwner: owner, signal: reviewQueue?.controller.signal,
+        expectedOwner: owner, signal: reviewQueue?.controller.signal, limit: REQUEST_LIMIT_MS,
         method: 'PUT', headers: { 'Content-Type': 'application/json' }, body,
         keepalive: keepalive && body.length < 60000
       });
       if (hindsightSignature) cache.savedHindsightSignature = hindsightSignature;
       cache.saveError = null;
+      if (![...reviewQueue?.contexts.values() || []].some(context => context.cache.saveError)) connectionTries = 0;
       return null;
     } catch (error) {
       if (owner !== analysisOwner()) return null;
       cache.unsaved = { ...entries, ...cache.unsaved };
       cache.completed = { ...completed, ...cache.completed };
       cache.saveError = error.message;
+      cache.saveAgain = connectionProblem(error);
+      if (cache.saveAgain) retryConnectionLater();
       return error.message;
     } finally {
       if (cache.savingHindsightSignature === hindsightSignature) delete cache.savingHindsightSignature;
@@ -4256,6 +4283,27 @@ function flushAnalysisSave(review = currentReview, cache = positionCache, { keep
   analysisSaveQueue = save;
   return save;
 }
+// What failed because of the connection is tried again without a tap: after 15 seconds, then less and less often,
+// up to every 5 minutes, and at once when the device is back online.
+const connectionProblem = error => error?.name !== 'AbortError' && (!error?.status || error.status >= 500 || [408, 429].includes(error.status));
+let connectionTimer = 0, connectionTries = 0;
+function retryConnectionLater() {
+  connectionTimer ||= setTimeout(retryConnection, Math.min(15 * 2 ** connectionTries++, 300) * 1000);
+}
+function retryConnection() {
+  clearTimeout(connectionTimer);
+  connectionTimer = 0;
+  const queue = reviewQueue;
+  if (!queue || queue.closed) return;
+  if (manualRefreshState || analysisResetState?.busy) { retryConnectionLater(); return; }
+  for (const { review, cache } of queue.contexts.values()) if (cache.saveError && cache.saveAgain) void flushAnalysisSave(review, cache);
+  const lost = [...queue.unreachable || []];
+  queue.unreachable = null;
+  for (const id of lost) queue.errors.delete(id);
+  if (lost.length) queue.pump();
+}
+window.addEventListener('online', retryConnection);
+
 // A reset is a single-session operation. Other open tabs must stop old analysis
 // before it is used; the database merge API does not fence writes across tabs.
 async function restartEntireGameAnalysis(review) {
@@ -4364,8 +4412,9 @@ function startBackgroundAnalysis(review = null) {
   const queue = getReviewQueue();
   if (review) { queue.select(review.id); void runHindsightTimeline(contextFor(review)); }
   else if (!viewingSharedGame) {
-    // A game that just finished goes ahead of older ones that still need analysis.
+    // A game that just finished goes ahead of older ones that still need analysis, opened ones included.
     const finishedAt = new Map(games.map(game => [game.id, Number(game.timestamp || 0)]));
+    queue.noteArrivals(games);
     queue.ids = [...new Set([...queue.ids, ...games.filter(game => game.status === 'completed').map(game => game.id)])]
       .sort((a, b) => (finishedAt.get(b) || 0) - (finishedAt.get(a) || 0));
     queue.add(games);
@@ -4434,7 +4483,7 @@ async function followHostedAnalysis(queue, id) {
       }
       if (job.state === 'running') continue;
     } catch (error) {
-      if (!active() || error.name === 'AbortError') return;
+      if (!active()) return;
       if (++failures < 3) continue;
     }
     if (!active()) return;
@@ -4457,7 +4506,7 @@ async function pickUpSavedAnalysis() {
     const context = queue.contexts.get(id);
     if (!context || context.paused || context.hostedAnalysis || analysisProgress(context).refined) continue;
     let saved;
-    try { saved = await api('games/' + encodeURIComponent(id) + '/review', { expectedOwner: owner, signal: queue.controller.signal }); }
+    try { saved = await api('games/' + encodeURIComponent(id) + '/review', { expectedOwner: owner, signal: queue.controller.signal, limit: REQUEST_LIMIT_MS }); }
     catch (_) { return; }
     if (queue !== reviewQueue || queue.closed) return;
     await takeOverAnalysis(id, saved.stored_analysis);
@@ -8635,6 +8684,7 @@ function closeGame() {
 function leaveGame(id) {
   stopAutoplay();
   rememberReviewDetails();
+  const left = currentReview && contextFor(currentReview);
   if (currentReview) flushAnalysisSave(currentReview, positionCache);
   stopPerfectInfo();
   customMoveController?.dispose();
@@ -8646,6 +8696,7 @@ function leaveGame(id) {
   currentReview = null;
   activeGameId = null;
   if (reviewQueue) reviewQueue.activeId = null;
+  handBackChart(left);
   byId('reviewPanel').replaceChildren(makeElement('div', 'review-placeholder', 'Choose a finished game to replay its turns.'));
   document.body.classList.remove('game-open');
   const url = new URL(location.pathname, location.origin);
@@ -10936,9 +10987,24 @@ function ensureHindsightState(context, state, iterations, priority, policy) {
   return pending?request:request.finally(()=>{if(active()){context.trend=deriveWinTrend(context);syncVisibleContext(context);}});
 }
 
+// The open game's chart runs to its end at once. When that game leaves the screen before its analysis is done, the
+// chart stops and finishBackgroundGames takes over. Left running at the lowest priority it would hold the game at
+// about 30% until every other game had its grades.
+function handBackChart(context) {
+  if(!context||context.shared)return;
+  context.hindsightRestart=false;context.hindsightAwaitingPrivate=false;
+  if(!context.hindsightRunning||!context.hindsightForOpen||analysisProgress(context).done)return;
+  chartedOnce.delete(context.states);finishedOnce.delete(context.states);
+  context.hindsightController.abort();
+}
 async function runHindsightTimeline(context, {quick = false} = {}) {
-  if(!context||context.cancelled||context.paused||context.hostedAnalysis||context.hindsightRunning||context.owner!==analysisOwner())return;
-  context.hindsightRunning=true;
+  if(!context||context.cancelled||context.paused||context.hostedAnalysis||context.owner!==analysisOwner())return;
+  if(context.hindsightRunning){
+    // Opened again before the chart it handed back had stopped.
+    if(context.review===currentReview&&context.hindsightController?.signal.aborted)context.hindsightRestart=true;
+    return;
+  }
+  context.hindsightRunning=true;context.hindsightForOpen=!quick&&context.review===currentReview;
   const background=quick?2:-5;  // a graded game gets its first chart before the next game's grades (1)
   const controller=new AbortController();context.hindsightController=controller;
   const ownerSignal=reviewQueue?.controller.signal,abort=()=>controller.abort();
@@ -10971,8 +11037,14 @@ async function runHindsightTimeline(context, {quick = false} = {}) {
       const input=timelinePolicyInput(context,phase==='review');
       if(!input) {context.trend=deriveWinTrend(context);syncVisibleContext(context);return;}
       const {policy}=input,graph=policyStateGraph(context.review,policy);
-      for(const preview of (phase==='preview'?[true]:[true,false])) {
-        const remaining=new Map(graph.states.filter(s=>!(s.bagCount===0&&s.finalTurnsRemaining===0)).map(s=>[CrossplayHindsight.stateId(s),s]));
+      for(const preview of (phase==='preview'&&!quick?[true]:[true,false])) {
+        // The quick chart does in full only the positions that a grade waits for (a big lead is graded by score
+        // once its win chance is certain). Without them the game would stay unfinished until every game is refined.
+        const waiting=quick&&!preview?new Set(context.review.turns.flatMap((turn,index)=>
+          CrosscheckGrading.blowoutPending(turn,context.trend?.turns?.[index]?.before,tuning)&&graph.turns[index]?.before
+            ?[CrossplayHindsight.stateId(graph.representative(graph.turns[index].before))]:[])):null;
+        const remaining=new Map(graph.states.filter(s=>!(s.bagCount===0&&s.finalTurnsRemaining===0)).map(s=>[CrossplayHindsight.stateId(s),s])
+          .filter(([id])=>!waiting||waiting.has(id)));
         const lane=async()=>{while(active()&&remaining.size){
           const latest=timelinePolicyInput(context);
           if(latest && latest.policy.id!==policy.id){remaining.clear();return;}
@@ -10998,8 +11070,10 @@ async function runHindsightTimeline(context, {quick = false} = {}) {
     ownerSignal?.removeEventListener('abort',abort);context.hindsightRunning=false;
     // A game opened during its quick pass goes straight on to the full one.
     if(quick&&context.review===currentReview&&!context.cancelled)context.hindsightRestart=true;
-    if(!quick)context.perfectWork=runPerfectInfoBacklog(context);
+    const handedBack=controller.signal.aborted&&!ownerSignal?.aborted;
+    if(!quick&&!handedBack)context.perfectWork=runPerfectInfoBacklog(context);
     if(context.hindsightRestart){context.hindsightRestart=false;queueMicrotask(()=>void runHindsightTimeline(context));}
+    else if(handedBack)finishBackgroundGames();
   }
 }
 
@@ -11014,7 +11088,7 @@ function nextGameToFinish(queue, once, waiting) {
     if (!context || once.has(context.states) || context.cancelled || context.paused || context.review === currentReview ||
         context.hostedAnalysis || context.hindsightRunning || queue.openingPending(context) ||
         !context.states.every(state => state === 'done')) continue;
-    if (!analysisFailed(context) && waiting(analysisProgress(context))) return context;
+    if (!calculationFailed(context) && waiting(analysisProgress(context))) return context;
   }
   return null;
 }
@@ -11059,11 +11133,7 @@ async function finishReviewAnalysis(context) {
       markAnalysisComplete('move_quality', quality, context.cache);
     }
     syncVisibleContext(context);
-    const saveError = await flushAnalysisSave(context.review, context.cache);
-    if (saveError && context.quality === quality && quality.state === 'error') {
-      quality.message += ' Save failed: ' + saveError;
-      syncVisibleContext(context);
-    }
+    noteFailedSave(context, quality);
     return;
   }
   const missingOpportunity = (quality.points || []).filter(point =>
@@ -11089,15 +11159,19 @@ async function finishReviewAnalysis(context) {
   if (context.review === currentReview) void runPerfectInfoBacklog(context);
   if(context.hindsightAwaitingPrivate && !timelinePolicyFailure(context)){
     context.hindsightAwaitingPrivate=false;
-    void runHindsightTimeline(context);
+    if(context.review===currentReview)void runHindsightTimeline(context);
   }
   context.quality.message = 'Move-quality analysis complete · ' + context.quality.points.filter(point => Number.isFinite(point.loss)).length + ' of ' + context.review.turns.length + ' moves rated.';
   context.trend = deriveWinTrend(context, true);
   markAnalysisComplete('move_quality', context.quality, context.cache);
   syncVisibleContext(context);
-  const saveError = await flushAnalysisSave(context.review, context.cache);
-  if (context.cancelled || context.owner !== analysisOwner() || context.quality !== quality || quality.state !== 'done') return;
-  if (saveError) context.quality.message += ' Save failed: ' + saveError;
+  noteFailedSave(context, quality);
+}
+// The queue doesn't wait for this: a save that takes long, or never gets an answer, must not hold up the analysis.
+async function noteFailedSave(context, quality) {
+  const state = quality.state, saveError = await flushAnalysisSave(context.review, context.cache);
+  if (context.cancelled || context.owner !== analysisOwner() || context.quality !== quality || quality.state !== state) return;
+  if (saveError) quality.message += ' Save failed: ' + saveError;
   syncVisibleContext(context);
 }
 
@@ -11731,7 +11805,8 @@ function makeOptionPick(turn, moves, index, playedIndex, result, bothRacks) {
 
 async function loadWordFrequency() {
   if (!wordFrequencyPromise) {
-    wordFrequencyPromise = fetch('wordfreq-en-25000-log.json', { cache: 'force-cache' }).then(response => {
+    // The analysis waits for this list, so it must not wait without an end.
+    wordFrequencyPromise = fetch('wordfreq-en-25000-log.json', { cache: 'force-cache', signal: AbortSignal.timeout?.(20000) }).then(response => {
       if (!response.ok) throw new Error('Frequency list request failed (' + response.status + ').');
       return response.json();
     }).then(rows => {

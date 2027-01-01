@@ -1489,6 +1489,149 @@ class ReviewBrowserTest(unittest.TestCase):
         expect(self.page.locator('.game-progress-label', has_text=re.compile('^Analyzed$'))).to_have_count(2)
         expect(self.page.locator('#backgroundStatus')).to_contain_text('Analysis pass finished')
 
+    def analyze_games_in_the_background(self, prepare=''):
+        """The real queue with the stand-in engine. chartRuns lists each win chance chart as it starts."""
+        self.install_review_worker()
+        self.page.evaluate("""() => {
+          startBackgroundAnalysis = window.automaticAnalysis;
+          window.chartRuns = [];
+          const run = runHindsightTimeline;
+          runHindsightTimeline = (context, options) => {
+            const idle = !context.hindsightRunning, work = run(context, options);
+            if (idle && context.hindsightRunning) chartRuns.push(context.review.id + (options?.quick ? ' quick' : ' full'));
+            return work;
+          };
+        }""")
+        if prepare:
+            self.page.evaluate(prepare)
+        self.connect()
+        self.page.wait_for_function('reviewQueue?.contexts.size === 2')
+
+    ALL_ANALYZED = '[...reviewQueue.contexts.values()].every(c => analysisProgress(c).done)'
+
+    def test_a_game_left_during_its_chart_gets_the_quick_chart_like_the_others(self):
+        # Its own chart used to go on at the lowest priority, so the game stayed near 30% until every other one had its grades.
+        self.analyze_games_in_the_background("""() => {
+          const request = workerRequest;
+          window.held = [];
+          workerRequest = (type, payload, options) => type === 'evaluatePolicyState' && window.holding !== false
+            ? new Promise((resolve, reject) => {
+                held.push(() => request(type, payload, options).then(resolve, reject));
+                options.signal.addEventListener('abort', () => reject(accountChanged()));
+              }) : request(type, payload, options);
+        }""")
+        self.page.evaluate("() => { void openGame('mockgame01'); }")
+        self.page.wait_for_function("currentReview?.id === 'mockgame01' && held.length && contextFor(currentReview).states.every(s => s === 'done')",
+                                    timeout=30_000)
+        self.assertIn('mockgame01 full', self.page.evaluate('chartRuns'))
+        # Leaving and coming straight back starts the open game's chart again.
+        self.page.evaluate("async () => { chartRuns.length = 0; leaveGame('mockgame01'); await openGame('mockgame01'); }")
+        self.page.wait_for_function("chartRuns.at(-1) === 'mockgame01 full' && contextFor(currentReview).hindsightRunning")
+        self.page.evaluate("() => { chartRuns.length = 0; leaveGame('mockgame01'); }")
+        self.page.wait_for_function("chartRuns.includes('mockgame01 quick')")
+        self.assertNotIn('mockgame01 full', self.page.evaluate('chartRuns'))
+        self.page.evaluate('() => { holding = false; held.splice(0).forEach(go => go()); }')
+        self.page.wait_for_function(self.ALL_ANALYZED, timeout=60_000)
+
+    def test_a_save_without_an_answer_does_not_stop_the_analysis(self):
+        self.analyze_games_in_the_background("""() => {
+          const request = apiRequest;
+          window.unanswered = 0;
+          apiRequest = (path, options) => path.endsWith('/analysis') ? new Promise(() => { unanswered++; }) : request(path, options);
+        }""")
+        self.page.wait_for_function(self.ALL_ANALYZED, timeout=60_000)
+        self.assertEqual(self.page.evaluate('unanswered'), 1)
+
+    def test_requests_the_analysis_waits_for_end_by_themselves(self):
+        result = self.page.evaluate("""async () => {
+          const fetched = [];
+          window.fetch = (path, options) => { fetched.push(options.signal); return new Promise(() => {}); };
+          const late = await api('games/x/review', {limit: 40}).catch(error => error);
+          const owner = new AbortController(), left = api('games/x/review', {limit: 60000, signal: owner.signal}).catch(error => error);
+          await new Promise(resolve => setTimeout(resolve, 20));
+          owner.abort();
+          return {late: late.name, retry: connectionProblem(late), left: (await left).name, stopped: fetched.map(signal => signal.aborted)};
+        }""")
+        self.assertEqual(result, {'late': 'TimeoutError', 'retry': True, 'left': 'AbortError', 'stopped': [True, True]})
+
+    def test_a_failed_save_keeps_the_analysis_going_and_is_sent_again(self):
+        self.analyze_games_in_the_background("""() => {
+          const request = apiRequest;
+          window.saves = 0; window.failure = {};
+          apiRequest = (path, options) => {
+            if (!path.endsWith('/analysis')) return request(path, options);
+            saves++;
+            return failure ? Promise.reject(Object.assign(new Error('Synthetic outage'), failure)) : request(path, options);
+          };
+        }""")
+        self.page.wait_for_function("""[...reviewQueue.contexts.values()].every(c => c.cache.saveError && c.trend?.state === 'done' &&
+          !c.hindsightRunning) && !finishingGames.size""", timeout=60_000)
+        self.assertTrue(self.page.evaluate('Boolean(connectionTimer)'), 'it is tried again later')
+        # The server refused what was sent: sending it again can't help.
+        self.page.evaluate("""async () => {
+          failure = {status: 413};
+          retryConnection();
+          await analysisSaveQueue;
+          saves = 0;
+          retryConnection();
+          await analysisSaveQueue;
+        }""")
+        self.assertEqual(self.page.evaluate('[saves, connectionTimer]'), [0, 0])
+        self.page.evaluate("""async () => {
+          for (const context of reviewQueue.contexts.values()) context.cache.saveAgain = true;
+          failure = null;
+          dispatchEvent(new Event('online'));
+          await analysisSaveQueue;
+        }""")
+        self.assertTrue(self.page.evaluate(self.ALL_ANALYZED))
+        expect(self.page.locator('.game-progress-label', has_text=re.compile('^Analyzed$'))).to_have_count(2)
+
+    def test_a_game_that_could_not_load_is_loaded_when_the_connection_is_back(self):
+        self.install_review_worker()
+        self.page.evaluate("""() => {
+          startBackgroundAnalysis = window.automaticAnalysis;
+          const request = apiRequest;
+          window.offline = true;
+          apiRequest = (path, options) => offline && path.endsWith('mockgame02/review') ? Promise.reject(new TypeError('Failed to fetch')) : request(path, options);
+        }""")
+        self.connect()
+        self.page.wait_for_function("reviewQueue?.errors.has('mockgame02')")
+        self.page.evaluate("() => { offline = false; dispatchEvent(new Event('online')); }")
+        self.page.wait_for_function("reviewQueue.contexts.has('mockgame02') && !reviewQueue.errors.size")
+
+    def test_a_big_lead_does_not_keep_a_game_waiting_for_the_refined_chart(self):
+        # The grade of a turn with a big lead waits for the full win chance before it.
+        def big_lead(route):
+            response = route.fetch()
+            review = response.json()
+            for turn in review['turns']:
+                turn['mover_score'], turn['other_score'] = 300, 100
+            route.fulfill(response=response, json=review)
+
+        self.page.route('**/api/crossplay/games/*/review', big_lead)
+        self.analyze_games_in_the_background("""() => {
+          const finish = finishGames;
+          window.waited = [];
+          finishGames = async (step, next) => step === 'chart' && finish(step, next);  // the refined chart never starts
+          const pending = CrosscheckGrading.blowoutPending;
+          CrosscheckGrading.blowoutPending = (...args) => { const waits = pending(...args); if (waits) waited.push(args[0].index); return waits; };
+        }""")
+        self.page.wait_for_function(self.ALL_ANALYZED, timeout=60_000)
+        self.assertTrue(self.page.evaluate('waited.length > 0'), 'a grade had to wait')
+        self.assertTrue(all(run.endswith('quick') for run in self.page.evaluate('chartRuns')))
+
+    def test_hosted_review_goes_on_locally_when_its_requests_are_refused(self):
+        self.install_review_worker()
+        self.page.route('**/api/crossplay/games/mockgame01/review', lambda route: (lambda response: route.fulfill(
+            response=response, json={**response.json(), 'hosted_analysis': 'running'}))(route.fetch()))
+        self.page.evaluate("""() => {
+          const wait = setTimeout, request = api;
+          window.setTimeout = (run, time, ...rest) => wait(run, time === 2500 ? 20 : time, ...rest);
+          api = async (path, options) => { if (path.includes('/analysis-job')) throw accountChanged(); return request(path, options); };
+        }""")
+        self.open_game()
+        self.page.wait_for_function("contextFor(currentReview).hostedAnalysis === false")
+
     def test_hosted_review_suspends_the_local_queue_and_recovers_on_failure(self):
         self.install_review_worker()
         job = {'state': 'running', 'sequence': 0}
