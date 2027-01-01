@@ -549,19 +549,24 @@
       left: finished.some(game => ['queued', 'running'].includes(gameAnalysisProgress(game.id)?.kind)) };
   }
   // One notification for each new game: that it finished, and in its place that its analysis is ready. Android's own
-  // check often reports a finished game first, and it leaves out what it has shown or what was listed on screen.
+  // check often reports a finished game first, and it leaves out what it has shown. It works the same while the app is open.
   const noticeText = game => {
     const score = game.my_score + '–' + game.opponent_score;
     return { win: 'You won ' + score, loss: 'You lost ' + score, draw: 'Draw ' + score }[gameResult(game).kind] || 'See how you played';
   };
-  let telling = Promise.resolve(), reported = null;
+  let telling = Promise.resolve(), reported = null, heldBack = 0;
   function tellAboutGames() {
     return telling = telling.then(async () => {
       if (viewingSharedGame) return;
       if (games !== reported && games.length) {
         const told = await store.get('told') || [], list = games;
-        await native('app.listed', { games: list.filter(game => game.status === 'completed').map(game => ({ id: game.id, opponent: game.opponent || '',
-          fresh: gameIsNew(game) && !told.includes(game.id) && gameAnalysisProgress(game.id)?.kind !== 'done' })) });
+        const listed = list.filter(game => game.status === 'completed').map(game => ({ id: game.id, opponent: game.opponent || '',
+          fresh: gameIsNew(game) && !told.includes(game.id), analyzed: gameAnalysisProgress(game.id)?.kind === 'done' }));
+        // The website may have analyzed the game already. On screen, give that a moment to load, so it is told once.
+        const unread = listed.some(({ id, fresh }) => fresh && reviewQueue && !reviewQueue.contexts.has(id) && !reviewQueue.errors.has(id));
+        if (unread && !checking && !document.hidden && heldBack++ < 2) return;
+        heldBack = 0;
+        await native('app.listed', { games: listed });
         reported = list;
       }
       const ready = games.filter(game => gameIsNew(game) && gameAnalysisProgress(game.id)?.kind === 'done');
@@ -612,6 +617,9 @@
     document.querySelector('.account-actions').append(button, detail, record);
     document.getElementById('accountSettingsButton').addEventListener('click', async () => show(await native('app.notices')));
     setInterval(() => void tellAboutGames(), 5000);
+    // Once a game is open, its notification has nothing left to say.
+    const markOpened = window.markGameOpened;
+    window.markGameOpened = id => { markOpened(id); void native('app.opened', { id }).catch(() => {}); };
     // Android asks for permission once, when there are games to notify about.
     const first = setInterval(async () => {
       if (document.hidden || entryStarting || !games.length) return;

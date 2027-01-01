@@ -182,17 +182,22 @@ final class AppPage {
                 Notices.ready(context, args.optString("id"), args.optString("title"), args.optString("text"));
                 settle(id, true, null);
             }
+            case "app.opened" -> {
+                Notices.opened(context, args.optString("id"));
+                settle(id, true, null);
+            }
             case "app.listed" -> {
                 Map<String, String> fresh = new HashMap<>();
-                Set<String> all = new HashSet<>();
+                Set<String> all = new HashSet<>(), analyzed = new HashSet<>();
                 JSONArray games = args.optJSONArray("games");
                 for (int i = 0; games != null && i < games.length(); i++) {
                     JSONObject game = games.optJSONObject(i);
                     if (game == null) continue;
                     all.add(game.optString("id"));
                     if (game.optBoolean("fresh")) fresh.put(game.optString("id"), game.optString("opponent"));
+                    if (game.optBoolean("analyzed")) analyzed.add(game.optString("id"));
                 }
-                Notices.finished(context, fresh, all);
+                Notices.finished(context, fresh, all, analyzed);
                 settle(id, true, null);
             }
             case "app.checked" -> {

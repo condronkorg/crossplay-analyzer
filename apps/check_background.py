@@ -5,7 +5,7 @@ Usage: python3 apps/check_background.py SCREENSHOT_FOLDER
 
 Needs the debug app built with CROSSCHECK_TEST_NYT=http://127.0.0.1:8130. This script answers there with synthetic
 games instead of NYT, and as the website for a synced account. Games finish while Android still has the app and after it
-has closed the app, and once while only the website's NYT session still works.
+has closed the app, once while only the website's NYT session still works, and while the app is open.
 """
 
 import copy
@@ -292,6 +292,27 @@ if analysis_ended() or notices()[0]:
     raise SystemExit('The analysis of late5game ended too early to check this')
 print('Announced', wait('both notifications', lambda: len(notices()[0]) == 2 and notices(), 400))
 wait('the check to end', analysis_ended)
+
+# A game that turns up as the app opens, or while it is open, is announced too, until the person opens it.
+shell('am', 'start', '-W', '-n', f'{APP}/org.crosscheck.app.MainActivity')
+wait('the page', lambda: evaluate("!entryStarting && games.length > 0"))
+wait('the earlier notifications to go', lambda: not notices()[0] and not finished_notices())
+time.sleep(6)
+listed.append('late8game')
+began = time.time()
+evaluate("document.getElementById('refreshButton').click()")
+print('late8game, app open:', wait('word that late8game finished', finished_notices, 60), 'after', round(time.time() - began), 's')
+screenshot('android-app-open.png')
+print('  then:', wait('the notification of late8game', lambda: len(notices()[0]) == 1 and not finished_notices() and notices(), 300))
+evaluate("openGame('late8game')")
+wait('the notification of the opened game to go', lambda: not notices()[0])
+evaluate('CrosscheckBridge.back()')
+leave(close=True)
+wait('earlier work to end', analysis_ended, 400)
+listed.append('late9game')
+shell('am', 'start', '-W', '-n', f'{APP}/org.crosscheck.app.MainActivity')
+print('late9game, app opening:', wait('late9game', lambda: [finished_notices(), notices()] if finished_notices() or notices()[0] else None, 90))
+wait('its analysis', lambda: len(notices()[0]) == 1 and not finished_notices(), 300)
 
 # The phone is synced and only the website's NYT session still works. The phone must not take NYT's empty list as no news.
 shell('am', 'start', '-W', '-n', f'{APP}/org.crosscheck.app.MainActivity')

@@ -70,7 +70,7 @@ public final class Check extends BroadcastReceiver {
             Map<String, String> fresh = games == null ? Collections.emptyMap() : opponents(games, Notices.unseen(context, finished));
             handler.post(() -> {
                 Background.looked(context, note[0], finished == null ? -1 : finished.size(), fresh.size());
-                if (finished != null) Notices.finished(context, fresh, finished);
+                if (finished != null) Notices.finished(context, fresh, finished, Collections.emptySet());
                 // Without an NYT session here, the website may still have one that works, and only the page can use it.
                 boolean blind = finished == null && (note[0].isEmpty() || note[0].equals("session"));
                 Background.goOn(context, blind ? Background.pageIsDue(context, PAGE_EVERY_MS) : finished != null && Background.remember(context, finished));

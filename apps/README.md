@@ -22,7 +22,7 @@ All three exist so that nobody has to copy an NYT cookie.
 - A run that could not load the list, or whose analysis failed, comes back by itself up to six times. The ⋯ menu shows when the last check ran and how it ended, what the last eight found (**Recent checks**), and a button that sends a test notification.
 - Android stops the work after about 10 minutes. Every analyzed move is saved, so the next run goes on from there. Leaving the app during an analysis also starts a run.
 - `Notices.java` shows one notification for each new game, which opens it: "Game finished" as soon as a check finds the game (`Check.java`, or the page through `app.listed`), and "Analysis ready" in its place. Both make a sound, and Android's settings can silence each kind. Turning notifications off in the ⋯ menu also turns off the checks.
-- The app also asks NYT whenever it is opened (`refreshGamesIfDue` in `index.html`).
+- The app also asks NYT whenever it is opened, and every 15 minutes while it is open (`refreshGamesIfDue` in `index.html`). Games it finds then are announced too. Opening a game removes its notification.
 - `checkForGames` in `shared/app.js` is the page's side. The iPhone app has none of this: iOS gives a closed app too little time to analyze a game.
 
 ## The website's address
