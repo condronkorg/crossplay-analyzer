@@ -34,9 +34,9 @@ class TerminalAnalysisPersistenceTests(unittest.TestCase):
         saved = handler.supabase_data_request.call_args.kwargs['payload']['snapshot']
         self.assertEqual(saved, {key: value for key, value in body.items() if key != 'analysis_version'})
         self.assertEqual(body, original)
-        handler.supabase_data_request = Mock(return_value=[{
-            'analysis_version': ANALYSIS_VERSION, **saved,
-        }])
+        handler.supabase_data_request = Mock(return_value={
+            'version': ANALYSIS_VERSION, **saved,
+        })
         restored = handler.saved_game_analysis('synthetic-owner', 'synthetic-game')
         self.assertEqual(restored['move_quality']['state'], 'error')
         self.assertEqual(restored['win_trend']['state'], 'error')

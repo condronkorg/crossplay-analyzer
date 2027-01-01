@@ -66,10 +66,10 @@ class PersistentHandler(QuietHandler):
         return None
 
     def supabase_data_request(self, method, table, params=None, payload=None, prefer=None):
-        self.calls.append((method, table, copy.deepcopy(params)))
-        if table == 'game_analyses':
-            return [{'analysis_version': 'quackle-crossplay-v2', 'win_trend': {'state': 'done', 'points': []},
-                     'move_quality': None}]
+        self.calls.append((method, table, copy.deepcopy(payload if table.startswith('rpc/') else params)))
+        if table == 'rpc/load_crossplay_analysis':
+            return {'version': 'quackle-crossplay-v2', 'win_trend': {'state': 'done', 'points': []},
+                    'move_quality': None, 'turn_analyses': {}}
         if table != 'crossplay_games':
             raise AssertionError('Sharing must not access credentials')
         rows = list(self.rows.values())
@@ -209,8 +209,8 @@ class PersistentSharingTests(SharingTests):
         self.assertEqual(status, 200)
         self.assertEqual(review['stored_analysis']['win_trend']['state'], 'done')
         analysis_query = PersistentHandler.calls[-1][2]
-        self.assertEqual(analysis_query['user_id'], 'eq.' + OWNER)
-        self.assertEqual(analysis_query['nyt_game_id'], 'eq.game0001')
+        self.assertEqual(analysis_query['account_id'], OWNER)
+        self.assertEqual(analysis_query['game_id'], 'game0001')
 
     def test_share_link_never_grants_analysis_write_access(self):
         self.open_game()

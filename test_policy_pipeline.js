@@ -49,8 +49,19 @@ test('a private mistake may improve actual-rack WP without changing its private 
 test('the policy baseline uses private Best rather than the largest known-rack value',()=>{
   const {scope,context}=fixture({action:'place',position:'8F',tiles:'CARE',score:10},false);
   const t=scope.hindsightTimeline(context).turns[0];
-  assert.equal(t.before.mine,60);
-  assert.equal(t.move.mine,80);
+  assert.equal(Math.round(t.before.mine),40);
+  assert.equal(Math.round(t.move.mine),20);
+});
+test('both players share keys and seeds and see opposite win chances',()=>{
+  const move={action:'place',position:'8F',tiles:'CARE',score:10};
+  const first=fixture(move,true),second=fixture(move,false);
+  assert.deepEqual(Object.keys(second.context.cache.results),Object.keys(first.context.cache.results));
+  assert.equal(second.policy.id,first.policy.id);
+  const [a,b]=[first,second].map(({scope,context})=>scope.hindsightTimeline(context).turns[0]);
+  for(const phase of ['before','move']){
+    assert.ok(Math.abs(a[phase].mine-b[phase].theirs)<1e-9);
+    assert.ok(Math.abs(a[phase].theirs-b[phase].mine)<1e-9);
+  }
 });
 test('missing private analysis never falls back to the old static timeline cache',()=>{
   const {scope,context}=fixture();context.cache.get=()=>null;

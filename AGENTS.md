@@ -15,7 +15,7 @@ Contributor guide for Crossplay Board Analyzer. It can review finished NYT Cross
 - `apps/` — Android and iPhone apps built from the website's files; `apps/README.md` covers building, signing, and the website address. Keep `apps/shared/game-data.js` equal to the replay code in `crossplay_server.py`.
 - `extension/` and `nyt-connect.js` — browser extension that connects NYT without a pasted cookie, and the page code that uses it.
 - `app-sign-in.html` — returns a Google sign-in to the phone app that started it.
-- `supabase/migrations/` — schema for per-user imported games, completed analyses, and encrypted NYT cookie storage.
+- `supabase/migrations/` — schema for per-user imported games and analysis summaries, engine results shared by both players of a game, and encrypted NYT cookie storage.
 - `requirements.txt` — Python runtime dependencies for Vercel Functions.
 - `vercel.json` — Vercel route, region, function duration, and bundle configuration.
 - `.vercelignore` — keeps local fixtures, private data, and development files out of deployments.

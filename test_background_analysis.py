@@ -173,8 +173,8 @@ class BackgroundAnalysisTest(unittest.TestCase):
             self.assertNotIn('move_quality', snapshot)
             combined.update(snapshot['turn_analyses'])
         self.handler.validate_game_analysis({'analysis_version': ANALYSIS_VERSION, 'turn_analyses': combined})
-        self.handler.supabase_data_request.return_value = [{'analysis_version': ANALYSIS_VERSION,
-                                                            'turn_analyses': combined}]
+        self.handler.supabase_data_request.return_value = {
+            'version': ANALYSIS_VERSION, 'turn_analyses': combined}
         self.assertEqual(self.handler.saved_game_analysis('account-a', 'game0001')['turn_analyses'], combined)
 
     def test_opening_cache_rejects_malformed_identity_metadata_probability_and_attribution(self):
@@ -377,8 +377,8 @@ class BackgroundAnalysisTest(unittest.TestCase):
             with self.assertRaises(CrossplayError):
                 self.handler.validate_game_analysis({'analysis_version': ANALYSIS_VERSION,
                     'turn_analyses': {json.dumps(invalid_identity): invalid_result}})
-        self.handler.supabase_data_request.return_value = [{
-            'analysis_version': ANALYSIS_VERSION, 'turn_analyses': saved_entries}]
+        self.handler.supabase_data_request.return_value = {
+            'version': ANALYSIS_VERSION, 'turn_analyses': saved_entries}
         restored = self.handler.saved_game_analysis('account-a', 'synthetic-swap')
         self.assertEqual(restored['turn_analyses'], saved_entries)
         self.assertEqual(len(restored['turn_analyses']), 2)
@@ -487,11 +487,11 @@ class BackgroundAnalysisTest(unittest.TestCase):
             'analysis_version': ANALYSIS_VERSION, 'win_trend': {'state': 'done', 'points': []}})
         self.assertNotIn('move_quality', self.handler.supabase_data_request.call_args.kwargs['payload']['snapshot'])
 
-    def test_reset_deletes_only_owner_game_analysis_for_all_versions(self):
+    def test_reset_uses_one_rpc_for_the_verified_owner(self):
         self.handler.delete_game_analysis('account-a', 'game0001')
         self.handler.saved_review_status.assert_called_once_with('account-a', 'game0001')
         self.handler.supabase_data_request.assert_called_once_with(
-            'DELETE', 'game_analyses', {'user_id': 'eq.account-a', 'nyt_game_id': 'eq.game0001'})
+            'POST', 'rpc/reset_crosscheck_hosted_analysis', payload={'account_id': 'account-a', 'game_id': 'game0001'})
 
     def test_reset_route_uses_verified_account_and_requires_authentication(self):
         self.handler.current_supabase_user = Mock(return_value={'id': 'account-a'})
@@ -548,11 +548,11 @@ class BackgroundAnalysisTest(unittest.TestCase):
         self.assertEqual(snapshot, {'turn_analyses': {key: result}})
         self.assertNotIn('move_quality', snapshot)
         handler = object.__new__(Handler)
-        handler.supabase_data_request = Mock(return_value=[{
-            'analysis_version': ANALYSIS_VERSION, 'turn_analyses': snapshot['turn_analyses']}])
+        handler.supabase_data_request = Mock(return_value={
+            'version': ANALYSIS_VERSION, 'turn_analyses': snapshot['turn_analyses']})
         self.assertEqual(handler.saved_game_analysis('account-a', 'game0001')['turn_analyses'], {key: result})
-        query = handler.supabase_data_request.call_args.args[2]
-        self.assertEqual(query['user_id'], 'eq.account-a')
+        query = handler.supabase_data_request.call_args.kwargs['payload']
+        self.assertEqual(query['account_id'], 'account-a')
 
     def test_preview_and_full_results_round_trip_as_distinct_cache_entries(self):
         preview_key, preview = review_analysis_entry('preview')
@@ -569,8 +569,8 @@ class BackgroundAnalysisTest(unittest.TestCase):
         combined = {**snapshots[0]['turn_analyses'], **snapshots[1]['turn_analyses']}
         self.handler.validate_game_analysis({'analysis_version': ANALYSIS_VERSION, 'turn_analyses': combined})
         handler = object.__new__(Handler)
-        handler.supabase_data_request = Mock(return_value=[{
-            'analysis_version': ANALYSIS_VERSION, 'turn_analyses': combined}])
+        handler.supabase_data_request = Mock(return_value={
+            'version': ANALYSIS_VERSION, 'turn_analyses': combined})
         saved = handler.saved_game_analysis('account-a', 'game0001')['turn_analyses']
         self.assertEqual(saved, {preview_key: preview, full_key: full})
         self.assertEqual(saved[preview_key]['iterationsCompleted'], 64)

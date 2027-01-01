@@ -77,6 +77,19 @@ class HostedAnalysisTest(unittest.TestCase):
         handler.supabase_data_request.assert_not_called()
         urlopen.assert_not_called()
 
+    def test_no_job_starts_when_the_other_player_has_every_move_graded(self):
+        handler = self.make_handler()
+        handler.supabase_data_request.return_value = None
+        grade = lambda name: json.dumps(['quackle-review-v1', 'review', name], separators=(',', ':'))
+        review = {'id': 'mockgame01', 'turns': [{}, {}], 'stored_analysis': {
+            'move_quality': None, 'turn_analyses': {grade('first'): {}}}}
+        with patch.dict(os.environ, self.settings):
+            for allowed in (True, False):
+                handler.start_hosted_analysis(self.owner, review)
+                payload = handler.supabase_data_request.call_args.kwargs['payload']
+                self.assertIs(payload['allow_start'], allowed)
+                review['stored_analysis']['turn_analyses'][grade('second')] = {}
+
     def test_callback_uses_fenced_save_and_rejects_stale_generations(self):
         handler = self.make_handler()
         handler.headers['Authorization'] = 'Bearer callback-token'

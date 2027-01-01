@@ -52,6 +52,9 @@
     canonicalStates.add(s);
     return s;
   }
+  // Player 0 is whoever moved first, so both players of a game get the same states, keys, and seeds.
+  // viewerIndex() is the viewer's place in them: a result's win is player 0's.
+  function viewerIndex(review) { return review.turns[0]?.mine ? 0 : 1; }
   function opponentRack(review,index) {
     const turn=review.turns[index];
     if(Object.hasOwn(turn,'opponent_rack'))return typeof turn.opponent_rack==='string'?turn.opponent_rack:null;
@@ -77,13 +80,13 @@
     const t=review.turns[index],near=[];
     for(let j=index+1;j<review.turns.length;j++)if(Boolean(review.turns[j].mine)!==Boolean(t.mine)){near.push(review.turns[j].rack);break;}
     for(let j=index-1;j>=0;j--)if(Boolean(review.turns[j].mine)!==Boolean(t.mine)){near.push(review.turns[j].rack_after);break;}
-    return JSON.stringify([t.mine,t.rack,Object.hasOwn(t,'opponent_rack')?['o',t.opponent_rack]:null,t.rack_after,t.mover_score,t.other_score,
+    return JSON.stringify([viewerIndex(review),t.mine,t.rack,Object.hasOwn(t,'opponent_rack')?['o',t.opponent_rack]:null,t.rack_after,t.mover_score,t.other_score,
       t.bag_count,t.final_turns_remaining,t.action,t.score,t.swapped_tiles,near]);
   }
   function computeTurnStates(review,index) {
     const turn=review.turns[index], out={before:null,move:null,draw:null,error:null};
     try {
-      const actor=turn.mine?0:1,other=1-actor,racks=[]; racks[actor]=turn.rack;racks[other]=opponentRack(review,index);
+      const viewer=viewerIndex(review),actor=turn.mine?viewer:1-viewer,other=1-actor,racks=[]; racks[actor]=turn.rack;racks[other]=opponentRack(review,index);
       const scores=[];scores[actor]=Number(turn.mover_score);scores[other]=Number(turn.other_score);
       out.before=canonical({grid:turn.grid,racks,scores,toMove:actor,bagCount:turn.bag_count,
         finalTurnsRemaining:turn.bag_count===0?turn.final_turns_remaining:0});
@@ -144,6 +147,6 @@
       r.bagCount===state.bagCount&&r.settledBagCount===bag&&r.finalTurnsRemaining===state.finalTurnsRemaining&&
       r.plies===(end?-1:2)&&r.playToEnd===end&&r.simulationMode===(end?'play-to-end':'2-ply')&&r.simulated===true);
   }
-  const api={MODEL,POLICY,canonical,json,turnStates,opponentRack,settledBag,stateId,key,seed,fullIterations,validResult};
+  const api={MODEL,POLICY,canonical,json,viewerIndex,turnStates,opponentRack,settledBag,stateId,key,seed,fullIterations,validResult};
   if(node)module.exports=api;else root.CrossplayHindsight=api;
 })(globalThis);

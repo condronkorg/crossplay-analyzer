@@ -856,21 +856,10 @@ class Handler(SimpleHTTPRequestHandler):
         return review
 
     def saved_game_analysis(self, user_id, game_id):
-        rows = self.supabase_data_request('GET', 'game_analyses', {
-            'select': 'win_trend,move_quality,turn_analyses,analysis_version',
-            'user_id': 'eq.' + user_id,
-            'nyt_game_id': 'eq.' + game_id,
-            'analysis_version': 'eq.' + ANALYSIS_VERSION,
-            'limit': '1',
+        """This account's summaries with the engine results that both players of the game share."""
+        return self.supabase_data_request('POST', 'rpc/load_crossplay_analysis', payload={
+            'account_id': user_id, 'game_id': game_id, 'version': ANALYSIS_VERSION,
         })
-        if not rows:
-            return None
-        return {
-            'version': rows[0].get('analysis_version'),
-            'win_trend': rows[0].get('win_trend'),
-            'move_quality': rows[0].get('move_quality'),
-            'turn_analyses': rows[0].get('turn_analyses') or {},
-        }
 
     @staticmethod
     def validate_game_analysis(body):
@@ -1558,6 +1547,15 @@ class Handler(SimpleHTTPRequestHandler):
             pass
         return None
 
+    @staticmethod
+    def moves_graded(review):
+        """Whether every move has its full result, perhaps from the other player, or this account has its grades."""
+        stored = review.get('stored_analysis') or {}
+        if stored.get('move_quality'):
+            return True
+        graded = sum(key.startswith('["quackle-review-v1","review",') for key in stored.get('turn_analyses') or {})
+        return 0 < len(review.get('turns') or []) <= graded
+
     def start_hosted_analysis(self, user_id, review):
         users = {value.strip() for value in os.environ.get('CROSSCHECK_HOSTED_ANALYSIS_USERS', '').split(',')}
         profile = self.headers.get('X-Crosscheck-Workers')
@@ -1573,7 +1571,7 @@ class Handler(SimpleHTTPRequestHandler):
             job = self.supabase_data_request('POST', 'rpc/claim_crosscheck_hosted_analysis', payload={
                 'account_id': user_id, 'game_id': review['id'], 'worker_profile': int(profile),
                 'engine_version': ANALYSIS_VERSION,
-                'allow_start': not bool((review.get('stored_analysis') or {}).get('move_quality')),
+                'allow_start': not self.moves_graded(review),
             })
         except CrossplayError:
             return None  # The device can still analyze the game if the pilot is unavailable.
@@ -1658,15 +1656,9 @@ class Handler(SimpleHTTPRequestHandler):
     def delete_game_analysis(self, user_id, game_id):
         if self.saved_review_status(user_id, game_id) != 'completed':
             raise CrossplayError('Import this finished game before clearing analysis.', 404)
-        # Keep the import and share token. When enabled, the RPC also invalidates hosted writes.
-        if os.environ.get('CROSSCHECK_CALLBACK_TOKEN'):
-            self.supabase_data_request('POST', 'rpc/reset_crosscheck_hosted_analysis',
-                                       payload={'account_id': user_id, 'game_id': game_id})
-            return
-        self.supabase_data_request('DELETE', 'game_analyses', {
-            'user_id': 'eq.' + user_id,
-            'nyt_game_id': 'eq.' + game_id,
-        })
+        # Keep the import and share token. This also stops hosted writes and clears the results both players share.
+        self.supabase_data_request('POST', 'rpc/reset_crosscheck_hosted_analysis',
+                                   payload={'account_id': user_id, 'game_id': game_id})
 
     def save_game_analysis(self, user_id, game_id, body):
         snapshot = self.validate_game_analysis(body)
