@@ -114,6 +114,11 @@ body[data-review-layout="phone"] .review-brand:not(.review-brand-full) .brand-na
 :is(.reel-tabs, .games-tabs) [role="tab"]:focus { outline: none; }
 :is(.reel-tabs, .games-tabs) [role="tab"]:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 
+/* Games, Stats and Puzzles: the same control with three places. */
+.games-tabs { grid-template-columns: repeat(3, 1fr); }
+.games-tab-indicator { width: calc((100% - 16px) / 3); }
+.games-tab-lit { width: calc(300% + 8px); grid-template-columns: repeat(3, 1fr); }
+
 /* ---------- Tabs side by side (swipe sideways); each tab scrolls through its pages ---------- */
 .reel-viewport { position: relative; flex: 1 1 auto; min-height: 0; }
 .reel-track {
@@ -998,6 +1003,7 @@ body[data-review-layout="phone"] .game-chart .mt-plot { height: clamp(100px, cal
   :is(.reel-tabs, .games-tabs) [role="tab"], :is(.reel-tabs, .games-tabs) [role="tab"]:hover:not(:disabled), :is(.reel-tabs, .games-tabs) [role="tab"]:active { height: 28px; font-size: 13.5px; }
   :is(.reel-tab-indicator, .games-tab-indicator) { top: 3px; bottom: 3px; left: 3px; width: calc((100% - 10px) / 2); border-radius: 8px; }
   :is(.reel-tab-lit, .games-tab-lit) { font-size: 13.5px; }
+  .games-tab-indicator { width: calc((100% - 14px) / 3); }
 }
 /* Swap / pass note over the unchanged board. */
 .board-stage { position: relative; }
@@ -1965,7 +1971,7 @@ body.review-unified .filter-chip .game-card-avatar { grid-area: auto; align-self
 .filter-end > * { grid-area: 1 / 1; }
 #gamesSort { opacity: calc(1 - var(--tab-progress, 0) * 2.2); }
 .games-filter:has(~ .games-viewport #gamesPage[inert]) #gamesSort { visibility: hidden; }
-.stats-dots { position: relative; display: none; align-items: center; height: 36px; opacity: calc(var(--tab-progress, 0) * 2.2 - 1.2); }
+.stats-dots { position: relative; display: none; align-items: center; height: 36px; opacity: min(calc(var(--tab-progress, 0) * 2.2 - 1.2), calc(3.2 - var(--tab-progress, 0) * 2.2)); }
 .games-filter:has(~ .games-viewport #statsPage[inert]) .stats-dots { visibility: hidden; }
 .stats-dots svg { position: absolute; left: 0; pointer-events: none; }
 .stats-dots button, .stats-dots button:hover:not(:disabled) { width: 18px; height: 36px; padding: 0; border: 0; background: none; -webkit-tap-highlight-color: transparent; }
