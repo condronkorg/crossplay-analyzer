@@ -591,7 +591,7 @@
     // What each of the last checks found, newest first, to see why a game was missed. And a notification to try out.
     const record = Object.assign(document.createElement('details'), { id: 'appNoticesRecord', className: 'account-detail' });
     const lines = document.createElement('ul');
-    const test = Object.assign(document.createElement('button'), { id: 'appNoticesTest', type: 'button', textContent: 'Send a test' });
+    const test = Object.assign(document.createElement('button'), { id: 'appNoticesTest', type: 'button', textContent: 'Test notification' });
     test.addEventListener('click', () => void native('app.notices', { test: true }));
     record.append(Object.assign(document.createElement('summary'), { textContent: 'Recent checks' }), lines, test);
     const entry = ({ at, by, note, games: listed, fresh }) => clock(at) + ' · ' + (by === 'sent' ? 'notified about ' + count(fresh, 'game') :
