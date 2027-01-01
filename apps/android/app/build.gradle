@@ -27,11 +27,13 @@ android {
         debug {
             applicationIdSuffix '.debug'
             buildConfigField 'String', 'NYT_SITE', "\"${System.getenv('CROSSCHECK_TEST_NYT') ?: 'https://www.nytimes.com'}\""
-            buildConfigField 'int', 'CHECK_MINUTES', System.getenv('CROSSCHECK_TEST_NYT') ? '1' : '30'
+            buildConfigField 'String', 'WEB_SITE', "\"${System.getenv('CROSSCHECK_TEST_NYT') ?: ''}\""
+            buildConfigField 'int', 'CHECK_MINUTES', System.getenv('CROSSCHECK_TEST_NYT') ? '1' : '15'
         }
         release {
             buildConfigField 'String', 'NYT_SITE', '"https://www.nytimes.com"'
-            buildConfigField 'int', 'CHECK_MINUTES', '30'
+            buildConfigField 'String', 'WEB_SITE', '""'
+            buildConfigField 'int', 'CHECK_MINUTES', '15'
             if (signing) signingConfig signingConfigs.release
         }
     }

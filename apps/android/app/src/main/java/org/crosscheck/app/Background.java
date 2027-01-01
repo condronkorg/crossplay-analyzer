@@ -12,6 +12,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.view.View;
 import java.util.Set;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -26,6 +27,7 @@ public final class Background extends JobService {
     private static final int CHECK = 1;
     private static final int CONTINUE = 2;
     private static final long CHECK_EVERY_MS = 30 * 60 * 1000;
+    private static final int LOGGED = 8;
     private static final int MOST_FAILURES = 6;  // in a row, until another game finishes
 
     private static Background running;  // main thread only
@@ -87,7 +89,7 @@ public final class Background extends JobService {
     /** Adds what the menu shows about the checks. */
     static JSONObject describe(Context context, JSONObject status) throws JSONException {
         long checked = state(context).getLong("checked", 0);
-        if (checked != 0) status.put("checked", checked).put("note", state(context).getString("note", ""));
+        if (checked != 0) status.put("checked", checked).put("note", state(context).getString("note", "")).put("log", log(context));
         return status.put("restricted", Build.VERSION.SDK_INT >= 28 && context.getSystemService(ActivityManager.class).isBackgroundRestricted());
     }
 
@@ -95,9 +97,38 @@ public final class Background extends JobService {
         state(context).edit().putString("note", note).apply();
     }
 
-    /** A check ended. */
-    static void looked(Context context, String note) {
+    /** A check ended. `games` is how many finished games NYT listed, or -1 without a list, and `fresh` how many were news. */
+    static void looked(Context context, String note, int games, int fresh) {
         state(context).edit().putLong("checked", System.currentTimeMillis()).putString("note", note).apply();
+        keep(context, "check", note, games, fresh);
+    }
+
+    private static JSONArray log(Context context) {
+        try {
+            return new JSONArray(state(context).getString("log", "[]"));
+        } catch (JSONException e) {
+            return new JSONArray();
+        }
+    }
+
+    /** Adds to the record of the last checks, newest first. The menu shows it, to see on a phone why a game was missed. */
+    static void keep(Context context, String by, String note, int games, int fresh) {
+        try {
+            JSONArray old = log(context), log = new JSONArray();
+            log.put(new JSONObject().put("at", System.currentTimeMillis()).put("by", by).put("note", note).put("games", games).put("fresh", fresh));
+            for (int i = 0; i < old.length() && log.length() < LOGGED; i++) log.put(old.get(i));
+            state(context).edit().putString("log", log.toString()).apply();
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** Whether it is time again to have the page ask for the games. Counts as asked if so. */
+    static boolean pageIsDue(Context context, long every) {
+        long now = System.currentTimeMillis(), ago = now - state(context).getLong("paged", 0);
+        if (ago >= 0 && ago < every) return false;
+        state(context).edit().putLong("paged", now).apply();
+        return true;
     }
 
     /** Whether a job is analyzing now. */

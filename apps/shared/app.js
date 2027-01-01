@@ -133,8 +133,9 @@
   let servedSavedGames = false;
   async function importGames(me) {
     const recent = Data.recentGames(await nyt('/svc/games/mp/subscribe/fallback'));
-    // One at a time, so an ended session asks for sign-in once. The games matter more than the rating.
-    const { stats } = await fetchMe().catch(() => me);
+    // One at a time, so an ended session asks for sign-in once. The games matter more than the rating, but
+    // an empty list can also mean that NYT no longer knows who is asking.
+    const { stats } = await fetchMe().catch(error => { if (!recent.length) throw error; return me; });
     const prefix = 'nyt/' + me.user_id + '/';
     for (const game of recent) {
       if (game.game_status !== 'completed' || !Data.hasPlays(game)) continue;
@@ -584,17 +585,31 @@
     catch (_) { return; }  // the iPhone app has no background checks
     const button = Object.assign(document.createElement('button'), { id: 'appNoticesButton', type: 'button' });
     const detail = Object.assign(document.createElement('span'), { id: 'appNoticesDetail', className: 'account-detail' });
-    const show = ({ on, checked, note, restricted }) => {
-      const time = checked && new Date(checked), today = time && time.toDateString() === new Date().toDateString();
+    const clock = at => new Date(at).toLocaleString([], new Date(at).toDateString() === new Date().toDateString()
+      ? { hour: 'numeric', minute: '2-digit' } : { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const count = (number, what) => number + ' ' + what + (number === 1 ? '' : 's');
+    // What each of the last checks found, newest first, to see why a game was missed. And a notification to try out.
+    const record = Object.assign(document.createElement('details'), { id: 'appNoticesRecord', className: 'account-detail' });
+    const lines = document.createElement('ul');
+    const test = Object.assign(document.createElement('button'), { id: 'appNoticesTest', type: 'button', textContent: 'Send a test' });
+    test.addEventListener('click', () => void native('app.notices', { test: true }));
+    record.append(Object.assign(document.createElement('summary'), { textContent: 'Recent checks' }), lines, test);
+    const entry = ({ at, by, note, games: listed, fresh }) => clock(at) + ' · ' + (by === 'sent' ? 'notified about ' + count(fresh, 'game') :
+      note === 'session' ? 'NYT sign-in on this phone ended' : NOTES[note] || (listed < 0 ? 'asked the website' :
+        count(listed, 'finished game') + ', ' + (fresh || 'none') + ' new'));
+    const show = ({ on, checked, note, restricted, log = [] }) => {
+      const last = log.find(item => item.by === 'check'), found = last && !last.note && last.games >= 0;
       detail.textContent = !on ? '' : restricted ? 'Android restricts this app’s battery use, so checks can’t run' :
-        !time ? 'No background check yet' : 'Last check ' + time.toLocaleString([], today ? { hour: 'numeric', minute: '2-digit' }
-          : { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + (NOTES[note] ? ' · ' + NOTES[note] : '');
+        !checked ? 'No background check yet' : 'Last check ' + clock(checked) +
+          (NOTES[note] ? ' · ' + NOTES[note] : found ? ' · ' + (last.fresh ? count(last.fresh, 'new game') : 'no new games') : '');
+      record.hidden = !on;
+      lines.replaceChildren(...log.map(item => Object.assign(document.createElement('li'), { textContent: entry(item) })));
       button.textContent = 'Notifications: ' + (on ? 'on' : 'off');
       button.setAttribute('aria-pressed', String(on));
     };
     show(notices);
     button.addEventListener('click', async () => show(await native('app.notices', { on: button.getAttribute('aria-pressed') !== 'true' })));
-    document.querySelector('.account-actions').append(button, detail);
+    document.querySelector('.account-actions').append(button, detail, record);
     document.getElementById('accountSettingsButton').addEventListener('click', async () => show(await native('app.notices')));
     setInterval(() => void tellAboutGames(), 5000);
     // Android asks for permission once, when there are games to notify about.
@@ -619,7 +634,8 @@
 
   navigator.clipboard && (navigator.clipboard.writeText = text => native('app.copy', { text }));
   const style = document.createElement('style');
-  style.textContent = '#cookieForm, .app-device-only .share-details { display: none !important; }';
+  style.textContent = '#cookieForm, .app-device-only .share-details { display: none !important; }' +
+    '#appNoticesRecord ul { margin: 4px 0 8px; padding: 0; list-style: none; line-height: 1.6; }';
   document.head.append(style);
   document.addEventListener('DOMContentLoaded', () => { setUpAuth(); setUpEngine(); setUpAccount(); shareAppearance(); void setUpNotices(); });
 

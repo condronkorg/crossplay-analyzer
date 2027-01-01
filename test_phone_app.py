@@ -331,6 +331,31 @@ class PhoneAppBrowserTest(unittest.TestCase):
         self.page.locator('#accountSettingsButton').click()
         expect(detail).to_have_text(re.compile(r'^Last check \w+ \d+, \d+:\d\d.[AP]M$'))
 
+    def test_menu_lists_what_the_recent_checks_found_and_sends_a_test(self):
+        now = int(time.time() * 1000)
+        check = lambda note='', games=-1, fresh=0: {'at': now, 'by': 'check', 'note': note, 'games': games, 'fresh': fresh}
+        self.last_check = {'checked': now, 'note': '', 'log': [check(games=12), {**check(fresh=1), 'by': 'sent'}, check(games=12, fresh=1),
+                                                              check('offline'), check('session'), check()]}
+        self.sign_in()
+        self.page.wait_for_timeout(1500)
+        self.page.locator('#accountSettingsButton').click()
+        expect(self.page.locator('#appNoticesDetail')).to_have_text(re.compile(' · no new games$'))
+        self.page.get_by_text('Recent checks').click()
+        lines = [line.split(' · ')[1] for line in self.page.locator('#appNoticesRecord li').all_inner_texts()]
+        self.assertEqual(lines, ['12 finished games, none new', 'notified about 1 game', '12 finished games, 1 new', 'no connection',
+                                 'NYT sign-in on this phone ended', 'asked the website'])
+        self.page.get_by_role('button', name='Send a test').click()
+        self.page.wait_for_timeout(200)
+        self.assertEqual(self.named('app.notices')[-1], {'test': True})
+
+    def test_an_empty_list_from_an_ended_session_is_not_taken_as_no_games(self):
+        self.sign_in()
+        real = self.nyt.get
+        self.nyt.get = lambda path: {'msgs': [{'recent-games': {'games': []}}]} if path.endswith('/fallback') else {'player': {}} if path.endswith('/player') else real(path)
+        self.page.get_by_role('button', name='Refresh', exact=True).click()
+        expect(self.page.locator('#connectionState')).to_contain_text('NYT session ended')
+        expect(self.page.locator('.game-card')).to_have_count(2)
+
     def test_website_account_asks_nyt_again_in_a_background_check(self):
         self.connected = True
         self.use_website_account()

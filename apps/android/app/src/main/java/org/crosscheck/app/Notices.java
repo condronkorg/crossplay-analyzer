@@ -22,12 +22,14 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * One notification for each finished game: "Game finished" without a sound while it is analyzed, and "Analysis ready"
- * in its place afterwards. Turning them off also turns off the checks behind them.
+ * One notification for each finished game: "Game finished" while it is analyzed, and "Analysis ready" in its place
+ * afterwards. Both make a sound. Turning them off also turns off the checks behind them.
  */
 final class Notices {
     static final String GAME = "game";
-    private static final String READY = "ready", FINISHED = "finished";  // channels
+    private static final String READY = "ready", FINISHED = "finished_games";  // channels
+    private static final String SILENT = "finished";  // builds 34 and 35. Android never lets an app make a channel louder.
+    private static final String TEST = "test";
     private static final String TITLE = "crosscheck.title";
 
     private Notices() {}
@@ -96,12 +98,20 @@ final class Notices {
         now.addAll(fresh.keySet());
         if (!now.equals(state(context).getStringSet("seen", null))) state(context).edit().putStringSet("seen", now).apply();
         if (!on(context) || MainActivity.onScreen()) return;
+        int told = 0;
         for (Map.Entry<String, String> game : fresh.entrySet()) {
             if (!isGame(game.getKey()) || (seen != null && seen.contains(game.getKey()))) continue;
             String title = context.getString(R.string.finished);
             waits(context, game.getKey(), true);
             show(context, FINISHED, game.getKey(), game.getValue().isEmpty() ? title : title + ": " + game.getValue(), progress(context));
+            told++;
         }
+        if (told > 0) Background.keep(context, "sent", "", -1, told);
+    }
+
+    /** What a finished game looks and sounds like on this phone, whenever the person wants to see it. */
+    static void test(Context context) {
+        if (on(context)) show(context, FINISHED, TEST, context.getString(R.string.finished), context.getString(R.string.test));
     }
 
     // The games whose "Game finished" has not been replaced yet. Android's own list lags behind a notification just sent.
@@ -135,8 +145,9 @@ final class Notices {
     private static void show(Context context, String channel, String game, String title, String text) {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         boolean ready = channel.equals(READY);
+        manager.deleteNotificationChannel(SILENT);
         manager.createNotificationChannel(new NotificationChannel(channel, context.getString(ready ? R.string.notices : R.string.finished_notices),
-            ready ? NotificationManager.IMPORTANCE_DEFAULT : NotificationManager.IMPORTANCE_LOW));
+            NotificationManager.IMPORTANCE_DEFAULT));
         Intent open = new Intent(context, MainActivity.class).putExtra(GAME, game).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         Bundle extras = new Bundle();
         extras.putString(TITLE, title);
@@ -146,6 +157,7 @@ final class Notices {
             .setContentTitle(title)
             .setContentText(text)
             .setAutoCancel(true)
+            .setOnlyAlertOnce(!ready)  // "Analyzing now" makes no second sound
             .addExtras(extras)
             .setContentIntent(PendingIntent.getActivity(context, game.hashCode(), open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
             .build());

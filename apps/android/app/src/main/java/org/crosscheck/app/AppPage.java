@@ -229,7 +229,8 @@ final class AppPage {
         headers.put("Origin", origin);
         String body = args.isNull("body") ? null : args.getString("body");
         if (args.optBoolean("nytSession")) body = new JSONObject(body).put("nyt_s", Nyt.session()).toString();
-        return Nyt.send(args.getString("method"), origin + path, headers, body);
+        // The check on a virtual phone has a stand-in for the website too.
+        return Nyt.send(args.getString("method"), (BuildConfig.WEB_SITE.isEmpty() ? origin : BuildConfig.WEB_SITE) + path, headers, body);
     }
 
     JSONObject connected() {

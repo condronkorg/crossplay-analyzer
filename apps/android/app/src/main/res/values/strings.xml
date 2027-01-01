@@ -5,8 +5,9 @@
     <string name="nyt_hint">Use your email here. Google\'s button does not work inside apps, but the same email address does.</string>
     <string name="cancel">Cancel</string>
     <string name="notices">Games ready to review</string>
-    <string name="finished_notices">Finished games being analyzed</string>
+    <string name="finished_notices">Finished games</string>
     <string name="finished">Game finished</string>
     <string name="analyzing">Analyzing now</string>
+    <string name="test">This is a test</string>
     <string name="waiting">Waiting to analyze</string>
 </resources>

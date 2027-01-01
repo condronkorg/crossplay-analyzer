@@ -5,7 +5,6 @@ import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -23,11 +22,13 @@ import org.json.JSONObject;
  *
  * It runs on an alarm. Android allows an app only a few minutes of jobs in some hours, and an analysis uses them up:
  * a check that is a job as well then waits for hours. The regular job in Background is the second way to get here,
- * for when Android drops the alarm, such as after a restart.
+ * for when Android drops the alarm. Restarting the phone and updating the app also lead here.
  */
 public final class Check extends BroadcastReceiver {
     private static final long EVERY_MS = BuildConfig.CHECK_MINUTES * 60 * 1000L;
     private static final long LONGEST_MS = 50 * 1000;  // Android gives a receiver a minute
+    // A phone without a list of its own needs the whole page to get one, so that happens at every second check.
+    private static final long PAGE_EVERY_MS = EVERY_MS * 3 / 2;
     private static final String GAMES = "/svc/games/mp/subscribe/fallback";
     private static boolean checking;  // main thread only
 
@@ -68,11 +69,11 @@ public final class Check extends BroadcastReceiver {
             Set<String> finished = games == null ? null : games.keySet();
             Map<String, String> fresh = games == null ? Collections.emptyMap() : opponents(games, Notices.unseen(context, finished));
             handler.post(() -> {
-                Background.looked(context, note[0]);
-                // Without an NYT session here, the website may still have one that works, and only the page can use it.
-                boolean askPage = note[0].isEmpty() ? finished == null || Background.remember(context, finished) : note[0].equals("session");
-                Background.goOn(context, askPage);
+                Background.looked(context, note[0], finished == null ? -1 : finished.size(), fresh.size());
                 if (finished != null) Notices.finished(context, fresh, finished);
+                // Without an NYT session here, the website may still have one that works, and only the page can use it.
+                boolean blind = finished == null && (note[0].isEmpty() || note[0].equals("session"));
+                Background.goOn(context, blind ? Background.pageIsDue(context, PAGE_EVERY_MS) : finished != null && Background.remember(context, finished));
                 end.run();
             });
         }).start();
@@ -83,12 +84,18 @@ public final class Check extends BroadcastReceiver {
         if (!Nyt.connected(context)) return null;
         try {
             Nyt.Response response = Nyt.get(GAMES);
-            if (response.status == 200) return finishedGames(response.body);
-            note[0] = response.status == 401 || response.status == 403 ? "session" : "nyt";
+            if (response.status == 200) {
+                Map<String, JSONArray> games = finishedGames(response.body);
+                // An empty list can also mean that NYT no longer knows who is asking.
+                if (!games.isEmpty() || Nyt.hasPlayer()) return games;
+                note[0] = "session";
+            } else {
+                note[0] = response.status == 401 || response.status == 403 ? "session" : "nyt";
+            }
         } catch (IOException e) {
             note[0] = "offline";  // the next check tries again
-        } catch (JSONException e) {
-            note[0] = "nyt";
+        } catch (JSONException | RuntimeException e) {
+            note[0] = "nyt";  // a crash here would repeat at every check, and nobody would see it
         }
         return null;
     }
@@ -116,7 +123,7 @@ public final class Check extends BroadcastReceiver {
         String me = null;
         try {
             me = Nyt.player();
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
             // without names then
         }
         for (String id : ids) {
