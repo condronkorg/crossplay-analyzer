@@ -311,8 +311,15 @@ class ReviewLayoutsTest(unittest.TestCase):
         self.page.evaluate('CrossplayLayouts.showPage(1, "game")')
         self.page.wait_for_function('swing => currentTurnIndex === swing && !boardPagesBehind', arg=swing)
         self.assertEqual(set(self.page.evaluate(self.SHOWN).values()), {swing})
-        # Nothing was picked, so a later estimate can still change the turn it opens on.
+        # Nothing was picked, so a later estimate can still change the turn it opens on, and the board follows.
         self.assertIsNone(self.page.evaluate('pickedTurn(currentReview)'))
+        other = 2 if swing != 2 else 1
+        self.page.evaluate('''index => {
+          trendResults.turns.forEach((turn, at) => { turn.before = {...turn.before, mine: 50}; turn.move = {...turn.move, mine: at === index ? 90 : 50}; });
+          refreshVisiblePanels();
+        }''', other)
+        self.page.wait_for_function('turn => currentTurnIndex === turn && !boardPagesBehind', arg=other)
+        self.assertEqual(set(self.page.evaluate(self.SHOWN).values()), {other})
         self.wait_for({'tab': 'game', 'panes': {'game': 1, 'move': 0}})
 
     def test_win_chance_page_describes_the_move_you_pick(self):

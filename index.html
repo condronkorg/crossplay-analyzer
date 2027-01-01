@@ -3936,7 +3936,8 @@ function refreshVisiblePanels() {
   } finally {
     panelRefreshBatch = null;
   }
-  if (currentReview && turnToFollow(currentReview) !== null) followPick();  // the biggest swing may be another turn now
+  // Until a turn is picked, Win chance shows the biggest swing, which may be another turn now.
+  if (currentReview && pickedTurn(currentReview) === null && turnToFollow(currentReview) !== null) followPick();
 }
 // In a batch, true the first time a part is asked for and false after that.
 function firstInPanelBatch(part) {
@@ -4185,6 +4186,7 @@ async function openGame(gameId, { shareToken = null, preloadedReview = null, fro
       moveQualityResults = gradedQuality(context);
       trendResults = context.trend;
       currentTurnIndex = Math.max(0, currentReview.turns.length - 1);
+      turnPicks.delete(currentReview);  // opened again, a game starts fresh
       const atTurn = Number.isInteger(turn) && Boolean(currentReview.turns[turn]);
       if (atTurn) {
         currentTurnIndex = turn;
