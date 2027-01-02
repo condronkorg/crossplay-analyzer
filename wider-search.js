@@ -24,7 +24,17 @@
 
   // An empty bag is solved exactly and its options are already the top scorers.
   const applies = (turn, iterations) => Number(turn?.bag_count) > 0 && iterations >= 128;
-  const key = reviewKey => JSON.stringify([MODEL, ...JSON.parse(reviewKey)]);
+  // Asked for with every look at a saved review, so each one is made once.
+  const keys = new Map();
+  const key = reviewKey => {
+    let made = keys.get(reviewKey);
+    if (made === undefined) {
+      made = JSON.stringify([MODEL, ...JSON.parse(reviewKey)]);
+      if (keys.size > 5000) keys.clear();
+      keys.set(reviewKey, made);
+    }
+    return made;
+  };
 
   // What a play does apart from the letters its blanks stand for: the squares and tiles it uses and its score. With
   // two blanks the first options can be one play spelled fifteen ways (SpUE, SlUE, SUrE).

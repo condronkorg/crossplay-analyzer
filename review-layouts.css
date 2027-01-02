@@ -1307,7 +1307,7 @@ body[data-review-layout="phone"] .turn-scrubber.scrub-lift .player-mark[data-swa
   body[data-review-layout="phone"] .turn-scrubber.scrub-lift .player-mark { animation: none !important; transition: none !important; }
 }
 /* Room above the Win chance plot for the score chips. */
-.game-chart .mt-plot:has(.mt-score) { margin-top: 22px; }
+.game-chart .mt-plot { margin-top: 22px; }
 /* All options: a grade dot before each option, in the mover's shape, centered on the capitals (5px = half the dot;
    the shift makes up for the browser rounding the dot up to a whole pixel). */
 .moves-table .option-dot { width: 10px; height: 10px; margin-right: 5px; vertical-align: -1.4px; vertical-align: calc(.5cap - 5px); transform: translateY(.3px); }
@@ -1322,7 +1322,7 @@ body[data-review-layout="phone"] .turn-scrubber.scrub-lift .player-mark[data-swa
 :is(.game-chart, .move-timeline) .mt-point.current:focus:not(:focus-visible) { outline: 2px solid var(--ink); }
 /* "Bloopy" selection: the cursor band and score chips spring to the new turn, and the picked point
    pops with a small overshoot, so sliding along the chart feels like the dot bounces from point to point. */
-.game-chart .mt-current { transition: left .26s cubic-bezier(.34, 1.25, .64, 1); }
+.game-chart .mt-current { left: 0; transition: transform .26s cubic-bezier(.34, 1.25, .64, 1); }
 .game-chart .mt-point.current { animation: mt-bloop .34s cubic-bezier(.3, 1.3, .5, 1) both; }
 /* The diamond opening point keeps its rotation while it pops. */
 .game-chart .mt-point.mt-opening-point.current { animation-name: mt-bloop-diamond; }

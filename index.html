@@ -1074,7 +1074,8 @@ function rememberReviewDetails() {
     states.set(node.dataset.reviewDisclosure, node.open);
   });
   reviewDisclosureStates.set(currentReview, states);
-  const chart = byId('reviewPanel').querySelector('.win-history-scroll');
+  // Reading a scroll position lays out the page; the phone and desktop layouts don't show this chart.
+  const chart = document.body.classList.contains('review-unified') ? null : byId('reviewPanel').querySelector('.win-history-scroll');
   if (chart) reviewChartScrollStates.set(currentReview, {
     left: chart.scrollLeft, selected: chart.dataset.selected,
     inspected: chart.closest('.win-history').querySelector('.win-history-inspector')?.dataset.inspectedTurn,
@@ -4091,18 +4092,33 @@ for (const type of ['pointerup', 'pointercancel']) {
 function pressing() {
   return pressedAt > 0 && performance.now() - pressedAt < 1500;
 }
-// Sliding through the turns gets the main thread to itself for as long as it lasts: no panel redraws, and
-// the engine starts no new work (what is already running finishes). Letting go catches everything up.
-let sliding = false;
+// Moving through the turns gets the main thread to itself for as long as it lasts, and until the turns have come to
+// rest: no panel redraws, nothing for the pages out of sight, and the engine starts no new work (what is already
+// running finishes). Then everything catches up.
+const TURN_REST_MS = 400;
+let sliding = false, turnMovedAt = -Infinity, slideGrades = null;
 function setSliding(on) {
   if (sliding === on) return;
   sliding = on;
-  if (on) quacklePool?.hold(); else quacklePool?.release();
+  slideGrades = on ? new Map() : null;
+  if (on) quacklePool?.hold(); else releaseAtRest();
+}
+function turnsMoving() {
+  return sliding || performance.now() - turnMovedAt < TURN_REST_MS;
+}
+function releaseAtRest() {
+  clearTimeout(releaseAtRest.timer);
+  releaseAtRest.timer = setTimeout(() => {
+    if (sliding) return;
+    if (turnsMoving()) releaseAtRest(); else quacklePool?.release();
+  }, Math.max(0, turnMovedAt + TURN_REST_MS - performance.now()));
 }
 // Swiping between pages, or scrolling inside one: a redraw in the middle makes it stutter, so it waits until they rest.
 let pagesMovedAt = -Infinity, touching = false;
 document.addEventListener('scroll', event => {
   if (event.target.matches?.('.reel-pane, .reel-track, .player-stats, .moves-scroll, .reel-scroll, .ps-scroll')) pagesMovedAt = performance.now();
+  // Move details and All options sit under the board: they are on its turn before they slide in.
+  if (turnBehind.size && currentReview && event.target.matches?.('.reel-pane[data-pane="move"]')) catchUp(['follow', 'details', 'options']);
 }, { capture: true, passive: true });
 const followTouches = event => { touching = event.touches.length > 0; };
 for (const type of ['touchstart', 'touchend', 'touchcancel']) document.addEventListener(type, followTouches, { capture: true, passive: true });
@@ -4177,14 +4193,14 @@ function followDrags(selector, begin) {
   });
 }
 function refreshVisiblePanels() {
-  if (sliding || pagesMoving()) {
+  if (turnsMoving() || turnBehind.has('options') || pagesMoving()) {
     if (!deferredPanelRefresh) deferredPanelRefresh = setTimeout(() => { deferredPanelRefresh = 0; refreshVisiblePanels(); }, 120);
     return;
   }
   // The analysis panel is cheap and can start follow-up work (perfect-information odds), so it stays
   // current as soon as results arrive.
   refreshPositionPanel();
-  const wait = playIsDropping() || pressing() ? 120 : lastPanelRefresh + PANEL_REFRESH_MS - performance.now();
+  const wait = turnBehind.size || playIsDropping() || pressing() ? 120 : lastPanelRefresh + PANEL_REFRESH_MS - performance.now();
   if (wait > 0) {
     if (!deferredPanelRefresh) deferredPanelRefresh = setTimeout(() => { deferredPanelRefresh = 0; refreshVisiblePanels(); }, wait);
     return;
@@ -4201,7 +4217,7 @@ function refreshVisiblePanels() {
     panelRefreshBatch = null;
   }
   // Until a turn is picked, Win chance shows the biggest swing, which may be another turn now.
-  if (currentReview && pickedTurn(currentReview) === null && turnToFollow(currentReview) !== null) followPick();
+  if (currentReview && pickedTurn(currentReview) === null && ![null, currentTurnIndex].includes(turnToFollow(currentReview))) followPick();
 }
 // In a batch, true the first time a part is asked for and false after that.
 function firstInPanelBatch(part) {
@@ -4837,6 +4853,12 @@ function boardOwners(review) {
 }
 
 function boardTurnInfo(index) {
+  // Nothing is redrawn with new results during a slide, so each turn's grade is worked out once.
+  let info = slideGrades?.get(index);
+  if (!info) { info = workOutTurnInfo(index); slideGrades?.set(index, info); }
+  return info;
+}
+function workOutTurnInfo(index) {
   const turn = currentReview?.turns[index];
   const point = qualityPointForTurn(index);
   const graded = point && Number.isFinite(point.loss) && ['best', 'inaccuracy', 'mistake', 'blunder'].includes(point.category);
@@ -4847,8 +4869,10 @@ function boardTurnInfo(index) {
 // A replay opens on the empty board, without the first play's squares outlined ahead of time.
 let replayBlank = false;
 function renderReviewBoard(grid, action, { preview = false, animate = false, score = null } = {}) {
+  const grades = new Map();  // every tile asks for its turn's grade
   return CrossplayBoard.render({
-    grid, marked: replayBlank && boardView === 'before' && !preview ? new Set() : playCells(action), owners: boardOwners(currentReview), turnInfo: boardTurnInfo,
+    grid, marked: replayBlank && boardView === 'before' && !preview ? new Set() : playCells(action), owners: boardOwners(currentReview),
+    turnInfo: index => { if (!grades.has(index)) grades.set(index, boardTurnInfo(index)); return grades.get(index); },
     selectedTurn: currentTurnIndex, preview, animate, score,
     label: 'Board ' + (boardView === 'after' ? 'after' : 'before') + ' turn ' + (currentTurnIndex + 1),
     onSelect: index => { if (index !== currentTurnIndex) selectTurn(index, '.turn-panel .board-scroll'); }
@@ -5389,6 +5413,9 @@ function refreshGameOverview() {
 // board, scrubber), the move card, the analysis panel and the option cards. renderReview places them
 // with the rest of the review; renderTurn swaps just these for a turn change on the phone pages.
 function makeTurnParts(review) {
+  return { ...makeBoardParts(review), meta: makeTurnMeta(review), analysis: makeTurnAnalysis(review) };
+}
+function makeBoardParts(review) {
   const turn = review.turns[currentTurnIndex];
   const turnPanel = makeElement('div', 'turn-panel');
   const controls = makeElement('div', 'turn-controls');
@@ -5456,7 +5483,30 @@ function makeTurnParts(review) {
   setSpeedButton(speed);
   speed.addEventListener('click', () => setBoardSpeed(BOARD_SPEEDS[(BOARD_SPEEDS.indexOf(boardSpeed) + 1) % BOARD_SPEEDS.length]));
   controls.append(first, previous, autoplay, next, last, speed, select, makeBagChip(review, animateNextBoard), boardToggle);
-
+  const qualityPoint = qualityPointForTurn(currentTurnIndex);
+  const animating = animateNextBoard;
+  const [boardNode, legend, ...extra] = makeTurnBoard(turn, qualityPoint);
+  const stage = makeElement('div', 'board-stage');
+  const winBar = makeBoardWinBar(review);
+  stageBoardWinBar(winBar, review, animating);
+  stage.append(winBar, boardNode);
+  const event = boardEventNote(review, turn, animating);
+  if (event) stage.append(event);
+  const sweeping = animating && boardView === 'after' && !previewCandidate && !previewBestMove && sweepForTurn(review, currentTurnIndex) === 'played';
+  if (sweeping) addSweepFlair(stage, boardNode);
+  // Rebuilds of the board wait for a play to land (and a sweep's flair to finish) instead of cutting it short.
+  if (animating) boardAnimatingUntil = performance.now() + (sweeping ? 3700 : 1400) / boardSpeed;
+  turnPanel.append(makeBoardRack(review, false, { animate: animating }), stage, makeBoardRack(review, true, { animate: animating }),
+    legend, makeTurnScrubber(review), makeMoveTimeline(review), controls, makeBoardKey(review), ...extra);
+  if (playLine()) {
+    turnPanel.classList.add('line-open');
+    controls.before(makeLineBar(review, playLine()));
+  }
+  turnPanel.append(makeWalkthroughTools(review));
+  return { turnPanel, altCard: makeAltCard(review) };
+}
+function makeTurnMeta(review) {
+  const turn = review.turns[currentTurnIndex];
   const actor = turn.mine ? (review.my_name || 'You') : (review.opponent || 'Opponent');
   const meta = makeElement('div', 'turn-meta');
   const action = makeElement('div', 'turn-action', 'Turn ' + (currentTurnIndex + 1) + ' · ' + actor +
@@ -5483,26 +5533,10 @@ function makeTurnParts(review) {
   }
   const qualityPoint = qualityPointForTurn(currentTurnIndex);
   if (!modern) meta.append(makeTurnCoach(turn, qualityPoint), makeTurnWinMetrics(review, currentTurnIndex));
-  const animating = animateNextBoard;
-  const [boardNode, legend, ...extra] = makeTurnBoard(turn, qualityPoint);
-  const stage = makeElement('div', 'board-stage');
-  const winBar = makeBoardWinBar(review);
-  stageBoardWinBar(winBar, review, animating);
-  stage.append(winBar, boardNode);
-  const event = boardEventNote(review, turn, animating);
-  if (event) stage.append(event);
-  const sweeping = animating && boardView === 'after' && !previewCandidate && !previewBestMove && sweepForTurn(review, currentTurnIndex) === 'played';
-  if (sweeping) addSweepFlair(stage, boardNode);
-  // Rebuilds of the board wait for a play to land (and a sweep's flair to finish) instead of cutting it short.
-  if (animating) boardAnimatingUntil = performance.now() + (sweeping ? 3700 : 1400) / boardSpeed;
-  turnPanel.append(makeBoardRack(review, false, { animate: animating }), stage, makeBoardRack(review, true, { animate: animating }),
-    legend, makeTurnScrubber(review), makeMoveTimeline(review), controls, makeBoardKey(review), ...extra);
-  if (playLine()) {
-    turnPanel.classList.add('line-open');
-    controls.before(makeLineBar(review, playLine()));
-  }
-  turnPanel.append(makeWalkthroughTools(review));
-
+  return meta;
+}
+function makeTurnAnalysis(review) {
+  const turn = review.turns[currentTurnIndex];
   const analysis = makeElement('section', 'panel analysis-panel');
   analysis.append(makeElement('h3', '', 'Quackle analysis for this position'));
   const analyzeButton = makeElement('button', 'analysis-button hidden', 'Retry this turn');
@@ -5546,8 +5580,7 @@ function makeTurnParts(review) {
   }), (type, payload, options) => workerRequest(type, payload, {
     ...options, priority: ANALYSIS_PRIORITY.view + ++viewRequestSequence
   }));
-  const altCard = makeAltCard(review);
-  return { turnPanel, meta, analysis, altCard };
+  return analysis;
 }
 
 function renderReview() {
@@ -5568,7 +5601,7 @@ function renderReview() {
   const root = byId('reviewPanel');
   root.replaceChildren();
   root.dataset.reviewId = String(review.id);
-  boardPagesBehind = false;  // a full render brings every page up to date
+  turnBehind.clear();  // a full render brings every page up to date
   document.body.classList.add('game-open');
   reviewView = 'walkthrough';
   root.append(makeReviewTopbar(review));
@@ -5852,39 +5885,62 @@ function applyScrubState(track, index, sway = 0) {
     if (on) notch.setAttribute('aria-current', 'step'); else notch.removeAttribute('aria-current');
     const mark = notch.querySelector('.player-mark');
     if (!mark) continue;
-    delete mark.dataset.sway;
-    if (on && sway) {
-      void mark.offsetWidth; // restart the sway when steps come quickly
-      mark.dataset.sway = sway > 0 ? 'right' : 'left';
+    const swayed = mark.dataset.sway, next = on && sway ? sway > 0 ? 'right' : 'left' : undefined;
+    if (swayed) delete mark.dataset.sway;
+    if (next) {
+      if (swayed === next) void mark.offsetWidth; // restart the sway when steps come quickly
+      mark.dataset.sway = next;
     }
   }
 }
 
 // Drag along the turn scrubber to move through the game: the board follows the finger, and letting go
 // settles on that turn. A tap on a notch still selects it (its click handler).
-function scrubberTurnAt(clientX) {
+function scrubberTurns() {
   const track = byId('reviewPanel')?.querySelector('.reel-page[data-page="board"] .turn-scrubber') || byId('reviewPanel')?.querySelector('.turn-scrubber');
   const turns = currentReview?.turns.length || 0;
   if (!track || !turns) return null;
-  const box = track.getBoundingClientRect();
-  return Math.max(0, Math.min(turns - 1, Math.floor((clientX - box.left) / Math.max(1, box.width) * turns)));
+  const box = track.getBoundingClientRect();  // once per drag: the slider stays where it is
+  return clientX => Math.max(0, Math.min(turns - 1, Math.floor((clientX - box.left) / Math.max(1, box.width) * turns)));
 }
 function markScrubber(index) {
+  if (lastScrubIndex === index) return;
   for (const track of byId('reviewPanel')?.querySelectorAll('.turn-scrubber') || []) applyScrubState(track, index);
   lastScrubIndex = index;
 }
+// The slider's own marks move with the finger in every frame. The board follows as fast as the phone can draw it: after
+// a step that took long, the marks get some frames to themselves. The option cards come along on a phone that keeps up,
+// and otherwise as soon as the finger pauses.
+const SMOOTH_STEP_MS = 25;
+let slideStepMs = Infinity;  // how long the last step kept the page busy
 followDrags('.reel-shell .turn-scrubber', () => {
-  if (!currentReview) return null;
-  let frame = 0, index = null;
+  const turnAt = scrubberTurns();
+  if (!turnAt) return null;
+  let frame = 0, index = null, rest = 0, pause = 0;
+  const draw = now => {
+    frame = 0;
+    const quick = slideStepMs <= SMOOTH_STEP_MS, marked = lastScrubIndex === index;
+    markScrubber(index);
+    if (index === currentTurnIndex) return;
+    if (now < rest || !quick && !marked) { frame = requestAnimationFrame(draw); return; }
+    slideToTurn(index, quick);
+    clearTimeout(pause);
+    if (!quick) pause = setTimeout(() => slideToTurn(index), 90);
+    requestAnimationFrame(next => {
+      slideStepMs = next - now;
+      rest = slideStepMs > SMOOTH_STEP_MS ? next + slideStepMs / 2 : 0;
+    });
+  };
   return {
     move(x) {
-      index = scrubberTurnAt(x);
-      if (!frame) frame = requestAnimationFrame(() => { frame = 0; slideToTurn(index); });
+      index = turnAt(x);
+      if (!frame) frame = requestAnimationFrame(draw);
     },
     end(x, moved) {
       cancelAnimationFrame(frame);
+      clearTimeout(pause);
       if (!moved) return;
-      const last = x === null ? currentTurnIndex : scrubberTurnAt(x) ?? currentTurnIndex;
+      const last = x === null ? currentTurnIndex : turnAt(x);
       // The click that follows a drag must not select the notch under the finger a second time.
       const swallow = click => { click.stopPropagation(); click.preventDefault(); };
       document.addEventListener('click', swallow, {capture: true, once: true});
@@ -5892,26 +5948,43 @@ followDrags('.reel-shell .turn-scrubber', () => {
       // A finger lifted mid-swipe can leave the last step undrawn: take it as part of the slide, so letting go
       // never drops a play onto the board or changes what the slide already shows.
       slideToTurn(last);
-      selectTurn(last);
+      settleSlide(last);
     }
   };
 });
-function slideToTurn(index) {
-  if (index === null || index === currentTurnIndex || !scrubPreview({index, phase: 'before-draw'})) return;
-  const panel = byId('reviewPanel');
-  // Everything between the board and the scrubber follows too: the step buttons, the bag and the options card.
-  const controls = panel.querySelector('.turn-controls');
-  if (controls) {
-    const last = currentReview.turns.length - 1;
-    for (const [selector, off] of [['.first-turn', index === 0], ['.previous-turn', index === 0], ['.next-turn', index >= last], ['.last-turn', index >= last]])
-      { const button = controls.querySelector(selector); if (button) button.disabled = off; }
-    controls.querySelector('.rack-bag')?.replaceWith(makeBagChip(currentReview, false));
-    const autoplay = controls.querySelector('.autoplay-button');
-    if (autoplay) setAutoplayButton(autoplay);
+function slideToTurn(index, withOptions = true) {
+  if (index === null) return;
+  turnMovedAt = performance.now();
+  if (index !== currentTurnIndex) {
+    if (!scrubPreview({index, phase: 'before-draw'})) return;
+    const panel = byId('reviewPanel');
+    // Everything between the board and the scrubber follows too: the step buttons, the bag and the options card.
+    const controls = panel.querySelector('.turn-controls');
+    if (controls) {
+      const last = currentReview.turns.length - 1;
+      for (const [selector, off] of [['.first-turn', index === 0], ['.previous-turn', index === 0], ['.next-turn', index >= last], ['.last-turn', index >= last]])
+        { const button = controls.querySelector(selector); if (button) button.disabled = off; }
+      controls.querySelector('.rack-bag')?.replaceWith(makeBagChip(currentReview, false));
+      const autoplay = controls.querySelector('.autoplay-button');
+      if (autoplay) setAutoplayButton(autoplay);
+    }
+    panel.querySelector('.board-stage > .board-event')?.remove();
   }
-  refreshAltCard();
+  if (withOptions && byId('reviewPanel').querySelector('.alt-card')?.dataset.turnIndex !== String(index)) refreshAltCard();
   markScrubber(index);
 }
+// The turn a slide ends on becomes the picked one. The board already shows it; the rest follows at rest.
+function settleSlide(index) {
+  const review = currentReview;
+  if (index !== currentTurnIndex || previewCandidate || previewBestMove || continuationExplorer || !boardPageOnly()) return selectTurn(index);
+  reviewOpeningSelections.delete(review);
+  reviewChartPins.delete(review);
+  turnPicks.set(review, index);
+  const note = boardEventNote(review, review.turns[index], false), stage = byId('reviewPanel').querySelector('.turn-panel > .board-stage');
+  if (note && stage && !stage.querySelector('.board-event')) stage.append(note);
+  turnLater('panel', 'details', 'options', 'chart', 'moves');
+}
+
 // Whether the turn played a sweep (all seven tiles) or left one on the table.
 function sweepForTurn(review, index) {
   const turn = review.turns[index], quality = qualityPointForTurn(index);
@@ -6013,46 +6086,90 @@ function pickedTurn(review) {
 }
 function pickTurn(index) {
   if (!currentReview?.turns[index]) return;
+  turnMovedAt = performance.now();
   pickChartTurn(index);
   showMoveListTurn(index);
+  turnBehind.delete('chart');
+  turnBehind.delete('moves');
   followPick();
 }
 // Until a turn is picked, the board follows the one that the Win chance page opens on while that page is showing.
 function turnToFollow(review) {
   return pickedTurn(review) ?? (window.CrossplayLayouts?.gamePage === 'chart' ? chartPickIndex(review) : null);
 }
-// The Board catches up in two steps, so the picked mark moves without a hitch: first the board page, just after the
-// pick is drawn, then Move details and All options. Leaving the page finishes both at once.
-let boardPagesBehind = false, followTimer = 0;
+// On phones a turn change draws only the page on screen. The pages out of sight follow once the turns have come to rest,
+// one part at a time with room for a touch in between, so no slide, tap or dropping play ever waits for them.
+// A page that starts to slide in is on the picked turn first. Pages with new results follow the same way (LAYOUT_PARTS).
+const TURN_PARTS = {
+  follow: bringBoardToPick,  // the board itself, after a pick on Win chance or Moves
+  chart: review => showChartTurn(pickedTurn(review) ?? currentTurnIndex),
+  moves: review => showMoveListTurn(pickedTurn(review) ?? currentTurnIndex),
+  panel: () => renderTurn(['panel']),
+  details: () => renderTurn(['details']),
+  options: () => renderTurn(['options'])
+};
+const turnBehind = new Set();  // the parts that still show an earlier turn or earlier results
+let catchUpTimer = 0;
+function turnLater(...parts) {
+  for (const part of parts) turnBehind.add(part);
+  turnMovedAt = performance.now();
+  clearTimeout(catchUpTimer);
+  catchUpTimer = setTimeout(catchUpAtRest, TURN_REST_MS);
+}
+function catchUpAtRest() {
+  catchUpTimer = 0;
+  if (turnsMoving() || pointerHeld || touching || pagesMoving() || performance.now() < boardAnimatingUntil) {
+    catchUpTimer = setTimeout(catchUpAtRest, 120);
+    return;
+  }
+  const part = Object.keys(TURN_PARTS).find(name => turnBehind.has(name));
+  if (!part) return;
+  catchUp([part]);
+  if (turnBehind.size) catchUpTimer = setTimeout(catchUpAtRest, 30);
+}
+function catchUp(parts) {
+  for (const part of parts) if (turnBehind.delete(part) && currentReview) TURN_PARTS[part](currentReview);
+}
+// Whether the turn is on screen as the board alone, with the rest of its pages out of sight.
+function boardPageOnly() {
+  return document.body.dataset.reviewLayout === 'phone' && window.CrossplayLayouts?.pageIn('move') === 'board';
+}
 function followPick() {
   if (document.body.dataset.reviewLayout !== 'phone') return finishFollowing();
-  requestAnimationFrame(() => setTimeout(bringBoardToPick, 0));
-  clearTimeout(followTimer);
-  followTimer = setTimeout(function finish() {
-    if (sliding || pointerHeld || pagesMoving()) followTimer = setTimeout(finish, 200);
-    else finishFollowing();
-  }, 420);
+  turnLater('follow');
 }
 function bringBoardToPick() {
   const review = currentReview, index = review?.turns.length && !sliding ? turnToFollow(review) : null;
-  if (index === null || index === currentTurnIndex) return;
+  if (index === null || index === currentTurnIndex) return false;
   reviewOpeningSelections.delete(review);
   stopContinuation();
+  const moved = turnMovedAt;
   slideToTurn(index);
+  turnMovedAt = moved;  // nothing on screen moved
   showMoveListTurn(index);
-  boardPagesBehind = true;
+  for (const part of ['panel', 'details', 'options']) turnBehind.add(part);
+  return true;
 }
+// Beside the chart, the board follows at once.
 function finishFollowing() {
-  clearTimeout(followTimer);
-  bringBoardToPick();
-  if (!currentReview || !boardPagesBehind || sliding) return;
-  const review = currentReview, picked = pickedTurn(review);
-  selectTimelineTurn(turnToFollow(review) ?? currentTurnIndex, 'before-draw', null);
+  const review = currentReview, picked = review && pickedTurn(review);
+  if (!bringBoardToPick()) return;
+  selectTimelineTurn(currentTurnIndex, 'before-draw', null);
   // Following the turn that Win chance opens on doesn't pick it: it can still change while the analysis runs.
   if (picked === null) turnPicks.delete(review);
 }
-document.addEventListener('crossplay:page-shown', () => { if (currentReview) followPick(); });
-document.addEventListener('crossplay:tab-leaving', () => { if (currentReview) finishFollowing(); });
+document.addEventListener('crossplay:page-shown', () => {
+  const index = currentReview && turnToFollow(currentReview);
+  if (Number.isInteger(index) && index !== currentTurnIndex) followPick();
+});
+document.addEventListener('crossplay:tab-leaving', () => {
+  if (!currentReview) return;
+  if (window.CrossplayLayouts.tab !== 'game') return catchUp(['chart', 'moves']);
+  turnBehind.add('follow');  // the turn that Win chance opens on may have changed
+  catchUp(['follow']);
+  if (!boardPageOnly()) catchUp(['details', 'options']);
+  if (turnBehind.size) turnLater();
+});
 
 const chartGlides = new Map();
 function makeMoveTimeline(review, variant = 'board') {
@@ -6124,7 +6241,9 @@ function makeMoveTimeline(review, variant = 'board') {
   const shown = large ? chartPickIndex(review) : currentTurnIndex;
   const shownPhase = large ? chartPickPhase(review) : boardTimelinePhase(review);
   const current = makeElement('div', 'mt-current');
-  current.style.left = shown / count * 100 + '%';
+  // It is one turn wide. On Win chance it moves by its own widths, which needs no layout, so it glides while the page is busy.
+  if (large) current.style.transform = 'translateX(' + shown * 100 + '%)';
+  else current.style.left = shown / count * 100 + '%';
   current.style.width = 100 / count + '%';
   if (large) current.append(makeChartScore(review, shown));
   plot.append(current, area);
@@ -6275,7 +6394,7 @@ function showChartTurn(index) {
   const card = chart?.querySelector('.chart-pick');
   if (!chart || (card?.dataset.turnIndex === String(index) && card?.dataset.phase === phase)) return;
   const cursor = chart.querySelector('.mt-current');
-  cursor.style.left = index / review.turns.length * 100 + '%';
+  cursor.style.transform = 'translateX(' + index * 100 + '%)';
   cursor.querySelector('.mt-score')?.replaceWith(makeChartScore(review, index));
   for (const point of chart.querySelectorAll('.mt-point')) {
     const on = point.dataset.turnIndex === String(index) && point.dataset.phase === phase;
@@ -6593,9 +6712,11 @@ function scrubPreview(selection) {
   panel.querySelector('.turn-panel .rack-theirs')?.replaceWith(makeBoardRack(review, false));
   panel.querySelector('.turn-panel .rack-mine')?.replaceWith(makeBoardRack(review, true));
   panel.querySelector('.board-winbar')?.replaceWith(makeRestingWinBar(review));
-  panel.querySelector('.win-change')?.replaceWith(makeWinChangeLine(review));
-  panel.querySelector('.player-header')?.replaceWith(makePlayerHeader(review, turn));
-  const timeline = panel.querySelector('.move-timeline');
+  // Phones don't show these beside the board; they are redrawn with the rest of the panel once the slide is over.
+  const phone = document.body.dataset.reviewLayout === 'phone';
+  if (!phone) panel.querySelector('.win-change')?.replaceWith(makeWinChangeLine(review));
+  if (!phone) panel.querySelector('.player-header')?.replaceWith(makePlayerHeader(review, turn));
+  const timeline = phone ? null : panel.querySelector('.move-timeline');
   if (timeline) {
     timeline.querySelector('.mt-current').style.left = index / review.turns.length * 100 + '%';
     for (const point of timeline.querySelectorAll('.mt-point')) {
@@ -9041,7 +9162,8 @@ function leaveGame(id) {
 // laying out every page again took most of a second per tap on a phone. selectTurn moves the picks on the
 // Win chance and Moves pages itself; nothing else on the Game tab depends on the turn.
 // Returns false, changing nothing, when the page isn't in that state; the caller then renders in full.
-function renderTurn() {
+// On phones the parts out of sight can be left for later (turnLater).
+function renderTurn(wanted = ['panel', 'details', 'options']) {
   const root = byId('reviewPanel');
   if (!root.classList.contains('reel-shell') || !currentReview ||
       reviewView !== 'walkthrough' || root.dataset.reviewId !== String(currentReview.id)) return false;
@@ -9053,22 +9175,32 @@ function renderTurn() {
   }
   if (perfectInfoRequest && (perfectInfoRequest.review !== currentReview || perfectInfoRequest.index !== currentTurnIndex)) stopPerfectInfo();
   rememberReviewDetails();
-  if (customMoveController) customMoveController.dispose();
-  customMoveController = null;
-  const review = currentReview;
-  const header = makePlayerHeader(review, review.turns[currentTurnIndex]);
-  const parts = makeTurnParts(review);
+  const review = currentReview, pages = [];
   // The flagged-move tools are built inside the board panel but live on the Move details page.
-  const tools = parts.turnPanel.querySelector('.walkthrough-tools');
-  if (tools && old.tools && !old.turnPanel.contains(old.tools)) old.tools.replaceWith(tools);
-  old.header.replaceWith(header);
-  swapTurnPanel(old.turnPanel, parts.turnPanel, review);
-  old.meta.replaceWith(parts.meta);
-  old.analysis.replaceWith(parts.analysis);
-  swapAltCard(old.altCard, parts.altCard);
-  old.moveStats.replaceWith(makeMoveStats(review));
+  const toolsApart = old.tools && !old.turnPanel.contains(old.tools);
+  if (wanted.includes('panel')) {
+    const parts = makeBoardParts(review);
+    if (toolsApart) parts.turnPanel.querySelector('.walkthrough-tools')?.remove();
+    old.header.replaceWith(makePlayerHeader(review, review.turns[currentTurnIndex]));
+    swapTurnPanel(old.turnPanel, parts.turnPanel, review);
+    swapAltCard(old.altCard, parts.altCard);
+    pages.push('board');
+  }
+  if (wanted.includes('details')) {
+    if (toolsApart) old.tools.replaceWith(makeWalkthroughTools(review));
+    old.meta.replaceWith(makeTurnMeta(review));
+    old.moveStats.replaceWith(makeMoveStats(review));
+    pages.push('detail');
+  }
+  if (wanted.includes('options')) {
+    if (customMoveController) customMoveController.dispose();
+    customMoveController = null;
+    old.analysis.replaceWith(makeTurnAnalysis(review));
+    pages.push('options');
+  } else if (!positionCache?.get(review.turns[currentTurnIndex], 'review')) prepareViewedTurn();  // a turn still to be analyzed doesn't wait
+  for (const part of wanted) turnBehind.delete(part);
   restoreReviewChartScroll();
-  window.CrossplayLayouts?.refit();
+  window.CrossplayLayouts?.refit(pages);
   return true;
 }
 // Replace the board panel but keep the scrubber, and the board when it already shows this position, so
@@ -9080,9 +9212,13 @@ function swapTurnPanel(current, next, review) {
   const kept = new Map([[nextScrubber, scrubber]]);
   const stage = part(current, '.board-stage'), nextStage = part(next, '.board-stage');
   const board = stage && part(stage, '.board-scroll'), nextBoard = nextStage && part(nextStage, '.board-scroll');
-  if (board && nextBoard && board.isEqualNode(nextBoard)) {
+  // Most squares stay the same from one turn to the next, and keeping them saves most of the layout.
+  const same = Boolean(board && nextBoard && board.isEqualNode(nextBoard));
+  if (same || board && nextBoard && !nextBoard.querySelector('.cp-board.animate') && swapChangedSquares(board, nextBoard)) {
+    const held = new Map([[nextBoard, board]]), note = part(stage, '.board-event'), nextNote = part(nextStage, '.board-event');
+    if (same && note && nextNote?.isEqualNode(note)) held.set(nextNote, note);  // a swap or pass isn't announced twice
     kept.set(nextStage, stage);
-    replaceAround(stage, nextStage, new Map([[nextBoard, board]]));
+    replaceAround(stage, nextStage, held);
   }
   replaceAround(current, next, kept);
 }
@@ -9108,14 +9244,20 @@ function selectTurn(index, focusSelector, keepChartPin = false, fromAutoplay = f
   reviewView = 'walkthrough';
   animateNextBoard = index === currentTurnIndex + 1 && boardView === 'after';
   currentTurnIndex = index;
-  boardPagesBehind = false;  // everything that shows the turn is redrawn below
   previewBestMove = false;
   previewCandidate = preview;
   stopContinuation();
-  if (entering || !renderTurn()) renderReview();
-  // A turn changed on the Board shows on Win chance and Moves at once, before they slide in.
-  pickChartTurn(index);
-  showMoveListTurn(index);
+  const later = !entering && boardPageOnly();
+  if (entering || !renderTurn(later ? ['panel'] : undefined)) renderReview();
+  else if (later) turnLater('details', 'options');
+  turnBehind.delete('follow');
+  turnPicks.set(currentReview, index);
+  // A turn changed on the Board shows on Win chance and Moves before they slide in.
+  if (later && window.CrossplayLayouts.tab === 'move') turnLater('chart', 'moves');
+  else {
+    pickChartTurn(index);
+    showMoveListTurn(index);
+  }
   if (entering && !keepChartPin) {
     byId('reviewPanel').querySelector('.replay-heading')?.scrollIntoView({block: 'start', behavior: 'instant'});
     byId('reviewPanel').querySelector('.turn-controls')?.focus({preventScroll: true});
@@ -10092,9 +10234,10 @@ function refreshMoveQualityPanel() {
     byId('reviewPanel').querySelector('.walkthrough-tools')?.replaceWith(makeWalkthroughTools(currentReview));
     const list = byId('reviewPanel').querySelector('.turn-list-panel');
     if (list) {
-      const scrollTop = list.scrollTop;
-      list.replaceWith(makeTurnList(currentReview));
-      byId('reviewPanel').querySelector('.turn-list-panel').scrollTop = scrollTop;
+      const next = makeTurnList(currentReview);
+      const scrollTop = document.body.dataset.reviewLayout === 'phone' ? 0 : list.scrollTop;  // phones don't show the list
+      list.replaceWith(next);
+      if (scrollTop) next.scrollTop = scrollTop;
     }
     byId('reviewPanel').querySelector('.turn-coach')?.replaceWith(makeTurnCoach(currentReview.turns[currentTurnIndex], qualityPointForTurn(currentTurnIndex)));
     // Grades arrive in the background: recolor tiles and notches without replaying the animation, and
@@ -10135,16 +10278,27 @@ function refreshMoveQualityPanel() {
 
 // The sections the phone and desktop layouts place on their pages (review-layouts.js), refreshed where they are.
 // The charts are updated in place: same markers, new colors and heights, so nothing on the page is rebuilt.
+// When results arrive on a phone, only the page on screen is redrawn at once. The others follow one at a time
+// (catchUpAtRest): together they held up the page for a third of a second, and with it any touch in that time.
+const LAYOUT_PARTS = [['.move-timeline', review => makeMoveTimeline(review), true], ['.game-chart', review => makeMoveTimeline(review, 'game'), true],
+  ['.move-table-panel', review => makeMoveTable(review)], ['.summary-panel', review => makeSummary(review)], ['.move-list-panel', review => makeMoveList(review)],
+  ['.luck-page', review => makeLuckPage(review)], ['.fun-panel', review => makeFunStats(review)], ['.game-hero', review => makeGameHero(review)],
+  ['.key-moments', review => makeKeyMoments(review)], ['.move-stats', review => makeMoveStats(review), true]];
+for (const part of LAYOUT_PARTS) TURN_PARTS[part[0]] = () => refreshLayoutPart(part);
 function refreshLayoutParts() {
   if (!firstInPanelBatch('layout')) return;
-  const parts = [['.move-timeline', review => makeMoveTimeline(review), true], ['.game-chart', review => makeMoveTimeline(review, 'game'), true],
-    ['.move-table-panel', makeMoveTable], ['.summary-panel', makeSummary], ['.move-list-panel', makeMoveList], ['.luck-page', makeLuckPage], ['.fun-panel', makeFunStats], ['.game-hero', makeGameHero], ['.key-moments', makeKeyMoments], ['.move-stats', makeMoveStats, true]];
-  for (const [selector, make, inPlace] of parts) {
-    const current = byId('reviewPanel').querySelector(selector);
-    if (!current) continue;
-    const next = make(currentReview);
-    if (!inPlace || !updateInPlace(current, next)) current.replaceWith(next);
+  const page = panelRefreshBatch && document.body.dataset.reviewLayout === 'phone' ? window.CrossplayLayouts?.pageOnScreen : null;
+  for (const part of LAYOUT_PARTS) {
+    if (page && !page.contains(byId('reviewPanel').querySelector(part[0]))) turnBehind.add(part[0]);
+    else refreshLayoutPart(part);
   }
+  if (page && !catchUpTimer) catchUpTimer = setTimeout(catchUpAtRest, 30);
+}
+function refreshLayoutPart([selector, make, inPlace]) {
+  const current = byId('reviewPanel').querySelector(selector);
+  if (!current || !currentReview) return;
+  const next = make(currentReview);
+  if (!inPlace || !updateInPlace(current, next)) current.replaceWith(next);
 }
 
 // Copy next's attributes and text onto current, node for node, when the two trees have the same shape
@@ -11352,8 +11506,11 @@ async function runHindsightTimeline(context, {quick = false} = {}) {
             ?[CrossplayHindsight.stateId(graph.representative(graph.turns[index].before))]:[])):null;
         const remaining=new Map(graph.states.filter(s=>!(s.bagCount===0&&s.finalTurnsRemaining===0)).map(s=>[CrossplayHindsight.stateId(s),s])
           .filter(([id])=>!waiting||waiting.has(id)));
-        const lane=async()=>{while(active()&&remaining.size){
-          const latest=timelinePolicyInput(context);
+        const lane=async()=>{let waited=true;while(active()&&remaining.size){
+          // The policy can only have changed while this lane waited for the engine. Every turn change comes through
+          // here, and looking again for each finished position held up the page.
+          const latest=waited?timelinePolicyInput(context):null;
+          waited=false;
           if(latest && latest.policy.id!==policy.id){remaining.clear();return;}
           let id;
           if(currentReview===context.review){const visible=graph.turns[currentTurnIndex];
@@ -11362,7 +11519,7 @@ async function runHindsightTimeline(context, {quick = false} = {}) {
           const state=remaining.get(id);remaining.delete(id);
           const full=CrossplayPolicy.fullIterations(state),iterations=preview?64:full;
           if(context.cache.results[CrossplayPolicy.key(state,full,policy)])continue;
-          calculated=true;
+          calculated=waited=true;
           try {await ensureHindsightState(context,state,iterations,currentReview===context.review?(preview?6:2):background,policy);}
           catch(error){if(error.name==='AbortError')return;}
           context.trend=deriveWinTrend(context);syncVisibleContext(context);
@@ -12049,6 +12206,7 @@ function renderPositionAnalysis(turn, button, status, output) {
 }
 
 function refreshPositionPanel() {
+  if (turnBehind.has('options')) return refreshAltCard();  // the list still shows another turn and is made anew in a moment
   const panel = byId('reviewPanel').querySelector('.analysis-panel');
   const turn = currentReview?.turns[currentTurnIndex];
   const focusedKey = panel?.contains(document.activeElement) ? document.activeElement.dataset.moveKey : null;

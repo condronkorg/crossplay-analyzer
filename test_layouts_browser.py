@@ -278,7 +278,11 @@ class ReviewLayoutsTest(unittest.TestCase):
     def test_the_page_sliding_in_already_shows_the_picked_turn(self):
         self.use_saved_analysis()
         self.open_game()
-        every = lambda turn: dict.fromkeys(['chart', 'chartMark', 'moves', 'movesCard', 'board', 'slider', 'options', 'details'], turn)
+        # Move details is under the board, out of sight in a swipe between the tabs, so it may follow a moment later.
+        in_view = ['chart', 'chartMark', 'moves', 'movesCard', 'board', 'slider', 'options']
+        shown = lambda result: [result[0], {name: result[1][name] for name in in_view}]
+        every = lambda turn: dict.fromkeys(in_view, turn)
+        details = '(%s)().details' % self.SHOWN
         # Read every page in the first frame in which the tabs have moved, straight after the pick.
         slide = '''([pick, to]) => new Promise(resolve => {
           const track = document.querySelector('.reel-track');
@@ -296,12 +300,14 @@ class ReviewLayoutsTest(unittest.TestCase):
                            (2, "document.querySelectorAll('.move-list .move-cell')[3].click()")):
             self.page.evaluate('page => CrossplayLayouts.showPage(page, "game")', page)
             with self.subTest(page=page):
-                self.assertEqual(self.page.evaluate(slide, [pick, 1]), ['game', every(page + 1)])
+                self.assertEqual(shown(self.page.evaluate(slide, [pick, 1])), ['game', every(page + 1)])
+                self.page.wait_for_function('turn => %s === turn' % details, arg=page + 1)
         self.page.evaluate('CrossplayLayouts.showTab("move")')
         for pick, turn in (("document.querySelector('.turn-controls .previous-turn').click()", 2),
                            ("document.querySelector('.turn-scrubber .scrub-notch[data-turn-index=\"5\"]').click()", 5)):
             with self.subTest(turn=turn):
-                self.assertEqual(self.page.evaluate(slide, [pick, -1]), ['move', every(turn)])
+                self.assertEqual(shown(self.page.evaluate(slide, [pick, -1])), ['move', every(turn)])
+                self.page.wait_for_function('turn => %s === turn' % details, arg=turn)
 
     def test_the_board_waits_on_the_turn_win_chance_opens_on(self):
         self.open_game()
@@ -309,7 +315,7 @@ class ReviewLayoutsTest(unittest.TestCase):
         swing = self.page.evaluate('biggestSwing(currentReview).index')
         self.assertNotEqual(swing, self.page.evaluate('currentTurnIndex'))
         self.page.evaluate('CrossplayLayouts.showPage(1, "game")')
-        self.page.wait_for_function('swing => currentTurnIndex === swing && !boardPagesBehind', arg=swing)
+        self.page.wait_for_function('swing => currentTurnIndex === swing && !turnBehind.size', arg=swing)
         self.assertEqual(set(self.page.evaluate(self.SHOWN).values()), {swing})
         # Nothing was picked, so a later estimate can still change the turn it opens on, and the board follows.
         self.assertIsNone(self.page.evaluate('pickedTurn(currentReview)'))
@@ -318,7 +324,7 @@ class ReviewLayoutsTest(unittest.TestCase):
           trendResults.turns.forEach((turn, at) => { turn.before = {...turn.before, mine: 50}; turn.move = {...turn.move, mine: at === index ? 90 : 50}; });
           refreshVisiblePanels();
         }''', other)
-        self.page.wait_for_function('turn => currentTurnIndex === turn && !boardPagesBehind', arg=other)
+        self.page.wait_for_function('turn => currentTurnIndex === turn && !turnBehind.size', arg=other)
         self.assertEqual(set(self.page.evaluate(self.SHOWN).values()), {other})
         self.wait_for({'tab': 'game', 'panes': {'game': 1, 'move': 0}})
 
@@ -870,7 +876,8 @@ class ReviewLayoutsTest(unittest.TestCase):
         parts = "['.turn-scrubber', '.cp-board', '.alt-card'].map(part => document.querySelector('.reel-page[data-page=\"board\"] ' + part))"
         touch('touchStart', x(turns - 1))
         touch('touchMove', x(1))
-        self.page.wait_for_function('currentTurnIndex === 1')
+        # On a slow phone the option cards come along once the finger pauses.
+        self.page.wait_for_function("currentTurnIndex === 1 && document.querySelector('.alt-card').dataset.turnIndex === '1'")
         self.page.evaluate('window.shown = ' + parts)
         touch('touchEnd')
         self.page.wait_for_timeout(600)
@@ -883,6 +890,47 @@ class ReviewLayoutsTest(unittest.TestCase):
         touch('touchEnd')
         self.page.wait_for_function('currentTurnIndex === 2')
         self.assertTrue(self.page.evaluate('sameBoard()'))
+        cdp.detach()
+
+    def test_pages_out_of_sight_wait_until_the_turns_come_to_rest(self):
+        self.use_saved_analysis()
+        self.open_game()
+        self.page.get_by_role('tab', name='Board').click()
+        self.page.wait_for_timeout(700)
+        self.page.evaluate('selectTurn(0)')
+        self.page.wait_for_function('!turnBehind.size')
+        shown = lambda: self.page.evaluate('(%s)()' % self.SHOWN)
+        # Nothing but the board moves in the same task as a tap on a later turn.
+        taps = self.page.evaluate("""shown => { document.querySelector('.turn-scrubber .scrub-notch[data-turn-index="3"]').click(); return eval(shown)(); }""", '(%s)' % self.SHOWN)
+        self.assertEqual([taps[part] for part in ('board', 'slider', 'options')], [3, 3, 3])
+        self.assertEqual([taps[part] for part in ('chart', 'moves', 'details')], [0, 0, 0])
+        self.page.wait_for_function('!turnBehind.size')
+        self.assertEqual(set(shown().values()), {3})
+        # The same in a slide, for as long as it lasts.
+        cdp = self.context.new_cdp_session(self.page)
+        box = self.page.locator('#reviewPanel .turn-scrubber:visible').bounding_box()
+        turns = self.page.evaluate('currentReview.turns.length')
+        point = lambda turn: [{'x': box['x'] + box['width'] * (turn + .5) / turns, 'y': box['y'] + box['height'] / 2}]
+        touch = lambda kind, points: cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': points})
+        touch('touchStart', point(3))
+        touch('touchMove', point(1))
+        self.page.wait_for_function('currentTurnIndex === 1')
+        self.page.wait_for_timeout(900)
+        during = shown()
+        self.assertEqual([during[part] for part in ('board', 'slider', 'options')], [1, 1, 1])
+        self.assertEqual([during[part] for part in ('chart', 'moves', 'details')], [3, 3, 3])
+        touch('touchEnd', [])
+        self.page.wait_for_function('!sliding && !turnBehind.size')
+        self.assertEqual(set(shown().values()), {1})
+        # Move details is on the turn before it slides in from under the board.
+        self.page.evaluate('selectTurn(4)')
+        self.assertEqual(shown()['details'], 1)
+        self.assertEqual(self.page.evaluate("""shown => new Promise(resolve => {
+          const pane = document.querySelector('.reel-pane[data-pane="move"]');
+          pane.classList.add('reel-moving');  // no snapping back
+          pane.scrollTop += 12;
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve(eval(shown)().details)));
+        })""", '(%s)' % self.SHOWN), 4)
         cdp.detach()
 
     def test_drags_follow_a_finger_while_another_rests_on_the_screen(self):

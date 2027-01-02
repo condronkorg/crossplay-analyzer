@@ -399,9 +399,10 @@
   // inside when the size changes. So whatever is scrolled goes back where it was afterwards: without
   // that, each re-measure during analysis moved a scrolled page a little further toward its top.
   let boardChrome = '';
-  function fitPages() {
+  function fitPages(only = null) {  // only: the keys of the pages whose content changed
     if (layout() !== 'phone') return;
     root()?.querySelectorAll('.reel-page').forEach(page => {
+      if (only && !only.includes(page.dataset.page)) return;
       const card = page.querySelector('.reel-card'), body = page.querySelector('.reel-body');
       if (!card || !body) return;
       // A list's header stays while the rows scroll, so they fade out under it (Cards that scroll, review-layouts.css).
@@ -653,6 +654,15 @@
       const pane = layout() === 'phone' && tab === 'game' ? root()?.querySelector('.reel-pane[data-pane="game"]') : null;
       return pane?.querySelectorAll(':scope > .reel-page')[currentPage(pane)]?.dataset.page || null;
     },
+    // The page that a tab is on, or will show when it slides in, by its key.
+    pageIn(key) {
+      const pane = root()?.querySelector('.reel-pane[data-pane="' + key + '"]');
+      return pane?.querySelectorAll(':scope > .reel-page')[currentPage(pane)]?.dataset.page || null;
+    },
+    get pageOnScreen() {
+      const pane = root()?.querySelector('.reel-pane[data-pane="' + tab + '"]');
+      return pane?.querySelectorAll(':scope > .reel-page')[currentPage(pane)] || null;
+    },
     // Whether the board is the page on screen (always, outside the phone layout).
     get boardInView() {
       if (layout() !== 'phone') return true;
@@ -669,7 +679,7 @@
     },
     showTab(key) { goTab(key, false); },
     // Content that fills in later (the rarest word) can push a page past the screen: fit it again.
-    refit() { fitPages(); },
+    refit(pages) { fitPages(pages); },
     showPage(index, key = tab) {
       if (key !== tab) goTab(key, false);
       goPage(root()?.querySelector('.reel-pane[data-pane="' + key + '"]'), index, false);
